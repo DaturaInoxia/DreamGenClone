@@ -13,6 +13,13 @@ public interface ISceneAssetRepository
 
     Task<IReadOnlyList<SceneAsset>> ListAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The character's OWN pose container (B-197), or null when it has not been created yet. Narrow on purpose:
+    /// the ensure path asks exactly this question and must not walk the whole library to answer it.
+    /// </summary>
+    Task<SceneAsset?> GetCharacterPosesContainerAsync(
+        string characterProfileId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<SceneAsset>> ListByPackAsync(
         string identityPackId, CancellationToken cancellationToken = default);
 
@@ -132,6 +139,18 @@ public interface ISceneAssetRepository
         => throw new NotSupportedException(
             $"'{nameof(SetVoyeurVariantAsync)}' is not implemented by {GetType().Name}, so this asset has no voyeur variant to save.");
 
+    /// <summary>
+    /// Writes a WARDROBE item's RP prose and fixed garment-hint bitmask (B-196). The ONE writer of the wardrobe
+    /// authoring columns, so an ordinary asset upsert cannot erase text an operator wrote.
+    /// </summary>
+    Task<SceneAsset> SetWardrobeAuthoringAsync(
+        string assetId,
+        string? narrativeDescription,
+        WardrobeGarmentHint? wardrobeHints,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetWardrobeAuthoringAsync)}' is not implemented by {GetType().Name}, so this wardrobe item's prose and hints cannot be saved.");
+
     /// <summary>Sets a node's manual order among its siblings (B-168). A narrow UPDATE, so an unrelated save cannot
     /// lose an operator's ordering.</summary>
     Task SetSortOrderAsync(
@@ -140,6 +159,30 @@ public interface ISceneAssetRepository
         CancellationToken cancellationToken = default)
         => throw new NotSupportedException(
             $"'{nameof(SetSortOrderAsync)}' is not implemented by {GetType().Name}, so this asset's order cannot be saved.");
+
+    /// <summary>
+    /// Writes the explicit Drama-location metadata for one asset (Drama location bridge): inclusion, stable Drama id,
+    /// 0–100 privacy, a JSON array of adjacent Drama ids and — since operator ruling B (2026-11-30) — the six place
+    /// affordances and the owner role, which make the asset row the single author of a Drama place. A narrow UPDATE,
+    /// so an operator's Drama values are not erased by an unrelated asset save.
+    /// </summary>
+    Task SetDramaLocationMetadataAsync(
+        string assetId,
+        bool dramaInclude,
+        string? dramaLocationId,
+        int? dramaPrivacy,
+        string? dramaAdjacentJson,
+        string? dramaSurfacesJson,
+        string? dramaUndressLimit,
+        string? dramaFacilitiesJson,
+        string? dramaSound,
+        bool? dramaWalkIn,
+        string? dramaOpportunity,
+        string? dramaOwnerRole,
+        string? dramaGarmentHints,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetDramaLocationMetadataAsync)}' is not implemented by {GetType().Name}, so this asset's Drama metadata cannot be saved.");
 
     /// <summary>Moves every image of one asset to another, keeping the images' identity, approval and version (B-168
     /// merge). Returns how many images moved.</summary>
@@ -177,18 +220,19 @@ public interface ISceneAssetRepository
             $"'{nameof(SetTypeAsync)}' is not implemented by {GetType().Name}, so this asset's type cannot be changed.");
 
     /// <summary>
-    /// Every image whose tag list contains a tag matching <paramref name="tagQuery"/>, newest first.
+    /// Every image whose tag list matches ALL of <paramref name="tagTerms"/>, newest first.
     ///
     /// <para>
-    /// The query is matched against the tag VALUE, not the raw JSON text: the caller normalizes what the operator
-    /// typed (see <c>ImageTagCatalog.Normalize</c>) and this matches <c>prefix:value</c> pairs whose value
-    /// contains it, so typing "kneel" finds <c>stance:kneeling</c> and typing a character's name does not match a
-    /// stance. An empty query yields nothing rather than the whole library — a search that returns everything when
-    /// asked for nothing is a list, not a search.
+    /// Each term is matched against the tag VALUE, not the raw JSON text, by the same two shapes the client-side
+    /// filter applies (value starts with the word, or the word is a complete dash-segment of it), and the terms are
+    /// ANDed: an image is a hit only when EVERY word matches at least one of its tags, so "kneeling left" narrows to
+    /// the images that are both. The caller splits and normalizes what the operator typed (see
+    /// <c>ImageTagCatalog.SplitSearchTerms</c>). An empty term list yields nothing rather than the whole library — a
+    /// search that returns everything when asked for nothing is a list, not a search.
     /// </para>
     /// </summary>
     Task<IReadOnlyList<SceneAssetImage>> SearchImagesByTagAsync(
-        string tagQuery,
+        IReadOnlyList<string> tagTerms,
         int maxResults = 200,
         CancellationToken cancellationToken = default);
 

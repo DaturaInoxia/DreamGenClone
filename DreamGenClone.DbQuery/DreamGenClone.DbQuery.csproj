@@ -18,4 +18,10 @@
     <ProjectReference Include="..\DreamGenClone.Domain\DreamGenClone.Domain.csproj" />
   </ItemGroup>
 
+  <!-- T-S2-40: the Drama journal commands are exercised by the test suite over temp databases, like the SessionHarness
+       runners, instead of spawning the executable. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="DreamGenClone.Tests" />
+  </ItemGroup>
+
 </Project>

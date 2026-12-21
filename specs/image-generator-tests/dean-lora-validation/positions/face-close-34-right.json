@@ -1,0 +1,22 @@
+{
+  "id": "face-close-34-right",
+  "title": "Close, three-quarter right",
+  "actors": "1M",
+  "closeup": true,
+  "userInput": "Close, three-quarter right",
+  "expected": "Vivid color photograph of one adult man in a room with a warm wooden floor, a green plant and a window with blue sky. He is standing still, his weight settled and his hands loose at his sides, turned three-quarters toward the right of the frame, his face still visible, looking toward the lens, wearing a bright red t-shirt and blue jeans and simple shoes. Head-and-shoulders portrait framing at eye level, his whole head in the picture, close to the lens. Soft daylight from the window behind the camera, vivid natural colors, saturated natural skin tones and skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man in a room with a warm wooden floor, a green plant and a window with blue sky. He is standing still, his weight settled and his hands loose at his sides, turned three-quarters toward the right of the frame, his face still visible, looking toward the lens, wearing a bright red t-shirt and blue jeans and simple shoes. Head-and-shoulders portrait framing at eye level, his whole head in the picture, close to the lens. Soft daylight from the window behind the camera, vivid natural colors, saturated natural skin tones and skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man in a room with a warm wooden floor, a green plant and a window with blue sky. He is standing still, his weight settled and his hands loose at his sides, turned three-quarters toward the right of the frame, his face still visible, looking toward the lens, wearing a bright red t-shirt and blue jeans and simple shoes. Head-and-shoulders portrait framing at eye level, his whole head in the picture, close to the lens. Soft daylight from the window behind the camera, vivid natural colors, saturated natural skin tones and skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 62003,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

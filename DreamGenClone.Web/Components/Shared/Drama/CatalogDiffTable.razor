@@ -1,0 +1,59 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@if (Changes.Count == 0)
+{
+    <div class="alert alert-info py-2 small mb-0">No payload field changes.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm table-striped align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Field</th>
+                    <th scope="col">Change</th>
+                    <th scope="col">Before</th>
+                    <th scope="col">After</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var change in Changes)
+                {
+                    <tr>
+                        <td><code>@change.Path</code></td>
+                        <td><span class="badge @BadgeClass(change.Kind)">@change.Kind</span></td>
+                        <td class="small"><code>@Display(change.Before)</code></td>
+                        <td class="small"><code>@Display(change.After)</code></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    /// <summary>The per-field changes to render, from <see cref="CatalogVersionDiff"/> or a markdown import plan.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<CatalogFieldChange> Changes { get; set; } = null!;
+
+    private static string BadgeClass(CatalogChangeKind kind)
+    {
+        return kind switch
+        {
+            CatalogChangeKind.Added => "text-bg-success",
+            CatalogChangeKind.Removed => "text-bg-danger",
+            CatalogChangeKind.Changed => "text-bg-warning",
+            _ => throw new InvalidOperationException($"Unknown catalog change kind '{kind}'."),
+        };
+    }
+
+    private static string Display(string? value)
+    {
+        if (value is null)
+        {
+            return "—";
+        }
+
+        return value;
+    }
+}

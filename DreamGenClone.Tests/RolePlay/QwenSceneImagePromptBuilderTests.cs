@@ -81,6 +81,24 @@ public sealed class QwenSceneImagePromptBuilderTests
         Assert.Contains("WRITE EACH TAG AS PLAIN TEXT", text, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The slot that says WHERE the place's words come from must not carry a place noun of its own. It used to read
+    /// ("in a shed " and then that tag), and the local compiler wrote the literal into a caption over a bedroom brief —
+    /// production group 626fae66, prompt record 5845f428. The place is the brief's PLACE line; this text has no fact of
+    /// its own to lend it.
+    /// </summary>
+    [Fact]
+    public void AnchoredContract_LocationSlotNamesNoPlaceOfItsOwn()
+    {
+        var text = SceneImageCompilerSystemPrompts.Qwen21CanonicalAnchored(
+            new IntentReferenceCoverage(Setting: true, Appearance: true, Clothing: false, Pose: false, Objects: false));
+
+        var slot = text[text.IndexOf("4. The location", StringComparison.Ordinal)..text.IndexOf("4b.", StringComparison.Ordinal)];
+
+        Assert.Contains("PLACE line", slot, StringComparison.Ordinal);
+        Assert.DoesNotContain("shed", slot, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static readonly string[] RequiredMarkers = ["ONE continuous paragraph", "third-person"];
 
     [Fact]

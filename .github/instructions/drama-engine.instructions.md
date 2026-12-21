@@ -12,6 +12,25 @@ in `DATA-MODEL.md`; the character and genesis model is
 your task entry (`TASKS-Sx.md`) before editing; S2 work also reads `CONTENT-S2.md` and `EDITORS-S2.md`. These rules
 restate the invariants (I-01..I-19) so every task inherits them.
 
+**Encounter work also reads `specs/Planning/B-170-rp-engine-holistic-analysis/ENCOUNTER-ENGINE-REFERENCE.md`.** It is the
+canonical safe-change reference for the encounter lifecycle (start/identity, kind and effective act budget, ladder,
+finish/resolve/returns, the watcher's rendered return), the render/verify/extract/commit pipeline, the section-by-
+section extension seams, and the symptom-to-owner recovery map. `NIGHT-INVARIANTS.md` is the six-invariant acceptance
+checklist over it. When an encounter subsystem changes, update both pages in the same pass; a change that contradicts
+the reference must fix the code or record the design change, never silently leave the doc stale.
+
+**Budget/placement work also reads `specs/Planning/B-170-rp-engine-holistic-analysis/ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md`**
+(D-379/D-379B; S1 landed 2026-12-14; S2 landed 2026-12-15 — its implementation record is that document's §13.11). The
+D-227 `OpportunityActBudget(...) ?? situation.ActBudget` line is DELETED: the budget and the finish permission come
+from the frozen `encounter-frame` — the per-kind `BudgetPolicyPacket`'s one persisted selector names one
+`ActBudgetPolicy` matrix cell (one budget, one finish behavior). The private route (S2) is an explicit one-time actor
+action: the frame's route fields are the one trigger source (`ApplyPrivateRouteReservation`, the frame's named route
+producer per kind), a committed route appends the successor `encounter-frame`, and a completed frame never routes
+again. Occupancy is the D-317 visible read (`AffairContext.HusbandVisible`): a concealed watcher is not a visible
+occupant, a visible husband still blocks. The acts carry no relocation (the route is the producers' beat) and the
+undress gate reads the place, never a bare `slipped-away` fact. Do not change the D-226 dynamic-budget semantics to a
+hardcoded 2/4/8 patch; the source is the authored cell and the frame.
+
 ## Hard rules
 
 1. **No fallback.** No literal defaults (`?? <literal>`, ternary defaults, `GetValueOrDefault(<literal>)`), no
@@ -72,6 +91,73 @@ restate the invariants (I-01..I-19) so every task inherits them.
 Stop and report the ambiguity. Do not guess a value, invent a default, or add a fallback branch "to be safe". If the
 spec cannot express what the task needs, it needs an architecture change request (ARCHITECTURE-V2 section 25), not a
 local workaround.
+
+## Working protocol: the spec is the authority (anti-drift)
+
+Drift happens when a model answers from its own reasoning instead of the binding documents, then changes the code — or
+the design — to match that reasoning. The rules below exist to make drift detectable before it is committed, and they
+bind every change in the `applyTo` scope.
+
+**P1. Cite before you claim.** Any statement about how the engine is *supposed* to behave cites a document and section
+(`ARCHITECTURE-V2 §11.4`, `DATA-MODEL §4.2`, `DESIGN-SPEC §3.1`). If you cannot cite it, you do not know it: go and read
+it. Never describe intended behaviour from memory or from what the code appears to do — code shows what *is*, never what
+*should be*.
+
+**P2. Classify before you change.** Every issue resolves to exactly one of:
+
+- **DESIGN GAP** — the spec is silent, ambiguous, or contradictory. The fix is a spec change (ARCHITECTURE-V2 §25), and
+  only the operator can authorise it. Do not implement around it and do not invent a mechanism.
+- **IMPLEMENTATION GAP / BUG** — the spec says it, the code does not do it. The fix is code. The spec is not to be
+  edited to match the code, not even "to keep them consistent".
+
+Record the classification, with its citation, in `ISSUES.md` (same folder as the specs) before touching code. An issue
+with no classification does not get worked on.
+
+**P3. The code is wrong until proven otherwise.** When code and spec disagree, the default assumption is that the code
+is wrong. The reverse — editing the design to match what was built — is how this project drifted, and it is forbidden
+without an explicit operator decision recorded in `EXECUTION-PLAN.md`.
+
+**P4. No claim without evidence.** "It works", "it is implemented", "it is wired" are not findings. A finding is a
+query result, a test name, a journal row, a log line, or a rendered page. Report the evidence inline, not the
+conclusion alone.
+
+**P5. A test that bypasses the operator path is not coverage.** Scripted clients, fakes, and pre-built state prove the
+pipeline around a feature, never the feature. A feature is implemented only when something exercises the path the
+operator actually uses — the real client, the real catalog, the real page — or when a test asserts the user-visible
+effect (state changed, fact recorded, next beat different).
+
+**P6. One change, one proof.** Every work item ends with a before/after that a reader can check without trusting the
+author. "The tests pass" is not a proof when the tests did not cover the thing that was broken.
+
+**P7. Trace the whole chain before declaring a cause.** A symptom ("nothing happens", "it cannot end") is not a cause.
+Follow the chain end to end — catalog entry → plan → render → verify → extract → reconcile → commit → state → next
+selection — and state where it breaks. Earlier links often look healthy while the break is later.
+
+**P8. Do not fix by removal.** Deleting a guard, loosening a check, or disabling a knob to make a symptom disappear is a
+design change (P2) and requires the operator. If a test fails because a real behaviour is missing, the failure is the
+finding.
+
+**P9. Generated artefacts are never hand-edited.** Everything a tool writes — `content/drama/**`, migration output, the
+pack manifest (`pack.json`), seed output, and any ledger or debt list — is a build product, not a source. When generated
+output disagrees with its source, fix the source (the database row, the converter, or the seed input) and regenerate;
+never edit the output to make a diff tidy. A clean diff is not a reason to touch generated output, and a dirty diff that
+reflects the real source is the correct outcome. If a row appears in generated output that should not exist, the fix is
+still at source, but "looks duplicate in the generated output" is not evidence that the row is redundant: check who else
+consumes it (a legacy engine, another tool) before deleting, then remove the genuinely stale row with a targeted,
+reversible delete after a backup, and regenerate. (Incident: a duplicate-looking `## Source` line was a real legacy
+mapping, and the correct fix was the generator.) Never add another author's violation to a debt list; fix it or report
+it.
+
+## Character-driven outcomes program (operator direction, 2026-11-29)
+
+`specs/Planning/B-170-rp-engine-holistic-analysis/CHARACTER-DRIVEN-OUTCOMES-PLAN.md` is the binding program plan for
+cast parity and outcome variety (wife, husband, other man, second other man; the divergence instruments; click
+calibration; the funnel audit). Its **RULING LOG (§5)** is the authority for what the operator has already decided —
+never re-ask a ruled question — and its **DECISION QUEUE (§5)** is what the operator must still choose: present those
+options with pros/cons and a recommendation in outcome language, and never decide one yourself. The plan is the
+approval unit: once a step's rulings are taken, execute it end-to-end and report once. The plan's §7 SESSION LOG is
+the cross-session resume point: read its tail before starting, and append your entry (done / evidence / unproven /
+next) in the same pass before reporting — not logged = not done.
 
 ## Also obey
 

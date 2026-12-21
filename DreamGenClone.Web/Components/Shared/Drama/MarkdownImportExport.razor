@@ -1,0 +1,239 @@
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@inject IDramaCatalogStore Store
+
+<details class="card mb-3">
+    <summary class="card-header fw-semibold">Markdown import / export</summary>
+    <div class="card-body">
+        <p class="small text-muted">
+            Export writes the saved entry in the content-pack markdown format (front matter, description, provenance,
+            and payload). Import parses a markdown file, validates its payload against the kind's schema and the whole
+            catalog, and shows the field-level diff before anything is saved; confirming appends a new version.
+        </p>
+
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+        @if (_status is not null)
+        {
+            <div class="alert alert-success py-2 small">@_status</div>
+        }
+
+        <div class="d-flex flex-column flex-sm-row gap-2 mb-2">
+            <button type="button" class="btn btn-outline-primary" @onclick="ExportAsync" disabled="@_busy">
+                Export current version
+            </button>
+            @if (_exportMarkdown is not null)
+            {
+                <a class="btn btn-outline-secondary" href="@DownloadHref" download="@_exportFileName">
+                    Download @_exportFileName
+                </a>
+            }
+        </div>
+
+        @if (_exportMarkdown is not null)
+        {
+            <textarea class="form-control form-control-sm font-monospace mb-3" rows="12" readonly>@_exportMarkdown</textarea>
+        }
+
+        <hr />
+
+        <label class="form-label small fw-semibold">Import a markdown file</label>
+        <InputFile OnChange="OnFileSelectedAsync" accept=".md,text/markdown" disabled="@_busy" />
+        <div class="form-text">The file's kind, entry id, and scope must match this entry; nothing is saved until you confirm.</div>
+
+        @if (_importError is not null)
+        {
+            <div class="alert alert-danger mt-2">@_importError</div>
+        }
+
+        @if (_plan is not null)
+        {
+            <div class="alert alert-info mt-3 py-2 small">@PlanSummary()</div>
+            <CatalogDiffTable Changes="_plan.Changes" />
+            <div class="d-flex flex-column flex-sm-row gap-2 mt-2">
+                <button type="button" class="btn btn-success" @onclick="SaveImportAsync" disabled="@_busy">
+                    Save as a new version
+                </button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="DiscardImport" disabled="@_busy">
+                    Discard
+                </button>
+            </div>
+        }
+    </div>
+</details>
+
+@code {
+    private const long MaxImportBytes = 4 * 1024 * 1024;
+
+    /// <summary>The catalog kind this editor owns.</summary>
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = null!;
+
+    /// <summary>The catalog entry this editor owns.</summary>
+    [Parameter, EditorRequired]
+    public string EntryId { get; set; } = null!;
+
+    /// <summary>The entry's scope (<c>Global</c> or <c>Scenario:&lt;id&gt;</c>); the import must declare it too.</summary>
+    [Parameter, EditorRequired]
+    public string Scope { get; set; } = null!;
+
+    /// <summary>Raised after an import wrote a new version, so the host can reload its editor document.</summary>
+    [Parameter]
+    public EventCallback<DramaCatalogEntry> Imported { get; set; }
+
+    private string? _exportMarkdown;
+    private string? _exportFileName;
+    private CatalogImportPlan? _plan;
+    private string? _importError;
+    private string? _error;
+    private string? _status;
+    private bool _busy;
+
+    private string DownloadHref
+    {
+        get
+        {
+            if (_exportMarkdown is null)
+            {
+                return string.Empty;
+            }
+
+            return "data:text/markdown;charset=utf-8;base64,"
+                + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(_exportMarkdown));
+        }
+    }
+
+    private async Task ExportAsync()
+    {
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            var entries = await Store.QueryAsync(Kind, Scope, null);
+            DramaCatalogEntry? current = null;
+            foreach (var entry in entries)
+            {
+                if (!string.Equals(entry.EntryId, EntryId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (current is not null)
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"Kind='{Kind}', EntryId='{EntryId}', Scope='{Scope}': more than one current entry matches.");
+                }
+
+                current = entry;
+            }
+
+            if (current is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-001",
+                    $"Kind='{Kind}', EntryId='{EntryId}', Scope='{Scope}': the catalog entry does not exist, so there is nothing to export.");
+            }
+
+            _exportMarkdown = MarkdownPackIo.Export(current);
+            _exportFileName = current.Kind + "-" + current.EntryId + ".md";
+            _status = $"Exported version {current.Version} of '{current.Title}'.";
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task OnFileSelectedAsync(InputFileChangeEventArgs args)
+    {
+        _busy = true;
+        _plan = null;
+        _importError = null;
+        _error = null;
+        _status = null;
+        try
+        {
+            if (args.File.Size > MaxImportBytes)
+            {
+                _importError = $"The markdown file is larger than the {MaxImportBytes} byte limit.";
+                return;
+            }
+
+            using var stream = args.File.OpenReadStream(MaxImportBytes);
+            using var reader = new StreamReader(stream);
+            var markdown = await reader.ReadToEndAsync();
+            _plan = await MarkdownPackIo.ReadAsync(Store, Kind, EntryId, Scope, markdown);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _importError = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SaveImportAsync()
+    {
+        if (_plan is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            var saved = await MarkdownPackIo.ApplyAsync(Store, _plan);
+            _plan = null;
+            _exportMarkdown = null;
+            _exportFileName = null;
+            _status = $"Imported '{saved.Title}' as version {saved.Version}; earlier versions are unchanged.";
+            await Imported.InvokeAsync(saved);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void DiscardImport()
+    {
+        _plan = null;
+        _importError = null;
+    }
+
+    private string PlanSummary()
+    {
+        if (_plan is null)
+        {
+            return string.Empty;
+        }
+
+        var baseDescription = "no current version, so saving creates version 1";
+        if (_plan.Current is not null)
+        {
+            baseDescription = "version " + _plan.Current.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return $"Validated entry '{_plan.Candidate.Title}' in scope '{_plan.Candidate.Scope}': "
+            + $"{_plan.Changes.Count} payload field change(s) against {baseDescription}. "
+            + "Saving appends a new version.";
+    }
+}

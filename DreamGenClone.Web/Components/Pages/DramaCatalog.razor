@@ -1,0 +1,147 @@
+@page "/drama/catalog"
+@page "/drama/catalog/{Kind}"
+@rendermode InteractiveServer
+
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@*
+    B-170 T-S2-53 / EDITORS-S2 section 2: the Drama catalog. The four groups are static data
+    (DramaCatalogGroups); the selected kind's entries are listed by the shared DramaCatalogBrowser, and every entry
+    opens the guided editor on DramaCatalogEntry. Nothing here displays a raw catalog id: kinds are shown by their
+    descriptor's display name and entries by the browser's title.
+*@
+
+<PageTitle>Drama catalog</PageTitle>
+
+<div class="container-fluid py-3 drama-catalog">
+    <h1 class="h4">Drama catalog</h1>
+    <p class="text-muted">
+        Every Drama catalog kind, grouped as Story, People, World, and Rules. Open an entry to edit it with the guided
+        editor; the five purpose-built kinds (storylets, arc recognizers, tendencies, character presets, and character
+        definitions) open their own screens.
+    </p>
+
+    <ul class="nav nav-tabs mb-3">
+        @foreach (var group in DramaCatalogGroups.All)
+        {
+            <li class="nav-item">
+                <a class="nav-link @(SelectedGroup == group ? "active" : string.Empty)"
+                   href="@DramaEditorRoutes.CatalogForKind(group.Kinds[0])">@group.Title</a>
+            </li>
+        }
+    </ul>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+
+    @if (SelectedGroup is not null)
+    {
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            @foreach (var groupKind in SelectedGroup.Kinds)
+            {
+                var groupDescriptor = DescriptorFor(groupKind);
+                <a class="btn btn-sm @(groupKind == Kind ? "btn-primary" : "btn-outline-primary")"
+                   href="@DramaEditorRoutes.CatalogForKind(groupKind)">@groupDescriptor.DisplayName</a>
+            }
+        </div>
+    }
+
+    @if (_descriptor is null)
+    {
+        <div class="row g-3">
+            @foreach (var group in DramaCatalogGroups.All)
+            {
+                <div class="col-12 col-lg-6">
+                    <div class="card h-100">
+                        <div class="card-header fw-semibold">@group.Title</div>
+                        <div class="list-group list-group-flush">
+                            @foreach (var groupKind in group.Kinds)
+                            {
+                                var groupDescriptor = DescriptorFor(groupKind);
+                                <a class="list-group-item list-group-item-action"
+                                   href="@DramaEditorRoutes.CatalogForKind(groupKind)">
+                                    <span class="fw-semibold">@groupDescriptor.DisplayName</span>
+                                    <span class="d-block small text-muted">@groupDescriptor.Description</span>
+                                </a>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="card mb-3">
+            <div class="card-header">
+                <span class="fw-semibold">@_descriptor.DisplayName</span>
+                <span class="small text-muted ms-2">@_descriptor.Description</span>
+            </div>
+            <div class="card-body">
+                <DramaCatalogBrowser Kind="@_descriptor.Kind" Scope="@Scope" />
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The kind to browse; empty shows the four groups and their kinds.</summary>
+    [Parameter]
+    public string? Kind { get; set; }
+
+    /// <summary>
+    /// The catalog scope the browser lists. The catalog page browses <c>Global</c>; a scenario's own entries are reached
+    /// from the scenario editor and the pickers that link to DramaCatalogEntry with a scope.
+    /// </summary>
+    public const string GlobalScope = "Global";
+
+    private const string Scope = GlobalScope;
+
+    private DramaKindDescriptor? _descriptor;
+    private DramaCatalogGroup? SelectedGroup { get; set; }
+
+    private string? _error;
+
+    protected override void OnParametersSet()
+    {
+        _error = null;
+        _descriptor = null;
+        SelectedGroup = null;
+
+        if (string.IsNullOrEmpty(Kind))
+        {
+            return;
+        }
+
+        if (!DramaKindDescriptors.TryGet(Kind, out var descriptor))
+        {
+            _error = $"Kind='{Kind}': no guided-editor descriptor is registered for this catalog kind.";
+            return;
+        }
+
+        if (!DramaCatalogGroups.ContainsKind(Kind))
+        {
+            _error = $"Kind='{Kind}' is not listed in a catalog group; the catalog page cannot show it.";
+            return;
+        }
+
+        _descriptor = descriptor;
+        SelectedGroup = DramaCatalogGroups.ForKind(Kind);
+    }
+
+    private static DramaKindDescriptor DescriptorFor(string kind)
+    {
+        if (DramaKindDescriptors.TryGet(kind, out var descriptor))
+        {
+            return descriptor;
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='{kind}': the catalog group names a kind with no guided-editor descriptor.");
+    }
+}

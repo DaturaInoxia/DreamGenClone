@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using DreamGenClone.Application.StoryAnalysis;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Web.Domain.RolePlay;
 using DreamGenClone.Web.Domain.Scenarios;
@@ -143,6 +144,54 @@ internal static class CanonicalCharacterAppearance
     }
 
     /// <summary>
+    /// The gender the scenario records for each IN-FRAME person, keyed by the brief's profile key, or null when the
+    /// scenario records none. The compile model is told to "state each person's gender explicitly", but the brief's
+    /// frozen cast carries no gender fact — so without this the caption guessed, and a kneeling woman beside a male
+    /// camera holder was written as a man (reported live 2026-11-06). The scenario character is the one owner of the
+    /// fact; an Unknown gender is omitted rather than guessed.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string>? GenderByProfileKey(
+        SceneImagePovProjection.Projection projection,
+        IReadOnlyList<Character>? characters)
+    {
+        if (characters is null || characters.Count == 0)
+        {
+            return null;
+        }
+
+        var byName = characters
+            .Where(character => !string.IsNullOrWhiteSpace(character.Name))
+            .GroupBy(character => character.Name!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var person in projection.InFrame)
+        {
+            if (string.IsNullOrWhiteSpace(person.Name) || string.IsNullOrWhiteSpace(person.ProfileKey))
+            {
+                continue;
+            }
+
+            if (!byName.TryGetValue(person.Name.Trim(), out var character))
+            {
+                continue;
+            }
+
+            var gender = CharacterGenderCatalog.NormalizeForCharacter(character.Gender);
+            if (string.Equals(gender, CharacterGenderCatalog.Female, StringComparison.OrdinalIgnoreCase))
+            {
+                result[person.ProfileKey] = "female";
+            }
+            else if (string.Equals(gender, CharacterGenderCatalog.Male, StringComparison.OrdinalIgnoreCase))
+            {
+                result[person.ProfileKey] = "male";
+            }
+        }
+
+        return result.Count == 0 ? null : result;
+    }
+
+    /// <summary>
     /// The fixed appearance text for each DEPICTED character, keyed by the frozen profile key, for the DETERMINISTIC
     /// appearance statement appended to the compiled caption.
     ///
@@ -154,6 +203,7 @@ internal static class CanonicalCharacterAppearance
     /// also stated, after the caption, the way the staging geometry and the camera are stated. This returns the same
     /// resolution <see cref="BuildBlock"/> uses (authored text, then the attribute block, then the description, then an
     /// operator override), keyed by profile key so the statement can name each person the way the staging block does.
+    /// A per-element owner (a face reference, a body reference, a character LoRA) removes only the half it supplies.
     /// </para>
     /// </summary>
     internal static IReadOnlyDictionary<string, string> ResolveByProfileKey(
@@ -161,7 +211,8 @@ internal static class CanonicalCharacterAppearance
         string pov,
         IReadOnlyList<Character>? characters,
         IReadOnlyDictionary<string, string>? appearanceOverrides,
-        IReadOnlyDictionary<string, string>? canonicalAppearance)
+        IReadOnlyDictionary<string, string>? canonicalAppearance,
+        IReadOnlyDictionary<string, string>? appearanceElementOverrides = null)
     {
         if (characters is null || characters.Count == 0)
         {
@@ -204,6 +255,33 @@ internal static class CanonicalCharacterAppearance
             }
 
             var character = ResolveCharacter(frozenCharacter, charactersById, charactersByName);
+
+            // B-166 D10 / D6: a per-element owner (a face reference, a body reference or a character LoRA) removes
+            // only the half it supplies. The deterministic statement below is appended AFTER the compile model, so it
+            // must obey the same ownership the compiler was given — otherwise a face the LoRA already carries is
+            // written out beside it (reported live 2026-11-06: a LoRA-linked character still had her full appearance
+            // in the prompt), and the image model is told two conflicting things about the same identity.
+            var faceRemoved = IsAppearanceElementRemoved(frozenCharacter, appearanceElementOverrides, "face");
+            var buildRemoved = IsAppearanceElementRemoved(frozenCharacter, appearanceElementOverrides, "build");
+            if (faceRemoved || buildRemoved)
+            {
+                var faceText = ResolveAppearanceElementText(frozenCharacter, appearanceElementOverrides, "face")
+                    ?? (faceRemoved ? null : PhysicalAttributesFormatter.FormatVisualFace(character?.PhysicalAttributes));
+                var buildText = ResolveAppearanceElementText(frozenCharacter, appearanceElementOverrides, "build")
+                    ?? (buildRemoved ? null : PhysicalAttributesFormatter.FormatVisualBody(character?.PhysicalAttributes));
+
+                if (string.IsNullOrWhiteSpace(faceText) && string.IsNullOrWhiteSpace(buildText))
+                {
+                    continue;
+                }
+
+                var owned = new List<string>(2);
+                if (!string.IsNullOrWhiteSpace(faceText)) owned.Add($"Face — {faceText}");
+                if (!string.IsNullOrWhiteSpace(buildText)) owned.Add($"Build — {buildText}");
+                result[frozenCharacter.ProfileKey] = string.Join("; ", owned);
+                continue;
+            }
+
             var appearance = ResolveCanonicalAppearance(frozenCharacter, canonicalAppearance) ?? string.Empty;
             if (string.IsNullOrWhiteSpace(appearance) && character is not null)
             {

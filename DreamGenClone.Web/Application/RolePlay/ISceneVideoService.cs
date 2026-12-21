@@ -84,6 +84,13 @@ public interface ISceneVideoService
     Task<SceneVideoRecord> EnqueueAsync(
         SceneVideoComposeRequest request, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Saves edited inputs back onto a STAGED composition (reopen → edit → save) without creating a second record or
+    /// job. Refused once the job is no longer staged, so a render that has started can never be rewritten.
+    /// </summary>
+    Task<SceneVideoRecord> UpdateStagedAsync(
+        SceneVideoComposeRequest request, CancellationToken cancellationToken = default);
+
     /// <summary>Starts a staged composition (the Queue tab's "Start now" on a staged job).</summary>
     Task<SceneVideoRecord> StartStagedAsync(string recordId, CancellationToken cancellationToken = default);
 

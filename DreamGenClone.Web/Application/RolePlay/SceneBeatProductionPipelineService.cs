@@ -144,7 +144,7 @@ public sealed class SceneBeatProductionPipelineService : ISceneBeatProductionPip
             throw new InvalidOperationException("A Beat Production Plan already exists. Use the explicit replace operation.");
 
         var analyzer = await _analyzerResolver.ResolveAsync(cancellationToken);
-        var snapshot = _snapshotBuilder.Build(catalogue, entry);
+        var snapshot = await _snapshotBuilder.BuildAsync(catalogue, entry, cancellationToken);
         var promptStopwatch = Stopwatch.StartNew();
         var messages = _contract.BuildMessages(snapshot);
         promptStopwatch.Stop();

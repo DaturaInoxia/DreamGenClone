@@ -104,9 +104,38 @@ public sealed class PonySceneImagePromptBuilder : IPonySceneImagePromptBuilder, 
         IReadOnlyList<Character>? characters = null,
         SceneImageBeat? selectedBeat = null,
         string? pov = null)
+        => BuildMessages(
+            session,
+            fullTurn,
+            scenarioState,
+            settings,
+            resolvedPolicy,
+            scenarioState.CurrentPhase,
+            excerptOverride,
+            refineInstruction,
+            characters,
+            selectedBeat,
+            pov);
+
+    /// <summary>
+    /// B-170 T-S2-42 / DATA-MODEL 9.3: the full-turn composition with the explicitness phase supplied by the
+    /// engine-neutral <c>ISceneImageNarrativeContext</c> port.
+    /// </summary>
+    public (string SystemPrompt, string UserPrompt) BuildMessages(
+        RolePlaySession session,
+        FullTurnContext fullTurn,
+        AdaptiveScenarioState scenarioState,
+        SceneImageStudioSettings settings,
+        ImageContentPolicy resolvedPolicy,
+        NarrativePhase explicitnessPhase,
+        string? excerptOverride,
+        string? refineInstruction,
+        IReadOnlyList<Character>? characters = null,
+        SceneImageBeat? selectedBeat = null,
+        string? pov = null)
     {
         var selected = fullTurn.SelectedInteraction;
-        var baseUser = BuildUserPrompt(session, selected, scenarioState, settings, resolvedPolicy, scenarioState.CurrentPhase, excerptOverride, refineInstruction, characters, selectedBeat, pov);
+        var baseUser = BuildUserPrompt(session, selected, scenarioState, settings, resolvedPolicy, explicitnessPhase, excerptOverride, refineInstruction, characters, selectedBeat, pov);
 
         // Append the full-turn context (sibling interactions + Narrative synthesis) so the
         // pre-processor has the complete scene, not just the selected actor's slice.
@@ -660,7 +689,8 @@ public sealed class PonySceneImagePromptBuilder : IPonySceneImagePromptBuilder, 
         sb.AppendLine(projection is { IsOmniscient: false }
             ? "PRODUCTION POV: a participant standing in the scene — that person IS the camera and is never in the picture."
             : $"PRODUCTION POV: {pov}");
-        sb.AppendLine(projection.ToPromptText());
+        sb.AppendLine(projection.ToPromptText(
+            CanonicalCharacterAppearance.GenderByProfileKey(projection, characters)));
         sb.AppendLine($"IMAGE SETTINGS: style={settings.Style}; size={settings.ImageSize}; aspect={settings.AspectRatio}; policy={policy}");
         sb.AppendLine($"EXPLICITNESS: {SceneImageExplicitnessWording.Directive(settings.Explicitness)}");
         if (!string.IsNullOrWhiteSpace(refineInstruction))

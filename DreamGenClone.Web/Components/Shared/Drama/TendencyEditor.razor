@@ -1,0 +1,558 @@
+@using System.Globalization
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors.Previews
+
+@*
+    B-170 T-S2-51 / EDITORS-S2 section 3.3: the purpose-built TendencyBundle screen. It composes the framework field
+    renderers (DramaField/DramaPicker for the recognizer list and the distinction note) and adds what the generic form
+    cannot: a weight slider per tag, the storylets each tag touches with links, and the engine's influence cap shown with
+    its source (A-20). A tendency biases selection; it never makes anything eligible.
+*@
+
+@inject IDramaCatalogStore Store
+@inject NavigationManager Navigation
+
+<div class="drama-tendency-editor">
+    @if (_loadError is not null && _model is null)
+    {
+        <div class="alert alert-danger">@_loadError</div>
+    }
+    else if (_model is null)
+    {
+        <div class="alert alert-info">Loading the tendency bundle...</div>
+    }
+    else
+    {
+        <div class="card mb-3 sticky-top" style="top: 0.75rem; z-index: 1020;">
+            <div class="card-body py-3">
+                <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
+                    <div>
+                        <h2 class="h5 mb-0">@_model.Descriptor.DisplayName</h2>
+                        <p class="small text-muted mb-0">@_layout.Intro</p>
+                        <p class="small text-muted mb-0">
+                            Scope @_model.Scope
+                            @if (_model.CurrentVersion is int version)
+                            {
+                                <span> · version @version</span>
+                            }
+                            else
+                            {
+                                <span> · new entry</span>
+                            }
+                        </p>
+                    </div>
+                    <div class="d-flex flex-column flex-sm-row gap-2">
+                        <button class="btn btn-success" type="button" @onclick="SaveAsync" disabled="@_saving">Save</button>
+                        <button class="btn btn-outline-primary" type="button" @onclick="ValidateEntry" disabled="@_saving">Validate</button>
+                        @if (!_model.IsNew)
+                        {
+                            <button class="btn btn-outline-danger" type="button" @onclick="RetireAsync" disabled="@_saving">Retire</button>
+                        }
+                        <a class="btn btn-outline-secondary" href="@DramaEditorRoutes.CatalogForKind(_model.Kind)">Back to catalog</a>
+                    </div>
+                </div>
+            </div>
+            @if (_error is not null)
+            {
+                <div class="alert alert-danger mb-0 rounded-0 border-start-0 border-end-0 py-2 small">@_error</div>
+            }
+            else if (_status is not null)
+            {
+                <div class="alert alert-success mb-0 rounded-0 border-start-0 border-end-0 py-2 small">@_status</div>
+            }
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header"><h3 class="h6 mb-0">Entry metadata</h3></div>
+            <div class="card-body">
+                @if (_model.IsNew)
+                {
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Entry id</label>
+                        <input type="text" class="form-control form-control-sm" value="@_model.EntryId" @onchange="OnEntryIdChanged" />
+                        <div class="form-text">The new entry's stable id. It cannot change after the first save.</div>
+                    </div>
+                }
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Title</label>
+                    <input type="text" class="form-control form-control-sm" value="@_model.Title" @onchange="OnTitleChanged" />
+                    <div class="form-text">The name shown in the catalog browser and in every picker that references this bundle.</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Description</label>
+                    <textarea class="form-control form-control-sm" rows="2" value="@_model.Description" @onchange="OnDescriptionChanged"></textarea>
+                    <div class="form-text">This tendency's runtime effect in plain words (I-17).</div>
+                </div>
+            </div>
+        </div>
+
+        @if (_catalogError is not null)
+        {
+            <div class="alert alert-warning py-2 small">@_catalogError</div>
+        }
+
+        @foreach (var card in _layout.Cards)
+        {
+            <details class="card mb-3" open="@(string.Equals(card.Id, PurposeBuiltCardIds.TagWeights, StringComparison.Ordinal))">
+                <summary class="card-header fw-semibold">@card.Title</summary>
+                <div class="card-body">
+                    <p class="small text-muted">@card.Help</p>
+
+                    @if (string.Equals(card.Id, PurposeBuiltCardIds.TagWeights, StringComparison.Ordinal))
+                    {
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Tag</th>
+                                    <th scope="col" style="min-width: 14rem;">Weight</th>
+                                    <th scope="col">Storylets this tag touches</th>
+                                    <th scope="col"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var index in _model.GetRowIndexes("tagWeights"))
+                                {
+                                    var rowPath = DramaFieldPath.Row("tagWeights", index);
+                                    var tag = _model.GetText(rowPath + ".tag");
+                                    var weightText = _model.GetNumberText(rowPath + ".weight");
+                                    <tr>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm" value="@tag"
+                                                   @onchange="@(args => OnTagChanged(index, args))" />
+                                            <div class="form-text">
+                                                Agenda roles: @AgendaRoles(tag)
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <input type="range" class="form-range" min="0" max="10" step="0.1"
+                                                   value="@weightText"
+                                                   @onchange="@(args => OnWeightChanged(index, args))" />
+                                            <div class="form-text">
+                                                Weight <span class="fw-semibold">@weightText</span> ·
+                                                1 leaves salience unchanged, 0 removes the bias.
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="fw-semibold">@StoryletCount(tag)</span>
+                                            @if (StoryletsFor(tag).Count > 0)
+                                            {
+                                                <ul class="list-unstyled small mb-0">
+                                                    @foreach (var storylet in StoryletsFor(tag))
+                                                    {
+                                                        <li>
+                                                            <a href="@DramaEditorRoutes.Entry(CatalogKinds.Storylet, storylet.EntryId)">@storylet.Title</a>
+                                                        </li>
+                                                    }
+                                                </ul>
+                                            }
+                                            else
+                                            {
+                                                <div class="form-text">No storylet in scope carries this tag yet.</div>
+                                            }
+                                        </td>
+                                        <td>
+                                            <button class="btn btn-sm btn-outline-danger" type="button"
+                                                    @onclick="@(() => RemoveTagWeight(index))">Remove</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        @if (_model.GetRowIndexes("tagWeights").Count == 0)
+                        {
+                            <p class="small text-muted">This tendency biases no tag yet. Add a tag weight to make it do something.</p>
+                        }
+                        <button class="btn btn-sm btn-outline-secondary" type="button" @onclick="AddTagWeight">+ Add tag weight</button>
+                    }
+                    else if (string.Equals(card.Id, PurposeBuiltCardIds.InfluenceCap, StringComparison.Ordinal))
+                    {
+                        @if (_engineCap is null)
+                        {
+                            <div class="alert alert-warning py-2 small mb-0">
+                                No active EngineSettings entry named '@PurposeBuiltCatalog.EngineEntryId' exists in scope
+                                @_model.Scope, so the session's tendency influence cap cannot be shown here
+                                (DRAMA-CFG-001). The tendency itself still saves; the cap is engine configuration.
+                            </div>
+                        }
+                        else
+                        {
+                            <dl class="row small mb-0">
+                                <dt class="col-sm-4">Tendency influence cap</dt>
+                                <dd class="col-sm-8">@_engineCap.Cap</dd>
+                                <dt class="col-sm-4">Source</dt>
+                                <dd class="col-sm-8">
+                                    EngineSettings entry '@PurposeBuiltCatalog.EngineEntryId', version
+                                    @_engineCap.Version, scope @_model.Scope (A-20).
+                                </dd>
+                                <dt class="col-sm-4">What the session chooses</dt>
+                                <dd class="col-sm-8">
+                                    How strongly tendencies apply, from 0 to this cap. A session may choose a lower
+                                    influence; it can never exceed the cap.
+                                </dd>
+                            </dl>
+                        }
+                    }
+                    else
+                    {
+                        @foreach (var field in PurposeBuiltEditors.GenericFields(_layout, card))
+                        {
+                            <DramaField Model="_model" Field="field" Path="@field.JsonPath" Scope="@_model.Scope" />
+                        }
+                    }
+                </div>
+            </details>
+        }
+
+        <details class="card mb-3">
+            <summary class="card-header fw-semibold">Read-only JSON</summary>
+            <div class="card-body">
+                <pre class="small mb-0" style="white-space: pre-wrap;">@_model.PayloadJson</pre>
+            </div>
+        </details>
+
+        @if (!_model.IsNew)
+        {
+            <VersionHistoryPanel Kind="@_model.Kind"
+                                 EntryId="@_model.EntryId"
+                                 Scope="@_model.Scope"
+                                 EntryVersion="@_model.CurrentVersion"
+                                 Reverted="OnEntryVersionChanged" />
+            <MarkdownImportExport Kind="@_model.Kind"
+                                  EntryId="@_model.EntryId"
+                                  Scope="@_model.Scope"
+                                  Imported="OnEntryVersionChanged" />
+        }
+
+        <div class="card mb-3">
+            <div class="card-header fw-semibold">Previews</div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    A preview runs against one chosen session snapshot; it never reads the live catalog or the clock.
+                </p>
+                @if (Snapshot is null)
+                {
+                    <div class="alert alert-info py-2 small mb-0">
+                        No session snapshot is selected, so the previews cannot run yet. Open this entry from a session's
+                        catalog preview to choose one.
+                    </div>
+                }
+                else if (_model.IsNew)
+                {
+                    <div class="alert alert-info py-2 small mb-0">
+                        Previews run against the saved entry. Save this new entry first, then reopen it to run them.
+                    </div>
+                }
+                else if (_model.Title.Length == 0)
+                {
+                    <div class="alert alert-info py-2 small mb-0">
+                        Give the entry a title first: every preview result is labelled with it, and Save requires one.
+                    </div>
+                }
+                else
+                {
+                    var wiring = PreviewWiring;
+                    <DramaPreviewPanel Snapshot="Snapshot"
+                                       Kind="@_model.Kind"
+                                       EntryId="@_model.EntryId"
+                                       EntryLabel="@wiring.EntryLabel"
+                                       Previews="wiring.Previews"
+                                       EditedEntry="wiring.EditedEntry"
+                                       ResolvedCel="wiring.ResolvedCel" />
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The entry to edit; empty starts a new entry from <see cref="TemplateEntryId"/>.</summary>
+    [Parameter]
+    public string? EntryId { get; set; }
+
+    /// <summary>The seeded template a new entry starts from.</summary>
+    [Parameter]
+    public string? TemplateEntryId { get; set; }
+
+    /// <summary>The scope for a new entry: Global, or Scenario:&lt;id&gt;. Existing entries keep their stored scope.</summary>
+    [Parameter]
+    public string Scope { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The session snapshot the previews run against. The host supplies it (a catalog editor opened from a session); it
+    /// is null when no session has been chosen and the editor then states the requirement instead of faking a snapshot.
+    /// </summary>
+    [Parameter]
+    public DramaPreviewSnapshot? Snapshot { get; set; }
+
+    private readonly PurposeBuiltEditorLayout _layout = PurposeBuiltEditors.Get(CatalogKinds.TendencyBundle);
+    private DramaEditorModel? _model;
+    private IReadOnlyList<StoryletChoice> _storylets = Array.Empty<StoryletChoice>();
+    private IReadOnlyList<TendencyChoice> _tendencies = Array.Empty<TendencyChoice>();
+    private IReadOnlyList<AgendaRole> _agendas = Array.Empty<AgendaRole>();
+    private EngineTendencyCap? _engineCap;
+    private string? _loadError;
+    private string? _catalogError;
+    private string? _error;
+    private string? _status;
+    private bool _saving;
+    private string? _loadedKey;
+
+    private PurposeBuiltPreviewWiring PreviewWiring => PurposeBuiltPreviews.For(_model
+        ?? throw new InvalidOperationException("The tendency editor has no model to preview."));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = EntryId + "\u0000" + TemplateEntryId + "\u0000" + Scope;
+        if (_model is not null && string.Equals(_loadedKey, key, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _loadedKey = key;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        _catalogError = null;
+        _error = null;
+        _status = null;
+        _storylets = Array.Empty<StoryletChoice>();
+        _tendencies = Array.Empty<TendencyChoice>();
+        _agendas = Array.Empty<AgendaRole>();
+        _engineCap = null;
+
+        try
+        {
+            _model = await PurposeBuiltCatalog.LoadModelAsync(
+                Store,
+                CatalogKinds.TendencyBundle,
+                EntryId,
+                TemplateEntryId,
+                Scope);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _loadError = ex.Message;
+            _model = null;
+            return;
+        }
+
+        try
+        {
+            _storylets = PurposeBuiltCatalog.Storylets(
+                await PurposeBuiltCatalog.ActiveAsync(Store, CatalogKinds.Storylet, _model.Scope));
+            _tendencies = PurposeBuiltCatalog.Tendencies(
+                await PurposeBuiltCatalog.ActiveAsync(Store, CatalogKinds.TendencyBundle, _model.Scope));
+            _agendas = PurposeBuiltCatalog.AgendaRoles(
+                await PurposeBuiltCatalog.ActiveAsync(Store, CatalogKinds.RoleDefinition, _model.Scope));
+            _engineCap = PurposeBuiltCatalog.EngineCap(
+                await PurposeBuiltCatalog.ActiveAsync(Store, CatalogKinds.EngineSettings, _model.Scope));
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _catalogError = ex.Message;
+        }
+    }
+
+    private string AgendaRoles(string tag)
+    {
+        foreach (var term in PurposeBuiltCatalog.TagTerms(new[] { tag }, _storylets, _tendencies, _agendas))
+        {
+            if (term.AgendaRoles.Count == 0)
+            {
+                return "none";
+            }
+
+            return string.Join(", ", term.AgendaRoles);
+        }
+
+        return "none";
+    }
+
+    private int StoryletCount(string tag) => StoryletsFor(tag).Count;
+
+    private IReadOnlyList<TaggedStorylet> StoryletsFor(string tag)
+    {
+        if (tag.Length == 0)
+        {
+            return Array.Empty<TaggedStorylet>();
+        }
+
+        return PurposeBuiltCatalog.TagTerms(new[] { tag }, _storylets, _tendencies, _agendas)[0].Storylets;
+    }
+
+    private void ValidateEntry()
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        _error = null;
+        _status = null;
+        try
+        {
+            _model.Validate();
+            _status = "Validation passed.";
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            var saved = await _model.SaveAsync(Store);
+            _status = $"Saved '{saved.Title}' as version {saved.Version}.";
+            if (EntryId is null || EntryId.Length == 0)
+            {
+                Navigation.NavigateTo(DramaEditorRoutes.Entry(saved.Kind, saved.EntryId));
+            }
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task RetireAsync()
+    {
+        if (_model is null || _model.IsNew)
+        {
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            var retired = await Store.RetireAsync(_model.Kind, _model.EntryId);
+            _status = $"Retired '{retired.Title}' as version {retired.Version}.";
+            await LoadAsync();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void OnEntryIdChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _model.EntryId = value is null ? string.Empty : value.Trim();
+    }
+
+    private void OnTitleChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _model.Title = value is null ? string.Empty : value;
+    }
+
+    private void OnDescriptionChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _model.Description = value is null ? string.Empty : value;
+    }
+
+    private void OnTagChanged(int index, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _model.SetText(DramaFieldPath.Child("tagWeights", index, "tag"), value is null ? string.Empty : value.Trim());
+    }
+
+    private void OnWeightChanged(int index, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var text = args.Value?.ToString();
+        if (text is null || text.Trim().Length == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{CatalogKinds.TendencyBundle}', Field='tagWeights[{index}].weight': the slider produced no value.");
+        }
+
+        if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var weight))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{CatalogKinds.TendencyBundle}', Field='tagWeights[{index}].weight': '{text}' is not a number.");
+        }
+
+        _model.SetNumber(DramaFieldPath.Child("tagWeights", index, "weight"), weight);
+    }
+
+    private void AddTagWeight()
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        // The new row starts blank on purpose: the operator types the tag and its weight, so no multiplier is invented
+        // here (a literal weight would silently become the tendency's bias).
+        _model.AddRow("tagWeights");
+    }
+
+    private void RemoveTagWeight(int index)
+    {
+        if (_model is not null)
+        {
+            _model.RemoveRow("tagWeights", index);
+        }
+    }
+
+    // A revert or an import wrote a new version; reload so the header and fields show it as current.
+    private async Task OnEntryVersionChanged(DramaCatalogEntry entry)
+    {
+        await LoadAsync();
+    }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "shed-hose-alone",
+  "title": "Shed - coiling the hose",
+  "actors": "1M",
+  "closeup": false,
+  "userInput": "Shed - coiling the hose",
+  "expected": "Vivid color photograph of one adult man coiling a garden hose around his elbow beside the shed door. The setting is a maintenance shed with a wooden door, tools and a gravel apron. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level, the shed door and tools behind him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man coiling a garden hose around his elbow beside the shed door. The setting is a maintenance shed with a wooden door, tools and a gravel apron. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level, the shed door and tools behind him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man coiling a garden hose around his elbow beside the shed door. The setting is a maintenance shed with a wooden door, tools and a gravel apron. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level, the shed door and tools behind him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63021,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

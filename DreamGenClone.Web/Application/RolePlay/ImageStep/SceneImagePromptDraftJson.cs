@@ -20,7 +20,9 @@ public sealed record SceneImagePromptDraft(
     ScenePromptOverrides? Overrides = null,
     SceneImageExplicitness Explicitness = SceneImageExplicitness.Explicit,
     CameraHolderPartsMode CameraHolderParts = CameraHolderPartsMode.None,
-    string? CameraHolderPartsText = null);
+    string? CameraHolderPartsText = null,
+    string? FinalPrompt = null,
+    SceneImagePromptStyle? FinalPromptStyle = null);
 
 /// <summary>
 /// Reads and writes <see cref="SceneImagePromptDraft"/> on its production group.
@@ -46,20 +48,32 @@ public static class SceneImagePromptDraftJson
         ScenePromptOverrides? overrides = null,
         SceneImageExplicitness explicitness = SceneImageExplicitness.Explicit,
         CameraHolderPartsMode cameraHolderParts = CameraHolderPartsMode.None,
-        string? cameraHolderPartsText = null)
+        string? cameraHolderPartsText = null,
+        string? finalPrompt = null,
+        SceneImagePromptStyle? finalPromptStyle = null)
     {
         var intent = userIntent?.Trim() ?? string.Empty;
+        var final = finalPrompt?.Trim();
         if (source == SceneImagePromptSource.Scene
             && intent.Length == 0
             && overrides is null
             && explicitness == SceneImageExplicitness.Explicit
-            && cameraHolderParts == CameraHolderPartsMode.None)
+            && cameraHolderParts == CameraHolderPartsMode.None
+            && string.IsNullOrWhiteSpace(final))
         {
             return null;
         }
 
         return JsonSerializer.Serialize(
-            new SceneImagePromptDraft(source, intent, overrides, explicitness, cameraHolderParts, cameraHolderPartsText),
+            new SceneImagePromptDraft(
+                source,
+                intent,
+                overrides,
+                explicitness,
+                cameraHolderParts,
+                cameraHolderPartsText,
+                string.IsNullOrWhiteSpace(final) ? null : final,
+                string.IsNullOrWhiteSpace(final) ? null : finalPromptStyle),
             Options);
     }
 
@@ -108,6 +122,13 @@ public static class SceneImagePromptDraftJson
             throw new InvalidOperationException(
                 $"The prompt draft recorded on production group '{productionGroupId}' names camera-holder parts mode " +
                 $"'{draft.CameraHolderParts}', which is not a known mode.");
+        }
+
+        if (draft.FinalPromptStyle is { } finalStyle && !Enum.IsDefined(finalStyle))
+        {
+            throw new InvalidOperationException(
+                $"The prompt draft recorded on production group '{productionGroupId}' names final-prompt style " +
+                $"'{finalStyle}', which is not a known prompt style.");
         }
 
         return draft with { UserIntent = draft.UserIntent ?? string.Empty };

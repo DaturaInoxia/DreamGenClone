@@ -136,8 +136,9 @@ public sealed class ImageStepBlueprintTests
     }
 
     /// <summary>
-    /// Batching is host data, and the default is load-bearing in BOTH directions: the LoRA studio forbids a sweep
-    /// ("the training set is judged frame by frame"), while the character pose library IS one.
+    /// Batching is host data, and the default is load-bearing in BOTH directions: a LoRA cell is one render per
+    /// submit (the workspace queues candidate attempts around it, but the step itself never sweeps), while the
+    /// character pose library IS one.
     /// </summary>
     [Fact]
     public void AllowsBatch_DefaultsToFalse()
@@ -147,5 +148,38 @@ public sealed class ImageStepBlueprintTests
             ImageStepPersistenceKind.LoraCellAttempt);
 
         Assert.False(blueprint.AllowsBatch);
+    }
+
+    /// <summary>
+    /// A declared size menu is the operator's canvas choice — the ONE composer renders it — so it is validated where it is
+    /// declared. An entry that is not a canvas would become a render the sampler refuses, and one that repeats a canvas
+    /// would make the select ambiguous; both are refused here instead of on screen.
+    /// </summary>
+    [Fact]
+    public void Validate_SizeMenuEntryThatIsNotACanvas_Throws()
+    {
+        var blueprint = new ImageStepBlueprint(
+            ImageStepKind.Compose, "Composition", ImageStepSourceMode.None, [FaceSlot()],
+            ImageStepPersistenceKind.SceneImage,
+            ImageSizeChoices: [new ImageSizeDefaults.ProductionSize("tall-ish", "Tall")]);
+
+        var exception = Assert.Throws<InvalidOperationException>(blueprint.Validate);
+        Assert.Contains("not a canvas", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_SizeMenuThatRepeatsACanvas_Throws()
+    {
+        var blueprint = new ImageStepBlueprint(
+            ImageStepKind.Compose, "Composition", ImageStepSourceMode.None, [FaceSlot()],
+            ImageStepPersistenceKind.SceneImage,
+            ImageSizeChoices:
+            [
+                new ImageSizeDefaults.ProductionSize("1024x1024", "Square"),
+                new ImageSizeDefaults.ProductionSize("1024x1024", "Square, again")
+            ]);
+
+        var exception = Assert.Throws<InvalidOperationException>(blueprint.Validate);
+        Assert.Contains("more than once", exception.Message, StringComparison.Ordinal);
     }
 }

@@ -151,6 +151,15 @@ public sealed record SceneDirection
     public DeepeningPolicy Deepening { get; init; } = DeepeningPolicy.None;
     public NarrativeGranularity Granularity { get; init; } = NarrativeGranularity.Meso;
 
+    /// <summary>
+    /// Explicit turn budget for the current moment (debug 088). Null = derive from Span/BeatScope
+    /// via <see cref="SpanTurnBudget"/>. Set only by the continuation-settings override.
+    /// </summary>
+    public int? TurnBudget { get; init; }
+
+    /// <summary>Effective turn budget: an explicitly configured budget wins; otherwise the Span mapping (Moment=1, Scene=3, ExtendedArc=5).</summary>
+    public int EffectiveTurnBudget => TurnBudget.HasValue ? TurnBudget.Value : SpanTurnBudget(Span);
+
     // ── B-089: derived Tempo / Span (single source of truth = the raw fields) ──
     // The prompt renders these two, not the raw trio. Derived so the resolver and the
     // raw fields stay the source of truth and the prompt/engine never diverge.

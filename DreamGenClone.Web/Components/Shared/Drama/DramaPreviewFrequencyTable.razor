@@ -1,0 +1,46 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors.Previews
+
+@*
+    B-170 T-S2-48: one frequency table of a headless what-if side (situations over the batch's steps, or basins over its
+    runs). Each row shows a label (a storylet or basin title, never a raw id), a count, and a share.
+*@
+<p class="small fw-semibold mb-1 mt-2">@Title</p>
+@if (Rows.Count == 0)
+{
+    <p class="small text-muted mb-0">None in this batch.</p>
+}
+else
+{
+    <table class="table table-sm small mb-0">
+        <thead>
+            <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Count</th>
+                <th scope="col">Share</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Rows)
+            {
+                <tr>
+                    <td>@row.Label</td>
+                    <td>@row.Count</td>
+                    <td>@Percent(row.Share)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    /// <summary>The table's heading: "Situations" or "Basins".</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = null!;
+
+    /// <summary>The rows, already sorted by frequency.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<DramaPreviewFrequency> Rows { get; set; } = null!;
+
+    private static string Percent(decimal share)
+        => (share * 100m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+}

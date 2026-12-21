@@ -1,6 +1,6 @@
 # Campground World Placement
 
-**Status:** imported as B-169 plan `campground.world` version 1, 2026-11-03. The map below is the authoring source; the structured sheet is [`campground-world.json`](campground-world.json).
+**Status:** imported as B-169 plan `campground.world` version 2 (trailhead room renamed), 2026-11-03. The map below is the authoring source; the structured sheet is [`campground-world.json`](campground-world.json).
 
 **Structured data:** [`campground-world.json`](campground-world.json)
 
@@ -13,7 +13,7 @@
                                       |
              [ TRAIL LOOP — 60 min around the campground ]
             /                                                \
-   [ BEACH — west ] ---- same path, 10 min from trailers ---- [ SHOWER — center ] ---- 5 min ---- [ HIKING TRAILHEAD / OLDER BATHS ]
+   [ BEACH — west ] ---- same path, 10 min from trailers ---- [ SHOWER — center ] ---- 5 min ---- [ HIKING TRAILHEAD / OLDER BATHROOM ]
             \                                                /
              \---- beach path to hiking, part of the loop --/
                                       |
@@ -33,7 +33,7 @@
 - **Shower:** campground center; the existing Communal Shower Building with Shower Room 4 and Sink Room.
 - **Fire pit and activity area:** just west/left of the shower, close, same side clearing; visible from the shower, screened from the trailers by trees.
 - **Beach:** west; 10 minutes from the trailers on the same path that passes the shower (about 7 minutes from the shower).
-- **Hiking trailhead:** east; 5 minutes from the shower; the Older Bathrooms building is separate at the trailhead.
+- **Hiking trailhead:** east; 5 minutes from the shower; the Older Bathroom building is separate at the trailhead.
 - **Trail loop:** 60 minutes around the campground; the rest area is halfway, 30 minutes; the beach path and hiking path are both parts of the loop.
 - **Campground entrance:** out of scope for this map.
 
@@ -44,7 +44,7 @@
 | Trailer clearing | Shower | 3 minutes, camp road; other sites along the way |
 | Trailer clearing | Beach | 10 minutes, same path via the shower |
 | Shower | Beach | about 7 minutes, same path |
-| Shower | Hiking trailhead / Older Bathrooms | 5 minutes, right/east |
+| Shower | Hiking trailhead / Older Bathroom | 5 minutes, right/east |
 | Trailhead | Rest area | 30 minutes — halfway around the 60-minute loop |
 | Beach | Hiking trailhead | part of the trail loop |
 | Trailers | Shed | behind the trailers, off property |
@@ -61,7 +61,7 @@
 | Activity Area | West/side of shower, beside fire pit | 211 |
 | The Beach | West, 10 min from trailers | 211 |
 | Beach Change Rooms | SubSpace under The Beach, at the woods edge | 175 |
-| Hiking Trailhead / Older Bathrooms | East, 5 min from shower | 177 |
+| Hiking Trailhead / Older Bathroom | East, 5 min from shower | 187 |
 | Hiking Trails — Secluded Rest Shelter | Halfway around the 60-min loop | 13 |
 | Other trailer sites | Along the camp road | — |
 | Campground entrance | Out of scope | — |
@@ -83,7 +83,7 @@ Both are new top-level Locations under **Trailer Park**, west/left of the shower
 
 ## B-169 status
 
-Imported as `campground.world`, version 1:
+Imported as `campground.world`, version 2:
 
 - 10 rooms, 48 anchors, 12 vantages, 8 paths, 2 exterior zones.
 - `validate-layout`: VALID, with 12 `vantage-partial` warnings.

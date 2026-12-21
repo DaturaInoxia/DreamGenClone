@@ -1,6 +1,8 @@
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Domain.Templates;
 using DreamGenClone.Web.Application.RolePlay;
+using DreamGenClone.Web.Application.RolePlay.ImageStep;
+using DreamGenClone.Web.Application.RolePlay.Models;
 using DreamGenClone.Web.Domain.Scenarios;
 
 namespace DreamGenClone.Tests.RolePlay;
@@ -66,6 +68,83 @@ public sealed class CanonicalCharacterAppearanceSplitTests
             });
 
         Assert.DoesNotContain("Becky:", block, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The DETERMINISTIC appearance statement appended after the caption must obey the same ownership as the block the
+    /// compiler reads. It used to ignore element overrides, so a face reference (and later a character LoRA) was
+    /// supplied by the image AND written out in the prompt beside it (reported live 2026-11-06).
+    /// </summary>
+    [Fact]
+    public void ResolveByProfileKey_WithTheFaceSupplied_ReturnsOnlyTheBuild()
+    {
+        var resolved = CanonicalCharacterAppearance.ResolveByProfileKey(
+            Brief(), SceneImagePovFramer.Omniscient, Characters(), appearanceOverrides: null,
+            canonicalAppearance: null,
+            appearanceElementOverrides: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["c0|face"] = string.Empty
+            });
+
+        var appearance = Assert.Single(resolved).Value;
+
+        Assert.DoesNotContain("Hair", appearance, StringComparison.Ordinal);
+        Assert.DoesNotContain("Iris", appearance, StringComparison.Ordinal);
+        Assert.Contains("Build —", appearance, StringComparison.Ordinal);
+        Assert.Contains("Physique", appearance, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ResolveByProfileKey_WithBothSupplied_DropsTheCharacter()
+    {
+        var resolved = CanonicalCharacterAppearance.ResolveByProfileKey(
+            Brief(), SceneImagePovFramer.Omniscient, Characters(), appearanceOverrides: null,
+            canonicalAppearance: null,
+            appearanceElementOverrides: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["c0|face"] = string.Empty,
+                ["c0|build"] = string.Empty
+            });
+
+        Assert.Empty(resolved);
+    }
+
+    /// <summary>
+    /// The live shape of the defect: an identity-pack FACE binding on the participant key. Both the block the compiler
+    /// reads and the deterministic statement appended after it must stop describing the face — the prompt input shows
+    /// that element as "supplied by reference", so writing its traits into the prompt is describing something the
+    /// request removed (reported live 2026-11-06).
+    /// </summary>
+    [Fact]
+    public void AnIdentityPackFaceBinding_RemovesTheFaceFromBothAppearanceCarriers()
+    {
+        var binding = new ReferenceApplicationSelection
+        {
+            ElementKey = "Identity",
+            Kind = nameof(ImageStepSlotKind.Face),
+            ActorKey = "p0",
+            Strategy = ReferenceStrategyResolver.IdentityNativeMultiReference,
+            IdentityPackId = "pack-becky",
+            ReferenceAssetId = "asset-front"
+        };
+
+        var overrides = ReferenceBindingPromptRemoval.Merge(null, [binding]);
+        var payload = ScenePromptOverridesApplier.Apply(Brief(), overrides);
+
+        var block = CanonicalCharacterAppearance.BuildBlock(
+            payload.Brief, SceneImagePovFramer.Omniscient, Characters(), payload.AppearanceOverrides,
+            canonicalAppearance: null, payload.AppearanceElementOverrides);
+        Assert.DoesNotContain("Hair", block, StringComparison.Ordinal);
+        Assert.DoesNotContain("Iris", block, StringComparison.Ordinal);
+        Assert.Contains("BUILD:", block, StringComparison.Ordinal);
+
+        var statement = CanonicalCharacterAppearance.ResolveByProfileKey(
+            payload.Brief, SceneImagePovFramer.Omniscient, Characters(), payload.AppearanceOverrides,
+            canonicalAppearance: null, payload.AppearanceElementOverrides);
+        var appearance = Assert.Single(statement).Value;
+        Assert.DoesNotContain("Hair", appearance, StringComparison.Ordinal);
+        Assert.DoesNotContain("Iris", appearance, StringComparison.Ordinal);
+        Assert.Contains("Physique", appearance, StringComparison.Ordinal);
     }
 
     private static IReadOnlyList<Character> Characters() =>

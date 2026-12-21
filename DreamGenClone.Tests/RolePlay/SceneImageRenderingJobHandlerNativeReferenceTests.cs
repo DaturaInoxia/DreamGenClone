@@ -22,6 +22,50 @@ namespace DreamGenClone.Tests.RolePlay;
 /// </summary>
 public sealed class SceneImageRenderingJobHandlerNativeReferenceTests
 {
+    /// <summary>
+    /// A seed the caller PINNED is the one the sampler receives AND the one the row records, so the image card's reload
+    /// can put it back into the composer's Seed box.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_APinnedSeedIsSentAndRecordedOnTheImageRow()
+    {
+        await using var fixture = new Fixture();
+        var image = fixture.NewImage();
+        image.RenderMode = SceneImageRenderMode.PromptOnly;
+        image.SettingsJson = """{"Seed":424242}""";
+        await fixture.Repository.InsertImageAsync(image);
+
+        var handler = fixture.CreateHandler(new RecordingReferenceClient());
+        await handler.HandleAsync(fixture.JobFor(image), CancellationToken.None);
+
+        Assert.Equal(424242, Assert.Single(fixture.PromptOnlyClient.Seeds));
+        var stored = await fixture.Repository.GetImageAsync(image.Id);
+        Assert.Equal(424242, stored!.Seed);
+    }
+
+    /// <summary>
+    /// A BLANK seed is drawn ONCE by the handler, not inside the client, so the number the sampler used is knowable and
+    /// can be recorded. Drawing it inside the workflow builder is what made every unpinned render unreproducible.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_ABlankSeedIsDrawnOnceAndRecordedSoTheImageCanBeReproduced()
+    {
+        await using var fixture = new Fixture();
+        var image = fixture.NewImage();
+        image.RenderMode = SceneImageRenderMode.PromptOnly;
+        image.SettingsJson = "{}";
+        await fixture.Repository.InsertImageAsync(image);
+
+        var handler = fixture.CreateHandler(new RecordingReferenceClient());
+        await handler.HandleAsync(fixture.JobFor(image), CancellationToken.None);
+
+        var sent = Assert.Single(fixture.PromptOnlyClient.Seeds);
+        Assert.NotNull(sent);
+        Assert.True(sent >= 0);
+        var stored = await fixture.Repository.GetImageAsync(image.Id);
+        Assert.Equal(sent, stored!.Seed);
+    }
+
     [Fact]
     public async Task HandleAsync_NativeReferenceWithoutAnyReferences_FailsFastAndNeverCallsAPromptOnlyClient()
     {
@@ -328,13 +372,53 @@ public sealed class SceneImageRenderingJobHandlerNativeReferenceTests
     }
 
     /// <summary>
+    /// The operator's edited "Prompt sent to the model" already carries the reference and camera blocks. The render
+    /// sends it exactly, without appending them a second time (B-166 follow-up, 2026-11-06).
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_WithAnEditedFinalPrompt_SendsItVerbatimWithoutAppendingTheBlocks()
+    {
+        await using var fixture = new Fixture();
+        var image = fixture.NewImage();
+        const string final =
+            "FINAL PROMPT. REFERENCE IMAGES — AUTHORITATIVE: <image1> is the FACE reference, <image2> is the BODY "
+            + "reference. CAMERA — AUTHORITATIVE: the picture is taken from eye level.";
+        image.PromptSnapshot = final;
+        image.SettingsJson = """{"promptIsFinal":true}""";
+        image.AppliedReferenceBindingsJson = """
+            [
+              {"elementKey":"Identity","kind":"Face","actorKey":"becky","source":"IdentityPackAsset",
+               "strategy":"NativeMultiReference","identityPackId":"pack-1","referenceAssetId":"face-1","ordinal":1,
+               "referenceLabel":"Front"},
+              {"elementKey":"Body","kind":"Body","actorKey":"becky","source":"IdentityPackAsset",
+               "strategy":"NativeMultiReference","identityPackId":"pack-1","referenceAssetId":"body-1","ordinal":2,
+               "referenceLabel":"Front · Unclothed"}
+            ]
+            """;
+        await fixture.Repository.InsertImageAsync(image);
+        var referenceClient = new RecordingReferenceClient();
+        var (pack, face, body) = ApprovedPackFaceAndBody();
+
+        var handler = fixture.CreatePackBindingHandler(
+            referenceClient, new StubReferenceStrategies(native: true), pack, face, body,
+            new PathKeyedIdentityStorage());
+
+        await handler.HandleAsync(fixture.JobFor(image), CancellationToken.None);
+
+        var request = Assert.Single(referenceClient.Requests);
+        Assert.Equal(final, request.PositivePrompt);
+        Assert.Equal(
+            1,
+            request.PositivePrompt.Split("REFERENCE IMAGES — AUTHORITATIVE", StringSplitOptions.None).Length - 1);
+    }
+
+    /// <summary>
     /// ONE reference is the opposite case and must stay untagged: Qwen's rule is explicit that a single-image input
     /// uses no tags, and every single-reference render the app has ever produced was working that way.
     /// </summary>
     [Fact]
     public async Task HandleAsync_OneBoundReference_LeavesThePromptUntagged()
-    {
-        await using var fixture = new Fixture();
+    {        await using var fixture = new Fixture();
         var image = fixture.NewImage();
         image.AppliedReferenceBindingsJson = """
             [
@@ -604,6 +688,8 @@ public sealed class SceneImageRenderingJobHandlerNativeReferenceTests
         public Task<IReadOnlyList<SceneAsset>> ListAsync(CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
+        public Task<SceneAsset?> GetCharacterPosesContainerAsync(string characterProfileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<SceneAsset>> ListByPackAsync(string identityPackId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
@@ -634,7 +720,7 @@ public sealed class SceneImageRenderingJobHandlerNativeReferenceTests
         public Task<SceneAssetImage> SetImageDisplayNameAsync(string imageId, string displayName, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<SceneAssetImage>> SearchImagesByTagAsync(string tagQuery, int maxResults = 200, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<SceneAssetImage>> SearchImagesByTagAsync(IReadOnlyList<string> tagTerms, int maxResults = 200, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task DeleteImageAsync(string imageId, CancellationToken cancellationToken = default)
@@ -922,6 +1008,10 @@ public sealed class SceneImageRenderingJobHandlerNativeReferenceTests
     {
         public int Calls { get; private set; }
 
+        /// <summary>The seeds the handler submitted, in call order. Null would be the old "draw it inside the client"
+        /// behaviour, which left the number unknowable and therefore unrecordable.</summary>
+        public List<long?> Seeds { get; } = [];
+
         public Task<byte[]?> GenerateAsync(
             ResolvedImageModel model,
             string prompt,
@@ -932,6 +1022,7 @@ public sealed class SceneImageRenderingJobHandlerNativeReferenceTests
             SceneImageGenerationOptions? options = null)
         {
             Calls++;
+            Seeds.Add(seed);
             return Task.FromResult<byte[]?>([1, 2, 3]);
         }
 

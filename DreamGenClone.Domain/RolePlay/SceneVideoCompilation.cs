@@ -131,7 +131,7 @@ public sealed record SceneVideoCompilationInput(
 /// and never stop the operator queueing: an unrenderable document is a bug, while a thin description is a choice.
 /// </para>
 /// </summary>
-/// <param name="RuleId">Stable rule id (R01..R33).</param>
+/// <param name="RuleId">Stable rule id (R01..R34).</param>
 /// <param name="Section">The document section the rule governs.</param>
 /// <param name="Passed">Whether the rule is satisfied.</param>
 /// <param name="IsAdvisory">True when a failure is a quality target rather than a blocker.</param>

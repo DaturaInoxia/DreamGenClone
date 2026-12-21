@@ -147,7 +147,76 @@ public sealed class PoseMetadataPromptTests
         Assert.Equal(SceneImageReferenceBodyState.Unclothed, plan.BodyState);
     }
 
+    [Theory]
+    [InlineData(PoseFaceAngle.Front, SceneImageReferenceFaceView.Front)]
+    [InlineData(PoseFaceAngle.ThreeQuarterLeft, SceneImageReferenceFaceView.ThreeQuarterLeft)]
+    [InlineData(PoseFaceAngle.ThreeQuarterRight, SceneImageReferenceFaceView.ThreeQuarterRight)]
+    [InlineData(PoseFaceAngle.ProfileLeft, SceneImageReferenceFaceView.ProfileLeft)]
+    [InlineData(PoseFaceAngle.ProfileRight, SceneImageReferenceFaceView.ProfileRight)]
+    public void TheFaceAngleDecidesTheFaceReference_EvenAgainstTheBody(
+        PoseFaceAngle faceAngle, SceneImageReferenceFaceView face)
+    {
+        // A front-facing BODY with the head turned three-quarters is exactly the case the separate field exists
+        // for: the body reference follows the direction, the face reference follows the face angle.
+        var plan = PoseMetadataPrompt.ReferencePlan(
+            Metadata(PoseStance.Standing, PoseFacingDirection.Front, PoseCameraAngle.EyeLevel,
+                PoseContentRating.Nsfw, faceAngle));
+
+        Assert.Equal(face, plan.FaceView);
+        Assert.Equal(SceneImageReferenceBodyView.Front, plan.BodyView);
+    }
+
+    [Fact]
+    public void AnUndeclaredFaceAngleFollowsTheBody()
+    {
+        // "Not declared" means the face follows the body — the rule every pose is given at creation and in the
+        // backfill, so an undeclared angle means exactly what it meant before the field existed.
+        var plan = PoseMetadataPrompt.ReferencePlan(
+            Metadata(PoseStance.Standing, PoseFacingDirection.ThreeQuarterLeft, PoseCameraAngle.EyeLevel,
+                PoseContentRating.Nsfw, PoseFaceAngle.Unknown));
+
+        Assert.Equal(SceneImageReferenceFaceView.ThreeQuarterLeft, plan.FaceView);
+        Assert.Equal(SceneImageReferenceBodyView.ThreeQuarterLeft, plan.BodyView);
+    }
+
+    [Fact]
+    public void ABackPoseWithADeclaredFaceAngleResolvesThatFace()
+    {
+        // A back view whose head is turned enough to show a profile is exactly why the face angle is its own field:
+        // the operator declared it, so the face reference is sent — the declaration wins over the body's direction.
+        var plan = PoseMetadataPrompt.ReferencePlan(
+            Metadata(PoseStance.Lying, PoseFacingDirection.Back, PoseCameraAngle.EyeLevel,
+                PoseContentRating.Nsfw, PoseFaceAngle.ProfileRight));
+
+        Assert.Equal(SceneImageReferenceFaceView.ProfileRight, plan.FaceView);
+        Assert.Equal(SceneImageReferenceBodyView.Back, plan.BodyView);
+        Assert.Contains("Profile Right face", plan.Rationale, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABackPoseWithAnUndeclaredFaceAngleShowsNoFace()
+    {
+        // "Not declared" on a back pose means the face follows the body — and a back view's face is no face at all.
+        var plan = PoseMetadataPrompt.ReferencePlan(
+            Metadata(PoseStance.Lying, PoseFacingDirection.Back, PoseCameraAngle.EyeLevel,
+                PoseContentRating.Nsfw, PoseFaceAngle.Unknown));
+
+        Assert.Null(plan.FaceView);
+        Assert.Equal(SceneImageReferenceBodyView.Back, plan.BodyView);
+    }
+
+    [Fact]
+    public void ThePlanNamesTheFaceAngleItResolved()
+    {
+        var plan = PoseMetadataPrompt.ReferencePlan(
+            Metadata(PoseStance.Standing, PoseFacingDirection.Front, PoseCameraAngle.EyeLevel,
+                PoseContentRating.Nsfw, PoseFaceAngle.ProfileLeft));
+
+        Assert.Contains("Profile Left face", plan.Rationale, StringComparison.Ordinal);
+    }
+
     private static PoseMetadata Metadata(
-        PoseStance stance, PoseFacingDirection direction, PoseCameraAngle camera, PoseContentRating rating) =>
-        new(stance, direction, camera, rating, Prompt: string.Empty);
+        PoseStance stance, PoseFacingDirection direction, PoseCameraAngle camera, PoseContentRating rating,
+        PoseFaceAngle faceAngle = PoseFaceAngle.Unknown) =>
+        new(stance, direction, camera, rating, Prompt: string.Empty, FaceAngle: faceAngle);
 }

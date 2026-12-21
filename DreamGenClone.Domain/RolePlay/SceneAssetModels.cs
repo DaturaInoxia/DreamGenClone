@@ -1,4 +1,4 @@
-using DreamGenClone.Domain.RolePlay;
+﻿using DreamGenClone.Domain.RolePlay;
 
 namespace DreamGenClone.Domain.RolePlay;
 
@@ -21,7 +21,14 @@ public enum SceneAssetKind
     ProfilePackFace = 5,
 
     /// <summary>An explicitly promoted approved production frame. The source file is shared.</summary>
-    PromotedApprovedFrame = 6
+    PromotedApprovedFrame = 6,
+
+    /// <summary>
+    /// A COPY of another container's image, imported into this one (B-197). The copy is a new row and a new file Ã¢â‚¬â€
+    /// independent of the source container's lifetime Ã¢â‚¬â€ and carries the source image's id in
+    /// <c>ImportedFromImageId</c>, which is also what makes a re-import skip it.
+    /// </summary>
+    Imported = 7
 }
 
 /// <summary>Async generation lifecycle for a scene asset.</summary>
@@ -51,7 +58,7 @@ public enum SceneAssetType
     Character = 8,
 
     /// <summary>
-    /// One character rendered in a specific pose and wardrobe state — the reusable "character pose asset" (B-130 D8).
+    /// One character rendered in a specific pose and wardrobe state Ã¢â‚¬â€ the reusable "character pose asset" (B-130 D8).
     /// </summary>
     /// <remarks>
     /// Appended, never inserted: the <c>SceneAssets.Type</c> column persists this enum's NAME (the reconciliation
@@ -63,11 +70,19 @@ public enum SceneAssetType
 
     /// <summary>
     /// A scratch container for images an operator makes in the Image Playground (B-135). It is a real asset so the
-    /// playground inherits the whole existing loop — the one composer, the edit workspace, the review deck and the
-    /// lineage chain — instead of growing a second pipeline, but it is its OWN type so playground scratch images never
+    /// playground inherits the whole existing loop Ã¢â‚¬â€ the one composer, the edit workspace, the review deck and the
+    /// lineage chain Ã¢â‚¬â€ instead of growing a second pipeline, but it is its OWN type so playground scratch images never
     /// appear among production assets that carry approval and licensing meaning.
     /// </summary>
-    Playground = 10
+    Playground = 10,
+
+    /// <summary>
+    /// A per-character container for the character's POSE images (B-197) Ã¢â‚¬â€ the Poses tab's own store. A real asset
+    /// so the tab inherits the whole existing image loop (storage, tags, the generation job handler, candidates,
+    /// gates) instead of a second pipeline, but its OWN type so pose images never appear among production assets
+    /// and never in the CharacterPose reference picker (that type is the bindable pose asset).
+    /// </summary>
+    CharacterPoses = 11
 }
 
 /// <summary>
@@ -75,12 +90,12 @@ public enum SceneAssetType
 /// </summary>
 /// <remarks>
 /// <see cref="World"/> is the scenario's shared environment (one per scenario); <see cref="Location"/> is a named
-/// place inside it; <see cref="SubSpace"/> is a room/area inside a location. The tree is uniform — every node is the
-/// same record, distinguished only by this kind and <see cref="SceneAsset.ParentAssetId"/> — so depth is not capped.
+/// place inside it; <see cref="SubSpace"/> is a room/area inside a location. The tree is uniform Ã¢â‚¬â€ every node is the
+/// same record, distinguished only by this kind and <see cref="SceneAsset.ParentAssetId"/> Ã¢â‚¬â€ so depth is not capped.
 /// </remarks>
 public enum LocationNodeKind
 {
-    /// <summary>The shared environment — vegetation, terrain, light ("grass and trees"). One per scenario.</summary>
+    /// <summary>The shared environment Ã¢â‚¬â€ vegetation, terrain, light ("grass and trees"). One per scenario.</summary>
     World = 1,
 
     /// <summary>A named place in the world (a trailer, a shed, a rest shelter).</summary>
@@ -103,16 +118,16 @@ public enum LocationPathHint
 {
     None = 0,
 
-    /// <summary>A hidden vantage exists here — a game-trail gap, an alcove, a blind that never closes.</summary>
+    /// <summary>A hidden vantage exists here Ã¢â‚¬â€ a game-trail gap, an alcove, a blind that never closes.</summary>
     VoyeurOpportunity = 1,
 
-    /// <summary>Exposure is structurally likely — a latch that will not catch, a door that slides open.</summary>
+    /// <summary>Exposure is structurally likely Ã¢â‚¬â€ a latch that will not catch, a door that slides open.</summary>
     ExhibitionistOpportunity = 2,
 
-    /// <summary>No sightlines or earshot in — the place cannot be seen or heard into.</summary>
+    /// <summary>No sightlines or earshot in Ã¢â‚¬â€ the place cannot be seen or heard into.</summary>
     FullySecludedPrivate = 4,
 
-    /// <summary>Low risk, private, controlled — the place is safe to be in.</summary>
+    /// <summary>Low risk, private, controlled Ã¢â‚¬â€ the place is safe to be in.</summary>
     SafeSecure = 8,
 
     /// <summary>High chance of being seen or heard.</summary>
@@ -139,13 +154,13 @@ public static class LocationPathHintCatalog
     public static IReadOnlyList<Entry> All { get; } =
     [
         new(LocationPathHint.VoyeurOpportunity, "Voyeur opportunity",
-            "A hidden vantage exists here — a game-trail gap, an alcove, a blind that never closes."),
+            "A hidden vantage exists here Ã¢â‚¬â€ a game-trail gap, an alcove, a blind that never closes."),
         new(LocationPathHint.ExhibitionistOpportunity, "Exhibitionist opportunity",
-            "Exposure is structurally likely — a latch that will not catch, a door that slides open."),
+            "Exposure is structurally likely Ã¢â‚¬â€ a latch that will not catch, a door that slides open."),
         new(LocationPathHint.FullySecludedPrivate, "Fully secluded / private",
-            "No sightlines or earshot in — the place cannot be seen or heard into."),
+            "No sightlines or earshot in Ã¢â‚¬â€ the place cannot be seen or heard into."),
         new(LocationPathHint.SafeSecure, "Safe and secure",
-            "Low risk, private, controlled — the place is safe to be in."),
+            "Low risk, private, controlled Ã¢â‚¬â€ the place is safe to be in."),
         new(LocationPathHint.PublicRisk, "Public risk",
             "High chance of being seen or heard."),
         new(LocationPathHint.CloseQuarters, "Close quarters",
@@ -208,6 +223,160 @@ public static class LocationPathHintCatalog
 }
 
 /// <summary>
+/// A fixed, code-owned vocabulary of what a WARDROBE item offers the RP engine and the Studio (B-196). Stored as a
+/// bitmask so it is queryable and carries no JSON.
+/// </summary>
+/// <remarks>
+/// Deliberately a closed seed list rather than operator-extensible free text, for the same reason
+/// <see cref="LocationPathHint"/> is: the stat-driven lean needs stable keys to match on, and a typo'd free-text hint
+/// would silently never match. Adding a member is a code change by design.
+///
+/// <para>
+/// Three axes in one bitmask, because a garment carries them independently: a situation (what it is FOR), a coverage
+/// (how much it shows) and an exhibition-support flag. "Sleepwear + Modest" is the oversized shirt; "Everyday +
+/// Revealing" is the low-cut sundress. A garment with no coverage bit is neutral Ã¢â‚¬â€ it matches neither lean and is
+/// never excluded by one.
+/// </para>
+/// </remarks>
+[Flags]
+public enum WardrobeGarmentHint
+{
+    None = 0,
+
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Situation axis: what the garment is FOR Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+
+    /// <summary>Casual daily wear.</summary>
+    Everyday = 1,
+
+    /// <summary>Dressed up Ã¢â‚¬â€ events, evenings out.</summary>
+    Formal = 2,
+
+    /// <summary>Pool, lake, beach.</summary>
+    Swimwear = 4,
+
+    /// <summary>Night, bedroom.</summary>
+    Sleepwear = 8,
+
+    /// <summary>Workout, running, sport.</summary>
+    Athletic = 16,
+
+    /// <summary>Rugged, outdoor work, manual labour.</summary>
+    Workwear = 32,
+
+    /// <summary>Around the home, relaxed.</summary>
+    Loungewear = 64,
+
+    /// <summary>Lingerie and similar.</summary>
+    Intimate = 128,
+
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Coverage axis: how much it shows (orthogonal to situation) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+
+    /// <summary>Covering, concealing Ã¢â‚¬â€ the "comfortable and not revealing" pole.</summary>
+    Modest = 256,
+
+    /// <summary>Shows skin, low coverage, tight or sheer.</summary>
+    Revealing = 512,
+
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Exhibition-support axis Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+
+    /// <summary>Built for flashing / peek views / easy access (wrap fronts, loose legs).</summary>
+    ExhibitionFriendly = 1024
+}
+
+/// <summary>
+/// The display labels and help text for every <see cref="WardrobeGarmentHint"/>, so the chip editor and the stat-lean
+/// evaluator read one catalog rather than two drifting lists.
+/// </summary>
+public static class WardrobeGarmentHintCatalog
+{
+    public sealed record Entry(WardrobeGarmentHint Hint, string Label, string Description);
+
+    public static IReadOnlyList<Entry> All { get; } =
+    [
+        new(WardrobeGarmentHint.Everyday, "Everyday",
+            "Casual daily wear."),
+        new(WardrobeGarmentHint.Formal, "Formal",
+            "Dressed up Ã¢â‚¬â€ events, evenings out."),
+        new(WardrobeGarmentHint.Swimwear, "Swimwear",
+            "Pool, lake, beach."),
+        new(WardrobeGarmentHint.Sleepwear, "Sleepwear",
+            "Night, bedroom."),
+        new(WardrobeGarmentHint.Athletic, "Athletic",
+            "Workout, running, sport."),
+        new(WardrobeGarmentHint.Workwear, "Workwear",
+            "Rugged, outdoor work, manual labour."),
+        new(WardrobeGarmentHint.Loungewear, "Loungewear",
+            "Around the home, relaxed."),
+        new(WardrobeGarmentHint.Intimate, "Intimate",
+            "Lingerie and similar."),
+        new(WardrobeGarmentHint.Modest, "Modest",
+            "Covering, concealing Ã¢â‚¬â€ comfortable and not revealing."),
+        new(WardrobeGarmentHint.Revealing, "Revealing",
+            "Shows skin, low coverage, tight or sheer."),
+        new(WardrobeGarmentHint.ExhibitionFriendly, "Exhibition-friendly",
+            "Built for flashing, peek views or easy access Ã¢â‚¬â€ wrap fronts, loose legs.")
+    ];
+
+    /// <summary>The hints a bitmask carries, in catalog order.</summary>
+    public static IReadOnlyList<WardrobeGarmentHint> ToList(WardrobeGarmentHint? hints)
+    {
+        if (hints is not { } value
+            || value == WardrobeGarmentHint.None)
+        {
+            return [];
+        }
+
+        return All.Where(entry => value.HasFlag(entry.Hint)).Select(entry => entry.Hint).ToList();
+    }
+
+    /// <summary>
+    /// The display label for one hint Ã¢â‚¬â€ the ONE place the prose rendering reads, so a prompt never shows an enum
+    /// member name ("ExhibitionFriendly") where the operator-facing label ("Exhibition-friendly") belongs.
+    /// </summary>
+    public static string LabelOf(WardrobeGarmentHint hint) =>
+        All.FirstOrDefault(entry => entry.Hint == hint)?.Label
+        ?? throw new InvalidOperationException($"'{hint}' is not a wardrobe garment hint.");
+
+    /// <summary>Builds a bitmask from a set of hints. An empty set yields <see cref="WardrobeGarmentHint.None"/>.</summary>
+    public static WardrobeGarmentHint ToMask(IEnumerable<WardrobeGarmentHint> hints)
+    {
+        var mask = WardrobeGarmentHint.None;
+        foreach (var hint in hints)
+        {
+            if (!Enum.IsDefined(hint) || hint == WardrobeGarmentHint.None)
+            {
+                throw new InvalidOperationException($"'{hint}' is not a wardrobe garment hint.");
+            }
+
+            mask |= hint;
+        }
+
+        return mask;
+    }
+
+    /// <summary>
+    /// Validates a stored mask, refusing any bit that is not a known hint instead of silently ignoring it.
+    /// </summary>
+    public static WardrobeGarmentHint Validate(WardrobeGarmentHint mask)
+    {
+        var known = WardrobeGarmentHint.None;
+        foreach (var entry in All)
+        {
+            known |= entry.Hint;
+        }
+
+        if ((mask & ~known) != 0)
+        {
+            throw new InvalidOperationException(
+                $"Wardrobe garment hints contain an unknown flag ({mask & ~known}). The vocabulary is fixed in code, "
+                + "so this value was not produced by this app.");
+        }
+
+        return mask;
+    }
+}
+
+/// <summary>
 /// Which image-naming rules an asset container's TYPE carries.
 ///
 /// <para>
@@ -222,8 +391,8 @@ public static class SceneAssetImageNaming
     /// Whether an image must carry an operator-entered name before it can be approved for production.
     ///
     /// <para>
-    /// True for a LOCATION and nothing else. A location is a container of several accepted images — four elevations,
-    /// an interior — and the name is the only thing that tells them apart in a reference picker, so an unnamed one
+    /// True for a LOCATION and nothing else. A location is a container of several accepted images Ã¢â‚¬â€ four elevations,
+    /// an interior Ã¢â‚¬â€ and the name is the only thing that tells them apart in a reference picker, so an unnamed one
     /// cannot be retrieved and must not be approvable. A face, a build or a wardrobe item has its own identifying
     /// contract already, so the rule does not apply to it and nothing about those flows changes.
     /// </para>
@@ -237,7 +406,7 @@ public static class SceneAssetImageNaming
 /// <para>
 /// These fields are BOOKKEEPING, not a decision: nothing in the app parses the provenance or compatibility JSON, and
 /// the use scope is a statement about the container the image already belongs to. Requiring an operator to type them
-/// for every picture — four elevations and an interior of one shed — is ceremony that produced junk values ("adfs",
+/// for every picture Ã¢â‚¬â€ four elevations and an interior of one shed Ã¢â‚¬â€ is ceremony that produced junk values ("adfs",
 /// "BA") rather than governance, which is worse than a truthful default.
 /// </para>
 ///
@@ -251,8 +420,8 @@ public static class SceneAssetImageNaming
 public static class SceneAssetApprovalDefaults
 {
     /// <summary>
-    /// The provenance recorded for an image approved straight from the review form. It says what actually happened —
-    /// an operator approved it in the app — rather than claiming a source that was never supplied.
+    /// The provenance recorded for an image approved straight from the review form. It says what actually happened Ã¢â‚¬â€
+    /// an operator approved it in the app Ã¢â‚¬â€ rather than claiming a source that was never supplied.
     /// </summary>
     public const string ProvenanceJson = "{\"source\":\"operator-approved\"}";
 
@@ -278,13 +447,13 @@ public static class SceneAssetApprovalDefaults
     /// A prop is <see cref="SceneAssetApprovedUseScope.ProductionSource"/> and nothing else: the one thing an approved
     /// prop image IS in this app is a reference source for a render, which is the same scope
     /// <c>ProductionWorkloadService</c> and the wardrobe's "use as reference" write. Leaving it null made the review
-    /// form refuse a laundry basket until the operator found a scope picker inside a collapsed disclosure — ceremony
+    /// form refuse a laundry basket until the operator found a scope picker inside a collapsed disclosure Ã¢â‚¬â€ ceremony
     /// over a field no consumer reads for a prop (2026-10-17).
     /// </para>
     ///
     /// <para>
     /// Null is the honest answer for a style or a playground container: a style reference is not settled by its
-    /// container, and playground scratch images carry no production meaning, so the form asks instead of guessing —
+    /// container, and playground scratch images carry no production meaning, so the form asks instead of guessing Ã¢â‚¬â€
     /// and an approval cannot proceed until it is answered.
     /// </para>
     /// </summary>
@@ -295,6 +464,10 @@ public static class SceneAssetApprovalDefaults
         SceneAssetType.CharacterFace => SceneAssetApprovedUseScope.CharacterIdentity,
         SceneAssetType.CharacterBody => SceneAssetApprovedUseScope.CharacterBody,
         SceneAssetType.Prop => SceneAssetApprovedUseScope.ProductionSource,
+        // A character-poses image's one production use is as a reference for a render Ã¢â‚¬â€ the same answer a prop
+        // gets. Leaving it null made every pose image's approval (and the batch approve over a filtered list)
+        // stop at a scope picker no consumer reads for this container.
+        SceneAssetType.CharacterPoses => SceneAssetApprovedUseScope.ProductionSource,
         _ => null
     };
 }
@@ -404,14 +577,14 @@ public sealed class SceneAsset
     public string? CharacterProfileId { get; set; }
 
     /// <summary>
-    /// Parent asset when this row is a child container in a location hierarchy (world container → scenario-location
+    /// Parent asset when this row is a child container in a location hierarchy (world container Ã¢â€ â€™ scenario-location
     /// container). Null on a root container. Spots are named images INSIDE a location container, never a third level.
     /// </summary>
     public string? ParentAssetId { get; set; }
 
     /// <summary>
     /// The scenario location id this container is the CURRENT container for, or null when the location is ad-hoc
-    /// (invented by the RP engine and linked only through the moment→location link). The name is only the lookup key;
+    /// (invented by the RP engine and linked only through the momentÃ¢â€ â€™location link). The name is only the lookup key;
     /// this id is the relation.
     /// </summary>
     public string? ScenarioLocationId { get; set; }
@@ -425,24 +598,37 @@ public sealed class SceneAsset
     /// <remarks>
     /// A location is a NODE, not a template and not inline scenario text: the same record carries the narrative the
     /// RP Session injects, the image prompt the Studio renders from, and the views it holds. Nodes nest through
-    /// <see cref="ParentAssetId"/> to any depth (world → location → sub-space).
+    /// <see cref="ParentAssetId"/> to any depth (world Ã¢â€ â€™ location Ã¢â€ â€™ sub-space).
     /// </remarks>
     public LocationNodeKind? LocationNodeKind { get; set; }
 
     /// <summary>
-    /// The RP narrative for this node — "what the place is", what is heard, what it feels like.
+    /// The RP narrative for this asset Ã¢â‚¬â€ the register the RP Session injects.
     ///
     /// <para>
-    /// Deliberately separate from <see cref="Prompt"/> (the Krea-compatible rendering brief): the two are aligned but
+    /// For a location node (B-168) it is "what the place is", what is heard, what it feels like. For a wardrobe item
+    /// (B-196) it is "what the garment is, how it fits, how it moves, when it is worn". One column, one meaning Ã¢â‚¬â€ the
+    /// RP-facing prose for this asset, whatever its type.
+    /// </para>
+    ///
+    /// <para>
+    /// Deliberately separate from <see cref="Prompt"/> (the Studio-facing rendering brief): the two are aligned but
     /// different registers, and one is never pressed into the other's job.
     /// </para>
     /// </summary>
     public string? NarrativeDescription { get; set; }
 
     /// <summary>
-    /// The fixed path-hint bitmask — what this place offers the RP engine for choosing/steering locations (D7).
+    /// The fixed path-hint bitmask Ã¢â‚¬â€ what this place offers the RP engine for choosing/steering locations (D7).
     /// </summary>
     public LocationPathHint? PathHints { get; set; }
+
+    /// <summary>
+    /// The fixed garment-hint bitmask for a WARDROBE item (B-196) Ã¢â‚¬â€ situation, coverage and exhibition-support axes in
+    /// one closed vocabulary. Null when the item declares none. Never mixed with <see cref="PathHints"/>: the two
+    /// vocabularies are different enums and per-type validation must not cross.
+    /// </summary>
+    public WardrobeGarmentHint? WardrobeHints { get; set; }
 
     /// <summary>The RP narrative for the hidden (voyeur) vantage of this node, or null when it declares none.</summary>
     public string? VoyeurNarrativeDescription { get; set; }
@@ -455,6 +641,103 @@ public sealed class SceneAsset
     /// order, so rows written before this existed need no migration value.
     /// </summary>
     public int? SortOrder { get; set; }
+
+    /// <summary>
+    /// Whether this location participates in a Drama session. World nodes are never projected; a location or
+    /// sub-space is included when its scenario links it (or a linked parent owns it) and this flag is true.
+    /// </summary>
+    public bool DramaInclude { get; set; } = true;
+
+    /// <summary>
+    /// The stable Drama location id used by presence, storylets and the opening's legacy-location mapping. Null means
+    /// "derive a deterministic slug from the node name" at projection time.
+    /// </summary>
+    public string? DramaLocationId { get; set; }
+
+    /// <summary>
+    /// Explicit 0Ã¢â‚¬â€œ100 Drama privacy score. Null means "project from <see cref="PathHints"/>"; an explicit value always
+    /// wins, so the operator owns the gameplay meaning.
+    /// </summary>
+    public int? DramaPrivacy { get; set; }
+
+    /// <summary>
+    /// Explicit adjacent Drama location ids as a JSON array. Null means "derive from the parent/children tree"; the
+    /// engine does not consume adjacency yet, but the value is carried for the editor and future movement work.
+    /// </summary>
+    public string? DramaAdjacentJson { get; set; }
+
+    /// <summary>
+    /// The place's Drama surfaces as a JSON array (what the body can be put against or on). Null means "not authored";
+    /// a Drama-included place with no authored affordances is a named projection failure, never a default (operator
+    /// ruling B, 2026-11-30: the Asset Manager is the single author of a Drama place).
+    /// </summary>
+    public string? DramaSurfacesJson { get; set; }
+
+    /// <summary>How far the place lets them undress (<c>full</c>/<c>partial</c>/<c>none</c>). Null means "not authored".</summary>
+    public string? DramaUndressLimit { get; set; }
+
+    /// <summary>
+    /// The place's Drama facilities as a JSON array (<c>water</c>, <c>shower</c>, <c>mirror</c>, <c>blind</c>,
+    /// <c>lock</c>). Null means "not authored"; an authored empty list is a place that offers nothing (a corridor).
+    /// </summary>
+    public string? DramaFacilitiesJson { get; set; }
+
+    /// <summary>How far a sound carries (<c>quiet</c>/<c>muffled</c>/<c>carries</c>). Null means "not authored".</summary>
+    public string? DramaSound { get; set; }
+
+    /// <summary>
+    /// Whether someone can come in unannounced. Null means "not authored" (it is a place affordance, not a default);
+    /// false is an authored "no".
+    /// </summary>
+    public bool? DramaWalkIn { get; set; }
+
+    /// <summary>The place's own window band (<c>brief</c>/<c>some</c>/<c>long</c>/<c>open</c>). Null means "not authored".</summary>
+    public string? DramaOpportunity { get; set; }
+
+    /// <summary>
+    /// Whose room this is (<c>husband-wife</c>/<c>other</c>/<c>shared</c>/<c>none</c>). Null means "not authored"; the
+    /// escalation's private relocation ranks places by ownership, so an absent owner is a named projection failure.
+    /// </summary>
+    public string? DramaOwnerRole { get; set; }
+
+    /// <summary>
+    /// D-135 (2026-12-03): the garment hints this Drama place calls for (a hot tub: <c>Swimwear</c>; a bedroom:
+    /// <c>Sleepwear</c>), stored as the <see cref="WardrobeGarmentHint"/> mask's name(s) ("Swimwear", "Swimwear,
+    /// Revealing"). Null means the place authors no expectation Ã¢â‚¬â€ documented absence: it ranks nothing and never
+    /// triggers a re-dress. The asset row is the single author of a Drama place (ruling B), so this lives here.
+    /// </summary>
+    public string? DramaGarmentHints { get; set; }
+
+    /// <summary>
+    /// D-239 (2026-12-08): the place's cover zones as JSON (the furniture/architecture that can hide a body or a body
+    /// part: id, label, kind, height, opacity, fixed, covers, position, note). Null means "not authored"; the three
+    /// room-graph parts are authored together or not at all, and the projection refuses half a graph. An authored empty
+    /// array is a real value (a corridor with nothing to hide behind).
+    /// </summary>
+    public string? DramaCoverJson { get; set; }
+
+    /// <summary>
+    /// D-239: the place's vantage points as JSON (the positions a person sees from: id, label, kind, height, occupiedBy,
+    /// facing, position, note). Null means "not authored"; an authored empty array is a real value.
+    /// </summary>
+    public string? DramaVantagesJson { get; set; }
+
+    /// <summary>
+    /// D-239: the place's sightlines as JSON (from a vantage to a cover zone or vantage, blockedBy, state, reveals,
+    /// note). Null means "not authored"; an authored empty array is a real value.
+    /// </summary>
+    public string? DramaSightlinesJson { get; set; }
+
+    /// <summary>
+    /// D-263 (2026-12-08): the encounter-risk score for the wife + other-man pair being in this place together (0 =
+    /// completely explainable, 100 = unexplainable). Stored on the asset row like the affordances; REQUIRED for a place
+    /// whose privacy is at/above the private edge (the projection names the asset), absent on a public place. Never a
+    /// default.
+    /// </summary>
+    public int? DramaEncounterRisk { get; set; }
+
+    /// <summary>D-263: the authored reason for <see cref="DramaEncounterRisk"/> (the real-world explanation cost).</summary>
+    public string? DramaRiskNote { get; set; }
 
     public string? SourceApprovalDecisionId { get; set; }
 
@@ -514,7 +797,7 @@ public sealed class SceneAssetImage
     public string AssetId { get; set; } = string.Empty;
 
     /// <summary>
-    /// What the operator calls this image, in their own words — "Front", "Left side", "Interior".
+    /// What the operator calls this image, in their own words Ã¢â‚¬â€ "Front", "Left side", "Interior".
     ///
     /// <para>
     /// This is how a reference is RETRIEVED, not a note about it. A location container holds several accepted
@@ -530,17 +813,25 @@ public sealed class SceneAssetImage
     /// </summary>
     public string? DisplayName { get; set; }
 
+    /// <summary>
+    /// The image this row was IMPORTED from, when it was (B-197): the source image's id in its own container Ã¢â‚¬â€
+    /// a Playground container today. Written once at import; the dedupe reads it (re-importing the same container
+    /// adds only what is new), and the copy's independence is the point: the source container can be deleted
+    /// without touching this row or its file.
+    /// </summary>
+    public string? ImportedFromImageId { get; set; }
+
     public SceneAssetKind Kind { get; set; }
     public SceneAssetStatus Status { get; set; }
 
     /// <summary>
-    /// What a vision model found IN this image, when it is a LOCATION image that has been read (B-160) — its prose
+    /// What a vision model found IN this image, when it is a LOCATION image that has been read (B-160) Ã¢â‚¬â€ its prose
     /// description and its named anchors with rough frame positions.
     /// </summary>
     /// <remarks>
     /// Stored per IMAGE, not per production group, because the reading is a fact about the picture: every group that
     /// binds this location reuses it. It arrives by way of
-    /// <see cref="LocationImageAnalysisJson"/> and is treated as a PROPOSAL — it pre-fills the operator's reference
+    /// <see cref="LocationImageAnalysisJson"/> and is treated as a PROPOSAL Ã¢â‚¬â€ it pre-fills the operator's reference
     /// directions, which remain the single owner of what the prompt says.
     /// </remarks>
     public string? LocationAnalysisJson { get; set; }
@@ -582,10 +873,10 @@ public sealed class SceneAssetImage
     /// The instruction the image editor ACTUALLY received for this row, when it differs from <see cref="Prompt"/>.
     ///
     /// <para>
-    /// The reference role clause — the <c>&lt;imageN&gt;</c> tags and the sentences naming each reference — is appended
+    /// The reference role clause Ã¢â‚¬â€ the <c>&lt;imageN&gt;</c> tags and the sentences naming each reference Ã¢â‚¬â€ is appended
     /// at SEND time, from the references that survived validation, and never rewrote the queued prompt. Without this
     /// column the row could not answer what the model actually read (reported 2026-10-15). Null for a row no editor
-    /// ran on — an upload, or a render that carried no references.
+    /// ran on Ã¢â‚¬â€ an upload, or a render that carried no references.
     /// </para>
     /// </summary>
     public string? SentInstructionSnapshot { get; set; }
@@ -616,7 +907,7 @@ public sealed class SceneAssetImage
     /// description awaiting compilation at render time.
     ///
     /// This is the discriminator the render path reads. It exists so that "compile this description for the model"
-    /// and "this text IS the model-ready prompt" are two STATED cases rather than a guess about the text's shape —
+    /// and "this text IS the model-ready prompt" are two STATED cases rather than a guess about the text's shape Ã¢â‚¬â€
     /// and so a compiled prompt is never compiled twice.
     /// </summary>
     public string? PromptCompilerId { get; set; }
@@ -640,7 +931,7 @@ public sealed class SceneAssetImage
     /// <para>
     /// Recorded whichever way the seed was chosen. A run can PIN one (a catalog position declares a seed, so a re-run
     /// reproduces the image) or ask for a fresh one (exploration), and in both cases the number that reached the
-    /// sampler is written here — which is what turns a good result into something reproducible instead of a one-off.
+    /// sampler is written here Ã¢â‚¬â€ which is what turns a good result into something reproducible instead of a one-off.
     /// </para>
     ///
     /// <para>
@@ -652,7 +943,7 @@ public sealed class SceneAssetImage
 
     /// <summary>
     /// The native gates' measurements and verdicts for this image (B-135 P3), as a JSON array of
-    /// <c>ImageGateResult</c> — sanitisation always, pose agreement when the render carried a pose. Each result
+    /// <c>ImageGateResult</c> Ã¢â‚¬â€ sanitisation always, pose agreement when the render carried a pose. Each result
     /// records a pass/fail and the measured number; none of them ever blocks or changes the image. Null on rows
     /// rendered before the gates were wired, and empty when no gate ran for a render the gates do not apply to.
     /// </summary>
@@ -681,20 +972,25 @@ public sealed record SceneAssetImageValidation(
     DateTime MeasuredUtc);
 
 /// <summary>
-/// Which steps of the front pipeline (de-clothe → crop → enhance) produced one approved image, with the
+/// Which steps of the front pipeline (de-clothe Ã¢â€ â€™ crop Ã¢â€ â€™ enhance) produced one approved image, with the
 /// artifact each step contributed to that image's chain. A step the image's own lineage does not contain is
 /// recorded as <see cref="CharacterIdentityBuildStepStatus.Skipped"/> with no artifact: it was not run for
 /// this image, and recording that is the point (B-121 note 002).
+///
+/// <see cref="LineageNote"/> is set when the descent could not be resolved at all Ã¢â‚¬â€ the image was approved as the
+/// canonical front by explicit choice, but the steps cannot be claimed either way. It carries the reason so the
+/// image says "descent unverified" instead of quietly reading as "the operator skipped three edits".
 /// </summary>
 public sealed record SceneAssetImagePipeline(
     string FrontArtifactId,
     IReadOnlyList<SceneAssetImagePipelineStep> Steps,
-    DateTime RecordedUtc);
+    DateTime RecordedUtc,
+    string? LineageNote = null);
 
 /// <summary>
 /// One step of a <see cref="SceneAssetImagePipeline"/>. <see cref="Outcome"/> is
 /// <see cref="CharacterIdentityBuildStepStatus.Complete"/> or
-/// <see cref="CharacterIdentityBuildStepStatus.Skipped"/> — the two answers the user asked to be recorded.
+/// <see cref="CharacterIdentityBuildStepStatus.Skipped"/> Ã¢â‚¬â€ the two answers the user asked to be recorded.
 /// <see cref="ArtifactId"/> is null for a skipped step: it produced nothing.
 /// </summary>
 public sealed record SceneAssetImagePipelineStep(

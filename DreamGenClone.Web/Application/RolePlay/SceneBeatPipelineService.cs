@@ -128,7 +128,7 @@ public sealed class SceneBeatPipelineService : ISceneBeatPipelineService
         }
 
         var analyzer = await _analyzerResolver.ResolveAsync(cancellationToken);
-        var snapshot = _snapshotBuilder.Build(fullTurn, session, characters, locations);
+        var snapshot = await _snapshotBuilder.BuildAsync(fullTurn, session, characters, locations, cancellationToken);
         var messages = _contract.BuildMessages(snapshot, analyzer.MaximumCatalogueEntries);
         var executionSnapshot = SceneBeatAnalyzerExecutionSnapshot.FromResolved(analyzer);
         var now = _timeProvider.GetUtcNow().UtcDateTime;

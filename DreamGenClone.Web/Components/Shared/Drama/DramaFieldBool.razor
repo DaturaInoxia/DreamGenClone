@@ -1,0 +1,26 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+<div class="form-check">
+    <input class="form-check-input"
+           type="checkbox"
+           checked="@Model.GetBool(Path)"
+           @onchange="OnChanged" />
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Path { get; set; } = null!;
+
+    private void OnChanged(ChangeEventArgs args)
+    {
+        if (args.Value is not bool flag)
+        {
+            throw new InvalidOperationException("A boolean field received a non-boolean value.");
+        }
+
+        Model.SetBool(Path, flag);
+    }
+}

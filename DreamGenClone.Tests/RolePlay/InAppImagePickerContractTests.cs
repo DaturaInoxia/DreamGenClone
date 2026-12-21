@@ -112,6 +112,33 @@ public sealed class InAppImagePickerContractTests
     }
 
     /// <summary>
+    /// A Location filter lists the Asset Manager's TREE, not the assets that happen to have an image: every
+    /// World / Location / Sub-space node, with its kind and parent path. Building the groups from the images alone is
+    /// what made a newly added sub-room vanish from the Studio picker (reported 2026-11-06); the zero-image groups are
+    /// listed but not selectable, because there is nothing in them to pick.
+    /// </summary>
+    [Fact]
+    public void Picker_LocationFilterListsEveryLocationNodeWithKindAndParentPath()
+    {
+        Assert.Contains("AssetTypeFilter == SceneAssetType.Location && _locationTree.Count > 0", PickerSource, StringComparison.Ordinal);
+        Assert.Contains("? LocationNodeTree.Build(allAssets)", PickerSource, StringComparison.Ordinal);
+        Assert.Contains("entry.KindLabel", PickerSource, StringComparison.Ordinal);
+        Assert.Contains("entry.ParentPath", PickerSource, StringComparison.Ordinal);
+        Assert.Contains("entry.Path", PickerSource, StringComparison.Ordinal);
+
+        // The option carries the tree's words so search can reach them, not merely the node's bare name.
+        Assert.Contains("GroupParentPath = locationEntry?.ParentPath ?? string.Empty", PickerSource, StringComparison.Ordinal);
+        Assert.Contains("GroupKind = locationEntry?.KindLabel ?? string.Empty", PickerSource, StringComparison.Ordinal);
+        Assert.Contains("option.GroupParentPath.Contains(query, StringComparison.OrdinalIgnoreCase)", PickerSource, StringComparison.Ordinal);
+        Assert.Contains("option.GroupKind.Contains(query, StringComparison.OrdinalIgnoreCase)", PickerSource, StringComparison.Ordinal);
+
+        // A node without an image is shown, says why, and cannot be selected as a filter.
+        Assert.Contains("disabled=\"@(!group.HasImages)\"", PickerSource, StringComparison.Ordinal);
+        Assert.Contains("no complete image yet", PickerSource, StringComparison.Ordinal);
+        Assert.Contains("No location node has a complete image yet. Add or finish one in Location Studio.", PickerSource, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The app's own rendered images are a SOURCE of their own, and the search over them opens on the moment being
     /// composed and widens outwards. It exists so any image the app holds can stand as a composition's reference, which
     /// is a different question from whether it is approved for production.
@@ -145,7 +172,12 @@ public sealed class InAppImagePickerContractTests
         // asked for — the library is read when its button is pressed, not on open.
         Assert.Contains("if (!_cache.ContainsKey(_sourceId))", PickerSource, StringComparison.Ordinal);
         Assert.Contains("await LoadSourceAsync(_sourceId);", PickerSource, StringComparison.Ordinal);
-        Assert.Contains("_sourceId = HasIdentitySource ? IdentitySourceId : LibrarySourceId;", PickerSource, StringComparison.Ordinal);
+
+        // The search opens on the ASSET LIBRARY for every slot that offers it (operator request 2026-11-17): the
+        // asset-manager search is what the operator asked for, and a character slot's pack source stays one click
+        // away on the source buttons.
+        Assert.Contains("_sourceId = LibrarySourceId;", PickerSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("_sourceId = HasIdentitySource ? IdentitySourceId : LibrarySourceId;", PickerSource, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -32,12 +32,12 @@
     <div class="card mb-3">
         <div class="card-body">
             <div class="row g-2 align-items-end">
-                <div class="col-md-5">
+                <div class="col-md-4">
                     <label class="form-label small fw-semibold mb-1">Keyword</label>
                     <CommittedTextInput type="text" class="form-control form-control-sm" placeholder="standing, kneeling, hand, 029..."
                                         Live="@_keyword" LiveChanged="args => _keyword = args" @onkeydown="OnKeywordKeyDownAsync" />
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label small fw-semibold mb-1">Library</label>
                     <select class="form-select form-select-sm" value="@_libraryId" @onchange="OnLibraryFilterChangedAsync">
                         <option value="">All libraries</option>
@@ -47,7 +47,7 @@
                         }
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label small fw-semibold mb-1">Category</label>
                     <select class="form-select form-select-sm" value="@_category" @onchange="OnCategoryFilterChangedAsync">
                         <option value="">All categories</option>
@@ -55,6 +55,17 @@
                         {
                             <option value="@category">@category</option>
                         }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Approved for use</label>
+                    @* The tri-state approval filter: the same flag the cards' switches and the bulk buttons write,
+                       so what the operator marks is what this list can be narrowed to. *@
+                    <select class="form-select form-select-sm" value="@ApprovedFilterValue"
+                            @onchange="OnApprovedFilterChangedAsync">
+                        <option value="">Approved and not</option>
+                        <option value="approved">Approved only</option>
+                        <option value="unapproved">Not approved</option>
                     </select>
                 </div>
                 <div class="col-md-1 d-grid">
@@ -131,11 +142,15 @@
                         </div>
 
                         @* The render sits under the skeleton it came from, so the pair reads as one comparison instead
-                           of the image landing beneath the whole composer on the far side of the card. *@
+                           of the image landing beneath the whole composer on the far side of the card. Clicking it
+                           opens the ONE inspector, so the test render zooms and pans the same way every other image
+                           in the app does. *@
                         @if (_testImageUrl is not null)
                         {
                             <div class="d-flex justify-content-center bg-black border rounded p-2 mt-2">
-                                <img src="@_testImageUrl" alt="Pose test render" style="max-width: 100%;" />
+                                <img src="@_testImageUrl" alt="Pose test render" style="max-width: 100%; cursor: zoom-in;"
+                                     title="Click to inspect full size — scroll to zoom, drag to pan"
+                                     @onclick="OpenTestViewer" />
                             </div>
                         }
                     </div>
@@ -223,6 +238,195 @@
         </div>
     </div>
 
+    @if (_results.Count > 0)
+    {
+        @* Bulk curation over the list AS FILTERED: every control here addresses exactly the poses shown, so the
+           filters are the scope. The tag edit is the same operation the per-card editor performs — one service
+           path, one id per pose — just over many ids at once. *@
+        <div class="card mb-3">
+            <div class="card-body py-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small text-nowrap">
+                        Bulk edit — apply to all <strong>@_results.Count</strong> pose(s) shown:
+                    </span>
+                    <div class="btn-group" style="position: relative;">
+                        <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" disabled="@_busy"
+                                title="Add one of the tags already in use to every pose shown"
+                                @onclick="() => ToggleBulkMenu(BulkMenu.Add)">
+                            Add tag to all&#9662;
+                        </button>
+                        @if (_bulkMenu == BulkMenu.Add)
+                        {
+                            <div class="dropdown-menu show"
+                                 style="position: absolute; left: 0; top: 100%; z-index: 1050; max-height: 15rem; overflow-y: auto; min-width: 12rem;">
+                                @foreach (var tag in BulkAddableTags)
+                                {
+                                    <button type="button" class="dropdown-item"
+                                            @onclick="() => ApplyBulkTagAsync(add: true, tag)">@tag</button>
+                                }
+                                @if (BulkAddableTags.Count == 0)
+                                {
+                                    <span class="dropdown-item-text text-muted small">
+                                        Every tag in use is already on every pose shown.
+                                    </span>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div class="btn-group" style="position: relative;">
+                        <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" disabled="@_busy"
+                                title="Remove one of the tags the shown poses carry, from every pose that has it"
+                                @onclick="() => ToggleBulkMenu(BulkMenu.Remove)">
+                            Remove tag from all&#9662;
+                        </button>
+                        @if (_bulkMenu == BulkMenu.Remove)
+                        {
+                            <div class="dropdown-menu show"
+                                 style="position: absolute; left: 0; top: 100%; z-index: 1050; max-height: 15rem; overflow-y: auto; min-width: 12rem;">
+                                @foreach (var tag in BulkRemovableTags)
+                                {
+                                    <button type="button" class="dropdown-item"
+                                            @onclick="() => ApplyBulkTagAsync(add: false, tag)">@tag</button>
+                                }
+                                @if (BulkRemovableTags.Count == 0)
+                                {
+                                    <span class="dropdown-item-text text-muted small">
+                                        None of the poses shown carries a tag.
+                                    </span>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <span class="vr"></span>
+                    <button type="button" class="btn btn-sm btn-outline-success" disabled="@_busy"
+                            @onclick="() => SetBulkApprovedAsync(approved: true)">
+                        Approve all
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_busy"
+                            @onclick="() => SetBulkApprovedAsync(approved: false)">
+                        Unapprove all
+                    </button>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                    <span class="small text-muted text-nowrap">Metadata:</span>
+                    <div class="btn-group" style="position: relative;">
+                        <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" disabled="@_busy"
+                                title="Set the stance of every pose shown"
+                                @onclick="() => ToggleBulkMenu(BulkMenu.Stance)">
+                            Stance&#9662;
+                        </button>
+                        @if (_bulkMenu == BulkMenu.Stance)
+                        {
+                            <div class="dropdown-menu show"
+                                 style="position: absolute; left: 0; top: 100%; z-index: 1050; max-height: 15rem; overflow-y: auto; min-width: 10rem;">
+                                @foreach (var stance in MetadataStances)
+                                {
+                                    <button type="button" class="dropdown-item"
+                                            @onclick="() => ApplyBulkMetadataAsync(stance, null, null, null)">
+                                        @PoseMetadataLabels.Stance(stance)
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div class="btn-group" style="position: relative;">
+                        <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" disabled="@_busy"
+                                title="Set the facing direction of every pose shown"
+                                @onclick="() => ToggleBulkMenu(BulkMenu.Direction)">
+                            Direction&#9662;
+                        </button>
+                        @if (_bulkMenu == BulkMenu.Direction)
+                        {
+                            <div class="dropdown-menu show"
+                                 style="position: absolute; left: 0; top: 100%; z-index: 1050; max-height: 15rem; overflow-y: auto; min-width: 10rem;">
+                                @foreach (var direction in MetadataDirections)
+                                {
+                                    <button type="button" class="dropdown-item"
+                                            @onclick="() => ApplyBulkMetadataAsync(null, direction, null, null)">
+                                        @PoseMetadataLabels.Direction(direction)
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div class="btn-group" style="position: relative;">
+                        <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" disabled="@_busy"
+                                title="Set the camera angle of every pose shown"
+                                @onclick="() => ToggleBulkMenu(BulkMenu.Camera)">
+                            Camera&#9662;
+                        </button>
+                        @if (_bulkMenu == BulkMenu.Camera)
+                        {
+                            <div class="dropdown-menu show"
+                                 style="position: absolute; left: 0; top: 100%; z-index: 1050; max-height: 15rem; overflow-y: auto; min-width: 10rem;">
+                                @foreach (var camera in MetadataCameras)
+                                {
+                                    <button type="button" class="dropdown-item"
+                                            @onclick="() => ApplyBulkMetadataAsync(null, null, camera, null)">
+                                        @PoseMetadataLabels.Camera(camera)
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div class="btn-group" style="position: relative;">
+                        <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" disabled="@_busy"
+                                title="Set the content rating of every pose shown"
+                                @onclick="() => ToggleBulkMenu(BulkMenu.Rating)">
+                            Rating&#9662;
+                        </button>
+                        @if (_bulkMenu == BulkMenu.Rating)
+                        {
+                            <div class="dropdown-menu show"
+                                 style="position: absolute; left: 0; top: 100%; z-index: 1050; max-height: 15rem; overflow-y: auto; min-width: 10rem;">
+                                @foreach (var rating in MetadataRatings)
+                                {
+                                    <button type="button" class="dropdown-item"
+                                            @onclick="() => ApplyBulkMetadataAsync(null, null, null, rating, null)">
+                                        @PoseMetadataLabels.Rating(rating)
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div class="btn-group" style="position: relative;">
+                        <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" disabled="@_busy"
+                                title="Set the face angle of every pose shown"
+                                @onclick="() => ToggleBulkMenu(BulkMenu.FaceAngle)">
+                            Face angle&#9662;
+                        </button>
+                        @if (_bulkMenu == BulkMenu.FaceAngle)
+                        {
+                            <div class="dropdown-menu show"
+                                 style="position: absolute; left: 0; top: 100%; z-index: 1050; max-height: 15rem; overflow-y: auto; min-width: 10rem;">
+                                @foreach (var faceAngle in MetadataFaceAngles)
+                                {
+                                    <button type="button" class="dropdown-item"
+                                            @onclick="() => ApplyBulkMetadataAsync(null, null, null, null, faceAngle)">
+                                        @PoseMetadataLabels.FaceAngle(faceAngle)
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <CommittedTextInput type="text" class="form-control form-control-sm" style="max-width: 16rem;"
+                                        placeholder="prompt to set on all shown"
+                                        Live="@_bulkPrompt" LiveChanged="args => _bulkPrompt = args" />
+                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                            disabled="@(_busy || string.IsNullOrWhiteSpace(_bulkPrompt))"
+                            title="Set this prompt on every pose shown"
+                            @onclick="ApplyBulkPromptAsync">
+                        Set prompt on all
+                    </button>
+                </div>
+                <div class="small text-muted mt-1">
+                    Tags are the words the search matches, one word per tag. "Approved for use" is your mark that a
+                    pose is cleared to be used — it is saved the moment you set it, per pose or for the whole list.
+                </div>
+            </div>
+        </div>
+    }
+
     @if (_results.Count == 0 && !_busy)
     {
         <div class="alert alert-warning py-2 small mb-0">
@@ -244,7 +448,10 @@
         <div class="row g-3">
             @foreach (var preset in _results)
             {
-                <div class="col-6 col-md-4 col-xl-3">
+                @* Keyed by the pose's id, so a re-search that adds or drops a card moves no state between cards:
+                   each card's tag editor holds its own draft, and a list change must not hand one pose's draft to
+                   the pose that now sits at its index. *@
+                <div class="col-6 col-md-4 col-xl-3" @key="@preset.Id">
                     <div class="card h-100">
                         <div class="d-flex justify-content-center align-items-center bg-black" style="height: 160px;">
                             @if (LibraryService.SkeletonUrl(preset) is string url)
@@ -264,41 +471,83 @@
                                 {
                                     <span class="badge text-bg-success" title="Measured to hold under the control model">known-good</span>
                                 }
-                                @* What the pose IS, as declared by its pack and checked against its own keypoints. The
-                                   rating is on the card because it decides the prompt AND which body reference the test
-                                   will load — the two things an operator would otherwise have to guess at. *@
-                                @if (preset.ContentRating == PoseContentRating.Unrated)
-                                {
-                                    <span class="badge text-bg-light border" title="@NoMetadataHint(preset)">not declared</span>
-                                }
-                                else
-                                {
-                                    <span class="badge @RatingBadgeCss(preset.ContentRating)">@PoseMetadataLabels.Rating(preset.ContentRating)</span>
-                                }
-                                @if (preset.Stance != PoseStance.Unknown)
-                                {
-                                    <span class="badge text-bg-primary">@PoseMetadataLabels.Stance(preset.Stance)</span>
-                                }
-                                @if (preset.Direction != PoseFacingDirection.Unknown)
-                                {
-                                    <span class="badge text-bg-info">@PoseMetadataLabels.Direction(preset.Direction)</span>
-                                }
-                                @if (preset.CameraAngle != PoseCameraAngle.Unknown)
-                                {
-                                    <span class="badge text-bg-dark">@PoseMetadataLabels.Camera(preset.CameraAngle)</span>
-                                }
                                 @if (preset.MetadataNeedsReview)
                                 {
                                     <span class="badge text-bg-warning" title="@preset.MetadataReviewNote">check pose</span>
                                 }
                             </div>
-                            <div class="small text-muted mt-1 text-truncate" title="@preset.Keywords">@preset.Keywords</div>
-                            @if (preset.MetadataPrompt is { Length: > 0 } cardPrompt)
-                            {
-                                <div class="small text-body-secondary mt-1" title="@cardPrompt">
-                                    <i class="bi bi-chat-left-text me-1"></i>@cardPrompt
-                                </div>
-                            }
+                            @* The declared facts the render is built on, edited inline: pick a value and it is saved
+                               at once. The direction decides which angle of the character a render conditions on; the
+                               rating decides clothed or unclothed; the stance and the camera carry the prompt's
+                               wording. All four are operator metadata edits — the row is marked so a pack re-import
+                               can never overwrite them. *@
+                            <div class="d-flex flex-wrap gap-1 mt-1">
+                                <select class="form-select form-select-sm" style="width: 8.5rem;" @bind="preset.Stance"
+                                        @bind:after="() => SaveStanceAsync(preset)" disabled="@_busy"
+                                        aria-label="Stance" title="What the figure is doing with its body">
+                                    @foreach (var stance in MetadataStances)
+                                    {
+                                        <option value="@stance">@PoseMetadataLabels.Stance(stance)</option>
+                                    }
+                                </select>
+                                <select class="form-select form-select-sm" style="width: 8.5rem;" @bind="preset.Direction"
+                                        @bind:after="() => SaveDirectionAsync(preset)" disabled="@_busy"
+                                        aria-label="Facing direction"
+                                        title="Which way the figure faces — decides which angle of the character the render conditions on">
+                                    @foreach (var direction in MetadataDirections)
+                                    {
+                                        <option value="@direction">@PoseMetadataLabels.Direction(direction)</option>
+                                    }
+                                </select>
+                                <select class="form-select form-select-sm" style="width: 8.5rem;" @bind="preset.CameraAngle"
+                                        @bind:after="() => SaveCameraAsync(preset)" disabled="@_busy"
+                                        aria-label="Camera angle"
+                                        title="Where the camera sits relative to the figure">
+                                    @foreach (var camera in MetadataCameras)
+                                    {
+                                        <option value="@camera">@PoseMetadataLabels.Camera(camera)</option>
+                                    }
+                                </select>
+                                <select class="form-select form-select-sm" style="width: 8.5rem;" @bind="preset.ContentRating"
+                                        @bind:after="() => SaveRatingAsync(preset)" disabled="@_busy"
+                                        aria-label="Content rating" title="@RatingSelectTitle(preset)">
+                                    @foreach (var rating in MetadataRatings)
+                                    {
+                                        <option value="@rating">@PoseMetadataLabels.Rating(rating)</option>
+                                    }
+                                </select>
+                                <select class="form-select form-select-sm" style="width: 8.5rem;" @bind="preset.FaceAngle"
+                                        @bind:after="() => SaveFaceAngleAsync(preset)" disabled="@_busy"
+                                        aria-label="Face angle"
+                                        title="Which way the FACE is turned — the angle the face reference is matched on, declared separately from the body. Not declared means the face follows the body.">
+                                    @foreach (var faceAngle in MetadataFaceAngles)
+                                    {
+                                        <option value="@faceAngle">@PoseMetadataLabels.FaceAngle(faceAngle)</option>
+                                    }
+                                </select>
+                            </div>
+                            @* The pose's tags — its keywords, the words the search matches — edited inline: remove
+                               a chip, pick one from the list, or type a new word. Every change is saved the moment
+                               it is made; there is no edit mode and no save button. *@
+                            <PoseTagEditor PresetId="@preset.Id" Keywords="@preset.Keywords" Disabled="@_busy"
+                                           Vocabulary="@_tagVocabulary" TagsChanged="RefreshResultsAsync" />
+                            <div class="form-check form-switch mt-1">
+                                <input class="form-check-input" type="checkbox" role="switch"
+                                       id="@ApprovedToggleId(preset)" @bind="preset.ApprovedForUse"
+                                       @bind:after="() => SaveApprovedAsync(preset)" disabled="@_busy" />
+                                <label class="form-check-label small" for="@ApprovedToggleId(preset)">
+                                    Approved for use
+                                </label>
+                            </div>
+                            @* The prompt the pose renders with, edited inline: it saves on Enter or when the box is
+                               left. The service only marks the row operator-edited when the text actually changed,
+                               so a box that was opened and left alone never claims the pose away from its pack. *@
+                            <CommittedTextInput type="text" class="form-control form-control-sm mt-1"
+                                                placeholder="prompt the pose renders with"
+                                                Live="@preset.MetadataPrompt"
+                                                LiveChanged="args => preset.MetadataPrompt = args ?? string.Empty"
+                                                Committed="() => SavePromptAsync(preset)"
+                                                disabled="@_busy" />
                             @if (preset.MetadataNeedsReview)
                             {
                                 <div class="small text-warning-emphasis mt-1">@preset.MetadataReviewNote</div>
@@ -319,6 +568,12 @@
             }
         </div>
     }
+
+    @* The ONE image inspector, so the test render opens the same pan-and-zoom viewer every other image in the app
+       does. The render is a throwaway data URL — nothing was saved — so no raw-file link is offered for it. *@
+    <ImageInspector Open="_testViewerOpen" ImagePath="@_testImageUrl"
+                    Title="Pose test render" Caption="@_testPreset?.Name"
+                    Alt="Pose test render" Closed="() => _testViewerOpen = false" />
 </div>
 
 @code {
@@ -328,9 +583,25 @@
     private string? _keyword;
     private string? _category;
     private string? _libraryId;
+
+    /// <summary>The tri-state approval filter: null = either state, true = approved only, false = not approved.</summary>
+    private bool? _approvedFilter;
+
     private string? _error;
     private string? _status;
     private bool _busy;
+
+    /// <summary>The filters as the page currently holds them — the ONE query shape both the full search and a
+    /// post-write refresh run, so a curation edit can never show a list the filters would have narrowed away.</summary>
+    private PoseLibraryQuery CurrentQuery => new(_keyword, _category, _libraryId, _approvedFilter);
+
+    /// <summary>The approval filter as the select renders it: a string option value, mapped back in the handler.</summary>
+    private string ApprovedFilterValue => _approvedFilter switch
+    {
+        true => "approved",
+        false => "unapproved",
+        _ => string.Empty
+    };
 
     /// <summary>
     /// Categories whose own pack declares no metadata for them, as reported by the backfill. Held so the page can NAME
@@ -389,6 +660,9 @@
     /// The face is optional and its absence is a fact about the pose, not a failure to resolve: a back-facing pose
     /// shows no face, so no face reference is resolved and none is sent. Everything else is required, and a missing
     /// angle is reported rather than substituted.
+    ///
+    /// The reference labels are what each resolved image IS, in the picker's own words ("Front", "Front · Clothed") —
+    /// carried so the bindings can name the image instead of leaving the composer to show a GUID.
     /// </summary>
     private sealed record PoseTestCharacterReference(
         string Label,
@@ -398,7 +672,9 @@
         byte[]? FaceBytes,
         byte[] BodyBytes,
         string FaceLabel,
-        string BodyLabel);
+        string BodyLabel,
+        string? FaceReferenceLabel,
+        string BodyReferenceLabel);
 
     /// <summary>
     /// The reference images the SELECTED POSE requires, from the direction and rating its pack declares. Null until a
@@ -487,7 +763,11 @@
                     ? "no face reference (this pose shows no face)"
                     : $"approved {PoseMetadataLabels.Direction(pose.Direction)} face",
                 BodyLabel: $"approved {(bodyState == SceneImageReferenceBodyState.Unclothed ? "unclothed" : "clothed")} "
-                    + $"{PoseMetadataLabels.Direction(pose.Direction)} build");
+                    + $"{PoseMetadataLabels.Direction(pose.Direction)} build",
+                // What each image IS, in the picker's own words, so the step's binding names the image instead of
+                // leaving the composer to fall back to "pack asset {guid}".
+                FaceReferenceLabel: faceAsset is null ? null : IdentityPackReferenceLabels.Describe(faceAsset),
+                BodyReferenceLabel: IdentityPackReferenceLabels.Describe(bodyAsset));
             _testNote = null;
         }
         catch (Exception exception)
@@ -554,7 +834,10 @@
                 Source = ImageStepReferenceSourceKind.IdentityPackAsset.ToString(),
                 Strategy = ReferenceStrategyResolver.IdentityNativeMultiReference,
                 IdentityPackId = reference.PackId,
-                ReferenceAssetId = faceAssetId
+                ReferenceAssetId = faceAssetId,
+                // The image's NAME, in the picker's own words — the same label the composer's picker records — so
+                // the binding reads "Front" rather than degrading to "pack asset {guid}".
+                ReferenceLabel = reference.FaceReferenceLabel
             });
         }
 
@@ -567,7 +850,8 @@
             Source = ImageStepReferenceSourceKind.IdentityPackAsset.ToString(),
             Strategy = ReferenceStrategyResolver.IdentityNativeMultiReference,
             IdentityPackId = reference.PackId,
-            ReferenceAssetId = reference.BodyAssetId
+            ReferenceAssetId = reference.BodyAssetId,
+            ReferenceLabel = reference.BodyReferenceLabel
         });
 
         return bindings;
@@ -773,10 +1057,6 @@
             || IdentityPackReferenceResolver.ResolveFace(owner.ApprovedAssets, face) is not null;
     }
 
-    /// <summary>The rating badge's colour, so NSFW is not the same grey as everything else on the card.</summary>
-    private static string RatingBadgeCss(PoseContentRating rating) =>
-        rating == PoseContentRating.Nsfw ? "text-bg-danger" : "text-bg-success";
-
     /// <summary>What to tell the operator about a pose whose pack declares nothing about it.</summary>
     private static string NoMetadataHint(PosePreset preset) =>
         $"This pose's pack declares no metadata for '{preset.Category}', so it has no prompt and no reference angles. "
@@ -900,6 +1180,17 @@
         await SearchAsync();
     }
 
+    private async Task OnApprovedFilterChangedAsync(ChangeEventArgs args)
+    {
+        _approvedFilter = args.Value?.ToString() switch
+        {
+            "approved" => true,
+            "unapproved" => false,
+            _ => null
+        };
+        await SearchAsync();
+    }
+
     private async Task SearchAsync()
     {
         _busy = true;
@@ -910,7 +1201,8 @@
             await EnsurePoseMetadataAsync();
             _libraries = await LibraryService.ListLibrariesAsync();
             _categories = await LibraryService.ListCategoriesAsync();
-            _results = await LibraryService.SearchAsync(new PoseLibraryQuery(_keyword, _category, _libraryId));
+            _results = await LibraryService.SearchAsync(CurrentQuery);
+            _tagVocabulary = await LibraryService.ListTagsAsync();
 
             // Asked only when nothing matched: an empty library and a filter that excluded everything need opposite
             // actions, and naming the wrong one is how a working search reads as a broken one.
@@ -984,8 +1276,350 @@
         _keyword = null;
         _category = null;
         _libraryId = null;
+        _approvedFilter = null;
         await SearchAsync();
     }
+
+    /// <summary>Which bulk menu is open, if any.</summary>
+    private enum BulkMenu { Add, Remove, Stance, Direction, Camera, Rating, FaceAngle }
+
+    private BulkMenu? _bulkMenu;
+
+    private void ToggleBulkMenu(BulkMenu menu) => _bulkMenu = _bulkMenu == menu ? null : menu;
+
+    /// <summary>Tags the bulk ADD can put on the list: every tag in use except one every shown pose already carries.</summary>
+    private List<string> BulkAddableTags =>
+        _tagVocabulary
+            .Where(tag => !_results.All(pose => pose.TagWords.Contains(tag, StringComparer.Ordinal)))
+            .ToList();
+
+    /// <summary>Tags the bulk REMOVE can take off the list: the ones at least one shown pose carries.</summary>
+    private List<string> BulkRemovableTags =>
+        _tagVocabulary
+            .Where(tag => _results.Any(pose => pose.TagWords.Contains(tag, StringComparer.Ordinal)))
+            .ToList();
+
+    /// <summary>A DOM id for one card's Approved-for-Use switch, so its label is clickable.</summary>
+    private static string ApprovedToggleId(PosePreset preset) => $"approved-{preset.Id}";
+
+    /// <summary>
+    /// Every tag in use across the library, for the tag pickers — the card's add list and the bulk menus. Reloaded
+    /// with every search and refresh, so a tag just typed in is offered everywhere the moment it exists.
+    /// </summary>
+    private IReadOnlyList<string> _tagVocabulary = [];
+
+    /// <summary>The declared directions and camera angles a card's selects offer, in declaration order.</summary>
+    private static readonly PoseFacingDirection[] MetadataDirections = Enum.GetValues<PoseFacingDirection>();
+    private static readonly PoseCameraAngle[] MetadataCameras = Enum.GetValues<PoseCameraAngle>();
+    private static readonly PoseStance[] MetadataStances = Enum.GetValues<PoseStance>();
+    private static readonly PoseContentRating[] MetadataRatings = Enum.GetValues<PoseContentRating>();
+    private static readonly PoseFaceAngle[] MetadataFaceAngles = Enum.GetValues<PoseFaceAngle>();
+
+    /// <summary>What the rating select tells the operator: the pack-fix hint while nothing is declared, the field's
+    /// meaning once something is.</summary>
+    private static string RatingSelectTitle(PosePreset preset) =>
+        preset.ContentRating == PoseContentRating.Unrated
+            ? NoMetadataHint(preset)
+            : "Clothed or unclothed — decides the prompt's subject and which body reference the test loads";
+
+    /// <summary>
+    /// Re-runs the CURRENT search after a curation write, without the import checks a full search runs — a tag edit
+    /// never changes what is imported. The re-search rather than an in-place patch is deliberate: a pose that no
+    /// longer matches the active keyword filter must drop out of the list, and only a re-search can say that.
+    /// </summary>
+    private async Task RefreshResultsAsync()
+    {
+        _results = await LibraryService.SearchAsync(CurrentQuery);
+        _tagVocabulary = await LibraryService.ListTagsAsync();
+        if (_results.Count == 0)
+        {
+            _totalPoses = (await LibraryService.SearchAsync(new PoseLibraryQuery())).Count;
+        }
+    }
+
+    /// <summary>
+    /// Saves one card's metadata select. The select binds the row's own property first, so the UI shows the intent;
+    /// the write goes through the one metadata path, and a refused write puts the card's fields back to what the
+    /// database still holds — a select showing a value the library does not store would be a claim about the render.
+    /// </summary>
+    private async Task SaveStanceAsync(PosePreset preset)
+    {
+        _error = null;
+        try
+        {
+            await LibraryService.SetPoseMetadataAsync([preset.Id], preset.Stance, null, null, null);
+            await RefreshResultsAsync();
+        }
+        catch (Exception ex)
+        {
+            await RevertMetadataAsync(preset, ex);
+        }
+    }
+
+    private async Task SaveDirectionAsync(PosePreset preset)
+    {
+        _error = null;
+        try
+        {
+            await LibraryService.SetPoseMetadataAsync([preset.Id], null, preset.Direction, null, null);
+            await RefreshResultsAsync();
+        }
+        catch (Exception ex)
+        {
+            await RevertMetadataAsync(preset, ex);
+        }
+    }
+
+    private async Task SaveCameraAsync(PosePreset preset)
+    {
+        _error = null;
+        try
+        {
+            await LibraryService.SetPoseMetadataAsync([preset.Id], null, null, preset.CameraAngle, null);
+            await RefreshResultsAsync();
+        }
+        catch (Exception ex)
+        {
+            await RevertMetadataAsync(preset, ex);
+        }
+    }
+
+    private async Task SaveRatingAsync(PosePreset preset)
+    {
+        _error = null;
+        try
+        {
+            await LibraryService.SetPoseMetadataAsync([preset.Id], null, null, null, preset.ContentRating);
+            await RefreshResultsAsync();
+        }
+        catch (Exception ex)
+        {
+            await RevertMetadataAsync(preset, ex);
+        }
+    }
+
+    private async Task SaveFaceAngleAsync(PosePreset preset)
+    {
+        _error = null;
+        try
+        {
+            await LibraryService.SetPoseMetadataAsync([preset.Id], null, null, null, null, preset.FaceAngle);
+            await RefreshResultsAsync();
+        }
+        catch (Exception ex)
+        {
+            await RevertMetadataAsync(preset, ex);
+        }
+    }
+
+    /// <summary>Saves one card's prompt box, with the same bind-then-save-then-revert rule as the selects.</summary>
+    private async Task SavePromptAsync(PosePreset preset)
+    {
+        _error = null;
+        try
+        {
+            await LibraryService.SetPosePromptAsync([preset.Id], preset.MetadataPrompt);
+            await RefreshResultsAsync();
+        }
+        catch (Exception ex)
+        {
+            await RevertMetadataAsync(preset, ex);
+        }
+    }
+
+    /// <summary>
+    /// Puts a card's editable fields back to what the database still holds after a refused write. The re-read is the
+    /// source of truth rather than a remembered old value, and its own failure is reported beside the first rather
+    /// than escaping the handler and tearing down the circuit.
+    /// </summary>
+    private async Task RevertMetadataAsync(PosePreset preset, Exception failure)
+    {
+        _error = failure.Message;
+        try
+        {
+            if (await LibraryService.GetPresetAsync(preset.Id) is { } stored)
+            {
+                preset.Stance = stored.Stance;
+                preset.Direction = stored.Direction;
+                preset.CameraAngle = stored.CameraAngle;
+                preset.ContentRating = stored.ContentRating;
+                preset.FaceAngle = stored.FaceAngle;
+                preset.MetadataPrompt = stored.MetadataPrompt;
+            }
+        }
+        catch (Exception revert)
+        {
+            _error = $"{failure.Message} (the card's fields could not be put back: {revert.Message})";
+        }
+    }
+
+    /// <summary>
+    /// Saves one card's Approved-for-Use switch. The switch binds the row's own property first, so the UI shows the
+    /// intent; the write goes through the one curation path, and a refused write puts the property back — a switch
+    /// that stays flipped after the database said no would be showing an approval the library does not hold.
+    /// </summary>
+    private async Task SaveApprovedAsync(PosePreset preset)
+    {
+        var approved = preset.ApprovedForUse;
+        _error = null;
+        try
+        {
+            await LibraryService.SetApprovedForUseAsync([preset.Id], approved);
+            await RefreshResultsAsync();
+        }
+        catch (Exception ex)
+        {
+            preset.ApprovedForUse = !approved;
+            _error = ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// Applies one tag to every pose currently listed — the bulk form of the per-card tag edit, through the same
+    /// service path. The count named in the status is the poses the write actually CHANGED, not the poses it
+    /// visited, because "added to 12" is a lie when 4 of them already carried the tag.
+    /// </summary>
+    private async Task ApplyBulkTagAsync(bool add, string tag)
+    {
+        _bulkMenu = null;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var before = _results.ToDictionary(pose => pose.Id, pose => pose.Keywords, StringComparer.Ordinal);
+            var updated = await LibraryService.ApplyTagAsync(
+                [.. _results.Select(pose => pose.Id)], add ? tag : null, add ? null : tag);
+            var changed = updated.Count(pose =>
+                before.TryGetValue(pose.Id, out var was)
+                && !string.Equals(was, pose.Keywords, StringComparison.Ordinal));
+            _status = $"{(add ? "Added" : "Removed")} '{tag}' — {changed} of {_results.Count} pose(s) updated.";
+            await RefreshResultsAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>Sets the Approved-for-Use flag on every pose currently listed.</summary>
+    private async Task SetBulkApprovedAsync(bool approved)
+    {
+        _bulkMenu = null;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var updated = await LibraryService.SetApprovedForUseAsync(
+                [.. _results.Select(pose => pose.Id)], approved);
+            _status = $"{(approved ? "Approved" : "Unapproved")} {updated.Count} pose(s) shown.";
+            await RefreshResultsAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>
+    /// Sets one metadata field on every pose currently listed — the bulk form of the card's selects, through the
+    /// same service path. The count named in the status is the poses the write actually CHANGED, because "set on
+    /// 12" is a lie when 4 of them already held the value.
+    /// </summary>
+    private async Task ApplyBulkMetadataAsync(
+        PoseStance? stance, PoseFacingDirection? direction, PoseCameraAngle? camera, PoseContentRating? rating,
+        PoseFaceAngle? faceAngle = null)
+    {
+        _bulkMenu = null;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var before = _results.ToDictionary(
+                pose => pose.Id,
+                pose => (pose.Stance, pose.Direction, pose.CameraAngle, pose.ContentRating, pose.FaceAngle),
+                StringComparer.Ordinal);
+            var updated = await LibraryService.SetPoseMetadataAsync(
+                [.. _results.Select(pose => pose.Id)], stance, direction, camera, rating, faceAngle);
+            var changed = updated.Count(pose =>
+                before.TryGetValue(pose.Id, out var was)
+                && (was.Stance != pose.Stance || was.Direction != pose.Direction
+                    || was.CameraAngle != pose.CameraAngle || was.ContentRating != pose.ContentRating
+                    || was.FaceAngle != pose.FaceAngle));
+            _status = $"Set {MetadataChangeLabel(stance, direction, camera, rating, faceAngle)} — "
+                + $"{changed} of {_results.Count} pose(s) updated.";
+            await RefreshResultsAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>What one bulk metadata write changed, in words, for the status line.</summary>
+    private static string MetadataChangeLabel(
+        PoseStance? stance, PoseFacingDirection? direction, PoseCameraAngle? camera, PoseContentRating? rating,
+        PoseFaceAngle? faceAngle = null) =>
+        stance is { } s ? $"stance '{PoseMetadataLabels.Stance(s)}'"
+        : direction is { } d ? $"direction '{PoseMetadataLabels.Direction(d)}'"
+        : camera is { } c ? $"camera '{PoseMetadataLabels.Camera(c)}'"
+        : rating is { } r ? $"rating '{PoseMetadataLabels.Rating(r)}'"
+        : faceAngle is { } f ? $"face angle '{PoseMetadataLabels.FaceAngle(f)}'"
+        : "nothing";
+
+    /// <summary>Sets one prompt on every pose currently listed.</summary>
+    private async Task ApplyBulkPromptAsync()
+    {
+        var prompt = (_bulkPrompt ?? string.Empty).Trim();
+        if (prompt.Length == 0)
+        {
+            _error = "Type the prompt to set first — applying an empty one would blank every pose shown.";
+            return;
+        }
+
+        _bulkMenu = null;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var before = _results.ToDictionary(pose => pose.Id, pose => pose.MetadataPrompt, StringComparer.Ordinal);
+            var updated = await LibraryService.SetPosePromptAsync(
+                [.. _results.Select(pose => pose.Id)], prompt);
+            var changed = updated.Count(pose =>
+                before.TryGetValue(pose.Id, out var was)
+                && !string.Equals(was, pose.MetadataPrompt, StringComparison.Ordinal));
+            _status = $"Set the prompt — {changed} of {_results.Count} pose(s) updated.";
+            _bulkPrompt = string.Empty;
+            await RefreshResultsAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>The prompt typed into the bulk bar, set on every pose currently listed.</summary>
+    private string? _bulkPrompt;
+
+    /// <summary>Whether the test render's image is open in the shared inspector.</summary>
+    private bool _testViewerOpen;
+
+    private void OpenTestViewer() => _testViewerOpen = true;
 
     /// <summary>
     /// Shows the pose that was just saved. The filters are moved to it rather than left as they were: a new pose
@@ -996,10 +1630,12 @@
         _keyword = null;
         _category = null;
         _libraryId = preset.LibraryId;
+        _approvedFilter = null;
 
         _libraries = await LibraryService.ListLibrariesAsync();
         _categories = await LibraryService.ListCategoriesAsync();
         _results = await LibraryService.SearchAsync(new PoseLibraryQuery(null, null, _libraryId));
+        _tagVocabulary = await LibraryService.ListTagsAsync();
     }
 
     /// <summary>

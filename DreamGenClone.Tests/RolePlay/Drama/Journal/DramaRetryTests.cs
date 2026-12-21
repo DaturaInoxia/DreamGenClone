@@ -1,0 +1,151 @@
+using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Tests.RolePlay.Drama.Orchestration;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Journal;
+
+/// <summary>
+/// B-170 T-S2-40 / ARCHITECTURE-V2 section 15: retry prose keeps the plan and the draws and only re-renders the prose;
+/// retry step withdraws the attempt and draws new values. Both keep the superseded attempt in the journal.
+/// </summary>
+public sealed class DramaRetryTests
+{
+    private const string RetryRender = "<public>He answers with a slow smile and lets the silence work for him.</public>";
+    private const string RetryClose = "The moment turns, and the room seems to lean in with it.";
+
+    [Fact]
+    public async Task RetryProse_KeepsThePlanAndDraws_AndOnlyReRendersTheProse()
+    {
+        await using var harness = await DramaStepHarness.CreateAsync(
+            0,
+            [DramaStepHarness.SmallTalk()],
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText,
+            RetryRender,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            RetryClose);
+
+        var first = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
+        var superseded = Assert.Single(
+            await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+
+        var retried = await harness.Orchestrator.RetryProseAsync(DramaStepHarness.SessionId, 2);
+
+        Assert.Equal(DramaStepStatus.Committed, retried.Status);
+        Assert.Equal(2, retried.StepIndex);
+        Assert.NotEqual(first.StepId, retried.StepId);
+
+        // The outcome does not change: same plan, same draws, no prose fact in either attempt.
+        Assert.Equal(first.StateHashAfter, retried.StateHashAfter);
+
+        var rows = await harness.Db.Journal.LoadStepsAsync(DramaStepHarness.SessionId);
+        Assert.Equal(2, rows.Count);
+        var old = Assert.Single(rows, row => row.Attempt == 1);
+        var replacement = Assert.Single(rows, row => row.Attempt == 2);
+
+        Assert.Equal(DramaStepStatus.Truncated, old.Status);
+        Assert.Equal(DramaStepStatus.Committed, replacement.Status);
+        Assert.Equal(superseded.PlanJson, replacement.PlanJson);
+        Assert.Equal(superseded.DrawsJson, replacement.DrawsJson);
+
+        // Only the prose moved: the render and the close are the new ones, and the calls are journaled for the new
+        // attempt. The RenderRecord's public is now the shared scene's (ARCHITECTURE-V2 12.1a), so the position's new
+        // prose is asserted on the journaled DramaRender call rather than on RendersJson.
+        Assert.NotNull(replacement.RendersJson);
+        Assert.DoesNotContain("holds his gaze", replacement.RendersJson!, StringComparison.Ordinal);
+        var calls = await harness.Db.Journal.LoadLlmCallsAsync(DramaStepHarness.SessionId);
+        var rerendered = calls.Where(call =>
+            string.Equals(call.StepId, replacement.StepId, StringComparison.Ordinal)
+            && string.Equals(call.Role, "DramaRender", StringComparison.Ordinal));
+        Assert.Contains(rerendered, call => call.ResponseText.Contains("slow smile", StringComparison.Ordinal));
+        Assert.NotNull(replacement.VerificationJson);
+
+        // scene + render + verifier + close + extraction for the replacement attempt.
+        Assert.Equal(5, await CountCallsAsync(harness, replacement.StepId));
+
+        var head = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        Assert.Equal(replacement.StepId, head.StepId);
+        var session = await harness.Db.Sessions.GetSessionAsync(DramaStepHarness.SessionId);
+        Assert.NotNull(session);
+        Assert.Equal(2, session!.HeadStepIndex);
+        Assert.Equal(replacement.StateHashAfter, session.HeadStateHash);
+    }
+
+    [Fact]
+    public async Task RetryStep_DrawsNewValues_AndKeepsBothAttempts()
+    {
+        await using var harness = await DramaStepHarness.CreateAsync(
+            0,
+            [DramaStepHarness.SmallTalk()],
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText,
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
+
+        var first = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
+        var superseded = Assert.Single(
+            await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+
+        var retried = await harness.Orchestrator.RetryStepAsync(DramaStepHarness.SessionId, 2);
+
+        Assert.Equal(DramaStepStatus.Committed, retried.Status);
+        Assert.Equal(2, retried.StepIndex);
+        Assert.NotEqual(first.StepId, retried.StepId);
+
+        var rows = await harness.Db.Journal.LoadStepsAsync(DramaStepHarness.SessionId);
+        Assert.Equal(2, rows.Count);
+        var old = Assert.Single(rows, row => row.Attempt == 1);
+        var replacement = Assert.Single(rows, row => row.Attempt == 2);
+
+        Assert.Equal(DramaStepStatus.Truncated, old.Status);
+        Assert.Equal(DramaStepStatus.Committed, replacement.Status);
+        Assert.Equal(superseded.StepId, old.StepId);
+
+        // The attempt number is mixed into the draw seed, so the retried step draws new values.
+        Assert.NotEqual(superseded.DrawsJson, replacement.DrawsJson);
+        Assert.NotEqual(superseded.StateHashAfter, replacement.StateHashAfter);
+
+        var head = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        Assert.Equal(replacement.StepId, head.StepId);
+        var session = await harness.Db.Sessions.GetSessionAsync(DramaStepHarness.SessionId);
+        Assert.NotNull(session);
+        Assert.Equal(2, session!.HeadStepIndex);
+        Assert.Equal(replacement.StateHashAfter, session.HeadStateHash);
+    }
+
+    [Fact]
+    public async Task RetryProse_GenesisStep_IsRejected()
+    {
+        await using var harness = await DramaStepHarness.CreateAsync(
+            0,
+            [DramaStepHarness.SmallTalk()],
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
+
+        await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
+
+        var exception = await Assert.ThrowsAsync<DramaConfigurationException>(
+            () => harness.Orchestrator.RetryProseAsync(DramaStepHarness.SessionId, 0));
+
+        Assert.Equal("DRAMA-CFG-002", exception.Code);
+    }
+
+    private static async Task<int> CountCallsAsync(DramaStepHarness harness, string stepId)
+    {
+        await using var connection = harness.Db.OpenConnection();
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM DramaLlmCalls WHERE StepId = $stepId;";
+        command.Parameters.AddWithValue("$stepId", stepId);
+        return Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+}

@@ -81,10 +81,12 @@ public sealed class CorpusBenchmarkRunner
     {
         try
         {
-            new SceneBeatCatalogueSnapshotBuilder().Build(
-                CorpusCaseMapper.CreateFullTurn(corpusCase),
-                CorpusCaseMapper.CreateSession(corpusCase),
-                CorpusCaseMapper.CreateCharacters(corpusCase));
+            new SceneBeatCatalogueSnapshotBuilder(null, NullLogger<SceneBeatCatalogueSnapshotBuilder>.Instance)
+                .BuildAsync(
+                    CorpusCaseMapper.CreateFullTurn(corpusCase),
+                    CorpusCaseMapper.CreateSession(corpusCase),
+                    CorpusCaseMapper.CreateCharacters(corpusCase))
+                .GetAwaiter().GetResult();
             return new(corpusCase.Id, corpusCase.ExpectedPreflightRejection!.Code, "none", false);
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("exactly one authoritative Narrative", StringComparison.Ordinal))
@@ -121,7 +123,8 @@ public sealed class CorpusBenchmarkRunner
         var turn = CorpusCaseMapper.CreateTurn(corpusCase);
         var characters = CorpusCaseMapper.CreateCharacters(corpusCase);
 
-        var catalogueBuilder = new SceneBeatCatalogueSnapshotBuilder();
+        var catalogueBuilder = new SceneBeatCatalogueSnapshotBuilder(
+            null, NullLogger<SceneBeatCatalogueSnapshotBuilder>.Instance);
         var catalogueService = new SceneBeatPipelineService(
             new FrozenSessionReader(session), new FrozenTurnReader(turn), new FrozenScenarioReader(session.ScenarioId!, characters),
             composition.AnalyzerResolver, catalogueBuilder, new SceneBeatCatalogueContract(catalogueBuilder),

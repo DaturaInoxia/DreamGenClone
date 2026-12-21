@@ -11,9 +11,10 @@ namespace DreamGenClone.Web.Application.RolePlay;
 /// face reference takes the first, and a cell whose face reference image is BOUND takes the second, because a model
 /// shown a face must not also be told in words what that face looks like.
 ///
-/// <paramref name="WardrobeText"/> is the outfit the body REFERENCE image carries. It is the wardrobe element's text
-/// because the clothed body reference is where the cell's garment actually comes from — so the step shows what the
-/// reference supplies rather than a phrase composed separately from it.
+/// <paramref name="WardrobeText"/> is the outfit the body REFERENCE image carries — the clothing a clothed reference
+/// actually shows. The LoRA cell no longer uses it as the wardrobe element's text (2026-11-13: the plan's specific
+/// outfit phrase is the cell's clothing and must reach the prompt), but surfaces that describe what the reference
+/// supplies still read it.
 ///
 /// <paramref name="SubjectNoun"/> is the subject noun alone — <c>a woman</c>, <c>a 40s man</c> — from the character's
 /// STATED gender and age band. It exists because a bound body reference supplies the BUILD and not the subject: a cell
@@ -175,6 +176,12 @@ public interface ICharacterIdentityBodyService
     /// <paramref name="sceneLoras"/> optionally selects the scene LoRA(s) the render applies on the resolved model
     /// (the shared scene-LoRA picker — unlock / act / anatomy / style). Optional and null means none, exactly as before.
     /// </summary>
+    /// <summary>
+    /// Generates one body view. <paramref name="wardrobeReference"/> is the outfit this render must wear, as a BOUND
+    /// REFERENCE IMAGE (a pack wardrobe asset or an image the app holds), or null when the outfit is only described in
+    /// the prompt: a model that takes references natively needs the picture, not a sentence, and the body composition
+    /// had no wardrobe slot at all until 2026-11-12.
+    /// </summary>
     Task<CharacterIdentityBodyView> GenerateAsync(
         string buildId, CharacterIdentityBodyViewKey key, string modelId, string imageSize, string characterName,
         string? promptOverride = null, SceneAssetPoseConditioning? pose = null, bool useIdentity = false,
@@ -182,6 +189,7 @@ public interface ICharacterIdentityBodyService
         string? posePresetId = null, string? poseSkeletonRelativePath = null,
         IReadOnlyList<Models.SceneImageCharacterLoraSelection>? characterLoras = null,
         IReadOnlyList<Models.SceneImageLoraSelection>? sceneLoras = null,
+        ReferenceApplicationSelection? wardrobeReference = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

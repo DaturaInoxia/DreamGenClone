@@ -1,0 +1,1065 @@
+@using System.Globalization
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors.Previews
+
+@*
+    B-170 T-S2-51 / EDITORS-S2 section 3.1: the purpose-built Storylet screen. It composes the framework field renderers
+    (roles, preconditions/interest CEL with plain language, tags, effects, the contract, tempo, cooldown bands) and adds
+    what the generic form cannot: a role-or-world initiator control, per-check outcome cards with a subject-role picker,
+    the tag/tendency/agenda term table, a rung-labelled intensity band, recognizer-filtered milestone pickers, and basin
+    keys picked by label. Nothing here reads or moves an arc (I-18).
+*@
+
+@inject IDramaCatalogStore Store
+@inject NavigationManager Navigation
+
+<div class="drama-storylet-editor">
+    @if (_loadError is not null && _model is null)
+    {
+        <div class="alert alert-danger">@_loadError</div>
+    }
+    else if (_model is null)
+    {
+        <div class="alert alert-info">Loading the storylet...</div>
+    }
+    else
+    {
+        <div class="card mb-3 sticky-top" style="top: 0.75rem; z-index: 1020;">
+            <div class="card-body py-3">
+                <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
+                    <div>
+                        <h2 class="h5 mb-0">@_model.Descriptor.DisplayName</h2>
+                        <p class="small text-muted mb-0">@_layout.Intro</p>
+                        <p class="small text-muted mb-0">
+                            Scope @_model.Scope
+                            @if (_model.CurrentVersion is int version)
+                            {
+                                <span> · version @version</span>
+                            }
+                            else
+                            {
+                                <span> · new entry</span>
+                            }
+                        </p>
+                    </div>
+                    <div class="d-flex flex-column flex-sm-row gap-2">
+                        <button class="btn btn-success" type="button" @onclick="SaveAsync" disabled="@_saving">Save</button>
+                        <button class="btn btn-outline-primary" type="button" @onclick="ValidateEntry" disabled="@_saving">Validate</button>
+                        @if (!_model.IsNew)
+                        {
+                            <button class="btn btn-outline-danger" type="button" @onclick="RetireAsync" disabled="@_saving">Retire</button>
+                        }
+                        <a class="btn btn-outline-secondary" href="@DramaEditorRoutes.CatalogForKind(_model.Kind)">Back to catalog</a>
+                    </div>
+                </div>
+            </div>
+            @if (_error is not null)
+            {
+                <div class="alert alert-danger mb-0 rounded-0 border-start-0 border-end-0 py-2 small">@_error</div>
+            }
+            else if (_status is not null)
+            {
+                <div class="alert alert-success mb-0 rounded-0 border-start-0 border-end-0 py-2 small">@_status</div>
+            }
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header"><h3 class="h6 mb-0">Entry metadata</h3></div>
+            <div class="card-body">
+                @if (_model.IsNew)
+                {
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Entry id</label>
+                        <input type="text" class="form-control form-control-sm" value="@_model.EntryId" @onchange="OnEntryIdChanged" />
+                        <div class="form-text">The new entry's stable id. It cannot change after the first save.</div>
+                    </div>
+                }
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Title</label>
+                    <input type="text" class="form-control form-control-sm" value="@_model.Title" @onchange="OnTitleChanged" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Description</label>
+                    <textarea class="form-control form-control-sm" rows="2" value="@_model.Description" @onchange="OnDescriptionChanged"></textarea>
+                    <div class="form-text">What this situation is, in plain words (I-17).</div>
+                </div>
+            </div>
+        </div>
+
+        @if (_catalogError is not null)
+        {
+            <div class="alert alert-warning py-2 small">@_catalogError</div>
+        }
+
+        @foreach (var card in _layout.Cards)
+        {
+            <details class="card mb-3" open="@(string.Equals(card.Id, PurposeBuiltCardIds.WhoStarts, StringComparison.Ordinal))">
+                <summary class="card-header fw-semibold">@card.Title</summary>
+                <div class="card-body">
+                    <p class="small text-muted">@card.Help</p>
+
+                    @if (string.Equals(card.Id, PurposeBuiltCardIds.WhoStarts, StringComparison.Ordinal))
+                    {
+                        var initiator = PurposeBuiltEditorControls.InitiatorValue(_model);
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">@_initiatorRoleField.Label</label>
+                            <select class="form-select form-select-sm" value="@initiator" @onchange="OnInitiatorChanged">
+                                <option value="">(choose the initiator)</option>
+                                <option value="@PurposeBuiltEditors.WorldInitiator">The world (the clock or presence starts it)</option>
+                                @if (initiator.Length > 0
+                                     && !string.Equals(initiator, PurposeBuiltEditors.WorldInitiator, StringComparison.Ordinal)
+                                     && !RoleNames.Contains(initiator))
+                                {
+                                    <option value="@initiator">@initiator (not a role of this storylet)</option>
+                                }
+                                @foreach (var role in RoleNames)
+                                {
+                                    <option value="@role">@role</option>
+                                }
+                            </select>
+                            <div class="form-text">@_initiatorRoleField.Help</div>
+                        </div>
+                        @if (string.Equals(initiator, PurposeBuiltEditors.WorldInitiator, StringComparison.Ordinal))
+                        {
+                            <div class="alert alert-info py-2 small">
+                                A world storylet has no intention: it starts because the clock or presence changed, not
+                                because a character wanted it (A-39).
+                            </div>
+                        }
+                        else
+                        {
+                            @foreach (var field in IntentionFields())
+                            {
+                                <DramaField Model="_model" Field="field" Path="@field.JsonPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                            }
+                        }
+                    }
+                    else if (string.Equals(card.Id, PurposeBuiltCardIds.Tags, StringComparison.Ordinal))
+                    {
+                        @foreach (var field in FieldsFor(PurposeBuiltCardIds.Tags))
+                        {
+                            <DramaField Model="_model" Field="field" Path="@field.JsonPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                        }
+                        <h4 class="h6 mt-3">Tendency and agenda terms</h4>
+                        @if (TagTerms().Count == 0)
+                        {
+                            <p class="small text-muted">
+                                No tags yet. Tags are what a tendency biases and what an agenda family is recognised by.
+                            </p>
+                        }
+                        else
+                        {
+                            <table class="table table-sm small">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Tag</th>
+                                        <th scope="col">Storylets carrying it</th>
+                                        <th scope="col">Tendency weight</th>
+                                        <th scope="col">Agenda roles</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var term in TagTerms())
+                                    {
+                                        <tr>
+                                            <td><span class="badge text-bg-secondary">@term.Tag</span></td>
+                                            <td>
+                                                <span class="fw-semibold">@term.Storylets.Count</span>
+                                                @foreach (var storylet in term.Storylets)
+                                                {
+                                                    <div>
+                                                        <a href="@DramaEditorRoutes.Entry(CatalogKinds.Storylet, storylet.EntryId)">@storylet.Title</a>
+                                                    </div>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (term.Tendencies.Count == 0)
+                                                {
+                                                    <span class="text-muted">no active tendency weights it</span>
+                                                }
+                                                @foreach (var weight in term.Tendencies)
+                                                {
+                                                    <div>@weight.Title: x@weight.Weight</div>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (term.AgendaRoles.Count == 0)
+                                                {
+                                                    <span class="text-muted">none</span>
+                                                }
+                                                else
+                                                {
+                                                    <span>@string.Join(", ", term.AgendaRoles)</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    }
+                    else if (string.Equals(card.Id, PurposeBuiltCardIds.Checks, StringComparison.Ordinal))
+                    {
+                        @foreach (var checkIndex in _model.GetRowIndexes("checks"))
+                        {
+                            var checkPath = DramaFieldPath.Row("checks", checkIndex);
+                            var checkIdPath = checkPath + ".id";
+                            var checkClassPath = checkPath + ".class";
+                            var checkPropensityPath = checkPath + ".propensity";
+                            var subjectRole = _model.GetText(checkPath + ".subjectRole");
+                            <div class="card mb-2">
+                                <div class="card-body p-2">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="small fw-semibold">Check @(checkIndex + 1)</span>
+                                        <button class="btn btn-sm btn-outline-danger" type="button"
+                                                @onclick="@(() => RemoveCheck(checkIndex))">Remove check</button>
+                                    </div>
+                                    <DramaField Model="_model" Field="_checkIdField" Path="@checkIdPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                    <DramaField Model="_model" Field="_checkClassField" Path="@checkClassPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold">@_checkSubjectRoleField.Label</label>
+                                        <select class="form-select form-select-sm" value="@subjectRole"
+                                                @onchange="@(args => OnCheckSubjectRoleChanged(checkIndex, args))">
+                                            <option value="">(choose the role whose propensity is tested)</option>
+                                            @if (subjectRole.Length > 0 && !RoleNames.Contains(subjectRole))
+                                            {
+                                                <option value="@subjectRole">@subjectRole (not a role of this storylet)</option>
+                                            }
+                                            @foreach (var role in RoleNames)
+                                            {
+                                                <option value="@role">@role</option>
+                                            }
+                                        </select>
+                                        <div class="form-text">@_checkSubjectRoleField.Help</div>
+                                    </div>
+                                    <DramaField Model="_model" Field="_checkPropensityField" Path="@checkPropensityPath" Scope="@_model.Scope" Bindings="RoleNames" />
+
+                                    <h5 class="h6 mt-3">Outcomes</h5>
+                                    @foreach (var outcomeIndex in _model.GetRowIndexes(checkPath + ".outcomes"))
+                                    {
+                                        var outcomePath = DramaFieldPath.Row(checkPath + ".outcomes", outcomeIndex);
+                                        var outcomeIdPath = outcomePath + ".id";
+                                        var outcomeEffectsPath = outcomePath + ".effects";
+                                        var outcomeEndsEncounterPath = outcomePath + ".endsEncounter";
+                                        var mustIncludePath = outcomePath + ".contract.mustInclude";
+                                        var mustNotPath = outcomePath + ".contract.mustNot";
+                                        <div class="card mb-2">
+                                            <div class="card-body p-2">
+                                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                                    <span class="small fw-semibold">Outcome @(outcomeIndex + 1)</span>
+                                                    <button class="btn btn-sm btn-outline-danger" type="button"
+                                                            @onclick="@(() => RemoveOutcome(checkIndex, outcomeIndex))">Remove outcome</button>
+                                                </div>
+                                                <DramaField Model="_model" Field="_outcomeIdField" Path="@outcomeIdPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                                <DramaField Model="_model" Field="_outcomeEndsEncounterField" Path="@outcomeEndsEncounterPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                                <DramaField Model="_model" Field="_outcomeEffectsField" Path="@outcomeEffectsPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                                <DramaField Model="_model" Field="_outcomeMustIncludeField" Path="@mustIncludePath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                                <DramaField Model="_model" Field="_outcomeMustNotField" Path="@mustNotPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                            </div>
+                                        </div>
+                                    }
+                                    @if (_model.GetRowIndexes(checkPath + ".outcomes").Count == 0)
+                                    {
+                                        <p class="small text-muted">This check has no outcome; the plan cannot resolve it.</p>
+                                    }
+                                    <button class="btn btn-sm btn-outline-secondary" type="button"
+                                            @onclick="@(() => AddOutcome(checkIndex))">+ Add outcome</button>
+                                </div>
+                            </div>
+                        }
+                        @if (_model.GetRowIndexes("checks").Count == 0)
+                        {
+                            <p class="small text-muted">
+                                No check yet. A storylet with no check still renders its contract, but nothing load-bearing is
+                                decided before the prose.
+                            </p>
+                        }
+                        <button class="btn btn-sm btn-outline-secondary" type="button" @onclick="AddCheck">+ Add check</button>
+                    }
+                    else if (string.Equals(card.Id, PurposeBuiltCardIds.Pacing, StringComparison.Ordinal))
+                    {
+                        @foreach (var field in FieldsFor(PurposeBuiltCardIds.Pacing))
+                        {
+                            <DramaField Model="_model" Field="field" Path="@field.JsonPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                        }
+                        @if (_rungs.Count == 0)
+                        {
+                            <p class="small text-muted">
+                                No IntensityRung entry is active in scope @_model.Scope, so the band cannot show rung labels.
+                                The band is still stored as rung numbers.
+                            </p>
+                        }
+                        else
+                        {
+                            <dl class="row small mb-0">
+                                <dt class="col-sm-2">Floor</dt>
+                                <dd class="col-sm-10">@BandLabel("intensityBand.min")</dd>
+                                <dt class="col-sm-2">Ceiling</dt>
+                                <dd class="col-sm-10">@BandLabel("intensityBand.max")</dd>
+                            </dl>
+                        }
+                    }
+                    else if (string.Equals(card.Id, PurposeBuiltCardIds.Repetition, StringComparison.Ordinal))
+                    {
+                        <DramaField Model="_model" Field="_cooldownMinutesField" Path="cooldown.minutes" Scope="@_model.Scope" />
+                        <DramaField Model="_model" Field="_cooldownStepsField" Path="cooldown.steps" Scope="@_model.Scope" />
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">@_cooldownScopeField.Label</label>
+                            <select class="form-select form-select-sm" value="@CooldownScopeKind" @onchange="OnCooldownScopeChanged">
+                                <option value="">(choose a scope)</option>
+                                <option value="Storylet">Storylet (suppress this storylet)</option>
+                                <option value="Binding">Binding (suppress it for the current role binding)</option>
+                                <option value="Tag">Tag (suppress every storylet sharing a tag)</option>
+                            </select>
+                            <div class="form-text">@_cooldownScopeField.Help</div>
+                        </div>
+                        @if (string.Equals(CooldownScopeKind, "Tag", StringComparison.Ordinal))
+                        {
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Suppressed tag</label>
+                                <input type="text" class="form-control form-control-sm" value="@CooldownScopeTag"
+                                       @onchange="OnCooldownScopeTagChanged" />
+                                <div class="form-text">Every storylet carrying this tag is suppressed while the cooldown runs.</div>
+                            </div>
+                        }
+                    }
+                    else if (string.Equals(card.Id, PurposeBuiltCardIds.StoryletMilestones, StringComparison.Ordinal))
+                    {
+                        @foreach (var index in _model.GetRowIndexes("milestones"))
+                        {
+                            var rowPath = DramaFieldPath.Row("milestones", index);
+                            var recognizerId = _model.GetText(rowPath + ".recognizerId");
+                            var milestoneId = _model.GetText(rowPath + ".milestoneId");
+                            var onOutcome = _model.GetText(rowPath + ".onOutcome");
+                            var milestoneOptions = MilestonesFor(recognizerId);
+                            <div class="card mb-2">
+                                <div class="card-body p-2">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="small fw-semibold">Milestone @(index + 1)</span>
+                                        <button class="btn btn-sm btn-outline-danger" type="button"
+                                                @onclick="@(() => RemoveMilestone(index))">Remove</button>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold">@_milestoneRecognizerField.Label</label>
+                                        <select class="form-select form-select-sm" value="@recognizerId"
+                                                @onchange="@(args => OnMilestoneRecognizerChanged(index, args))">
+                                            <option value="">(choose a recognizer)</option>
+                                            @if (recognizerId.Length > 0 && !RecognizerIds().Contains(recognizerId))
+                                            {
+                                                <option value="@recognizerId">@recognizerId (not an arc recognizer in scope)</option>
+                                            }
+                                            @foreach (var recognizer in _recognizers)
+                                            {
+                                                <option value="@recognizer.EntryId">@recognizer.Title</option>
+                                            }
+                                        </select>
+                                        <div class="form-text">@_milestoneRecognizerField.Help</div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold">@_milestoneMilestoneIdField.Label</label>
+                                        <select class="form-select form-select-sm" value="@milestoneId"
+                                                @onchange="@(args => OnMilestoneChanged(index, args))">
+                                            <option value="">(choose a milestone)</option>
+                                            @if (milestoneId.Length > 0 && !milestoneOptions.Any(option => string.Equals(option.MilestoneId, milestoneId, StringComparison.Ordinal)))
+                                            {
+                                                <option value="@milestoneId">@milestoneId (not a milestone of that recognizer)</option>
+                                            }
+                                            @foreach (var option in milestoneOptions)
+                                            {
+                                                <option value="@option.MilestoneId">@option.Label</option>
+                                            }
+                                        </select>
+                                        <div class="form-text">@_milestoneMilestoneIdField.Help</div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold">@_milestoneOnOutcomeField.Label</label>
+                                        <select class="form-select form-select-sm" value="@onOutcome"
+                                                @onchange="@(args => OnMilestoneOutcomeChanged(index, args))">
+                                            <option value="">On commit (any outcome)</option>
+                                            @foreach (var outcomeId in OutcomeIds())
+                                            {
+                                                <option value="@outcomeId">@outcomeId</option>
+                                            }
+                                        </select>
+                                        <div class="form-text">@_milestoneOnOutcomeField.Help</div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        @if (_model.GetRowIndexes("milestones").Count == 0)
+                        {
+                            <p class="small text-muted">This storylet records no milestone.</p>
+                        }
+                        <button class="btn btn-sm btn-outline-secondary" type="button" @onclick="AddMilestone">+ Add milestone</button>
+                    }
+                    else if (string.Equals(card.Id, PurposeBuiltCardIds.Closing, StringComparison.Ordinal))
+                    {
+                        <div class="alert alert-secondary py-2 small">
+                            Only a closing storylet names basins. Every other storylet leaves this list empty, and the closing
+                            storylet is scheduled by completion rather than drawn (A-42).
+                        </div>
+                        @foreach (var index in _model.GetRowIndexes("closesBasins"))
+                        {
+                            var rowPath = DramaFieldPath.Row("closesBasins", index);
+                            var key = _model.GetText(rowPath);
+                            <div class="input-group input-group-sm mb-2">
+                                <select class="form-select form-select-sm" value="@key"
+                                        @onchange="@(args => OnBasinChanged(index, args))">
+                                    <option value="">(choose a basin to close)</option>
+                                    @if (key.Length > 0 && !BasinKeys().Contains(key))
+                                    {
+                                        <option value="@key">@key (not a basin of an arc recognizer in scope)</option>
+                                    }
+                                    @foreach (var basin in _basins)
+                                    {
+                                        <option value="@basin.Key">@basin.Label</option>
+                                    }
+                                </select>
+                                <button class="btn btn-outline-danger" type="button"
+                                        @onclick="@(() => RemoveBasin(index))">Remove</button>
+                            </div>
+                        }
+                        @if (_model.GetRowIndexes("closesBasins").Count == 0)
+                        {
+                            <p class="small text-muted">This storylet closes no basin, so ordinary selection may draw it.</p>
+                        }
+                        <button class="btn btn-sm btn-outline-secondary" type="button" @onclick="AddBasin">+ Add a basin this storylet closes</button>
+                        <div class="form-text">@_closesBasinsField.Help</div>
+                    }
+                    else
+                    {
+                        @foreach (var field in PurposeBuiltEditors.GenericFields(_layout, card))
+                        {
+                            <DramaField Model="_model" Field="field" Path="@field.JsonPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                        }
+                    }
+                </div>
+            </details>
+        }
+
+        <details class="card mb-3">
+            <summary class="card-header fw-semibold">Read-only JSON</summary>
+            <div class="card-body">
+                <pre class="small mb-0" style="white-space: pre-wrap;">@_model.PayloadJson</pre>
+            </div>
+        </details>
+
+        @if (!_model.IsNew)
+        {
+            <VersionHistoryPanel Kind="@_model.Kind"
+                                 EntryId="@_model.EntryId"
+                                 Scope="@_model.Scope"
+                                 EntryVersion="@_model.CurrentVersion"
+                                 Reverted="OnEntryVersionChanged" />
+            <MarkdownImportExport Kind="@_model.Kind"
+                                  EntryId="@_model.EntryId"
+                                  Scope="@_model.Scope"
+                                  Imported="OnEntryVersionChanged" />
+        }
+
+        <div class="card mb-3">
+            <div class="card-header fw-semibold">Previews</div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    A preview runs against one chosen session snapshot; it never reads the live catalog, the clock, or an arc.
+                </p>
+                @if (Snapshot is null)
+                {
+                    <div class="alert alert-info py-2 small mb-0">
+                        No session snapshot is selected, so the previews cannot run yet. Open this entry from a session's
+                        catalog preview to choose one.
+                    </div>
+                }
+                else if (_model.IsNew)
+                {
+                    <div class="alert alert-info py-2 small mb-0">
+                        Previews run against the saved entry. Save this new entry first, then reopen it to run them.
+                    </div>
+                }
+                else if (_model.Title.Length == 0)
+                {
+                    <div class="alert alert-info py-2 small mb-0">
+                        Give the entry a title first: every preview result is labelled with it, and Save requires one.
+                    </div>
+                }
+                else
+                {
+                    var wiring = PreviewWiring;
+                    <DramaPreviewPanel Snapshot="Snapshot"
+                                       Kind="@_model.Kind"
+                                       EntryId="@_model.EntryId"
+                                       EntryLabel="@wiring.EntryLabel"
+                                       Previews="wiring.Previews"
+                                       EditedEntry="wiring.EditedEntry"
+                                       ResolvedCel="wiring.ResolvedCel" />
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The entry to edit; empty starts a new entry from <see cref="TemplateEntryId"/>.</summary>
+    [Parameter]
+    public string? EntryId { get; set; }
+
+    /// <summary>The seeded template a new entry starts from.</summary>
+    [Parameter]
+    public string? TemplateEntryId { get; set; }
+
+    /// <summary>The scope for a new entry: Global, or Scenario:&lt;id&gt;. Existing entries keep their stored scope.</summary>
+    [Parameter]
+    public string Scope { get; set; } = string.Empty;
+
+    /// <summary>The session snapshot the previews run against; null when no session has been chosen.</summary>
+    [Parameter]
+    public DramaPreviewSnapshot? Snapshot { get; set; }
+
+    private readonly PurposeBuiltEditorLayout _layout = PurposeBuiltEditors.Get(CatalogKinds.Storylet);
+    private readonly DramaFieldDescriptor _initiatorRoleField;
+    private readonly DramaFieldDescriptor _checkIdField;
+    private readonly DramaFieldDescriptor _checkClassField;
+    private readonly DramaFieldDescriptor _checkSubjectRoleField;
+    private readonly DramaFieldDescriptor _checkPropensityField;
+    private readonly DramaFieldDescriptor _outcomeIdField;
+    private readonly DramaFieldDescriptor _outcomeEndsEncounterField;
+    private readonly DramaFieldDescriptor _outcomeEffectsField;
+    private readonly DramaFieldDescriptor _outcomeMustIncludeField;
+    private readonly DramaFieldDescriptor _outcomeMustNotField;
+    private readonly DramaFieldDescriptor _cooldownMinutesField;
+    private readonly DramaFieldDescriptor _cooldownStepsField;
+    private readonly DramaFieldDescriptor _cooldownScopeField;
+    private readonly DramaFieldDescriptor _milestoneRecognizerField;
+    private readonly DramaFieldDescriptor _milestoneMilestoneIdField;
+    private readonly DramaFieldDescriptor _milestoneOnOutcomeField;
+    private readonly DramaFieldDescriptor _closesBasinsField;
+    private DramaEditorModel? _model;
+    private IReadOnlyList<StoryletChoice> _storylets = Array.Empty<StoryletChoice>();
+    private IReadOnlyList<RecognizerChoice> _recognizers = Array.Empty<RecognizerChoice>();
+    private IReadOnlyList<MilestoneChoice> _milestones = Array.Empty<MilestoneChoice>();
+    private IReadOnlyList<BasinChoice> _basins = Array.Empty<BasinChoice>();
+    private IReadOnlyList<TendencyChoice> _tendencies = Array.Empty<TendencyChoice>();
+    private IReadOnlyList<AgendaRole> _agendas = Array.Empty<AgendaRole>();
+    private IReadOnlyList<RungChoice> _rungs = Array.Empty<RungChoice>();
+    private string? _loadError;
+    private string? _catalogError;
+    private string? _error;
+    private string? _status;
+    private bool _saving;
+    private string? _loadedKey;
+
+    public StoryletEditor()
+    {
+        _initiatorRoleField = PurposeBuiltEditors.Field(_layout, "initiator.role");
+        _checkIdField = PurposeBuiltEditors.Field(_layout, "checks.id");
+        _checkClassField = PurposeBuiltEditors.Field(_layout, "checks.class");
+        _checkSubjectRoleField = PurposeBuiltEditors.Field(_layout, "checks.subjectRole");
+        _checkPropensityField = PurposeBuiltEditors.Field(_layout, "checks.propensity");
+        _outcomeIdField = PurposeBuiltEditors.Field(_layout, "checks.outcomes.id");
+        _outcomeEndsEncounterField = PurposeBuiltEditors.Field(_layout, "checks.outcomes.endsEncounter");
+        _outcomeEffectsField = PurposeBuiltEditors.Field(_layout, "checks.outcomes.effects");
+        _outcomeMustIncludeField = PurposeBuiltEditors.Field(_layout, "checks.outcomes.contract.mustInclude");
+        _outcomeMustNotField = PurposeBuiltEditors.Field(_layout, "checks.outcomes.contract.mustNot");
+        _cooldownMinutesField = PurposeBuiltEditors.Field(_layout, "cooldown.minutes");
+        _cooldownStepsField = PurposeBuiltEditors.Field(_layout, "cooldown.steps");
+        _cooldownScopeField = PurposeBuiltEditors.Field(_layout, "cooldown.scope");
+        _milestoneRecognizerField = PurposeBuiltEditors.Field(_layout, "milestones.recognizerId");
+        _milestoneMilestoneIdField = PurposeBuiltEditors.Field(_layout, "milestones.milestoneId");
+        _milestoneOnOutcomeField = PurposeBuiltEditors.Field(_layout, "milestones.onOutcome");
+        _closesBasinsField = PurposeBuiltEditors.Field(_layout, "closesBasins");
+    }
+
+    private PurposeBuiltPreviewWiring PreviewWiring => PurposeBuiltPreviews.For(_model
+        ?? throw new InvalidOperationException("The storylet editor has no model to preview."));
+
+    private IReadOnlyList<string> RoleNames => PurposeBuiltEditorControls.RoleNames(_model!);
+
+    private string CooldownScopeKind => PurposeBuiltEditorControls.CooldownScopeKind(_model!);
+
+    private string CooldownScopeTag => PurposeBuiltEditorControls.CooldownScopeTag(_model!);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = EntryId + "\u0000" + TemplateEntryId + "\u0000" + Scope;
+        if (_model is not null && string.Equals(_loadedKey, key, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _loadedKey = key;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        _catalogError = null;
+        _error = null;
+        _status = null;
+        _storylets = Array.Empty<StoryletChoice>();
+        _recognizers = Array.Empty<RecognizerChoice>();
+        _milestones = Array.Empty<MilestoneChoice>();
+        _basins = Array.Empty<BasinChoice>();
+        _tendencies = Array.Empty<TendencyChoice>();
+        _agendas = Array.Empty<AgendaRole>();
+        _rungs = Array.Empty<RungChoice>();
+
+        try
+        {
+            _model = await PurposeBuiltCatalog.LoadModelAsync(
+                Store,
+                CatalogKinds.Storylet,
+                EntryId,
+                TemplateEntryId,
+                Scope);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _loadError = ex.Message;
+            _model = null;
+            return;
+        }
+
+        try
+        {
+            _storylets = PurposeBuiltCatalog.Storylets(
+                await PurposeBuiltCatalog.ActiveAsync(Store, CatalogKinds.Storylet, _model.Scope));
+            _recognizers = PurposeBuiltCatalog.Recognizers(
+                await PurposeBuiltCatalog.ActiveAsync(Store, CatalogKinds.ArcRecognizer, _model.Scope));
+            _milestones = PurposeBuiltCatalog.Milestones(_recognizers);
+            _basins = PurposeBuiltCatalog.Basins(_recognizers);
+            _tendencies = PurposeBuiltCatalog.Tendencies(
+                await PurposeBuiltCatalog.ActiveAsync(Store, CatalogKinds.TendencyBundle, _model.Scope));
+            _agendas = PurposeBuiltCatalog.AgendaRoles(
+                await PurposeBuiltCatalog.ActiveAsync(Store, CatalogKinds.RoleDefinition, _model.Scope));
+            _rungs = PurposeBuiltCatalog.Rungs(
+                await PurposeBuiltCatalog.ActiveAsync(Store, CatalogKinds.IntensityRung, _model.Scope));
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _catalogError = ex.Message;
+        }
+    }
+
+    private IReadOnlyList<DramaFieldDescriptor> FieldsFor(string cardId)
+    {
+        foreach (var card in _layout.Cards)
+        {
+            if (string.Equals(card.Id, cardId, StringComparison.Ordinal))
+            {
+                return PurposeBuiltEditors.GenericFields(_layout, card);
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='{CatalogKinds.Storylet}', Field='{cardId}': the storylet layout has no such card.");
+    }
+
+    private IReadOnlyList<DramaFieldDescriptor> IntentionFields()
+    {
+        var fields = new List<DramaFieldDescriptor>();
+        foreach (var field in FieldsFor(PurposeBuiltCardIds.WhoStarts))
+        {
+            if (string.Equals(DramaFieldPath.Root(field.JsonPath), "intention", StringComparison.Ordinal))
+            {
+                fields.Add(field);
+            }
+        }
+
+        return fields;
+    }
+
+    private IReadOnlyList<StoryletTagTerm> TagTerms()
+        => PurposeBuiltCatalog.TagTerms(_model!.GetTags("tags"), _storylets, _tendencies, _agendas);
+
+    private IReadOnlyList<string> OutcomeIds() => PurposeBuiltEditorControls.OutcomeIds(_model!);
+
+    private IReadOnlyList<string> RecognizerIds()
+    {
+        var ids = new List<string>();
+        foreach (var recognizer in _recognizers)
+        {
+            ids.Add(recognizer.EntryId);
+        }
+
+        return ids;
+    }
+
+    private IReadOnlyList<MilestoneChoice> MilestonesFor(string recognizerId)
+    {
+        var milestones = new List<MilestoneChoice>();
+        if (recognizerId.Length == 0)
+        {
+            return milestones;
+        }
+
+        foreach (var milestone in _milestones)
+        {
+            if (string.Equals(milestone.RecognizerId, recognizerId, StringComparison.Ordinal))
+            {
+                milestones.Add(milestone);
+            }
+        }
+
+        return milestones;
+    }
+
+    private IReadOnlyList<string> BasinKeys()
+    {
+        var keys = new List<string>();
+        foreach (var basin in _basins)
+        {
+            keys.Add(basin.Key);
+        }
+
+        return keys;
+    }
+
+    private string BandLabel(string path)
+    {
+        var text = _model!.GetNumberText(path);
+        if (text.Length == 0)
+        {
+            return "not set";
+        }
+
+        if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var rung))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{CatalogKinds.Storylet}', Field='{path}': '{text}' is not a rung number.");
+        }
+
+        return PurposeBuiltEditorControls.IntensityRungLabel(_rungs, rung);
+    }
+
+    private void ValidateEntry()
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        _error = null;
+        _status = null;
+        try
+        {
+            _model.Validate();
+            _status = "Validation passed.";
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            var saved = await _model.SaveAsync(Store);
+            _status = $"Saved '{saved.Title}' as version {saved.Version}.";
+            if (EntryId is null || EntryId.Length == 0)
+            {
+                Navigation.NavigateTo(DramaEditorRoutes.Entry(saved.Kind, saved.EntryId));
+            }
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task RetireAsync()
+    {
+        if (_model is null || _model.IsNew)
+        {
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            var retired = await Store.RetireAsync(_model.Kind, _model.EntryId);
+            _status = $"Retired '{retired.Title}' as version {retired.Version}.";
+            await LoadAsync();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void OnEntryIdChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _model.EntryId = value is null ? string.Empty : value.Trim();
+    }
+
+    private void OnTitleChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _model.Title = value is null ? string.Empty : value;
+    }
+
+    private void OnDescriptionChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _model.Description = value is null ? string.Empty : value;
+    }
+
+    private void OnInitiatorChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _error = null;
+        try
+        {
+            PurposeBuiltEditorControls.SetInitiator(_model, value is null ? string.Empty : value);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void OnCheckSubjectRoleChanged(int checkIndex, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        var path = DramaFieldPath.Child("checks", checkIndex, "subjectRole");
+        if (value is null || value.Length == 0)
+        {
+            _model.Clear(path);
+            return;
+        }
+
+        _model.SetText(path, value);
+    }
+
+    private void OnCooldownScopeChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        PurposeBuiltEditorControls.SetCooldownScopeKind(_model, value is null ? string.Empty : value, CooldownScopeTag);
+    }
+
+    private void OnCooldownScopeTagChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        PurposeBuiltEditorControls.SetCooldownScopeTag(_model, value is null ? string.Empty : value);
+    }
+
+    private void OnMilestoneRecognizerChanged(int index, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        var path = DramaFieldPath.Child("milestones", index, "recognizerId");
+        if (value is null || value.Length == 0)
+        {
+            _model.Clear(path);
+            return;
+        }
+
+        if (!RecognizerIds().Contains(value))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{CatalogKinds.Storylet}', Field='{path}': '{value}' is not an arc recognizer in scope.");
+        }
+
+        _model.SetText(path, value);
+
+        // A milestone id belongs to one recognizer, so changing the recognizer clears a now-unknown milestone instead of
+        // leaving a record the recognizer can never satisfy.
+        var milestonePath = DramaFieldPath.Child("milestones", index, "milestoneId");
+        var milestoneId = _model.GetText(milestonePath);
+        if (milestoneId.Length > 0 && !MilestonesFor(value).Any(milestone => string.Equals(milestone.MilestoneId, milestoneId, StringComparison.Ordinal)))
+        {
+            _model.Clear(milestonePath);
+        }
+    }
+
+    private void OnMilestoneChanged(int index, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _model.SetText(DramaFieldPath.Child("milestones", index, "milestoneId"), value is null ? string.Empty : value);
+    }
+
+    private void OnMilestoneOutcomeChanged(int index, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        var path = DramaFieldPath.Child("milestones", index, "onOutcome");
+        if (value is null || value.Length == 0)
+        {
+            _model.Clear(path);
+            return;
+        }
+
+        _model.SetText(path, value);
+    }
+
+    private void OnBasinChanged(int index, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        var path = DramaFieldPath.Row("closesBasins", index);
+        if (value is null || value.Length == 0)
+        {
+            _model.Clear(path);
+            return;
+        }
+
+        if (!BasinKeys().Contains(value))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{CatalogKinds.Storylet}', Field='{path}': '{value}' is not a basin of an arc recognizer in scope.");
+        }
+
+        _model.SetText(path, value);
+    }
+
+    private void AddCheck()
+    {
+        if (_model is not null)
+        {
+            _model.AddRow("checks");
+        }
+    }
+
+    private void RemoveCheck(int index)
+    {
+        if (_model is not null)
+        {
+            _model.RemoveRow("checks", index);
+        }
+    }
+
+    private void AddOutcome(int checkIndex)
+    {
+        if (_model is not null)
+        {
+            _model.AddRow(DramaFieldPath.Row("checks", checkIndex) + ".outcomes");
+        }
+    }
+
+    private void RemoveOutcome(int checkIndex, int outcomeIndex)
+    {
+        if (_model is not null)
+        {
+            _model.RemoveRow(DramaFieldPath.Row("checks", checkIndex) + ".outcomes", outcomeIndex);
+        }
+    }
+
+    private void AddMilestone()
+    {
+        if (_model is not null)
+        {
+            _model.AddRow("milestones");
+        }
+    }
+
+    private void RemoveMilestone(int index)
+    {
+        if (_model is not null)
+        {
+            _model.RemoveRow("milestones", index);
+        }
+    }
+
+    private void AddBasin()
+    {
+        if (_model is not null)
+        {
+            _model.AddStringRow("closesBasins");
+        }
+    }
+
+    private void RemoveBasin(int index)
+    {
+        if (_model is not null)
+        {
+            _model.RemoveRow("closesBasins", index);
+        }
+    }
+
+    // A revert or an import wrote a new version; reload so the header and fields show it as current.
+    private async Task OnEntryVersionChanged(DramaCatalogEntry entry)
+    {
+        await LoadAsync();
+    }
+}

@@ -68,7 +68,7 @@ public sealed class SceneAssetImageEditCompilationJobHandler : IDurableBackgroun
             await _completionClient.CheckHealthAsync(resolved, cancellationToken);
             var completion = await _completionClient.GenerateAsync(resolved, new MultimodalCompletionRequest(messages.SystemMessage, messages.UserMessage, new MultimodalImageInput(input.MediaType, input.Bytes, input.Width, input.Height, input.Sha256), messages.ResponseSchemaName, messages.ResponseSchema), cancellationToken);
             attempt.RawModelResponse = completion.Content;
-            var result = compiler.Parse(completion.Content, input.Width, input.Height);
+            var result = compiler.Parse(completion.Content, input.Width, input.Height, region);
             attempt.ParsedResultJson = JsonSerializer.Serialize(result, JsonOptions);
             attempt.Status = result.Status switch { SceneImageEditCompilationResultStatus.Ready => SceneImageEditCompilationAttemptStatus.Ready, SceneImageEditCompilationResultStatus.ClarificationRequired => SceneImageEditCompilationAttemptStatus.ClarificationRequired, SceneImageEditCompilationResultStatus.Invalid => SceneImageEditCompilationAttemptStatus.Invalid, _ => throw new InvalidOperationException("The compiler returned a non-terminal result.") };
             attempt.CompletedUtc = DateTime.UtcNow;

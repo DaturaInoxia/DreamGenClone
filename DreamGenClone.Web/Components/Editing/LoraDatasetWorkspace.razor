@@ -7,6 +7,7 @@
 @using DreamGenClone.Web.Application.RolePlay
 @using DreamGenClone.Web.Application.RolePlay.Editing
 @using DreamGenClone.Web.Application.RolePlay.ImageStep
+@using DreamGenClone.Web.Application.RolePlay.Models
 
 @inject ICharacterLoraRepository LoraRepository
 @inject ICharacterLoraCoveragePlanGenerator PlanGenerator
@@ -21,8 +22,8 @@
 @inject IJSRuntime JS
 
 @* The LoRA images tab: the plan on the left, the cell being worked on the right.
-   The plan is a checklist the operator works through one cell at a time. Nothing here renders: there is no
-   "generate them all" action anywhere in this component, and adding one would defeat the item. *@
+   One action QUEUES the three candidate attempts for every cell; nothing here accepts, rejects or registers in
+   bulk, and the page never judges a frame. Acceptance stays a per-cell, per-attempt decision. *@
 
 @if (!string.IsNullOrWhiteSpace(_ownerMessage))
 {
@@ -176,6 +177,34 @@ else
                             title="Move to the next cell in the list (follows the filter above)">
                         <i class="bi bi-arrow-right-circle me-1"></i>Next cell
                     </button>
+                    @* The batch only QUEUES. It tops every cell up to three live attempts and then stops: the
+                       operator still opens each cell and accepts exactly one. The two-step confirmation exists
+                       because a run is up to 129 paid renders. *@
+                    @if (_plan is not null && !string.IsNullOrWhiteSpace(_selectedDatasetId))
+                    {
+                        @if (!_batchConfirm)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-success py-0"
+                                    disabled="@(!BatchCanQueue)" title="@BatchButtonTitle"
+                                    @onclick="() => _batchConfirm = true">
+                                <i class="bi bi-collection me-1"></i>Queue 3 per cell
+                            </button>
+                        }
+                        else
+                        {
+                            <span class="text-warning-emphasis">Queue up to @BatchRenderCount renders across @_plan.Records.Count cells (3 per cell, tops up)?</span>
+                            <button type="button" class="btn btn-sm btn-success py-0" disabled="@(!BatchCanQueue)"
+                                    @onclick="QueueThreeAttemptsPerCellAsync">
+                                <i class="bi bi-collection me-1"></i>Queue @BatchRenderCount
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0"
+                                    @onclick="() => _batchConfirm = false">Cancel</button>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(_batchStatus))
+                        {
+                            <span class="text-muted">@_batchStatus</span>
+                        }
+                    }
                     @* The whole dataset in one deck. Reviewing a training set used to mean opening 36 cells one at a time,
                        and the deck's back button had no scope to return to. The accepted/all choice is carried in the
                        address, and `return` brings the operator back to this cell. *@
@@ -201,7 +230,7 @@ else
                     <span><strong>clothed / nude</strong> @ClothedCount / @UnclothedCount</span>
                     <span><strong>backgrounds</strong> @BackgroundCount (min @_policy?.MinimumDistinctBackgrounds)</span>
                     <span><strong>pose classes</strong> @PoseClassCount (min @_policy?.MinimumPoseClasses)</span>
-                    <span><strong>seeds</strong> @_plan.SeedRangeStart–@(_plan.SeedRangeStart + _plan.Records.Count - 1)</span>
+                    <span><strong>plan seeds</strong> @_plan.SeedRangeStart–@(_plan.SeedRangeStart + _plan.Records.Count - 1)</span>
                 </div>
                 @if (Gaps.Count > 0)
                 {
@@ -259,7 +288,7 @@ else
                                                 <span class="font-monospace">@row.Record.Key</span>
                                             </div>
                                             <div class="@(row.Record.Key == _selectedCellKey ? "" : "text-muted")">
-                                                @row.Record.AngleFamily · @row.Record.Distance · @row.Record.WardrobeState · @row.Record.PoseClass
+                                                @row.Record.AngleFamily · @row.Record.Distance · @row.Record.WardrobeState · @(row.Record.PoseClass?.ToString() ?? "no stance")
                                             </div>
                                             <div class="@(row.Record.Key == _selectedCellKey ? "" : "text-muted")">
                                                 @LoraCellWorkflowKeys.ShortName(row.Record.OutfitKey) ·
@@ -335,8 +364,8 @@ else
                             @* B-130: the step is presented by the ONE composer. The face and build references that the
                                render used to resolve privately now arrive as THIS step's bindings, assigned from the
                                cell's own rule - so the operator sees the two images the cell will be conditioned on,
-                               and can change them, before shooting. This page deliberately batches nothing: the flag on
-                               the blueprint is false and there is still no generate-them-all action here. *@
+                               and can change them, before shooting. A submit is still ONE render for ONE cell; the
+                               "Queue 3 per cell" action above only enqueues attempts and never accepts one. *@
                             <ImageStepComposer Blueprint="CellBlueprint"
                                                ModelChoices="_cellModels"
                                                SelectedModelId="@_cellModelId"
@@ -344,6 +373,8 @@ else
                                                ModelPlaceholder="Select model…"
                                                Bindings="_cellBindings"
                                                BindingsChanged="OnCellBindingsChanged"
+                                               SceneLoras="_cellSceneLoras"
+                                               SceneLorasChanged="OnCellSceneLorasChanged"
                                                Prompt="@_cellPromptDraft"
                                                PromptChanged="OnCellPromptChanged"
                                                PresetChoices="@_presetChoices"
@@ -363,8 +394,9 @@ else
                                             <input class="form-control form-control-sm" value="@SelectedRecord.Aspect" readonly />
                                         </div>
                                         <div class="col-md-3">
-                                            <label class="form-label small mb-1">Seed</label>
-                                            <input class="form-control form-control-sm" value="@SelectedRecord.Seed" readonly />
+                                            <label class="form-label small mb-1">Seed (next attempt)</label>
+                                            <input class="form-control form-control-sm" value="@NextAttemptSeed" readonly
+                                                   title="Plan seed @SelectedRecord.Seed; attempt N renders at plan seed × 1000 + N." />
                                         </div>
                                     </div>
                                 </ChildContent>
@@ -561,6 +593,20 @@ else
     private string _cellPromptDraft = string.Empty;
 
     /// <summary>
+    /// The non-identity scene stack (unlock / act / anatomy / style) this cell is composed with. Empty is the
+    /// configured "no scene LoRA" state; the picker writes here and the render carries it to the same
+    /// <c>SceneAssetImageGenerationOptions.SceneLoras</c> channel every other composition surface uses.
+    /// </summary>
+    private IReadOnlyList<SceneImageLoraSelection> _cellSceneLoras = [];
+
+    /// <summary>
+    /// The per-cell scene stacks, remembered for the page session so moving between cells does not lose a choice and
+    /// the batch loop composes each cell with its own stack rather than one global set.
+    /// </summary>
+    private readonly Dictionary<string, IReadOnlyList<SceneImageLoraSelection>> _cellSceneLorasByCell =
+        new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The canonical body text for the selected cell's state (B-132), resolved from the body service. It replaces the
     /// card's raw line here: that line carried height and weight, and a pubic-hair detail with no state gate.
     /// </summary>
@@ -583,9 +629,57 @@ else
                 .ToList();
     private bool _cellBusy;
 
-    /// <summary>The step this workspace presents, built by the one factory that owns host knowledge. A cell is shot
-    /// with the character the dataset belongs to, and the blueprint declares no batch - the training set is judged frame
-    /// by frame.</summary>
+    /// <summary>True once the operator asked for the batch and is looking at the confirmation.</summary>
+    private bool _batchConfirm;
+
+    /// <summary>True while the batch queue loop is resolving cells and enqueueing their attempts.</summary>
+    private bool _batchRunning;
+
+    /// <summary>What the batch has done so far, shown beside its button. Never claims an acceptance.</summary>
+    private string _batchStatus = string.Empty;
+
+    /// <summary>The dataset the batch shoots into, when it is still a draft.</summary>
+    private CharacterLoraDataset? SelectedDataset
+        => _datasets.FirstOrDefault(dataset => string.Equals(dataset.Id, _selectedDatasetId, StringComparison.Ordinal));
+
+    /// <summary>The most the batch can queue: every cell at the full attempts-per-cell count.</summary>
+    private int BatchRenderCount => (_plan?.Records.Count ?? 0) * LoraCellSeeds.AttemptsPerCell;
+
+    /// <summary>
+    /// Why the batch cannot run, or empty. The same prerequisites the single render enforces, named up front: a
+    /// model, a draft dataset, and a plan. References are checked per cell while queueing, because the pack is
+    /// allowed to be incomplete for some angles and the report names those cells.
+    /// </summary>
+    private string BatchBlockedReason => _plan is null
+        ? "No coverage plan to shoot."
+        : SelectedDataset is not { Status: CharacterLoraDatasetStatus.Draft }
+            ? "Only a draft dataset can be shot."
+            : string.IsNullOrWhiteSpace(_cellModelId)
+                ? "Choose the image model the cells are shot with."
+                : string.Empty;
+
+    private bool BatchCanQueue
+        => BatchBlockedReason.Length == 0 && !_cellBusy && !_batchRunning;
+
+    /// <summary>What the batch button says when hovered: the blocker, or the queue-only promise.</summary>
+    private string BatchButtonTitle => BatchBlockedReason.Length > 0
+        ? BatchBlockedReason
+        : "Queue 3 candidate attempts for every cell (tops up cells with fewer). Nothing is accepted automatically.";
+
+    /// <summary>
+    /// The seed the NEXT attempt of the selected cell will use: the plan seed's own band plus its attempt number,
+    /// so the three candidates of a cell are deliberate variants and a re-shoot never replays a seed.
+    /// </summary>
+    private long NextAttemptSeed
+        => SelectedRecord is { } record
+            ? LoraCellSeeds.For(record.Seed, _cellAttempts.Count + 1)
+            : 0;
+
+    /// <summary>
+    /// The step this workspace presents, built by the one factory that owns host knowledge. A cell is shot
+    /// with the character the dataset belongs to. The STEP still declares no batch - a submit is one render - but
+    /// the workspace may QUEUE the attempts for every cell; acceptance stays a per-attempt decision.
+    /// </summary>
     private ImageStepBlueprint CellBlueprint =>
         ImageStepBlueprintFactory.ForLoraCell(
             new ImageStepActor(_identityKey, _characterName),
@@ -617,13 +711,13 @@ else
             text[ImageStepSlotKind.Face] = _cellBodyTexts!.FaceText;
         }
 
-        // The WARDROBE element's text is the outfit the body REFERENCE carries. The reference is state-matched, so a
-        // clothed cell's reference image IS the garment — which is why the cell's Wardrobe slot declares itself supplied
-        // by the Body slot and the prompt no longer describes an outfit at all. The text stays, struck through, so the
-        // operator can see what that reference supplies.
-        if (!string.IsNullOrWhiteSpace(_cellBodyTexts?.WardrobeText))
+        // The WARDROBE element's text is the PLAN's outfit phrase. That is the clothing the cell is meant to wear, and
+        // it must reach the prompt: the body reference supplies the build and the clothed/unclothed state, but it was
+        // replacing all five plan outfits with its own single garment, which made the outfit axis inert. A wardrobe
+        // image the operator binds directly still overrides this text, by the ordinary omission rule.
+        if (!string.IsNullOrWhiteSpace(SelectedWardrobePhrase))
         {
-            text[ImageStepSlotKind.Wardrobe] = _cellBodyTexts!.WardrobeText;
+            text[ImageStepSlotKind.Wardrobe] = SelectedWardrobePhrase;
         }
 
         // The POSE element's text is this cell's own pose phrase, so the operator can see what the render asks for and
@@ -773,7 +867,17 @@ else
             ?? throw new InvalidOperationException($"LoRA dataset '{datasetId}' is not in this character's list.");
 
         _selectedDatasetId = dataset.Id;
+        // Scene stacks are per dataset: cell keys repeat across dataset versions, so a choice made on v1 must not
+        // silently apply to the same-named cell of v2.
+        _cellSceneLorasByCell.Clear();
+        _cellSceneLoras = [];
         _plan = CoveragePlan.FromStoredJson(dataset.CoveragePlanJson, out var staleReason);
+        if (_plan is not null)
+        {
+            // A far cell stored with a portrait rim light is given a bright/ambient one on read, so the card, caption
+            // and prompt describe a light the wide shot can show. The setting is not changed.
+            CharacterLoraCoveragePlanGenerator.NormalizeFarLighting(_plan);
+        }
         _planStaleReason = staleReason;
         _policy = CurationPolicy.FromStoredJson(dataset.CurationPolicyJson, out var policyStaleReason);
         _policyStaleReason = policyStaleReason;
@@ -878,7 +982,11 @@ else
 
     private int BackgroundCount => _plan?.Records.Select(record => record.BackgroundKey).Distinct(StringComparer.Ordinal).Count() ?? 0;
 
-    private int PoseClassCount => _plan?.Records.Select(record => record.PoseClass).Distinct().Count() ?? 0;
+    private int PoseClassCount => _plan?.Records
+        .Where(record => record.PoseClass is not null)
+        .Select(record => record.PoseClass)
+        .Distinct()
+        .Count() ?? 0;
 
     private IReadOnlyList<string> Gaps => _plan is null || _policy is null ? [] : _plan.DescribeGaps(_policy);
 
@@ -968,6 +1076,9 @@ else
         _renderTemplateBody = null;
         _captionTemplateBody = null;
         _cellAttempts = [];
+        // This cell's own scene stack, if the operator has chosen one in this session. Empty is the configured
+        // "no scene LoRA" state and is what a never-touched cell composes with.
+        _cellSceneLoras = _cellSceneLorasByCell.TryGetValue(key, out var sceneLoras) ? sceneLoras : [];
 
         var record = SelectedRecord;
         if (record is null)
@@ -1000,6 +1111,15 @@ else
             // editable, so an edit that the render ignored would be a lie about what is being shot.
             _cellPromptDraft = RenderPromptForShoot;
             await RefreshAttemptsAsync();
+
+            // The latest shot's own payload is how a reload remembers the composition: the image recorded the scene
+            // stack it was rendered with. An EMPTY stack on the latest attempt is a deliberate "none", so only that
+            // attempt is read - never an older one that happened to have a stack.
+            if (!_cellSceneLorasByCell.ContainsKey(record.Key))
+            {
+                _cellSceneLoras = SceneLorasFromLatestAttempt(_cellAttempts);
+                _cellSceneLorasByCell[record.Key] = _cellSceneLoras;
+            }
         }
         catch (Exception exception)
         {
@@ -1294,10 +1414,51 @@ else
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Remembers the scene stack for the cell it was chosen on. It is the same per-cell memory as the reference
+    /// bindings: the batch loop re-selects each cell and composes it with its own stack instead of one stack for all.
+    /// </summary>
+    private Task OnCellSceneLorasChanged(IReadOnlyList<SceneImageLoraSelection> selections)
+    {
+        _cellSceneLoras = selections ?? [];
+        if (!string.IsNullOrWhiteSpace(_selectedCellKey))
+        {
+            _cellSceneLorasByCell[_selectedCellKey] = _cellSceneLoras;
+        }
+
+        return Task.CompletedTask;
+    }
+
     private Task OnCellPromptChanged(string? prompt)
     {
         _cellPromptDraft = prompt ?? string.Empty;
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// The scene stack the latest attempt of a cell was rendered with, read back from the image's own payload. The
+    /// generation request records the stack there, so the picker can show what the frame actually carried after a
+    /// reload instead of starting from none. A payload with no stack means the shot was composed with none.
+    /// </summary>
+    private static IReadOnlyList<SceneImageLoraSelection> SceneLorasFromLatestAttempt(
+        IReadOnlyList<SceneAssetImage> attempts)
+    {
+        if (attempts.Count == 0 || string.IsNullOrWhiteSpace(attempts[0].AssociationMetadataJson))
+        {
+            return [];
+        }
+
+        try
+        {
+            var payload = JsonSerializer.Deserialize<SceneAssetGenerationJobPayload>(
+                attempts[0].AssociationMetadataJson);
+            return payload?.SceneLoras ?? [];
+        }
+        catch (JsonException)
+        {
+            // A row whose payload predates this shape is simply "no remembered stack"; it must not break the cell.
+            return [];
+        }
     }
 
     /// <summary>
@@ -1312,45 +1473,178 @@ else
     }
 
     /// <summary>
-    /// Shoots ONE image for the selected cell. There is no batch here and there must never be one: the training set
-    /// is judged frame by frame, and a sweep is how a set of near-duplicates gets made.
+    /// Shoots ONE image for the selected cell. A submit is one render; the bulk action lives in
+    /// <see cref="QueueThreeAttemptsPerCellAsync"/> and only ENQUEUES attempts — it never accepts one.
     /// </summary>
-    private async Task RenderCellAsync()
+    private Task RenderCellAsync() => RenderSelectedCellAsync(NextAttemptSeed, refreshAttempts: true, fromBatch: false);
+
+    /// <summary>The one render path both the button and the queue loop use, with the seed the attempt must use.</summary>
+    /// <param name="fromBatch">
+    /// True while the queue loop owns the busy flag. The loop resolves every cell, so a single attempt must not
+    /// clear the flag between them and re-enable the buttons mid-run.
+    /// </param>
+    private async Task<bool> RenderSelectedCellAsync(long seed, bool refreshAttempts, bool fromBatch)
     {
         var record = SelectedRecord;
-        if (record is null || string.IsNullOrWhiteSpace(_selectedDatasetId))
+        if (record is null || string.IsNullOrWhiteSpace(_selectedDatasetId) || string.IsNullOrWhiteSpace(_cellPromptDraft))
         {
-            return;
+            return false;
         }
 
-        _cellBusy = true;
+        if (!fromBatch)
+        {
+            _cellBusy = true;
+        }
+
         _error = string.Empty;
         _status = string.Empty;
         try
         {
+            // Empty is the configured "no scene LoRA" state; null is what the generation path expects for it.
+            var sceneLoras = _cellSceneLoras.Count > 0 ? _cellSceneLoras : null;
             var image = await CellService.RenderCellAsync(
-                _selectedDatasetId, record.Key, _cellPromptDraft.Trim(), _cellModelId, record.Aspect, _cellBindings);
+                _selectedDatasetId, record.Key, _cellPromptDraft.Trim(), _cellModelId, record.Aspect, _cellBindings,
+                sceneLoras, seed);
             var reference = string.IsNullOrWhiteSpace(_cellIdentityReference)
                 ? "no face reference — this view shows none"
                 : _cellIdentityReference;
             var bodyReference = string.IsNullOrWhiteSpace(_cellBodyReference)
                 ? "no body reference — this cell cannot be rendered on the character's build"
                 : _cellBodyReference;
-            _status = $"Queued one render for {record.Key} with {_cellModelId}, conditioned on {reference} "
-                + $"and {bodyReference}. It appears here as Pending until the worker finishes it.";
+            _status = $"Queued one render for {record.Key} at seed {seed} with {_cellModelId}, conditioned on {reference} "
+                + $"and {bodyReference}"
+                + (sceneLoras is null ? string.Empty : $", with {sceneLoras.Count} scene LoRA(s)")
+                + ". It appears here as Pending until the worker finishes it.";
             Logger.LogInformation(
-                "Queued one LoRA coverage cell render: DatasetId={DatasetId}, Cell={Cell}, ImageId={ImageId}, Model={Model}.",
-                _selectedDatasetId, record.Key, image.Id, _cellModelId);
-            await RefreshAttemptsAsync();
+                "Queued one LoRA coverage cell render: DatasetId={DatasetId}, Cell={Cell}, ImageId={ImageId}, Model={Model}, Seed={Seed}, SceneLoras={SceneLoras}.",
+                _selectedDatasetId, record.Key, image.Id, _cellModelId, seed, sceneLoras?.Count ?? 0);
+            if (refreshAttempts)
+            {
+                await RefreshAttemptsAsync();
+            }
+
+            return true;
         }
         catch (Exception exception)
         {
             _error = exception.Message;
             Logger.LogWarning(exception, "Rendering LoRA coverage cell {Cell} failed.", record.Key);
+            return false;
+        }
+        finally
+        {
+            if (!fromBatch)
+            {
+                _cellBusy = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Queues the candidate attempts for EVERY cell in the plan, topping each cell up to
+    /// <see cref="LoraCellSeeds.AttemptsPerCell"/> live attempts. This is queueing only: it never accepts, rejects,
+    /// registers or freezes anything, so the training set is still judged frame by frame and the operator still
+    /// chooses exactly one attempt per cell.
+    ///
+    /// <para>
+    /// Attempt numbers continue past every attempt the cell still holds, so a re-shoot does not replay a seed while
+    /// the earlier attempts exist; a rejected frame stops counting toward the three, which is what lets "reject all
+    /// three, queue again" produce three genuinely new candidates, while a cell that already has an ACCEPTED attempt
+    /// is left alone — that cell is done. The loop resolves each cell through the same <see cref="SelectCellAsync"/>
+    /// path the operator uses, so the prompt and references are the ones the screen would show, and a cell whose pack
+    /// has no matching reference is reported by name instead of blocking the rest.
+    /// </para>
+    /// </summary>
+    private async Task QueueThreeAttemptsPerCellAsync()
+    {
+        _batchConfirm = false;
+        if (!BatchCanQueue || _plan is null)
+        {
+            return;
+        }
+
+        _batchRunning = true;
+        _cellBusy = true;
+        _error = string.Empty;
+        _batchStatus = $"Resolving {_plan.Records.Count} cells…";
+        StateHasChanged();
+
+        var queued = 0;
+        var cellsQueued = 0;
+        var alreadyFull = 0;
+        var skipped = new List<string>();
+        try
+        {
+            foreach (var record in _plan.Records)
+            {
+                _error = string.Empty;
+                await SelectCellAsync(record.Key);
+                if (string.IsNullOrWhiteSpace(_cellPromptDraft) || _cellBindings.Count == 0)
+                {
+                    skipped.Add($"{record.Key}: {(_error.Length > 0 ? _error : "no renderable prompt")}");
+                    _batchStatus = $"{cellsQueued + alreadyFull + skipped.Count}/{_plan.Records.Count} cells, {queued} renders queued…";
+                    StateHasChanged();
+                    continue;
+                }
+
+                // A cell the operator has already chosen does not need three more candidates: an accepted attempt
+                // means the cell is DONE, and queueing more would be paid renders nobody asked for. The single-render
+                // button still lets the operator re-shoot a cell deliberately.
+                if (_cellAttempts.Any(attempt => attempt.CandidateDecision == SceneAssetCandidateDecision.Accepted))
+                {
+                    alreadyFull++;
+                    _batchStatus = $"{cellsQueued + alreadyFull + skipped.Count}/{_plan.Records.Count} cells, {queued} renders queued…";
+                    StateHasChanged();
+                    continue;
+                }
+
+                var live = _cellAttempts.Count(attempt => attempt.CandidateDecision != SceneAssetCandidateDecision.Rejected);
+                var missing = Math.Max(0, LoraCellSeeds.AttemptsPerCell - live);
+                if (missing == 0)
+                {
+                    alreadyFull++;
+                    _batchStatus = $"{cellsQueued + alreadyFull + skipped.Count}/{_plan.Records.Count} cells, {queued} renders queued…";
+                    StateHasChanged();
+                    continue;
+                }
+
+                var ordinal = _cellAttempts.Count + 1;
+                var cellQueued = 0;
+                for (var attempt = 0; attempt < missing; attempt++, ordinal++)
+                {
+                    if (!await RenderSelectedCellAsync(
+                            LoraCellSeeds.For(record.Seed, ordinal), refreshAttempts: false, fromBatch: true))
+                    {
+                        skipped.Add($"{record.Key}: {_error}");
+                        break;
+                    }
+
+                    queued++;
+                    cellQueued++;
+                }
+
+                if (cellQueued > 0)
+                {
+                    cellsQueued++;
+                }
+
+                _batchStatus = $"{cellsQueued + alreadyFull + skipped.Count}/{_plan.Records.Count} cells, {queued} renders queued…";
+                StateHasChanged();
+            }
+
+            await RefreshAttemptsAsync();
+            _batchStatus = skipped.Count == 0
+                ? $"Queued {queued} renders for {cellsQueued} cells"
+                  + (alreadyFull > 0 ? $" ({alreadyFull} already done: accepted, or three live candidates)" : string.Empty)
+                  + ". They appear as Pending. Nothing was accepted: accept ONE attempt per cell."
+                : $"Queued {queued} renders for {cellsQueued} cells; {skipped.Count} cell(s) could not be queued: "
+                  + string.Join("; ", skipped);
         }
         finally
         {
             _cellBusy = false;
+            _batchRunning = false;
+            StateHasChanged();
         }
     }
 

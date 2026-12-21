@@ -765,6 +765,8 @@ public sealed class SceneAssetGenerationJobHandlerIdentityReferenceTests
         public Task<IReadOnlyList<SceneAsset>> ListAsync(CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
+        public Task<SceneAsset?> GetCharacterPosesContainerAsync(string characterProfileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<SceneAsset>> ListByPackAsync(string identityPackId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
@@ -805,7 +807,7 @@ public sealed class SceneAssetGenerationJobHandlerIdentityReferenceTests
             => throw new NotSupportedException();
 
         public Task<IReadOnlyList<SceneAssetImage>> SearchImagesByTagAsync(
-            string tagQuery, int maxResults = 200, CancellationToken cancellationToken = default)
+            IReadOnlyList<string> tagTerms, int maxResults = 200, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task DeleteImageAsync(string imageId, CancellationToken cancellationToken = default)

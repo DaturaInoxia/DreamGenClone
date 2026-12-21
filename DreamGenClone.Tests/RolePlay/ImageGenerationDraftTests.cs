@@ -245,6 +245,37 @@ public sealed class ImageGenerationDraftTests
         Assert.True(preset.IsComplete);
     }
 
+    [Fact]
+    public void FromImage_ReadsBackTheCharacterReferencesAPlaygroundRunRecorded()
+    {
+        // A POSE-SUITE run records its character references on the payload — pack id and asset id, face and body —
+        // rather than as reference applications. An image whose recipe lives only in those fields must still load as
+        // one that had a character in it, or "load this image's settings" reproduces the prompt and drops the identity.
+        var image = new SceneAssetImage
+        {
+            Id = "image-8",
+            AssetId = "asset-1",
+            Prompt = "a naked woman kneeling",
+            AssociationMetadataJson = JsonSerializer.Serialize(new
+            {
+                requestedModelId = "qwen-image-2.1",
+                imageSize = "1024x1024",
+                identityPackId = "pack-1",
+                identityFaceAssetId = "face-Front",
+                bodyReferencePackId = "pack-1",
+                bodyReferenceAssetId = "body-Front-Unclothed"
+            }, WebJson)
+        };
+
+        var draft = ImageGenerationDraft.FromImage(image);
+
+        Assert.Equal("pack-1", draft.IdentityPackId);
+        Assert.Equal("face-Front", draft.IdentityFaceAssetId);
+        Assert.Equal("pack-1", draft.BodyReferencePackId);
+        Assert.Equal("body-Front-Unclothed", draft.BodyReferenceAssetId);
+        Assert.True(draft.HasAnythingToLoad);
+    }
+
     /// <summary>
     /// A row that recorded no conditioning loads as EMPTY collections and no pose, which is a distinguishable fact from
     /// a population: the panel then leaves those pickers as the operator left them rather than clearing a character LoRA
@@ -274,6 +305,156 @@ public sealed class ImageGenerationDraftTests
         Assert.Empty(draft.SceneLoras);
         Assert.Empty(draft.AppliedPresets);
     }
+
+    /// <summary>
+    /// The "use as reference" command's rule, stated once on the draft: the reload drops the recipe's own reference
+    /// for the slot the command fills — as a binding, and (for the body) as the identity build — so the selected image
+    /// always wins that slot instead of fighting the reference the image was created with. The plain "load this
+    /// prompt" keeps the recipe verbatim; only the command that NAMES a slot drops it.
+    /// </summary>
+    [Fact]
+    public void WithoutSlotReferences_Body_DropsTheBodyBindingAndTheIdentityBuild_KeepsEverythingElse()
+    {
+        var draft = ImageGenerationDraft.FromImage(ImageWithBindings(
+            bindings: [SlotBinding(ImageStepSlotKind.Body), SlotBinding(ImageStepSlotKind.Face), SlotBinding(ImageStepSlotKind.Location)],
+            identityPackId: "pack-1",
+            identityFaceAssetId: "face-asset-1",
+            bodyReferencePackId: "body-pack-1",
+            bodyReferenceAssetId: "body-asset-1"));
+
+        var filtered = draft.WithoutSlotReferences(ImageStepSlotKind.Body);
+
+        // The body binding is gone; the face and the location survive.
+        Assert.DoesNotContain(filtered.Bindings, binding => string.Equals(binding.Kind, nameof(ImageStepSlotKind.Body), StringComparison.Ordinal));
+        Assert.Contains(filtered.Bindings, binding => string.Equals(binding.Kind, nameof(ImageStepSlotKind.Face), StringComparison.Ordinal));
+        Assert.Contains(filtered.Bindings, binding => string.Equals(binding.Kind, nameof(ImageStepSlotKind.Location), StringComparison.Ordinal));
+
+        // The identity build — the body's OTHER channel — is dropped with it, or the restore would re-bind the pack
+        // build right after the binding was dropped.
+        Assert.Null(filtered.BodyReferencePackId);
+        Assert.Null(filtered.BodyReferenceAssetId);
+
+        // Everything else survives verbatim.
+        Assert.Equal("pack-1", filtered.IdentityPackId);
+        Assert.Equal("face-asset-1", filtered.IdentityFaceAssetId);
+        Assert.Equal(20311, filtered.Seed);
+    }
+
+    [Fact]
+    public void WithoutSlotReferences_Body_DropsTheIdentityBuild_EvenWithoutABodyBinding()
+    {
+        // A recipe can carry its body reference ONLY as the identity build (no Body binding at all) — the drop is
+        // about the slot, not about one shape the reference happened to travel in.
+        var filtered = ImageGenerationDraft.FromImage(ImageWithBindings(bodyReferencePackId: "body-pack-1", bodyReferenceAssetId: "body-asset-1"))
+            .WithoutSlotReferences(ImageStepSlotKind.Body);
+
+        Assert.Empty(filtered.Bindings);
+        Assert.Null(filtered.BodyReferencePackId);
+        Assert.Null(filtered.BodyReferenceAssetId);
+    }
+
+    /// <summary>
+    /// ALL the tags a loaded image carries ride into the composition's declared tags — the operator's hand edits (a
+    /// pose tag on an image whose recipe recorded no pose), a suite position, the source. The tag builder's axis rule
+    /// decides what survives beside the new render's own facts, which is what keeps a reload from creating duplicate
+    /// or stale tags.
+    /// </summary>
+    [Fact]
+    public void FromImage_CarriesAllTheImageSTags()
+    {
+        var image = new SceneAssetImage
+        {
+            Id = "image-1",
+            AssetId = "asset-1",
+            Prompt = "a woman on a bed, warm light",
+            TagsJson = JsonSerializer.Serialize(new[]
+            {
+                "character:becky",
+                "source:composer",
+                "scene-lora:nsfw-posture-v3-2-1",
+                "model:qwen-image-2-1-noct-q-uncensored-local-comfyui",
+                "pose:cat",
+                "stance:all-fours",
+                "rating:nsfw",
+                "direction:profile-left",
+                "set:pose-vocabulary"
+            }, WebJson)
+        };
+
+        var draft = ImageGenerationDraft.FromImage(image);
+
+        // Every tag, verbatim — the axis rule that decides what survives is the builder's, not the draft's.
+        Assert.Equal(
+            new[]
+            {
+                "character:becky",
+                "source:composer",
+                "scene-lora:nsfw-posture-v3-2-1",
+                "model:qwen-image-2-1-noct-q-uncensored-local-comfyui",
+                "pose:cat",
+                "stance:all-fours",
+                "rating:nsfw",
+                "direction:profile-left",
+                "set:pose-vocabulary"
+            },
+            draft.DeclaredTags);
+    }
+
+    [Fact]
+    public void WithoutSlotReferences_Location_DropsOnlyTheLocationBinding()
+    {        var filtered = ImageGenerationDraft.FromImage(ImageWithBindings(
+                bindings: [SlotBinding(ImageStepSlotKind.Location), SlotBinding(ImageStepSlotKind.Face)],
+                bodyReferencePackId: "body-pack-1",
+                bodyReferenceAssetId: "body-asset-1"))
+            .WithoutSlotReferences(ImageStepSlotKind.Location);
+
+        Assert.DoesNotContain(filtered.Bindings, binding => string.Equals(binding.Kind, nameof(ImageStepSlotKind.Location), StringComparison.Ordinal));
+        Assert.Contains(filtered.Bindings, binding => string.Equals(binding.Kind, nameof(ImageStepSlotKind.Face), StringComparison.Ordinal));
+
+        // The identity build is a BODY channel — untouched by a location command.
+        Assert.Equal("body-pack-1", filtered.BodyReferencePackId);
+        Assert.Equal("body-asset-1", filtered.BodyReferenceAssetId);
+    }
+
+    private static SceneAssetImage ImageWithBindings(
+        ReferenceApplicationSelection[]? bindings = null,
+        string? identityPackId = null,
+        string? identityFaceAssetId = null,
+        string? bodyReferencePackId = null,
+        string? bodyReferenceAssetId = null)
+    {
+        var metadata = HandlerMetadata(
+            compiledPrompt: "a photorealistic scene",
+            requestedModelId: "model-42",
+            imageSize: "1024x1024",
+            negativePrompt: null,
+            referenceApplicationsJson: bindings is { Length: > 0 }
+                ? JsonSerializer.Serialize(bindings, WebJson)
+                : null);
+        var withIdentity = metadata.TrimEnd('}')
+            + $",\"identityPackId\":{(identityPackId is null ? "null" : $"\"{identityPackId}\"")}"
+            + $",\"identityFaceAssetId\":{(identityFaceAssetId is null ? "null" : $"\"{identityFaceAssetId}\"")}"
+            + $",\"bodyReferencePackId\":{(bodyReferencePackId is null ? "null" : $"\"{bodyReferencePackId}\"")}"
+            + $",\"bodyReferenceAssetId\":{(bodyReferenceAssetId is null ? "null" : $"\"{bodyReferenceAssetId}\"")}"
+            + "}";
+        return new SceneAssetImage
+        {
+            Id = "image-1",
+            AssetId = "asset-1",
+            Prompt = "a woman on a bed, warm light",
+            Seed = 20311,
+            AssociationMetadataJson = withIdentity
+        };
+    }
+
+    private static ReferenceApplicationSelection SlotBinding(ImageStepSlotKind slotKind) => new()
+    {
+        ElementKey = slotKind.ToString(),
+        Kind = slotKind.ToString(),
+        SemanticRole = slotKind.ToString(),
+        AssetType = SceneAssetType.Character,
+        Strategy = "NativeMultiReference"
+    };
 
     /// <summary>
     /// Mirrors the handler's own anonymous object, property names included, so this test fails if the stored shape

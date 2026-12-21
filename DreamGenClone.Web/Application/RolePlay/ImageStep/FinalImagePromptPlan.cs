@@ -66,6 +66,11 @@ public static class FinalImagePromptPlanBuilder
     /// owner is <see cref="ReferenceSlotPlanner.EffectiveBudget"/>.
     /// </param>
     /// <param name="filledSlotKinds">The slot kinds this step actually fills, which decides the pose-carrying budget.</param>
+    /// <param name="appendAuthoritativeBlocks">
+    /// When false, the prompt is already the FINAL text (the operator edited "Prompt sent to the model") and the
+    /// reference and camera blocks must not be appended again. The map and validation still run, so a bad tag or a
+    /// duplicate position is still reported; only the text assembly is skipped.
+    /// </param>
     public static FinalImagePromptPlan Build(
         string prompt,
         IReadOnlyList<ReferenceRoleClauses.ReferenceRole>? rolesInSendOrder,
@@ -73,7 +78,8 @@ public static class FinalImagePromptPlanBuilder
         int leadingImages = ReferenceRoleClauses.LeadingImageCount.Generate,
         SceneBlocking? blocking = null,
         int? maxReferences = null,
-        IReadOnlyList<ImageStepSlotKind>? filledSlotKinds = null)
+        IReadOnlyList<ImageStepSlotKind>? filledSlotKinds = null,
+        bool appendAuthoritativeBlocks = true)
     {
         ArgumentNullException.ThrowIfNull(prompt);
 
@@ -84,6 +90,13 @@ public static class FinalImagePromptPlanBuilder
             throw new InvalidOperationException(
                 "The final image prompt is refused because its reference map is inconsistent: "
                 + string.Join(" ", issues));
+        }
+
+        // The operator's edited text is the whole prompt, including the blocks. Appending them again would duplicate
+        // every reference sentence and state two cameras.
+        if (!appendAuthoritativeBlocks)
+        {
+            return new FinalImagePromptPlan(prompt, BuildMap(roles, leadingImages, blocking), issues);
         }
 
         var text = ReferenceRoleClauses.AppendToImagePrompt(prompt, roles, leadingImages, blocking);

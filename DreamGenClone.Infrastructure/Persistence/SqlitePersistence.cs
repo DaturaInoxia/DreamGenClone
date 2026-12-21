@@ -2749,7 +2749,244 @@ public sealed class SqlitePersistence : ISqlitePersistence
             _logger.LogInformation("Migrated: created ScenarioEngineSettings table");
         }
 
-        _logger.LogInformation("SQLite persistence initialized using {ConnectionString}", _options.ConnectionString);
+        // -- Drama Engine (B-170) -------------------------------------------------------
+        // DATA-MODEL sections 2.1-2.8. Idempotent: every statement is guarded, so running
+        // InitializeAsync twice (or on an existing database) succeeds without changes.
+        var dramaSchemaCommand = connection.CreateCommand();
+        dramaSchemaCommand.CommandText = """
+            CREATE TABLE IF NOT EXISTS DramaCatalogEntries (
+                Kind TEXT NOT NULL,
+                EntryId TEXT NOT NULL,
+                Version INTEGER NOT NULL,
+                Scope TEXT NOT NULL,
+                Status TEXT NOT NULL,
+                Origin TEXT NOT NULL,
+                PackVersion TEXT NULL,
+                Title TEXT NOT NULL,
+                Description TEXT NOT NULL,
+                SourceJson TEXT NOT NULL,
+                PayloadJson TEXT NOT NULL,
+                PayloadHash TEXT NOT NULL,
+                CreatedUtc TEXT NOT NULL,
+                CreatedBy TEXT NOT NULL,
+                PRIMARY KEY (Kind, EntryId, Scope, Version)
+            );
+            CREATE INDEX IF NOT EXISTS IX_DramaCatalogEntries_Kind_Scope_Status
+                ON DramaCatalogEntries (Kind, Scope, Status);
+
+            CREATE TABLE IF NOT EXISTS DramaContentPackState (
+                PackId TEXT NOT NULL PRIMARY KEY,
+                PackVersion TEXT NOT NULL,
+                PackHash TEXT NOT NULL,
+                AppliedUtc TEXT NOT NULL,
+                ReportJson TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS DramaSessions (
+                SessionId TEXT NOT NULL PRIMARY KEY,
+                ScenarioId TEXT NOT NULL,
+                Status TEXT NOT NULL,
+                SeedValue INTEGER NOT NULL,
+                PinnedCatalogJson TEXT NOT NULL,
+                SettingsJson TEXT NOT NULL,
+                HeadStepIndex INTEGER NOT NULL,
+                HeadStateHash TEXT NULL,
+                ProjectionStepIndex INTEGER NOT NULL,
+                CompletionJson TEXT NULL,
+                ResolvedSetupJson TEXT NOT NULL DEFAULT '',
+                CompletionCleared INTEGER NOT NULL DEFAULT 0,
+                CreatedUtc TEXT NOT NULL,
+                UpdatedUtc TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_DramaSessions_Scenario ON DramaSessions (ScenarioId);
+
+            CREATE TABLE IF NOT EXISTS DramaGenesisSeeds (
+                SessionId TEXT NOT NULL PRIMARY KEY,
+                Status TEXT NOT NULL,
+                Mode TEXT NOT NULL,
+                SeedJson TEXT NOT NULL,
+                DiagnosticsJson TEXT NOT NULL,
+                AcceptedBy TEXT NULL,
+                AcceptedUtc TEXT NULL,
+                DerivedFromSessionId TEXT NULL,
+                CreatedUtc TEXT NOT NULL,
+                UpdatedUtc TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS DramaSteps (
+                StepId TEXT NOT NULL PRIMARY KEY,
+                SessionId TEXT NOT NULL,
+                StepIndex INTEGER NOT NULL,
+                Attempt INTEGER NOT NULL,
+                Status TEXT NOT NULL,
+                Kind TEXT NOT NULL,
+                ParentStepId TEXT NULL,
+                InputJson TEXT NOT NULL,
+                PlanJson TEXT NULL,
+                IntentionsJson TEXT NULL,
+                EligibilityJson TEXT NULL,
+                DrawsJson TEXT NOT NULL,
+                RendersJson TEXT NULL,
+                VerificationJson TEXT NULL,
+                FactsJson TEXT NULL,
+                DeltasJson TEXT NULL,
+                ClockStart INTEGER NULL,
+                ClockEnd INTEGER NULL,
+                StateHashBefore TEXT NULL,
+                StateHashAfter TEXT NULL,
+                FailureJson TEXT NULL,
+                TurnId TEXT NULL,
+                CreatedUtc TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS UX_DramaSteps_Committed
+                ON DramaSteps (SessionId, StepIndex) WHERE Status = 'Committed';
+            CREATE INDEX IF NOT EXISTS IX_DramaSteps_Session
+                ON DramaSteps (SessionId, StepIndex, Attempt);
+
+            CREATE TABLE IF NOT EXISTS DramaLlmCalls (
+                CallId TEXT NOT NULL PRIMARY KEY,
+                SessionId TEXT NOT NULL,
+                StepId TEXT NOT NULL,
+                Role TEXT NOT NULL,
+                Purpose TEXT NOT NULL,
+                Attempt INTEGER NOT NULL,
+                ModelIdentifier TEXT NOT NULL,
+                ProviderName TEXT NOT NULL,
+                RequestJson TEXT NULL,
+                ResponseText TEXT NOT NULL,
+                ParsedJson TEXT NULL,
+                DurationMs INTEGER NOT NULL,
+                CreatedUtc TEXT NOT NULL,
+                CompactedUtc TEXT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_DramaLlmCalls_Session_Step
+                ON DramaLlmCalls (SessionId, StepId);
+
+            CREATE TABLE IF NOT EXISTS DramaStateSnapshots (
+                SessionId TEXT NOT NULL,
+                StepIndex INTEGER NOT NULL,
+                StateHash TEXT NOT NULL,
+                StateJson TEXT NOT NULL,
+                CreatedUtc TEXT NOT NULL,
+                PRIMARY KEY (SessionId, StepIndex)
+            );
+
+            CREATE TABLE IF NOT EXISTS DramaFacts (
+                FactId TEXT NOT NULL,
+                SessionId TEXT NOT NULL,
+                StepIndex INTEGER NOT NULL,
+                FactTypeId TEXT NOT NULL,
+                ArgsJson TEXT NOT NULL,
+                Provenance TEXT NOT NULL,
+                Channel TEXT NOT NULL,
+                Truth INTEGER NOT NULL,
+                ClockMinute INTEGER NOT NULL,
+                IsMilestone INTEGER NOT NULL,
+                PlannedCheckId TEXT NULL,
+                EvidenceSpan TEXT NULL,
+                PRIMARY KEY (SessionId, FactId)
+            );
+            CREATE INDEX IF NOT EXISTS IX_DramaFacts_Session_Type
+                ON DramaFacts (SessionId, FactTypeId, StepIndex);
+
+            CREATE TABLE IF NOT EXISTS DramaBeliefs (
+                SessionId TEXT NOT NULL,
+                HolderId TEXT NOT NULL,
+                PropositionKey TEXT NOT NULL,
+                BelievedValue INTEGER NOT NULL,
+                Confidence TEXT NOT NULL,
+                Level INTEGER NOT NULL,
+                AboutAgentId TEXT NULL,
+                Pretence TEXT NOT NULL,
+                SourceFactId TEXT NULL,
+                StepIndex INTEGER NOT NULL,
+                PRIMARY KEY (SessionId, HolderId, PropositionKey)
+            );
+            """;
+        await dramaSchemaCommand.ExecuteNonQueryAsync(cancellationToken);
+        _logger.LogInformation("Ensured Drama Engine (B-170) tables and indexes exist");
+
+        // Drama location bridge: the per-session resolved setup snapshot. CREATE TABLE IF NOT EXISTS never reaches an
+        // existing database, so the column is added explicitly when absent.
+        await using (var ensureResolvedSetup = connection.CreateCommand())
+        {
+            ensureResolvedSetup.CommandText =
+                "SELECT COUNT(*) FROM pragma_table_info('DramaSessions') WHERE name = 'ResolvedSetupJson'";
+            if (Convert.ToInt32(await ensureResolvedSetup.ExecuteScalarAsync(cancellationToken)) == 0)
+            {
+                await using var addResolvedSetup = connection.CreateCommand();
+                addResolvedSetup.CommandText =
+                    "ALTER TABLE DramaSessions ADD COLUMN ResolvedSetupJson TEXT NOT NULL DEFAULT ''";
+                await addResolvedSetup.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
+
+        // ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): a resumed Completed session carries a cleared completion record.
+        // The column follows the ResolvedSetupJson precedent so an existing database gains it in place.
+        await using (var ensureCompletionCleared = connection.CreateCommand())
+        {
+            ensureCompletionCleared.CommandText =
+                "SELECT COUNT(*) FROM pragma_table_info('DramaSessions') WHERE name = 'CompletionCleared'";
+            if (Convert.ToInt32(await ensureCompletionCleared.ExecuteScalarAsync(cancellationToken)) == 0)
+            {
+                await using var addCompletionCleared = connection.CreateCommand();
+                addCompletionCleared.CommandText =
+                    "ALTER TABLE DramaSessions ADD COLUMN CompletionCleared INTEGER NOT NULL DEFAULT 0";
+                await addCompletionCleared.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
+
+        // D-011 (2026-11-28): the WORKING DATABASE IS NAMED, not just the connection string. The configured string is
+        // relative ("Data Source=data/dreamgenclone.db"), so it resolves against the process working directory and the same
+        // configuration can mean two different files: started from the repository it names the repo database, started from a
+        // published folder it names that folder's own. The handover spends a page on the confusion this caused ("changes
+        // never appear"; the app played a two-day-old pack), and it cost this programme a night too — the repo-root database
+        // has zero Scenarios rows while the tooling database has three. One absolute path at start-up answers the question
+        // the relative string cannot.
+        _logger.LogInformation(
+            "SQLite persistence initialized: '{ConnectionString}' resolved to '{DatabasePath}'",
+            _options.ConnectionString,
+            ResolveDatabasePath(_options.ConnectionString));
+    }
+
+    /// <summary>
+    /// The absolute file a SQLite connection string actually opens (D-011). <c>:memory:</c>, a URI and an empty data source
+    /// are returned unchanged: none of them names a file on disk, so there is no path to resolve and inventing one would be
+    /// the same silent default this programme refuses elsewhere.
+    /// </summary>
+    internal static string ResolveDatabasePath(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return string.Empty;
+        }
+
+        string dataSource;
+        try
+        {
+            dataSource = new SqliteConnectionStringBuilder(connectionString).DataSource ?? string.Empty;
+        }
+        catch (ArgumentException)
+        {
+            // The string is not one SQLite understands; report it verbatim rather than pretending to resolve it.
+            return connectionString;
+        }
+
+        if (string.IsNullOrWhiteSpace(dataSource)
+            || string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase)
+            || dataSource.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+        {
+            return dataSource;
+        }
+
+        try
+        {
+            return Path.GetFullPath(dataSource);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return dataSource;
+        }
     }
 
     private static async Task<bool> ShouldRunLegacyMigrationsAsync(SqliteConnection connection, CancellationToken cancellationToken)

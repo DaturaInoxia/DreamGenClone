@@ -32,6 +32,8 @@ public sealed class ImageCardContractTests
         Root, "DreamGenClone.Web", "Components", "Shared", "ImageCardStatus.cs"));
     private static readonly string InspectorSource = File.ReadAllText(Path.Combine(
         Root, "DreamGenClone.Web", "Components", "Shared", "ImageInspector.razor"));
+    private static readonly string ImageCardListSource = File.ReadAllText(Path.Combine(
+        Root, "DreamGenClone.Web", "Components", "Assets", "ImageCardList.razor"));
 
     [Fact]
     public void Card_RendersTheReviewDecksThreeVerdictsThroughOneCallbackEach()
@@ -52,14 +54,133 @@ public sealed class ImageCardContractTests
     [Fact]
     public void Card_IsTheSingleCardAssetStudioRenders()
     {
-        // The /asset-studio list is the reference surface: it renders the shared card and opts into all three verdicts.
-        Assert.Contains("<ImageCard Model=\"CardModel(image)\"", AssetStudioViewSource, StringComparison.Ordinal);
-        Assert.Contains("AcceptRequested=\"() => DecideImageAsync(image, SceneAssetCandidateDecision.Accepted)\"",
-            AssetStudioViewSource, StringComparison.Ordinal);
-        Assert.Contains("ShortlistRequested=\"() => DecideImageAsync(image, SceneAssetCandidateDecision.Shortlisted)\"",
-            AssetStudioViewSource, StringComparison.Ordinal);
-        Assert.Contains("RejectRequested=\"() => DecideImageAsync(image, SceneAssetCandidateDecision.Rejected)\"",
-            AssetStudioViewSource, StringComparison.Ordinal);
+        // The /asset-studio list is the reference surface: it renders the SHARED list component, and the list renders
+        // the shared card with all three verdicts — so the studio keeps no private copy of either.
+        Assert.Contains("<ImageCardList", AssetStudioViewSource, StringComparison.Ordinal);
+        Assert.Contains("<ImageCard Model=\"CardModel(image)\"", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("AcceptRequested=\"() => DecideAsync(image, SceneAssetCandidateDecision.Accepted)\"",
+            ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("ShortlistRequested=\"() => DecideAsync(image, SceneAssetCandidateDecision.Shortlisted)\"",
+            ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("RejectRequested=\"() => DecideAsync(image, SceneAssetCandidateDecision.Rejected)\"",
+            ImageCardListSource, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The batch bar (operator request 2026-11-17): the filtered list can have batch commands applied — approve for
+    /// use, take out of production, delete — the same pattern the pose library's bulk bar uses over its filtered
+    /// list. The commands live in the SHARED list component, so the asset studio and the character Poses tab get
+    /// them from one implementation, and the scope of every command is the images the two filters leave shown.
+    /// </summary>
+    [Fact]
+    public void TheBatchBar_AppliesToTheFilteredList()
+    {
+        // The bar is scoped by the filters, in its own words.
+        Assert.Contains("Batch — apply to all", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("@FilteredImages.Count()", ImageCardListSource, StringComparison.Ordinal);
+
+        // The three commands, through the same service paths the per-card actions use.
+        Assert.Contains("@onclick=\"ApproveShownAsync\"", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("@onclick=\"RevokeShownAsync\"", ImageCardListSource, StringComparison.Ordinal);
+
+        // Approve records the container's own governance: the scope is settled by the container's TYPE (the same
+        // settlement the review form reads), never invented here.
+        Assert.Contains("SceneAssetApprovalDefaults.UseScopeFor(containerType)", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("SceneAssetApprovalDefaults.ProvenanceJson", ImageCardListSource, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The batch delete confirms first (operator request 2026-11-17), and the confirm states the store's own
+    /// absolute rule: an APPROVED image is never deleted — in the shown list or out of it. The confirm's count is
+    /// the DELETABLE images only, a filter change closes the confirm (the scope it confirmed is no longer the shown
+    /// list), and the run itself still leaves every approved image where it is.
+    /// </summary>
+    [Fact]
+    public void TheBatchDelete_ConfirmsFirst_AndNeverDeletesAnApprovedImage()
+    {
+        // The button opens the confirm; the confirm's Delete runs the batch and Keep closes it.
+        Assert.Contains("@onclick=\"() => _deleteConfirmOpen = true\"", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("@onclick=\"DeleteShownAsync\"", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("@onclick=\"() => _deleteConfirmOpen = false\"", ImageCardListSource, StringComparison.Ordinal);
+
+        // The confirm states the absolute rule in its own words, and counts only the deletable images.
+        Assert.Contains("Approved images are", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("never deleted", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("@DeletableShownCount", ImageCardListSource, StringComparison.Ordinal);
+
+        // The deletable count excludes approved images — the same rule the run enforces.
+        var deletable = ImageCardListSource.IndexOf("private int DeletableShownCount", StringComparison.Ordinal);
+        Assert.True(deletable >= 0, "The deletable count must exist.");
+        Assert.Contains(
+            "image.ProductionApprovalStatus != SceneAssetProductionApprovalStatus.Approved",
+            ImageCardListSource[deletable..(deletable + 300)], StringComparison.Ordinal);
+
+        // A filter change closes the confirm: the scope the operator was about to confirm is the SHOWN list.
+        Assert.Contains("_deleteConfirmOpen = false;", ImageCardListSource, StringComparison.Ordinal);
+        var filterChanged = ImageCardListSource.IndexOf("private void OnTagFilterChanged", StringComparison.Ordinal);
+        Assert.True(filterChanged >= 0, "The tag-filter change handler must exist.");
+        Assert.Contains("_deleteConfirmOpen = false;", ImageCardListSource[filterChanged..(filterChanged + 200)], StringComparison.Ordinal);
+
+        // The run itself still leaves every approved image where it is, and says how many.
+        Assert.Contains("approved for production (take them out of production first)", ImageCardListSource, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The asset card carries the ONE metadata rail (operator request 2026-11-17): a Metadata toggle opens the same
+    /// <c>ImageMetadataRail</c> the studio's cards render, mapped from the asset row and reading the generation
+    /// inputs from the image's OWN record. The rail's tag section stays out — the tags are already editable inline
+    /// right above, and the rail would print them twice.
+    /// </summary>
+    [Fact]
+    public void TheAssetCard_OpensTheSharedMetadataRail()
+    {
+        // The toggle, in the studio's own words, one image open at a time.
+        Assert.Contains("@(_metadataImageId == image.Id ? \"Hide metadata\" : \"Metadata\")", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("@onclick=\"() => ToggleMetadata(image.Id)\"", ImageCardListSource, StringComparison.Ordinal);
+
+        // The rail is the shared component, mapped from the asset row, with the generation inputs read from the
+        // image's own record — never a second rail and never a re-derived recipe.
+        Assert.Contains("<ImageMetadataRail Item=\"ReviewDeckMapper.MapAsset(image)\"", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("Details=\"ImageGenerationInputDetails.FromAssetImage(image)\"", ImageCardListSource, StringComparison.Ordinal);
+
+        // The tags stay inline above the rail; the rail's own tag section is deliberately not doubled here.
+        var tagsEditor = ImageCardListSource.IndexOf("<ImageTags ImageId=\"@image.Id\"", StringComparison.Ordinal);
+        var rail = ImageCardListSource.IndexOf("<ImageMetadataRail", StringComparison.Ordinal);
+        Assert.True(tagsEditor >= 0 && rail > tagsEditor, "The inline tag editor must stay above the metadata rail.");
+        Assert.DoesNotContain("TagTarget=\"ImageTagTarget.AssetLibrary\"", ImageCardListSource[rail..], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The Use-as-reference ability is VISIBLE on every complete image (operator request 2026-11-17): the reload half
+    /// always works, and the reference half — the approved-asset channel's own contract — refuses by name for an
+    /// unapproved image instead of the button being hidden and the operator never learning the path.
+    /// </summary>
+    [Fact]
+    public void UseAsReference_IsVisibleOnEveryCompleteImage_AndRefusesByContract()
+    {
+        // The button's gate is COMPLETENESS, not approval — the host callback is offered for every complete image.
+        Assert.Contains(
+            "UseAsReferenceRequested.HasDelegate && image.Status == SceneAssetStatus.Complete",
+            ImageCardListSource, StringComparison.Ordinal);
+
+        // The click goes through the component's own handler, which binds only when the channel's contract holds.
+        Assert.Contains("EventCallback.Factory.Create(this, () => UseAsReferenceAsync(image))",
+            ImageCardListSource, StringComparison.Ordinal);
+        var handler = ImageCardListSource.IndexOf("private async Task UseAsReferenceAsync(SceneAssetImage image)", StringComparison.Ordinal);
+        Assert.True(handler >= 0, "The use-as-reference handler must exist in the shared list.");
+        var bind = ImageCardListSource.IndexOf("await UseAsReferenceRequested.InvokeAsync(image);", handler, StringComparison.Ordinal);
+        var reload = ImageCardListSource.IndexOf("await LoadIntoGeneratorRequested.InvokeAsync(image);", handler, StringComparison.Ordinal);
+        Assert.True(bind > handler && reload > bind,
+            "The handler must bind first (the contract path) and reload-then-refuse only after the contract fails.");
+
+        // The refusal names the one-click fix: the batch bar's approve, or the review page.
+        Assert.Contains("Approve the image first — the batch bar's ", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("'Approve for use' on this list, or its review page", ImageCardListSource, StringComparison.Ordinal);
+
+        // The unapproved button's tooltip says the same before the click.
+        Assert.Contains("UnapprovedUseAsReferenceTitle", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("Binding it as a reference needs ", ImageCardListSource, StringComparison.Ordinal);
+        Assert.Contains("the image approved for production first", ImageCardListSource, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -96,7 +217,7 @@ public sealed class ImageCardContractTests
         Assert.Contains("<ImageCard Model=\"CandidateCardModel(candidate)\"", BodyViewsPanelSource, StringComparison.Ordinal);
         Assert.Contains("ShowName=\"true\"", BodyViewsPanelSource, StringComparison.Ordinal);
         Assert.Contains("NameChanged=\"name => RenameCandidateAsync(candidate, name)\"", BodyViewsPanelSource, StringComparison.Ordinal);
-        Assert.Contains("<ImageTags ImageId=\"candidate.Id\" Target=\"ImageTagTarget.AssetLibrary\"",
+        Assert.Contains("<ImageTags ImageId=\"@candidate.Id\" Target=\"ImageTagTarget.AssetLibrary\"",
             BodyViewsPanelSource, StringComparison.Ordinal);
         Assert.Contains("AcceptRequested=\"() => AcceptCandidateAsync(key, candidate.Id)\"", BodyViewsPanelSource, StringComparison.Ordinal);
         Assert.Contains("ShortlistRequested=\"() => DecideCandidateAsync(key, candidate.Id, SceneAssetCandidateDecision.Shortlisted)\"",
@@ -193,14 +314,16 @@ public sealed class ImageCardContractTests
     [Fact]
     public void EveryCardList_OffersTheSharedStatusFilterInItsHeading()
     {
-        Assert.Contains("ImageCardStatusFilter", AssetStudioViewSource, StringComparison.Ordinal);
+        // The asset-studio list lives in the shared list component now, so its filter is asserted there; the other
+        // lists still own their headings and are asserted where they render.
+        Assert.Contains("ImageCardStatusFilter", ImageCardListSource, StringComparison.Ordinal);
         Assert.Contains("ImageCardStatusFilter", ReviewDeckSource, StringComparison.Ordinal);
         Assert.Contains("ImageCardStatusFilter", GallerySource, StringComparison.Ordinal);
         Assert.Contains("ImageCardStatusFilter", SceneImageStudioSource, StringComparison.Ordinal);
         Assert.Contains("ImageCardStatusFilter", BodyViewsPanelSource, StringComparison.Ordinal);
 
         // Each list derives its options from the cards it actually holds, through the one builder.
-        Assert.Contains("ImageCardStatus.Build(", AssetStudioViewSource, StringComparison.Ordinal);
+        Assert.Contains("ImageCardStatus.Build(", ImageCardListSource, StringComparison.Ordinal);
         Assert.Contains("ImageCardStatus.Build(", ReviewDeckSource, StringComparison.Ordinal);
 
         // And the shared filter component only ever offers a view that has something in it.

@@ -177,6 +177,77 @@ public sealed class CharacterIdentityAnglesDirectionGateTests
         }
     }
 
+    /// <summary>
+    /// A view's result must be an image of ITS batch. The card's batch is the ownership stamp, and a result stamped
+    /// with another view's batch is that view's picture: recording it here is how the 3/4 left card came to render
+    /// the image of another card (operator report, 2026-11-11: "Profile Right Overwrites Profile Left and vice
+    /// versa"). The same rule acceptance already enforces.
+    /// </summary>
+    [Fact]
+    public async Task RecordResult_RefusesAnImageStampedWithAnotherViewsBatch()
+    {
+        var world = CreateWorld(_ => { });
+        try
+        {
+            var build = await ReachAnglesAsync(world);
+            world.Measurements.Measure = _ => Nose(-40);
+            await world.Angles.UploadAsync(
+                build.Id, CharacterIdentityAngleView.ThreeQuarterLeft, "shot.png",
+                new MemoryStream(AsymmetricPng(40, 24)));
+
+            var foreignBatch = CharacterIdentityAnglesService.CandidateBatchIdFor(
+                build.Id, CharacterIdentityAngleView.ThreeQuarterRight);
+            var foreign = world.Assets.AddCompleteImage("right-cards-render", foreignBatch);
+
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => world.Angles.RecordResultAsync(
+                    build.Id, CharacterIdentityAngleView.ThreeQuarterLeft, foreign.Id));
+
+            Assert.Contains(foreignBatch, error.Message, StringComparison.Ordinal);
+            Assert.Contains("ThreeQuarterLeft", error.Message, StringComparison.Ordinal);
+
+            // Nothing was written for the refused image: the card keeps the attempt it already had.
+            var attempts = await world.Angles.ListAttemptsAsync(
+                build.Id, CharacterIdentityAngleView.ThreeQuarterLeft);
+            Assert.DoesNotContain(attempts, attempt => attempt.OutputArtifactId == foreign.Id);
+        }
+        finally
+        {
+            world.Dispose();
+        }
+    }
+
+    /// <summary>The guard is not over-broad: an image of THIS view's batch is recorded exactly as before.</summary>
+    [Fact]
+    public async Task RecordResult_AcceptsAnImageOfItsOwnViewsBatch()
+    {
+        var world = CreateWorld(_ => { });
+        try
+        {
+            var build = await ReachAnglesAsync(world);
+            world.Measurements.Measure = _ => Nose(-40);
+            await world.Angles.UploadAsync(
+                build.Id, CharacterIdentityAngleView.ThreeQuarterLeft, "shot.png",
+                new MemoryStream(AsymmetricPng(40, 24)));
+
+            var ownBatch = CharacterIdentityAnglesService.CandidateBatchIdFor(
+                build.Id, CharacterIdentityAngleView.ThreeQuarterLeft);
+            var own = world.Assets.AddCompleteImage("left-cards-render", ownBatch);
+
+            var record = await world.Angles.RecordResultAsync(
+                build.Id, CharacterIdentityAngleView.ThreeQuarterLeft, own.Id);
+
+            Assert.Equal(CharacterIdentityAngleStatus.Complete, record.Status);
+            var attempts = await world.Angles.ListAttemptsAsync(
+                build.Id, CharacterIdentityAngleView.ThreeQuarterLeft);
+            Assert.Contains(attempts, attempt => attempt.OutputArtifactId == own.Id);
+        }
+        finally
+        {
+            world.Dispose();
+        }
+    }
+
     [Fact]
     public async Task Profile_IsNotAsserted_SoItsDirectionNeedsTheUsersConfirmationToAccept()
     {
@@ -339,6 +410,70 @@ public sealed class CharacterIdentityAnglesDirectionGateTests
 
             var angle = Assert.Single(await world.Angles.ListAsync(build.Id));
             Assert.NotEqual(stray.Id, angle.OutputArtifactId);
+        }
+        finally
+        {
+            world.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// A profile card must be USABLE before its side's three-quarter view is accepted. The upload and the prepared
+    /// edit both used to throw "Accept the ThreeQuarterLeft angle before creating ProfileLeft", so the card's file
+    /// input did nothing and the operator's own photo could not be supplied at all (report, 2026-11-11: "Profile Left
+    /// upload photo does not work, nothing happens"). The canonical front is the fallback source; the three-quarter
+    /// chain stays the preferred path.
+    /// </summary>
+    [Fact]
+    public async Task ProfileUpload_WithoutAnAcceptedThreeQuarter_FallsBackToTheCanonicalFront()
+    {
+        var world = CreateWorld(_ => { });
+        try
+        {
+            var build = await ReachAnglesAsync(world);
+            world.Measurements.Measure = _ => Nose(0);
+
+            var record = await world.Angles.UploadAsync(
+                build.Id, CharacterIdentityAngleView.ProfileLeft, "profile.png",
+                new MemoryStream(AsymmetricPng(40, 24)));
+
+            Assert.Equal(CharacterIdentityAngleStatus.Complete, record.Status);
+            Assert.False(string.IsNullOrWhiteSpace(record.OutputArtifactId));
+            Assert.Equal(build.CanonicalFrontAssetId, record.InputArtifactId);
+
+            var attempt = Assert.Single(await world.Angles.ListAttemptsAsync(
+                build.Id, CharacterIdentityAngleView.ProfileLeft));
+            Assert.Equal(build.CanonicalFrontAssetId, attempt.InputArtifactId);
+            Assert.Equal(CharacterIdentityAngleStatus.Complete, attempt.Status);
+        }
+        finally
+        {
+            world.Dispose();
+        }
+    }
+
+    /// <summary>The fallback does not displace the chain: an accepted three-quarter on the same side still wins.</summary>
+    [Fact]
+    public async Task ProfileUpload_PrefersTheAcceptedThreeQuarterOnItsSide()
+    {
+        var world = CreateWorld(settings => settings.DeriveByMirrorThreeQuarterLeft = false);
+        try
+        {
+            var build = await ReachAnglesAsync(world);
+            world.Measurements.Measure = _ => Nose(-20);
+            var threeQuarter = await world.Angles.UploadAsync(
+                build.Id, CharacterIdentityAngleView.ThreeQuarterLeft, "three-quarter.png",
+                new MemoryStream(AsymmetricPng(40, 24)));
+            var attempt = Assert.Single(await world.Angles.ListAttemptsAsync(
+                build.Id, CharacterIdentityAngleView.ThreeQuarterLeft));
+            await world.Angles.AcceptAttemptAsync(
+                build.Id, CharacterIdentityAngleView.ThreeQuarterLeft, attempt.Id);
+
+            var record = await world.Angles.UploadAsync(
+                build.Id, CharacterIdentityAngleView.ProfileLeft, "profile.png",
+                new MemoryStream(AsymmetricPng(40, 24)));
+
+            Assert.Equal(threeQuarter.OutputArtifactId, record.InputArtifactId);
         }
         finally
         {
@@ -516,7 +651,7 @@ public sealed class CharacterIdentityAnglesDirectionGateTests
         }
 
         /// <summary>A finished image already on disk, for the queued-render completion path.</summary>
-        public SceneAssetImage AddCompleteImage(string id)
+        public SceneAssetImage AddCompleteImage(string id, string? candidateBatchId = null)
         {
             var relativePath = $"{id}.png";
             File.WriteAllBytes(Path.Combine(_root, relativePath), AsymmetricPng(40, 24));
@@ -527,7 +662,8 @@ public sealed class CharacterIdentityAnglesDirectionGateTests
                 Kind = SceneAssetKind.Edited,
                 Status = SceneAssetStatus.Complete,
                 FileRelativePath = relativePath,
-                Sha256 = $"sha-{id}"
+                Sha256 = $"sha-{id}",
+                CandidateBatchId = candidateBatchId
             };
             Images.Add(image);
             return image;

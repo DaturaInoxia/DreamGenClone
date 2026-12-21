@@ -33,7 +33,20 @@ public sealed record InAppPickedImage(
     /// source, which is a real answer: a host that binds BY REFERENCE must have this, and one that uploads bytes does
     /// not.
     /// </summary>
-    InAppPickedRenderedImage? RenderedImage = null);
+    InAppPickedRenderedImage? RenderedImage = null,
+
+    /// <summary>
+    /// The identity-pack reference this pick came from, when it came from the pack source. A pack image is NOT a scene
+    /// asset: it is a <c>SceneImageReferenceAsset</c> inside a pack, so a host that binds it by reference needs the pack
+    /// id and the pack's own asset id — the two ids the pack channel validates against.
+    ///
+    /// <para>
+    /// Without this a pack pick arrived with neither an <see cref="Identity"/> nor a <see cref="RenderedImage"/>, so a
+    /// host that binds references could only refuse it ("carries no reference identity") — which is what made a
+    /// wardrobe reference unselectable from the search screen (reported 2026-11-12).
+    /// </para>
+    /// </summary>
+    InAppPickedPackReference? PackReference = null);
 
 /// <summary>
 /// The stored image a pick came from, carried so a host can bind it by reference instead of re-uploading its bytes.
@@ -51,3 +64,13 @@ public sealed record InAppPickedImageIdentity(
     string? Sha256,
     int? ProductionVersion,
     string? FileRelativePath);
+
+/// <summary>
+/// The identity-pack reference a pick came from: the pack, the pack's own asset row, and what it is called. The pack is
+/// part of the identity because a pack asset id is only meaningful inside its pack.
+/// </summary>
+public sealed record InAppPickedPackReference(
+    string IdentityPackId,
+    string ReferenceAssetId,
+    string Label,
+    bool IsApproved);

@@ -95,7 +95,7 @@ public sealed class CompositionComposerProductionListContractTests
 
         // The tag store for a rendered scene image, which is the store this row's id belongs to.
         Assert.Contains("TagTarget=\"ImageTagTarget.Rendered\"", ComposerSource, StringComparison.Ordinal);
-        Assert.Contains("TagsJson=\"attempt.TagsJson\"", ComposerSource, StringComparison.Ordinal);
+        Assert.Contains("TagsJson=\"@attempt.TagsJson\"", ComposerSource, StringComparison.Ordinal);
         Assert.Contains(
             "Details=\"ImageGenerationInputDetails.FromSceneImage(attempt)\"", ComposerSource, StringComparison.Ordinal);
         Assert.Contains("TagsChanged=\"OnCompositionTagsChangedAsync\"", ComposerSource, StringComparison.Ordinal);

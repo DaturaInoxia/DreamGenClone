@@ -1,0 +1,31 @@
+﻿Test run for D:\src\DreamGenClone\DreamGenClone.Tests\bin\Debug\net9.0\DreamGenClone.Tests.dll (.NETCoreApp,Version=v9.0)
+A total of 1 test files matched the specified pattern.
+dotnet : [xUnit.net 00:01:30.77]     
+DreamGenClone.Tests.RolePlay.Drama.Content.PrologueTests.Prologue_ReissuesUntilEveryDeclaredAspectIsEstablished [FAIL]
+At line:1 char:129
++ ... ew($false); dotnet test DreamGenClone.Tests --no-build --no-restore - ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([xUnit.net 00:0...ablished [FAIL]:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  Failed DreamGenClone.Tests.RolePlay.Drama.Content.PrologueTests.Prologue_ReissuesUntilEveryDeclaredAspectIsEstablished [8 s]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: Committed
+Actual:   Failed
+  Stack Trace:
+     at DreamGenClone.Tests.RolePlay.Drama.Content.PrologueTests.Prologue_ReissuesUntilEveryDeclaredAspectIsEstablished() in D:\src\DreamGenClone\DreamGenClone.Tests\RolePlay\Drama\Content\PrologueTests.cs:line 465
+--- End of stack trace from previous location ---
+[xUnit.net 00:01:41.65]     DreamGenClone.Tests.RolePlay.Drama.Content.PackSeedingTests.Pack_CampgroundGenesis_AndThePr
+ologue_PlayThroughTheRealContent [FAIL]
+  Failed DreamGenClone.Tests.RolePlay.Drama.Content.PackSeedingTests.Pack_CampgroundGenesis_AndThePrologue_PlayThroughTheRealContent [6 s]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: Committed
+Actual:   Failed
+  Stack Trace:
+     at DreamGenClone.Tests.RolePlay.Drama.Content.PackSeedingTests.Pack_CampgroundGenesis_AndThePrologue_PlayThroughTheRealContent() in D:\src\DreamGenClone\DreamGenClone.Tests\RolePlay\Drama\Content\PackSeedingTests.cs:line 421
+   at DreamGenClone.Tests.RolePlay.Drama.Content.PackSeedingTests.Pack_CampgroundGenesis_AndThePrologue_PlayThroughTheRealContent() in D:\src\DreamGenClone\DreamGenClone.Tests\RolePlay\Drama\Content\PackSeedingTests.cs:line 418
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     2, Passed:  1030, Skipped:     0, Total:  1032, Duration: 2 m 37 s - DreamGenClone.Tests.dll (net9.0)

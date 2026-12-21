@@ -16,6 +16,7 @@ public sealed class ImageEditWorkspaceContractTests
     private static readonly string CharacterStudioSource = Read("Components", "Pages", "CharacterStudio.razor");
     private static readonly string SceneAdapterSource = Read("Application", "RolePlay", "Editing", "SceneImageEditWorkspaceService.cs");
     private static readonly string AssetAdapterSource = Read("Application", "RolePlay", "Editing", "SceneAssetImageEditWorkspaceService.cs");
+    private static readonly string CropEngineSource = Read("Application", "RolePlay", "Editing", "ImageCropEngine.cs");
 
     [Fact]
     public void EveryEditSurface_RendersTheOneSharedWorkspace()
@@ -162,16 +163,45 @@ public sealed class ImageEditWorkspaceContractTests
     [Fact]
     public void TheFormDecidesTheModel_ForIdentityToo()
     {
-        Assert.Contains("RunIdentityEditAsync(Subject, selections, _selectedEditorModelId!)", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("RunIdentityEditAsync(Subject, selections, _selectedIdentityEditorModelId!)", WorkspaceSource, StringComparison.Ordinal);
         Assert.Contains("LoadRosterAsync(Subject)", WorkspaceSource, StringComparison.Ordinal);
         Assert.DoesNotContain("LoadRosterAsync(Subject.SessionId", WorkspaceSource, StringComparison.Ordinal);
 
-        // The tab refuses to run without a chosen model, exactly as the Edit tab's run does.
-        Assert.Contains("string.IsNullOrWhiteSpace(_selectedEditorModelId)", WorkspaceSource, StringComparison.Ordinal);
+        // The tab refuses to run without a chosen checkpoint, exactly as the Edit tab's run refuses without its model.
+        Assert.Contains("string.IsNullOrWhiteSpace(_selectedIdentityEditorModelId)", WorkspaceSource, StringComparison.Ordinal);
 
         // And neither adapter resolves one of its own for the identity run.
         Assert.Contains("EditorModelId = (editorModelId ?? string.Empty).Trim()", SceneAdapterSource, StringComparison.Ordinal);
         Assert.Contains("EditorModelId = editorModelId", AssetAdapterSource, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The Identity tab must offer the checkpoints a face-only pass can actually run on, and start on the one that
+    /// rendered the image. The editor form's own model is NOT that default: a correction re-decodes the whole frame, so
+    /// the family that produced it is the only one that leaves everything else alone — and the operator may still pick
+    /// another, because comparing checkpoints on one face is a legitimate experiment.
+    /// </summary>
+    [Fact]
+    public void IdentityTab_StartsOnTheCheckpointThatRenderedTheImage_AndLetsItChange()
+    {
+        Assert.Contains("@inject IIdentityEditModelCatalog IdentityEditModels", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("Identity editor checkpoint", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("Choices=\"_identityCheckpointChoices\"", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("@bind-SelectedModelId=\"_selectedIdentityEditorModelId\"", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("await IdentityEditModels.DescribeAsync(sourceModelId)", WorkspaceSource, StringComparison.Ordinal);
+
+        // The identity run must never quietly carry the Edit tab's model: that is the silent substitution the whole
+        // change exists to end.
+        Assert.DoesNotContain(
+            "RunIdentityEditAsync(Subject, selections, _selectedEditorModelId!)", WorkspaceSource, StringComparison.Ordinal);
+
+        // Which model produced the image is a per-store fact, read from the store that owns the row.
+        Assert.Contains("GetSourceModelIdAsync", SceneAdapterSource, StringComparison.Ordinal);
+        Assert.Contains("record.RequestedModelId", SceneAdapterSource, StringComparison.Ordinal);
+        Assert.Contains("GetSourceModelIdAsync", AssetAdapterSource, StringComparison.Ordinal);
+        // The asset store records only an identifier+provider snapshot and usually holds uploaded photos, so it says
+        // "no producer" rather than guessing one from a string.
+        Assert.Contains("Task.FromResult<string?>(null)", AssetAdapterSource, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -235,6 +265,45 @@ public sealed class ImageEditWorkspaceContractTests
 
         // The scene adapter resolves by session instead — that one was already correct.
         Assert.Contains("image.EditSessionId, sessionId", SceneAdapterSource, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Every derived image a surface produces must be stamped with THAT surface's batch — not with the batch of the
+    /// image it happened to start from. The crop and the enhance were the two that inherited their source's batch,
+    /// and on the face-angle cards the source is the previous view's image, so a profile's crop surfaced on the
+    /// three-quarter card it was rotated from (operator report, 2026-11-11: "Profile Right Overwrites Profile Left
+    /// and vice versa"). The edit, the crop and the enhance now all forward the subject's stamp.
+    /// </summary>
+    [Fact]
+    public void EveryDerivedImage_JoinsTheSubjectsBatch_NotItsSourcesOwn()
+    {
+        Assert.Contains("CandidateBatchId = request.Subject.CandidateBatchId", AssetAdapterSource, StringComparison.Ordinal);
+
+        // Crop and enhance took no batch at all before this: both must carry the subject's stamp now.
+        Assert.Contains(
+            "CandidateBatchId = subject.CandidateBatchId",
+            MethodBlock(AssetAdapterSource, "RunCropAsync"),
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "CandidateBatchId = subject.CandidateBatchId",
+            MethodBlock(AssetAdapterSource, "RunEnhanceAsync"),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A crop window is dragged in the frame the browser DRAWS. For a phone photo that is the EXIF-rotated
+    /// frame, not the encoded one: the same percentages select a different region of the stored pixels. Both
+    /// halves of the agreement are asserted here — the adapters hand the workspace the displayed size, and the
+    /// engine auto-orients before cropping — because either half alone still cuts a window the operator never
+    /// drew (reported 2026-11-11: "not cropping exactly what the user sets the size of the box to, it shifts to
+    /// left").
+    /// </summary>
+    [Fact]
+    public void CropGeometry_IsMeasuredInTheDisplayedFrame_NotTheStoredOne()
+    {
+        Assert.Contains("DisplayedImageSize.OfAsync", SceneAdapterSource, StringComparison.Ordinal);
+        Assert.Contains("DisplayedImageSize.OfAsync", AssetAdapterSource, StringComparison.Ordinal);
+        Assert.Contains("AutoOrient", CropEngineSource, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -325,6 +394,15 @@ public sealed class ImageEditWorkspaceContractTests
 
     private static string Read(params string[] segments)
         => File.ReadAllText(Path.Combine([Root, "DreamGenClone.Web", .. segments]));
+
+    /// <summary>One method's text: from its name to the next member, so an assertion cannot drift to its neighbour.</summary>
+    private static string MethodBlock(string source, string name)
+    {
+        var start = source.IndexOf(name, StringComparison.Ordinal);
+        Assert.True(start > 0, $"{name} was not found in the adapter source.");
+        var next = source.IndexOf("\n    public ", start + name.Length, StringComparison.Ordinal);
+        return next < 0 ? source[start..] : source[start..next];
+    }
 
     private static string FindRepositoryRoot()
     {

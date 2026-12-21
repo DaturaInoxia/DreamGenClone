@@ -1,0 +1,22 @@
+{
+  "id": "shed-gear-alone",
+  "title": "Shed - sorting the gear",
+  "actors": "1M",
+  "closeup": false,
+  "userInput": "Shed - sorting the gear",
+  "expected": "Vivid color photograph of one adult man standing at a workbench with a toolbox open, sorting through it. The setting is a maintenance shed with a wooden door, tools and a gravel apron. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level across the workbench. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man standing at a workbench with a toolbox open, sorting through it. The setting is a maintenance shed with a wooden door, tools and a gravel apron. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level across the workbench. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man standing at a workbench with a toolbox open, sorting through it. The setting is a maintenance shed with a wooden door, tools and a gravel apron. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level across the workbench. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63022,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

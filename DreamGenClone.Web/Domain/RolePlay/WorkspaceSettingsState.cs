@@ -24,7 +24,11 @@ public sealed class WorkspaceSettingsState
     /// the studio falls back to the default style (cartoon).</summary>
     public string? ImageStyleSuffix { get; set; }
 
-    /// <summary>Default image size (e.g. "1024x1024").</summary>
-    public string ImageSize { get; set; } = "1024x1024";
+    /// <summary>
+    /// Default image size (e.g. "1024x1024"), seeding the studio. The MULTI-figure production default: most renders
+    /// are interactions, and a square frame is the one that holds two people without letting the room take over
+    /// (<see cref="DreamGenClone.Domain.RolePlay.ImageSizeDefaults"/> owns the reasoning and every other default).
+    /// </summary>
+    public string ImageSize { get; set; } = DreamGenClone.Domain.RolePlay.ImageSizeDefaults.ProductionMultipleFigures;
 
 }

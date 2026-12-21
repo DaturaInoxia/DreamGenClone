@@ -12,13 +12,16 @@
 # Run from the repo root. Requires the LM Studio server serving on the LAN.
 # -----------------------------------------------------------------------------
 param(
-    [string]$BaseUrl = "http://192.168.0.16:1234",
-    [string]$Model = "qwen2.5-vl-7b-instruct-abliterated",
+    [string]$BaseUrl = "http://192.168.0.192:1234",
+    [string]$Model = "huihui-qwen3.5-9b-abliterated",
     [string]$ChatPath = "/v1/chat/completions",
     [string]$Intent = "Change the woman's red tank top to black.",
     [string]$ImagePath = "specs\image-generator-tests\identity-two-character\runs\qwenpack-multiangle-20260827\c1_s1001.png",
     [string]$AppendSystemGuidance = "",
-    [int]$MaxTokens = 256,
+    # Mirrors the app: the Qwen3.5 compiler thinks by default under LM Studio and burns the whole token
+    # budget on the trace unless reasoning_effort=none is sent. Empty = omit the field (non-thinking models).
+    [string]$ReasoningEffort = "none",
+    [int]$MaxTokens = 512,
     [double]$Temperature = 0.2,
     [double]$TopP = 0.8
 )
@@ -123,6 +126,14 @@ $body = @{
         }
     }
 } | ConvertTo-Json -Depth 30
+
+# The app sends reasoning_effort only for a self-hosted model whose function row disables thinking.
+# Add it to the serialized object so this harness proves the same request shape.
+if ($ReasoningEffort) {
+    $bodyObj = $body | ConvertFrom-Json
+    $bodyObj | Add-Member -NotePropertyName 'reasoning_effort' -NotePropertyValue $ReasoningEffort
+    $body = $bodyObj | ConvertTo-Json -Depth 30
+}
 
 # Validate the serialized body is valid JSON before sending (PS 5.1 ConvertTo-Json can be finicky).
 try { $null = $body | ConvertFrom-Json } catch { throw "Serialized request body is NOT valid JSON: $($_.Exception.Message)" }

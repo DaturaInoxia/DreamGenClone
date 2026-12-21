@@ -1,6 +1,7 @@
 using DreamGenClone.Application.RolePlay;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Web.Application.RolePlay.ImageStep;
+using DreamGenClone.Web.Application.RolePlay.Models;
 
 namespace DreamGenClone.Web.Application.RolePlay;
 
@@ -177,6 +178,8 @@ public sealed class CharacterLoraCellService : ICharacterLoraCellService
         string modelId,
         string aspect,
         IReadOnlyList<ReferenceApplicationSelection> referenceApplications,
+        IReadOnlyList<SceneImageLoraSelection>? sceneLoras = null,
+        long? seed = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(prompt))
@@ -241,6 +244,12 @@ public sealed class CharacterLoraCellService : ICharacterLoraCellService
             candidateBatchId: CellBatchIdFor(dataset.Id, record.Key),
             options: new SceneAssetImageGenerationOptions
             {
+                // The attempt's own seed, or null for the provider's draw. Passed for every workspace shoot so the
+                // cell's three candidates are variants of the plan seed rather than three unrelated images.
+                Seed = seed,
+                // The non-identity scene stack this cell is composed with; null when the picker is empty, which is
+                // the configured "no scene LoRA" state and emits no loader node.
+                SceneLoras = sceneLoras,
                 // No negative, deliberately. The families this pipeline renders carry none: SDXL / Juggernaut /
                 // BigLust resolve to an EMPTY negative by model-author research, Pony takes only the short guard
                 // set its own compiler authors, and FLUX has no negative field at all. A cell that set one would
@@ -501,7 +510,12 @@ public sealed class CharacterLoraCellService : ICharacterLoraCellService
         string datasetId, string cellKey, CancellationToken cancellationToken)
     {
         var dataset = await RequireDatasetAsync(datasetId, cancellationToken);
-        var plan = CoveragePlan.FromJson(dataset.CoveragePlanJson);
+        // A stored plan is DATA, written under the rules of its day: read it through the tolerant reader (which also
+        // clears a stance the current framing rule no longer allows) rather than re-validating it as if it were just
+        // generated. Strict FromJson here made every older dataset refuse to shoot its cells ("a Far frame cannot show
+        // the stance 'Standing'"). Far lighting is repaired for the same reason: a portrait rim on a wide shot.
+        var plan = CoveragePlan.FromStoredJson(dataset.CoveragePlanJson, out _);
+        CharacterLoraCoveragePlanGenerator.NormalizeFarLighting(plan);
         var record = plan.FindRecord(cellKey)
             ?? throw new InvalidOperationException(
                 $"Coverage cell '{cellKey}' is not in dataset '{dataset.Id}'s plan, so it cannot be shot.");

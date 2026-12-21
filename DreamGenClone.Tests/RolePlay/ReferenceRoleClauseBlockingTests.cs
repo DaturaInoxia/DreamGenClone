@@ -176,7 +176,11 @@ public sealed class ReferenceRoleClauseBlockingTests
     {
         var preprocessor = ReferenceRoleClauses.ForPreprocessor(TwoCharacters());
 
-        Assert.Contains("Front · Clothed", preprocessor, StringComparison.Ordinal);
+        // Without blocking the label is the only per-reference identity, so the VIEW form survives — but never the
+        // plate's clothing state: "Front · Clothed" reaches the writer as "(Front)", and a state word it used to read
+        // back as the person's clothing.
+        Assert.Contains("(Front)", preprocessor, StringComparison.Ordinal);
+        Assert.DoesNotContain("Clothed", preprocessor, StringComparison.Ordinal);
         Assert.DoesNotContain("is the person in the CENTER", preprocessor, StringComparison.Ordinal);
     }
 }

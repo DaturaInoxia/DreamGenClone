@@ -74,7 +74,7 @@ public static class SceneImagePovProjection
         doing relative to the camera. Write it in the THIRD PERSON: never "I", "me", "my", "we" or "our". The person
         holding the camera is never depicted or described, and no noun is invented for them unless the frame's
         CAMERA HOLDER'S VISIBLE BODY section names their parts. Depict ONLY the people listed as in frame. A recorded fact
-        about the camera holder's own body is not visible from this camera: leave it out rather than rewording it. State
+        about the camera holder's own body is not part of this picture: leave it out rather than rewording it. State
         no camera pitch, height or
         distance this request does not record — do not write "eye level" or any other invented vantage. Describe the
         appearance of every person whose frame entry says their appearance comes from the text, and describe none of the
@@ -125,15 +125,17 @@ public static class SceneImagePovProjection
         CAMERA HOLDER'S VISIBLE BODY. The operator writes that note in their own words and it may be as short as "hands
         on her hips": it is a NOTE TO EXPAND, not a finished clause — state it INSIDE the caption, in the same
         continuous paragraph as the in-frame subject, at the point where their body sits in the frame, saying where those
-        parts enter the frame and how much of them is visible. Never a separate sentence at the end, never a numbered
-        list, and never a note about the camera. They are the CAMERA's OWN BODY: his hands come into the picture from
-        BELOW THE BOTTOM EDGE of the frame, in the near foreground and foreshortened toward the subject, and the rest of
+        parts sit in the picture and how much of them is visible. Never a separate sentence at the end, never a numbered
+        list, and never a note about the camera. They are the CAMERA's OWN BODY: his hands come into the picture at the
+        bottom of the frame, in the near foreground and foreshortened toward the subject, and the rest of
         him — face, head, hair, shoulders, chest — is behind the camera and not in the picture. Name the parts with their
         owner ("his hands", "his hips"), never as growths on the subject, never merging the two bodies, never describing
-        the subject's own hands where his are, and never inventing a part the note does not name. The camera holder
-        stands behind the subject and nearer the camera than she is; the subject is NEVER behind, beside or between the
-        camera and the holder, and is never described as behind the camera, which is impossible in a photograph taken
-        from the camera. Never write that anyone is "alone".
+        the subject's own hands where his are, and never inventing a part the note does not name. The camera holder IS
+        the camera: their body sits at the lens, wherever the request records that body, and the subject is in front of
+        that lens. Never invent a relation the request does not state — the holder may be in front of, beside or behind
+        the subject, and only the recorded position decides which. The subject is never described as behind the camera,
+        which is impossible in a photograph taken from the camera, and the holder's body is never written as a second
+        person in the scene. Never write that anyone is "alone".
         """;
 
     /// <summary>
@@ -215,12 +217,6 @@ public static class SceneImagePovProjection
         IReadOnlyList<string> OutOfFrame,
         IReadOnlyList<string> DirectlyAhead,
         SceneBlocking? Frame,
-        /// <summary>
-        /// The recorded setting as its KIND of place ("the shed", "the beach"), derived from the brief's own location
-        /// text. B-166 D5: when a location image owns the room the caption still has to say what KIND of place it is,
-        /// or the scene reads as if it floats in nowhere. Null when the location text names no kind.
-        /// </summary>
-        string? LocationType = null,
         /// <summary>The camera holder's recorded pitch (D11), or null when the brief does not record one.</summary>
         string? ViewpointPitch = null,
         /// <summary>How far the in-frame subject is from the camera holder (D11), or null when not recorded.</summary>
@@ -259,7 +255,13 @@ public static class SceneImagePovProjection
         /// arms, genitals, feet). Null means the holder is never depicted — the default. When non-null the SHOT block
         /// states exactly these parts and nothing else of the holder.
         /// </summary>
-        string? CameraHolderParts = null)
+        string? CameraHolderParts = null,
+        /// <summary>
+        /// Whether the operator removed the location FACT itself, so the payload carries no PLACE line and the caption
+        /// has no place to name. False when the room is merely supplied by a bound image, which still leaves the place's
+        /// name in the request for the caption to say.
+        /// </summary>
+        bool LocationFactRemoved = false)
     {
         /// <summary>
         /// How much of the CAMERA HOLDER the frame shows (B-167). The single typed answer to "is the holder in the
@@ -272,8 +274,14 @@ public static class SceneImagePovProjection
                 : SceneSubjectVisibility.PartiallyVisible;
 
         /// <summary>The authoritative POV section handed to the pre-processor model.</summary>
-        public string ToPromptText()
-            => IsOmniscient ? BuildOmniscientText(this) : BuildParticipantText(this);
+        /// <param name="genderByProfileKey">
+        /// The gender the scenario records for each in-frame person, keyed by profile key, or null when it records none.
+        /// Stated with the person so the caption cannot infer a gender from the neighbouring body.
+        /// </param>
+        public string ToPromptText(IReadOnlyDictionary<string, string>? genderByProfileKey = null)
+            => IsOmniscient
+                ? BuildOmniscientText(this, genderByProfileKey)
+                : BuildParticipantText(this, genderByProfileKey);
     }
 
     /// <summary>
@@ -318,7 +326,10 @@ public static class SceneImagePovProjection
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var location = Require(frozen.Location, "frozen state 'location'");
-        var suppressLocation = sceneSuppliedByReference || IsSceneElementSuppressed(suppression, "location");
+        // A bound plate no longer removes the location FACT (only the room's objects and rationale go), so a missing
+        // place name now means the operator removed it deliberately — and then the caption must name no place at all.
+        var locationFactRemoved = IsSceneElementSuppressed(suppression, "location");
+        var suppressLocation = sceneSuppliedByReference || locationFactRemoved;
         var isOmniscient = string.Equals(pov.Trim(), SceneImagePovFramer.Omniscient, StringComparison.OrdinalIgnoreCase);
 
         if (isOmniscient)
@@ -348,7 +359,7 @@ public static class SceneImagePovProjection
             return new Projection(
                 pov.Trim(), true, location, suppressLocation, sceneSuppliedByReference, null, null, null,
                 omniscientInFrame, omniscientOutOfFrame, [], omniscientFrame,
-                LocationTypeOf(location));
+                LocationFactRemoved: locationFactRemoved);
         }
 
         var viewpoint = characters.FirstOrDefault(character => string.Equals(character.Name, pov.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -432,7 +443,6 @@ public static class SceneImagePovProjection
             outOfFrame,
             directlyAhead,
             null,
-            LocationTypeOf(location),
             RecordedOrNull(viewpoint.ViewpointPitch),
             RecordedOrNull(viewpoint.ViewpointSubjectDistance),
             viewpoint.ProfileKey,
@@ -445,7 +455,8 @@ public static class SceneImagePovProjection
             // (SceneImages 5b6a1cdf / b5ea6fb4, 2026-10-27).
             RecordedOrNull(viewpoint.ViewpointPitch) ?? PitchFromSightline(sightline),
             operatorCamera,
-            cameraHolderParts);
+            cameraHolderParts,
+            LocationFactRemoved: locationFactRemoved);
     }
 
     /// <summary>
@@ -560,7 +571,9 @@ public static class SceneImagePovProjection
             : $"{parts}; the camera holder's wardrobe: {clothing}";
     }
 
-    private static string BuildParticipantText(Projection projection)
+    private static string BuildParticipantText(
+        Projection projection,
+        IReadOnlyDictionary<string, string>? genderByProfileKey = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("SHOT (authoritative frame for this POV — open the caption with it):");
@@ -621,7 +634,7 @@ public static class SceneImagePovProjection
         sb.AppendLine("- In frame (this is the whole cast — describe these and nobody else):");
         foreach (var character in projection.InFrame)
         {
-            sb.AppendLine($"  - {Describe(character)}");
+            sb.AppendLine($"  - {Describe(character, genderByProfileKey)}");
             if (character.Facing is { } facing)
             {
                 sb.AppendLine(facing == SubjectFacing.AwayFromCamera
@@ -635,9 +648,9 @@ public static class SceneImagePovProjection
             // a finished clause: the operator types what they want to see ("hands on her hips"), and turning that into
             // framing language is this compiler's job. Asking them for entry edges and visible extents would be asking
             // them to write an image prompt, which is the one thing the field exists to avoid.
-            sb.AppendLine("- CAMERA HOLDER'S VISIBLE BODY (part of the caption, not an addendum — state it IN the paragraph, as a separate person behind the in-frame subject). This is the operator's own short note, NOT a finished clause:");
+            sb.AppendLine("- CAMERA HOLDER'S VISIBLE BODY (part of the caption, not an addendum — state it IN the paragraph, as the camera holder's own body at the lens; it is never a second person in the scene). This is the operator's own short note, NOT a finished clause:");
             sb.AppendLine($"  \"{projection.CameraHolderParts}\"");
-            sb.AppendLine("  Expand it into one or two clauses of the caption: where those parts enter the frame and how much of them is visible (a hand at the frame edge, forearms only, his hips level with hers), and what they touch. Keep every body part it names, add no body part it does not name, and add no face, head or hair. Never re-word the relation as the subject being behind the camera, never attach these parts to the subject, and never write that anyone is alone.");
+            sb.AppendLine("  Expand it into one or two clauses of the caption: where those parts sit in the picture and how much of them is visible (a hand at the bottom of the frame, forearms only, his hips level with hers), and what they touch. Keep every body part it names, add no body part it does not name, and add no face, head or hair. Never re-word the relation as the subject being behind the camera, never attach these parts to the subject, and never write that anyone is alone.");
         }
         sb.AppendLine(projection.OutOfFrame.Count == 0
             ? "- Nobody else is in the picture."
@@ -751,7 +764,9 @@ public static class SceneImagePovProjection
         _ => "straight ahead"
     };
 
-    private static string BuildOmniscientText(Projection projection)
+    private static string BuildOmniscientText(
+        Projection projection,
+        IReadOnlyDictionary<string, string>? genderByProfileKey = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("POV PROJECTION (authoritative frame for this POV — apply it literally):");
@@ -789,7 +804,7 @@ public static class SceneImagePovProjection
         }
         sb.AppendLine("- Recorded arrangement:");
         foreach (var character in projection.InFrame)
-            sb.AppendLine($"  - {Describe(character)}");
+            sb.AppendLine($"  - {Describe(character, genderByProfileKey)}");
         AppendRoomOwnership(sb, projection);
         // Out-of-frame people are NEVER written into this block, not even as a negative list. Measured 2026-10-27
         // (Omniscient record 1e4a0666): "Not in the active scene: Ken" was paraphrased by the caption writer as "Ken
@@ -808,32 +823,45 @@ public static class SceneImagePovProjection
     private static void AppendRoomOwnership(StringBuilder sb, Projection projection)
     {
         if (!projection.SuppressSceneLocation) return;
-        if (projection.SceneSuppliedByReference)
+        if (projection.SceneSuppliedByReference && !projection.LocationFactRemoved)
         {
-            // B-166 D5: the geometry is the image's, but the KIND of place still has to be named or the caption reads
-            // as if the people float in nowhere ("two people in the yard", not just "two people").
-            sb.AppendLine(projection.LocationType is { Length: > 0 } type
-                ? $"- The setting is {Quote(type)}: name it only as that kind of place, never its structure, "
-                    + "surfaces, fixtures or objects — the bound location reference supplies those. Any LIGHTING or "
-                    + "atmosphere fact recorded above is still yours to write."
-                : "- The setting's structure arrives with the bound location reference: do not describe its structure, "
-                    + "surfaces, fixtures or objects. Any LIGHTING or atmosphere fact recorded above is still yours to write.");
+            // A plate owns the room's STRUCTURE, not the fact that this room is the one the brief names. The caption
+            // still says which place it is — and it says that from the PLACE fact the operator can see and edit, never
+            // from a "kind" derived out of the plate's label. That derivation turned "Husband and Wife Trailer -
+            // bedroom" into "Husband and Wife" (the scenario name, cut at the word cap before "Trailer"); with no place
+            // fact left and a requirement to state one, the compiler filled the slot from the only place noun in its
+            // instructions — its worked example's "shed" (production group 626fae66, prompt record 5845f428).
+            sb.AppendLine("- The place is the KIND of place this request records in its PLACE fact: name it in that "
+                + "fact's own words and follow it with the tag the REFERENCE IMAGES block gives the location image. Its "
+                + "structure, surfaces, fixtures and objects are that reference's, so write no sentence describing them. "
+                + "Any LIGHTING or atmosphere fact recorded above is still yours to write.");
             sb.AppendLine("- Describe only the people — each person's appearance, exactly where they are in the frame (LEFT / CENTER / RIGHT and foreground/midground/background), what each is doing, and what each is wearing.");
             return;
         }
 
-        sb.AppendLine(projection.LocationType is { Length: > 0 } other
-            ? $"- The setting is {Quote(other)}: name it only as that kind of place, and do not add room description of your own."
-            : "- The room is not described in this request: describe the people and their positions, and do not add room description of your own.");
+        // Either no image replaces the room, or the operator removed the place FACT itself (the one case where the
+        // payload carries no PLACE line). Both leave the request with no place to name, so the caption names none.
+        // Deriving a "kind" here was the same invention in the other branch.
+        sb.AppendLine("- The setting is not described in this request: describe the people and their positions, and do not add a room, a place or an atmosphere of your own.");
     }
 
     /// <summary>
     /// One person's recorded facts, omitting whatever the prompt deliberately does not describe. An element a bound
     /// reference supplies is not restated here, for the same reason it was removed from the brief text.
     /// </summary>
-    private static string Describe(ProjectedCharacter character)
+    private static string Describe(
+        ProjectedCharacter character,
+        IReadOnlyDictionary<string, string>? genderByProfileKey = null)
     {
         var parts = new List<string>();
+        // The gender is stated FIRST because the caption model is explicitly required to state it, and without it the
+        // model inferred one from the neighbouring body — a kneeling woman was written as a man beside the male camera
+        // holder (reported live 2026-11-06).
+        if (genderByProfileKey?.TryGetValue(character.ProfileKey, out var gender) == true
+            && !string.IsNullOrWhiteSpace(gender))
+        {
+            parts.Add($"gender: {Quote(gender)}");
+        }
         // B-167 v4: a recorded world fact is stated before the prose copy, so the one fact has one home in the frame.
         if (!string.IsNullOrWhiteSpace(character.WorldBody)) parts.Add($"body: {Quote(character.WorldBody)}");
         if (!string.IsNullOrWhiteSpace(character.WorldFacing)) parts.Add($"facing: {Quote(character.WorldFacing)}");
@@ -846,7 +874,7 @@ public static class SceneImagePovProjection
         // that was never emitted.
         if (!character.AppearanceFromText)
         {
-            parts.Add("appearance: supplied by the bound face/body reference — do not describe it");
+            parts.Add("appearance: supplied by the bound reference or character LoRA — do not describe it");
         }
         return $"{character.Name} — {string.Join("; ", parts)}.";
     }
@@ -1893,53 +1921,6 @@ public static class SceneImagePovProjection
         if (string.IsNullOrWhiteSpace(value))
             throw new InvalidOperationException($"The brief's {description} is empty, so the POV frame cannot be projected.");
         return value.Trim();
-    }
-
-    /// <summary>Words that introduce a place or a relation rather than name it ("Inside the shed" → "the shed").</summary>
-    private static readonly string[] LocationLeadIns =
-    [
-        "inside", "in", "at", "on", "outside", "beyond", "within", "through", "by", "near",
-        "under", "above", "behind", "before", "from", "across", "down", "up", "over", "with",
-        "the", "a", "an"
-    ];
-
-    /// <summary>
-    /// The KIND of place the brief records, taken mechanically from its own location text: the head noun phrase of the
-    /// first clause, stopped at the first preposition. It invents nothing — "Shed behind the trailers - gritty boards"
-    /// becomes "shed", which is what lets a caption read "in a shed" while the image owns the room (B-166 D5).
-    /// </summary>
-    /// <remarks>
-    /// Capping at four words instead of stopping at a preposition produced "Shed behind the trailers", and the caption
-    /// model padded around that label with its own room guess — "within a small, confined space that gives an intimate
-    /// feeling" (record eabff5a2, 2026-10-22). The KIND is the noun phrase: "living room" and "front porch" survive
-    /// because neither is a preposition, while "shed behind the trailers" stops at "behind".
-    /// </remarks>
-    private static string? LocationTypeOf(string location)
-    {
-        var clause = location.Split(',', 2)[0].Trim();
-        if (clause.Length == 0) return null;
-
-        var words = clause
-            .Replace(" - ", " - ", StringComparison.Ordinal)
-            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .ToList();
-        while (words.Count > 1 && LocationLeadIns.Contains(words[0], StringComparer.OrdinalIgnoreCase))
-        {
-            words.RemoveAt(0);
-        }
-
-        var kind = new List<string>();
-        foreach (var word in words)
-        {
-            // "Shed behind…" / "Yard - the gate" stop at the relation, not after a word count.
-            if (word is "-" or "–" or "—") break;
-            if (LocationLeadIns.Contains(word, StringComparer.OrdinalIgnoreCase)) break;
-            kind.Add(word);
-            if (kind.Count == 3) break;
-        }
-
-        var type = string.Join(' ', kind).Trim();
-        return type.Length == 0 ? null : type;
     }
 
     /// <summary>A recorded optional fact, trimmed, or null when the brief did not record it.</summary>

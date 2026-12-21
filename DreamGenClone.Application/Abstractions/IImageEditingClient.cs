@@ -39,10 +39,12 @@ public sealed record ImageEditingReference(
 /// A REGION the edit is confined to (CASE-21). White pixels are the region the edit may change; black pixels are the
 /// region that must survive.
 ///
-/// A mask is not a hint: it changes the sampler's STARTING LATENT to <c>VAEEncodeForInpaint(source, mask)</c> instead of
-/// the text encoder's own latent. The encoder's latent carries the source only as a REFERENCE, so an unmasked edit
-/// regenerates the whole frame - which is why naming a region in the instruction cannot contain an edit, however
-/// clearly it is named (measured: CASE-23). Selecting a region and containing it are different mechanisms.
+/// A mask is not a hint: it changes the sampler's STARTING LATENT to a <c>VAEEncode(source)</c> latent under a
+/// <c>SetLatentNoiseMask</c>, instead of the text encoder's own latent. The encoder's latent carries the source only as
+/// a REFERENCE, so an unmasked edit regenerates the whole frame - which is why naming a region in the instruction
+/// cannot contain an edit, however clearly it is named (measured: CASE-23). Selecting a region and containing it are
+/// different mechanisms. (<c>VAEEncodeForInpaint</c> was the earlier starting latent; it contains too, but its grey
+/// inpaint fill bleeds across the mask boundary and shows as a bright rectangle — see 085.)
 /// </summary>
 /// <param name="GrowMaskBy">Pixels the mask is grown by when it is BUILT (baked into the mask). A bare rectangle
 /// edge leaves a visible seam (CASE-21), so this is an operator-set value and never invented here.</param>

@@ -119,6 +119,23 @@ public sealed class SceneImageRecord
     public string? ImageSize { get; set; }
     public string? Style { get; set; }
 
+    /// <summary>
+    /// The sampler seed this render ACTUALLY used — the operator's pinned number, or the one the renderer drew when
+    /// they asked for a fresh result.
+    /// </summary>
+    /// <remarks>
+    /// Carried on the row rather than left in <see cref="SettingsJson"/> because a render with a blank seed box never
+    /// had one written there: the number was drawn inside the call, so it existed and was unknowable at the same time.
+    /// Recording it here is what makes the image reproducible (the same prompt/model/seed produce the same picture)
+    /// and what lets the image card's reload put the number back into the composer's Seed box.
+    ///
+    /// <para>
+    /// Null on a row written before this column existed, and on a route that never resolved one (an edit, whose graph
+    /// draws its own seed). Null reads as "no seed recorded" — never as zero, which is a real seed.
+    /// </para>
+    /// </remarks>
+    public long? Seed { get; set; }
+
     /// <summary>Snapshot of the full <c>SceneImageStudioSettings</c> (style, size, aspect ratio,
     /// explicitness) used for this render. Enables "continue from this image" — the studio can
     /// restore the exact settings that produced the image.</summary>

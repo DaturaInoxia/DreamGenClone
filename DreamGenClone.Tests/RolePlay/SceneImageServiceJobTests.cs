@@ -789,7 +789,7 @@ public sealed class SceneImageServiceJobTests
         public Task<SceneImageProductionGroup> ClearIdentitySkipAsync(string groupId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<SceneImageProductionGroup> SavePromptDraftAsync(string groupId, SceneImagePromptSource source, string? userIntent, ScenePromptOverrides? overrides = null, SceneImageExplicitness explicitness = SceneImageExplicitness.Explicit, CameraHolderPartsMode cameraHolderParts = CameraHolderPartsMode.None, string? cameraHolderPartsText = null, CancellationToken cancellationToken = default)
+        public Task<SceneImageProductionGroup> SavePromptDraftAsync(string groupId, SceneImagePromptSource source, string? userIntent, ScenePromptOverrides? overrides = null, SceneImageExplicitness explicitness = SceneImageExplicitness.Explicit, CameraHolderPartsMode cameraHolderParts = CameraHolderPartsMode.None, string? cameraHolderPartsText = null, string? finalPrompt = null, SceneImagePromptStyle? finalPromptStyle = null, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<SceneImageProductionGroup?> GetCurrentGroupAsync(string momentEnrichmentId, string pov, CancellationToken cancellationToken = default)

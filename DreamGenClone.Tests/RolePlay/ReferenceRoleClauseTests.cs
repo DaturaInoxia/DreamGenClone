@@ -276,8 +276,12 @@ public sealed class ReferenceRoleClauseTests
         var locationTag = clause.IndexOf("<image2>", StringComparison.Ordinal);
         Assert.True(faceTag >= 0, "the first sent image must be tagged <image1>");
         Assert.True(locationTag >= 0, "the second sent image must be tagged <image2>");
-        Assert.Contains("Front", clause[faceTag..locationTag], StringComparison.Ordinal);
-        Assert.Contains("Workbench Back", clause[locationTag..], StringComparison.Ordinal);
+        // Each line states the ROLE that image supplies. A reference's DISPLAY NAME is not content and is no longer
+        // spliced into the sentence: a body plate's "· Unclothed" was read back as a garment ("nude wearing jean
+        // shorts") and a location plate's "Clothesline Close" as the place ("in a clothesline close-up").
+        Assert.Contains("FACE reference", clause[faceTag..locationTag], StringComparison.Ordinal);
+        Assert.Contains("LOCATION reference", clause[locationTag..], StringComparison.Ordinal);
+        Assert.DoesNotContain("Workbench Back", clause, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -323,7 +327,10 @@ public sealed class ReferenceRoleClauseTests
         // the analysis text or the image-model sentence: both made it reproduce the room verbatim (measured live
         // 2026-10-20, production group 449e9148).
         Assert.Contains("is the LOCATION reference", clause, StringComparison.Ordinal);
-        Assert.Contains("Name the place only by its KIND", clause, StringComparison.Ordinal);
+        // The place is named from the brief's PLACE fact, never from a kind vocabulary or from the plate's display name:
+        // "(Clothesline Close)" was copied into a caption as "in a clothesline close-up".
+        Assert.Contains("Name the place exactly as the brief's PLACE fact names it", clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("Workbench Back", clause, StringComparison.Ordinal);
         Assert.DoesNotContain("What this image contains", clause, StringComparison.Ordinal);
         Assert.DoesNotContain("the trailer with the covered deck", clause, StringComparison.Ordinal);
         Assert.DoesNotContain("Reproduce its structure", clause, StringComparison.Ordinal);
@@ -359,7 +366,7 @@ public sealed class ReferenceRoleClauseTests
 
         var clause = ReferenceRoleClauses.ForPreprocessor([binding]);
 
-        Assert.Contains("it supplies the setting", clause, StringComparison.Ordinal);
+        Assert.Contains("it supplies the room's structure", clause, StringComparison.Ordinal);
         Assert.Contains("Do NOT restate any of it in the caption", clause, StringComparison.Ordinal);
         Assert.Contains("whether or not the brief also states it", clause, StringComparison.Ordinal);
         Assert.DoesNotContain("something the brief already supplies", clause, StringComparison.Ordinal);
@@ -923,11 +930,17 @@ public sealed class ReferenceRoleClauseTests
             ApprovedAsset("Location", ordinal: 3, label: "Workbench Back")
         ]);
 
-        var face = clause.IndexOf("<image1> (Front)", StringComparison.Ordinal);
-        var build = clause.IndexOf("<image2> (Front · Unclothed)", StringComparison.Ordinal);
-        var room = clause.IndexOf("<image3> (Workbench Back)", StringComparison.Ordinal);
+        var face = clause.IndexOf("<image1>", StringComparison.Ordinal);
+        var build = clause.IndexOf("<image2>", StringComparison.Ordinal);
+        var room = clause.IndexOf("<image3>", StringComparison.Ordinal);
 
         Assert.True(face >= 0 && build > face && room > build, clause);
+        Assert.Contains("FACE reference", clause[face..build], StringComparison.Ordinal);
+        Assert.Contains("BODY reference", clause[build..room], StringComparison.Ordinal);
+        Assert.Contains("LOCATION reference", clause[room..], StringComparison.Ordinal);
+        // Neither the body plate's state nor the room plate's display name may reach the writer as content.
+        Assert.DoesNotContain("Unclothed", clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("Workbench Back", clause, StringComparison.Ordinal);
         // The appended IMAGE-MODEL block states the room and stops there: the caption-writer's instructions do not
         // belong in the picture prompt (operator, 2026-10-22).
         var imagePrompt = ReferenceRoleClauses.AppendToImagePrompt("x", ReferenceRoleClauses.RolesFor([

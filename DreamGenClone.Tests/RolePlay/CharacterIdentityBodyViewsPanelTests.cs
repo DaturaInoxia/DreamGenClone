@@ -253,7 +253,8 @@ public sealed class CharacterIdentityBodyViewsPanelTests
 
     /// <summary>
     /// Every body view offers the character LoRA picker: the shared step's selections are wired back into the body
-    /// render's LoRA conditioning, and a model change clears them exactly as it clears the reference bindings.
+    /// render's LoRA conditioning. A model change clears nothing (operator decision 2026-11-16) — the picker itself
+    /// drops an artifact the new checkpoint cannot load, naming what it dropped.
     /// </summary>
     [Fact]
     public void TheBodyView_OffersCharacterLoras_AndSendsThemToTheRender()
@@ -263,13 +264,13 @@ public sealed class CharacterIdentityBodyViewsPanelTests
         Assert.Contains("CharacterLoras=\"ViewLorasFor(keyText)\"", panel, StringComparison.Ordinal);
         Assert.Contains("CharacterLorasChanged=\"loras => SetViewLoras(keyText, loras)\"", panel, StringComparison.Ordinal);
         Assert.Contains("characterLoras: loras.Count > 0 ? loras : null", panel, StringComparison.Ordinal);
-        Assert.Contains("_viewLoras.Clear();", panel, StringComparison.Ordinal);
+        Assert.DoesNotContain("_viewLoras.Clear();", panel, StringComparison.Ordinal);
     }
 
     /// <summary>
     /// Every body view also offers the shared scene-LoRA picker (unlock / act / anatomy / style), because those are
     /// the LoRAs the body models actually carry (e.g. the Qwen-Image-2.1 unlock/anatomy catalog). Its selections reach
-    /// the render's SceneLoras and clear on a model change, exactly like the character LoRAs.
+    /// the render's SceneLoras and survive a model change — the picker drops a row the new family does not catalogue.
     /// </summary>
     [Fact]
     public void TheBodyView_OffersSceneLoras_AndSendsThemToTheRender()
@@ -280,7 +281,7 @@ public sealed class CharacterIdentityBodyViewsPanelTests
         Assert.Contains("Selections=\"ViewSceneLorasFor(keyText)\"", panel, StringComparison.Ordinal);
         Assert.Contains("SelectionsChanged=\"loras => SetViewSceneLoras(keyText, loras)\"", panel, StringComparison.Ordinal);
         Assert.Contains("sceneLoras: sceneLoras.Count > 0 ? sceneLoras : null", panel, StringComparison.Ordinal);
-        Assert.Contains("_viewSceneLoras.Clear();", panel, StringComparison.Ordinal);
+        Assert.DoesNotContain("_viewSceneLoras.Clear();", panel, StringComparison.Ordinal);
         Assert.Contains("private SceneImageModelFamily SelectedModelFamily", panel, StringComparison.Ordinal);
     }
 
@@ -412,6 +413,55 @@ public sealed class CharacterIdentityBodyViewsPanelTests
         // And it polls while something is rendering, so the image appears without a manual refresh.
         Assert.Contains("new Timer(", source, StringComparison.Ordinal);
         Assert.Contains("CharacterIdentityAngleStatus.Pending", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The extended form is a separate request, and its primary action must be the one the service actually supports:
+    /// an extended key is NEVER generated from scratch, it is an edit of the accepted front. This button called
+    /// <c>GenerateAsync</c>, which refuses every extended key by design — so with a position key it refused with "produced
+    /// as an edit", and without one it produced the position-key refusal an operator trying to generate the Clothed Front
+    /// read as that view's own error (reported 2026-11-11).
+    /// </summary>
+    [Fact]
+    public void TheExtendedForm_EditsTheAcceptedFront_AndNeverCallsGenerate()
+    {
+        var panel = Read("DreamGenClone.Web", "Components", "RolePlay", "BodyViewsPanel.razor");
+
+        // The real operation for an extended view.
+        Assert.Contains("await BodyService.EditFromAcceptedSourceAsync(", panel, StringComparison.Ordinal);
+        Assert.Contains("BuildId, key, ModelId, CharacterName, PromptOrNull(key));", panel, StringComparison.Ordinal);
+        Assert.DoesNotContain("RunExtendedAsync(() => GenerateAsync(key))", panel, StringComparison.Ordinal);
+
+        // The requirements are stated BEFORE the click (position key, accepted front) instead of surfacing as a refusal
+        // after it, and the button is disabled by them.
+        Assert.Contains("private string? ExtendedGenerateBlocker()", panel, StringComparison.Ordinal);
+        Assert.Contains("disabled=\"@(_extendedBusy || extendedBlocker is not null)\"", panel, StringComparison.Ordinal);
+        Assert.Contains("Accept the {_extendedState} Front first.", panel, StringComparison.Ordinal);
+
+        // With a canonical slot selected there is ONE generator — that slot's — so the extended form starts closed and
+        // says it is not the selected view.
+        Assert.Contains("var showExtendedForm = selectedSlotLabel is null || _extendedOpen;", panel, StringComparison.Ordinal);
+        Assert.Contains("Other angle — extended view", panel, StringComparison.Ordinal);
+        Assert.Contains("Generate extended view", panel, StringComparison.Ordinal);
+
+        // Its refusals live in the form; the panel-level alert belongs to the selected view.
+        Assert.Contains("private void ShowExtendedRefusal(string refusal)", panel, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowPanelRefusal", panel, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A view whose image was deleted still shows its status. A Complete/Accepted row then shows NO picture, which reads
+    /// as "the render did nothing" — so the missing artifact is named for every status, not only for Pending rows
+    /// (reported 2026-11-11).
+    /// </summary>
+    [Fact]
+    public void AMissingArtifact_IsNamedOnEveryRow_NotOnlyWhileRendering()
+    {
+        var panel = Read("DreamGenClone.Web", "Components", "RolePlay", "BodyViewsPanel.razor");
+
+        Assert.Contains("@if (view is not null && MissingArtifact(view))", panel, StringComparison.Ordinal);
+        Assert.Contains("This view points at an image that no longer exists", panel, StringComparison.Ordinal);
+        Assert.DoesNotContain("view?.Status == CharacterIdentityAngleStatus.Pending && MissingArtifact(view)", panel, StringComparison.Ordinal);
     }
 
     [Fact]

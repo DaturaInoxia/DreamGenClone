@@ -2,6 +2,7 @@ using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Web.Application.RolePlay;
 using DreamGenClone.Web.Application.RolePlay.Editing;
+using DreamGenClone.Web.Application.RolePlay.Models;
 
 namespace DreamGenClone.Tests.RolePlay;
 
@@ -327,6 +328,58 @@ public sealed class CharacterLoraCellServiceTests
         Assert.Equal("profile-ref", assets.LastOptions!.Identity!.FaceAssetId);
         Assert.Equal("profile-clothed", assets.LastOptions.BodyReference!.BodyAssetId);
         Assert.Equal(PackId, assets.LastOptions.BodyReference.PackId);
+    }
+
+    /// <summary>
+    /// The attempt's seed reaches the queued render. Without this the cell's three candidates were whatever the
+    /// provider drew, and a frame the operator liked could never be shot again exactly.
+    /// </summary>
+    [Fact]
+    public async Task RenderCellAsync_CarriesTheAttemptSeed()
+    {
+        var assets = new RecordingAssetService();
+        var identity = new StubIdentityService();
+        identity.PackAssets.Add(FaceReference("profile-ref", SceneImageReferenceFaceView.ProfileLeft));
+        identity.PackAssets.Add(BodyReference("profile-clothed", SceneImageReferenceBodyView.ProfileLeft, SceneImageReferenceBodyState.Clothed));
+
+        var service = Build(assets: assets, identity: identity, datasets: new StubLoraRepository());
+        var bindings = await service.ResolveCellBindingsAsync(DatasetId, CellKey, CharacterKey);
+
+        await service.RenderCellAsync(
+            DatasetId, CellKey, "a composed prompt", "qwen-image-2.1", "1024x1024", bindings, seed: 41_000_003);
+
+        Assert.NotNull(assets.LastOptions);
+        Assert.Equal(41_000_003, assets.LastOptions!.Seed);
+    }
+
+    /// <summary>
+    /// The non-identity scene stack reaches the queued render. A training cell has no CHARACTER LoRA (that would be
+    /// circular), but the unlock / act / anatomy / style stack is exactly what a cell may be composed with, and it
+    /// travels on the same channel every other composition surface uses.
+    /// </summary>
+    [Fact]
+    public async Task RenderCellAsync_CarriesTheSceneLoras()
+    {
+        var assets = new RecordingAssetService();
+        var identity = new StubIdentityService();
+        identity.PackAssets.Add(FaceReference("profile-ref", SceneImageReferenceFaceView.ProfileLeft));
+        identity.PackAssets.Add(BodyReference("profile-clothed", SceneImageReferenceBodyView.ProfileLeft, SceneImageReferenceBodyState.Clothed));
+
+        var service = Build(assets: assets, identity: identity, datasets: new StubLoraRepository());
+        var bindings = await service.ResolveCellBindingsAsync(DatasetId, CellKey, CharacterKey);
+        var sceneLoras = new[]
+        {
+            new SceneImageLoraSelection { FileName = "qwen21-lora-nsfw-edit-v3.safetensors", Strength = 0.8 }
+        };
+
+        await service.RenderCellAsync(
+            DatasetId, CellKey, "a composed prompt", "qwen-image-2.1", "1024x1024", bindings,
+            sceneLoras, seed: 41_000_001);
+
+        Assert.NotNull(assets.LastOptions);
+        var applied = Assert.Single(assets.LastOptions!.SceneLoras!);
+        Assert.Equal("qwen21-lora-nsfw-edit-v3.safetensors", applied.FileName);
+        Assert.Equal(0.8, applied.Strength);
     }
 
     /// <summary>

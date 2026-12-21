@@ -1,0 +1,627 @@
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors.Previews
+
+@inject EligibleNowPreview EligibleNow
+@inject SelectionSimulatorPreview SelectionSimulator
+@inject PropensityPreview Propensity
+@inject HeadlessWhatIfPreview HeadlessWhatIf
+@inject UsedByPreview UsedBy
+@inject ResolvedValuePreview ResolvedValue
+
+@*
+    B-170 T-S2-48 / EDITORS-S2 section 3: the preview host. Each preview is a pure service over the snapshot, and each
+    card names what it needs before it can run (a session snapshot, a storylet with checks, the edited entry, a CEL
+    field) so an unavailable preview is never a blank panel. A normal "nothing eligible" or "no data" is a reported
+    result; a misconfiguration shows its named diagnostic.
+*@
+<div class="drama-preview-panel">
+    <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-2 mb-2">
+        <div>
+            <h3 class="h6 mb-0">Previews</h3>
+            <p class="small text-muted mb-0">
+                Against the chosen snapshot: @EntryLabel
+                <span> · step @Snapshot.State.StepIndex · clock minute @Snapshot.State.Clock.Minute</span>
+            </p>
+        </div>
+    </div>
+
+    @if (_checksError is not null)
+    {
+        <div class="alert alert-warning small">@_checksError</div>
+    }
+
+    @if (Has(DramaPreviewKinds.EligibleNow))
+    {
+        <details class="card mb-3" open>
+            <summary class="card-header fw-semibold">Eligible now</summary>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Runs the selector over this snapshot: which storylets pass, which predicate failed, and the four
+                    salience terms. Needs a committed session snapshot.
+                </p>
+                <button class="btn btn-sm btn-primary" type="button" @onclick="RunEligibleNow">Check eligibility</button>
+                @if (ShowsError(DramaPreviewKinds.EligibleNow))
+                {
+                    <div class="alert alert-danger py-1 px-2 mt-2 mb-0 small">@_error</div>
+                }
+                @if (_eligible is not null)
+                {
+                    <table class="table table-sm small mt-2 mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Storylet</th>
+                                <th scope="col">Eligible</th>
+                                <th scope="col">Failed</th>
+                                <th scope="col">Intention</th>
+                                <th scope="col">Interest</th>
+                                <th scope="col">Envelope</th>
+                                <th scope="col">Tendency</th>
+                                <th scope="col">Salience</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var candidate in _eligible.Candidates)
+                            {
+                                <tr class="@RowClass(candidate.Drawn)">
+                                    <td>
+                                        @candidate.StoryletLabel
+                                        @if (candidate.Drawn)
+                                        {
+                                            <span class="badge bg-success">drawn</span>
+                                        }
+                                    </td>
+                                    <td>@(candidate.Eligible ? "yes" : "no")</td>
+                                    <td>@Failures(candidate)</td>
+                                    <td>@Number(candidate.IntentionStrength)</td>
+                                    <td>@Number(candidate.Interest)</td>
+                                    <td>@Number(candidate.EnvelopeFit)</td>
+                                    <td>@Number(candidate.TendencyBias)</td>
+                                    <td>@Number(candidate.Salience)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (!_eligible.AnyEligible)
+                    {
+                        <p class="small text-muted mt-2 mb-0">Nothing is eligible in this snapshot.</p>
+                    }
+                }
+            </div>
+        </details>
+    }
+
+    @if (Has(DramaPreviewKinds.SelectionSimulator))
+    {
+        <details class="card mb-3">
+            <summary class="card-header fw-semibold">Selection simulator</summary>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Draws the selection N times from the same snapshot (seed, seed + 1, ...) and shows the distribution
+                    with each storylet's salience terms. Needs a committed session snapshot.
+                </p>
+                <div class="d-flex flex-wrap align-items-end gap-2">
+                    <div>
+                        <label class="form-label small fw-semibold mb-0">Draws</label>
+                        <input type="number" min="1" max="@SelectionSimulatorPreview.MaxDraws" class="form-control form-control-sm"
+                               value="@_draws" @onchange="OnDrawsChanged" />
+                    </div>
+                    <button class="btn btn-sm btn-primary" type="button" @onclick="RunSelectionSimulator">Simulate</button>
+                </div>
+                @if (ShowsError(DramaPreviewKinds.SelectionSimulator))
+                {
+                    <div class="alert alert-danger py-1 px-2 mt-2 mb-0 small">@_error</div>
+                }
+                @if (_selection is not null)
+                {
+                    <p class="small text-muted mt-2 mb-1">
+                        @_selection.Selections of @_selection.Draws draws selected a storylet.
+                    </p>
+                    <table class="table table-sm small mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Storylet</th>
+                                <th scope="col">Times drawn</th>
+                                <th scope="col">Share</th>
+                                <th scope="col">Interest</th>
+                                <th scope="col">Envelope</th>
+                                <th scope="col">Tendency</th>
+                                <th scope="col">Salience</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var candidate in _selection.Storylets)
+                            {
+                                <tr>
+                                    <td>@candidate.StoryletLabel</td>
+                                    <td>@candidate.Count</td>
+                                    <td>@Percent(candidate.Share)</td>
+                                    <td>@Number(candidate.Interest)</td>
+                                    <td>@Number(candidate.EnvelopeFit)</td>
+                                    <td>@Number(candidate.TendencyBias)</td>
+                                    <td>@Number(candidate.Salience)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </details>
+    }
+
+    @if (Has(DramaPreviewKinds.Propensity))
+    {
+        <details class="card mb-3">
+            <summary class="card-header fw-semibold">Propensity</summary>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Resolves one check's propensity for every candidate subject, with the contributing terms. Needs a
+                    storylet with at least one check.
+                </p>
+                @if (_checks.Count == 0)
+                {
+                    <div class="alert alert-info py-1 px-2 mb-0 small">
+                        This entry has no check to preview. Propensity needs a storylet check.
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap align-items-end gap-2">
+                        <div>
+                            <label class="form-label small fw-semibold mb-0">Check</label>
+                            <select class="form-select form-select-sm" value="@_checkId" @onchange="OnCheckChanged">
+                                @foreach (var check in _checks)
+                                {
+                                    <option value="@check.Id">@check.Id (@check.Class, subject @check.SubjectRole)</option>
+                                }
+                            </select>
+                        </div>
+                        <button class="btn btn-sm btn-primary" type="button" @onclick="RunPropensity">Resolve propensity</button>
+                    </div>
+                }
+                @if (ShowsError(DramaPreviewKinds.Propensity))
+                {
+                    <div class="alert alert-danger py-1 px-2 mt-2 mb-0 small">@_error</div>
+                }
+                @if (_propensity is not null)
+                {
+                    <p class="small mt-2 mb-1">
+                        <span class="fw-semibold">Propensity:</span> @_propensity.PlainLanguage
+                    </p>
+                    <p class="small text-muted mb-1">
+                        Source <code>@_propensity.PropensitySource</code> · class @_propensity.CheckClass · outcomes
+                        @string.Join(" / ", _propensity.OutcomeIds)
+                    </p>
+                    <table class="table table-sm small mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Subject</th>
+                                <th scope="col">Raw</th>
+                                <th scope="col">Scale</th>
+                                <th scope="col">Effective</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var subject in _propensity.Subjects)
+                            {
+                                <tr>
+                                    <td>
+                                        @subject.SubjectLabel
+                                        @if (!subject.Bound)
+                                        {
+                                            <span class="badge bg-warning text-dark">roles unbound: @string.Join(", ", subject.UnboundRoles)</span>
+                                        }
+                                    </td>
+                                    <td>@OptionalNumber(subject.Raw)</td>
+                                    <td>@OptionalNumber(subject.Scale)</td>
+                                    <td>@OptionalNumber(subject.Effective)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (_propensity.Subjects.Count == 0)
+                    {
+                        <p class="small text-muted mt-2 mb-0">No cast member can take this check's subject role.</p>
+                    }
+                }
+            </div>
+        </details>
+    }
+
+    @if (Has(DramaPreviewKinds.HeadlessWhatIf))
+    {
+        <details class="card mb-3">
+            <summary class="card-header fw-semibold">Headless what-if</summary>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Runs the scenario headless for K seeds with the edited entry and with the saved version, and shows
+                    situation and basin frequencies side by side. Needs the storylet being edited and a resolvable pack
+                    (timeframe, tempos, rungs).
+                </p>
+                @if (EditedEntry is null)
+                {
+                    <div class="alert alert-info py-1 px-2 mb-0 small">
+                        This preview needs the edited storylet. Open it from the storylet editor to compare the draft
+                        against the saved version.
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap align-items-end gap-2">
+                        <div>
+                            <label class="form-label small fw-semibold mb-0">Seeds</label>
+                            <input type="number" min="1" max="@HeadlessWhatIfPreview.MaxRuns" class="form-control form-control-sm"
+                                   value="@_runs" @onchange="OnRunsChanged" />
+                        </div>
+                        <div>
+                            <label class="form-label small fw-semibold mb-0">Steps per run</label>
+                            <input type="number" min="1" max="@HeadlessWhatIfPreview.MaxSteps" class="form-control form-control-sm"
+                                   value="@_maxSteps" @onchange="OnMaxStepsChanged" />
+                        </div>
+                        <button class="btn btn-sm btn-primary" type="button" @onclick="RunHeadlessWhatIf">Run what-if</button>
+                    </div>
+                }
+                @if (ShowsError(DramaPreviewKinds.HeadlessWhatIf))
+                {
+                    <div class="alert alert-danger py-1 px-2 mt-2 mb-0 small">@_error</div>
+                }
+                @if (_headless is not null)
+                {
+                    <div class="row g-3 mt-1">
+                        <div class="col-12 col-lg-6">
+                            <h4 class="h6">@_headless.Baseline.Label</h4>
+                            <p class="small text-muted mb-1">
+                                @_headless.Baseline.CompletedRuns completed · @_headless.Baseline.StalledRuns stalled of
+                                @_headless.Baseline.Runs
+                            </p>
+                            <DramaPreviewFrequencyTable Title="Situations" Rows="_headless.Baseline.Situations" />
+                            <DramaPreviewFrequencyTable Title="Basins" Rows="_headless.Baseline.Basins" />
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <h4 class="h6">@_headless.Edited.Label</h4>
+                            <p class="small text-muted mb-1">
+                                @_headless.Edited.CompletedRuns completed · @_headless.Edited.StalledRuns stalled of
+                                @_headless.Edited.Runs
+                            </p>
+                            <DramaPreviewFrequencyTable Title="Situations" Rows="_headless.Edited.Situations" />
+                            <DramaPreviewFrequencyTable Title="Basins" Rows="_headless.Edited.Basins" />
+                        </div>
+                    </div>
+                }
+            </div>
+        </details>
+    }
+
+    @if (Has(DramaPreviewKinds.UsedBy))
+    {
+        <details class="card mb-3">
+            <summary class="card-header fw-semibold">Used by</summary>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Lists every catalog entry of the snapshot that references this entry or path (dimensions, fact types,
+                    roles, vocabulary tags, presets). Needs the snapshot's catalog entries.
+                </p>
+                <button class="btn btn-sm btn-primary" type="button" @onclick="RunUsedBy">Find references</button>
+                @if (ShowsError(DramaPreviewKinds.UsedBy))
+                {
+                    <div class="alert alert-danger py-1 px-2 mt-2 mb-0 small">@_error</div>
+                }
+                @if (_usedBy is not null)
+                {
+                    @if (_usedBy.References.Count == 0)
+                    {
+                        <p class="small text-muted mt-2 mb-0">No entry in this snapshot references it.</p>
+                    }
+                    else
+                    {
+                        <table class="table table-sm small mt-2 mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Entry</th>
+                                    <th scope="col">Kind</th>
+                                    <th scope="col">Field</th>
+                                    <th scope="col">Scope</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var reference in _usedBy.References)
+                                {
+                                    <tr>
+                                        <td>
+                                            <a href="@DramaEditorRoutes.Entry(reference.Kind, reference.EntryId)">@reference.Label</a>
+                                        </td>
+                                        <td>@KindLabel(reference.Kind)</td>
+                                        <td><code>@reference.Field</code></td>
+                                        <td>@reference.Scope</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                }
+            </div>
+        </details>
+    }
+
+    @if (Has(DramaPreviewKinds.ResolvedValue))
+    {
+        <details class="card mb-3">
+            <summary class="card-header fw-semibold">Resolved value</summary>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Shows the version and scope a session of this scenario would resolve (a scenario override wins over
+                    the global entry), and evaluates the entry's CEL field over the snapshot. Needs a CEL field.
+                </p>
+                @if (ResolvedCel is null)
+                {
+                    <div class="alert alert-info py-1 px-2 mb-0 small">
+                        This preview needs one of the entry's CEL fields. Pick a CEL field in the editor to resolve it.
+                    </div>
+                }
+                else
+                {
+                    <p class="small mb-1"><span class="fw-semibold">Field:</span> <code>@ResolvedCel.Source</code></p>
+                    <button class="btn btn-sm btn-primary" type="button" @onclick="RunResolvedValue">Resolve value</button>
+                }
+                @if (ShowsError(DramaPreviewKinds.ResolvedValue))
+                {
+                    <div class="alert alert-danger py-1 px-2 mt-2 mb-0 small">@_error</div>
+                }
+                @if (_resolved is not null)
+                {
+                    <dl class="row small mt-2 mb-0">
+                        <dt class="col-4">Entry</dt>
+                        <dd class="col-8">@_resolved.Entry.Label (version @_resolved.Entry.Version)</dd>
+                        <dt class="col-4">Scope</dt>
+                        <dd class="col-8">@_resolved.Entry.Scope</dd>
+                        @if (_resolved.Cel is not null)
+                        {
+                            <dt class="col-4">Plain language</dt>
+                            <dd class="col-8">@_resolved.Cel.PlainLanguage</dd>
+                            <dt class="col-4">Value</dt>
+                            <dd class="col-8"><code>@_resolved.Cel.Value</code> <span class="text-muted">(@_resolved.Cel.Type)</span></dd>
+                        }
+                    </dl>
+                }
+            </div>
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaPreviewSnapshot Snapshot { get; set; } = null!;
+
+    /// <summary>The catalog kind the previews are for (a descriptor's kind).</summary>
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = null!;
+
+    /// <summary>The entry being edited; its title labels every result (no raw ids).</summary>
+    [Parameter, EditorRequired]
+    public string EntryId { get; set; } = null!;
+
+    /// <summary>The editor's title for the entry, shown in the heading (the panel never prints the id).</summary>
+    [Parameter, EditorRequired]
+    public string EntryLabel { get; set; } = null!;
+
+    /// <summary>The preview kinds the kind's descriptor names (<see cref="DramaPreviewKinds"/>).</summary>
+    [Parameter]
+    public IReadOnlyList<string> Previews { get; set; } = Array.Empty<string>();
+
+    /// <summary>The edited storylet the headless what-if compares against the saved version.</summary>
+    [Parameter]
+    public DramaPreviewEntry? EditedEntry { get; set; }
+
+    /// <summary>The CEL field the resolved-value preview evaluates (null when the entry has no CEL field).</summary>
+    [Parameter]
+    public ResolvedCelField? ResolvedCel { get; set; }
+
+    private string? _error;
+    private string _errorPreview = string.Empty;
+    private string? _checksError;
+    private IReadOnlyList<StoryletCheck> _checks = Array.Empty<StoryletCheck>();
+    private string? _checkId;
+
+    private EligibleNowResult? _eligible;
+    private SelectionSimulatorResult? _selection;
+    private PropensityResult? _propensity;
+    private HeadlessWhatIfResult? _headless;
+    private UsedByResult? _usedBy;
+    private ResolvedValueResult? _resolved;
+
+    // Operator inputs, not defaults for a missing value: the panel starts at a small batch an operator can change.
+    private int _draws = 25;
+    private int _runs = 5;
+    private int _maxSteps = 12;
+
+    protected override void OnParametersSet()
+    {
+        LoadChecks();
+    }
+
+    private void LoadChecks()
+    {
+        _checksError = null;
+        if (!string.Equals(Kind, CatalogKinds.Storylet, StringComparison.Ordinal))
+        {
+            _checks = Array.Empty<StoryletCheck>();
+            _checkId = null;
+            return;
+        }
+
+        try
+        {
+            _checks = Snapshot.RequireStorylet(EntryId).Payload.Checks;
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _checks = Array.Empty<StoryletCheck>();
+            _checksError = ex.Message;
+        }
+
+        foreach (var check in _checks)
+        {
+            if (string.Equals(check.Id, _checkId, StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
+
+        _checkId = _checks.Count == 0 ? null : _checks[0].Id;
+    }
+
+    private bool Has(string preview)
+    {
+        foreach (var candidate in Previews)
+        {
+            if (string.Equals(candidate, preview, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool ShowsError(string preview)
+        => _error is not null && string.Equals(_errorPreview, preview, StringComparison.Ordinal);
+
+    private void Run(string preview, Action action)
+    {
+        _errorPreview = preview;
+        _error = null;
+        try
+        {
+            action();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void RunEligibleNow()
+    {
+        _eligible = null;
+        Run(DramaPreviewKinds.EligibleNow, () => _eligible = EligibleNow.Run(Snapshot));
+    }
+
+    private void RunSelectionSimulator()
+    {
+        _selection = null;
+        Run(DramaPreviewKinds.SelectionSimulator, () => _selection = SelectionSimulator.Run(Snapshot, _draws));
+    }
+
+    private void RunPropensity()
+    {
+        _propensity = null;
+        var checkId = _checkId;
+        if (checkId is null)
+        {
+            _errorPreview = DramaPreviewKinds.Propensity;
+            _error = "Field='check': this entry has no check to resolve.";
+            return;
+        }
+
+        Run(DramaPreviewKinds.Propensity, () => _propensity = Propensity.Run(Snapshot, EntryId, checkId));
+    }
+
+    private void RunHeadlessWhatIf()
+    {
+        _headless = null;
+        if (EditedEntry is null)
+        {
+            _errorPreview = DramaPreviewKinds.HeadlessWhatIf;
+            _error = "Field='editedEntry': the what-if needs the edited storylet.";
+            return;
+        }
+
+        var edited = EditedEntry;
+        Run(DramaPreviewKinds.HeadlessWhatIf, () => _headless = HeadlessWhatIf.Run(Snapshot, edited, _runs, _maxSteps));
+    }
+
+    private void RunUsedBy()
+    {
+        _usedBy = null;
+        Run(DramaPreviewKinds.UsedBy, () => _usedBy = UsedBy.Run(Snapshot, Kind, EntryId));
+    }
+
+    private void RunResolvedValue()
+    {
+        _resolved = null;
+        if (ResolvedCel is null)
+        {
+            _errorPreview = DramaPreviewKinds.ResolvedValue;
+            _error = "Field='cel': the resolved value needs one CEL field.";
+            return;
+        }
+
+        var cel = ResolvedCel;
+        Run(DramaPreviewKinds.ResolvedValue, () => _resolved = ResolvedValue.Run(Snapshot, Kind, EntryId, cel));
+    }
+
+    private void OnDrawsChanged(ChangeEventArgs args)
+    {
+        _draws = ReadInt(args, _draws);
+    }
+
+    private void OnRunsChanged(ChangeEventArgs args)
+    {
+        _runs = ReadInt(args, _runs);
+    }
+
+    private void OnMaxStepsChanged(ChangeEventArgs args)
+    {
+        _maxSteps = ReadInt(args, _maxSteps);
+    }
+
+    private void OnCheckChanged(ChangeEventArgs args)
+    {
+        var value = args.Value is null ? string.Empty : args.Value.ToString() ?? string.Empty;
+        _checkId = value;
+    }
+
+    private static int ReadInt(ChangeEventArgs args, int current)
+    {
+        var text = args.Value is null ? string.Empty : args.Value.ToString() ?? string.Empty;
+        if (int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value))
+        {
+            return value;
+        }
+
+        return current;
+    }
+
+    private static string RowClass(bool drawn) => drawn ? "table-success" : string.Empty;
+
+    private static string Failures(EligibleNowCandidate candidate)
+    {
+        if (candidate.Failed.Count == 0)
+        {
+            return "—";
+        }
+
+        var parts = new List<string>(candidate.Failed.Count);
+        foreach (var failed in candidate.Failed)
+        {
+            parts.Add(DramaPreviewSnapshot.FailureLabel(failed));
+        }
+
+        return string.Join("; ", parts);
+    }
+
+    private static string Number(decimal value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string OptionalNumber(decimal? value)
+        => value is decimal number ? Number(number) : "—";
+
+    private static string Percent(decimal share) => (share * 100m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private static string KindLabel(string kind)
+    {
+        var descriptor = DramaKindDescriptors.Get(kind);
+        return descriptor.DisplayName;
+    }
+}

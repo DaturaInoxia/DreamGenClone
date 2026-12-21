@@ -90,7 +90,6 @@ public static class PromptPlanBuilder
             ActionLine = momentEvent is null ? null : RecordedOrNull(Scalar(momentEvent, "line")),
             ActionAnchor = momentEvent is null ? null : RecordedOrNull(Scalar(momentEvent, "anchor")),
             Setting = RecordedOrNull(projection.SceneLocation),
-            SettingKind = projection.LocationType,
             SettingSuppliedByReference = projection.SceneSuppliedByReference,
             TimeOfDay = RecordedOrNull(Scalar(frozen, "timeOfDay")),
             TemporalAnchor = moment is null ? null : RecordedOrNull(Scalar(moment, "temporalAnchor")),
@@ -137,7 +136,6 @@ public static class PromptPlanBuilder
                 : null,
             frame = new { plan.Frame.ShotSize, plan.Frame.Angle, plan.Frame.Height, plan.Frame.Inclusion },
             setting = plan.Setting,
-            settingKind = plan.SettingKind,
             settingFromReference = plan.SettingSuppliedByReference,
             timeOfDay = plan.TimeOfDay,
             temporalAnchor = plan.TemporalAnchor,
@@ -268,11 +266,6 @@ public static class PromptPlanBuilder
         if (contacts.Count > 0)
         {
             required.Add("contacts");
-        }
-
-        if (projection.LocationType is { Length: > 0 })
-        {
-            required.Add("setting-kind");
         }
 
         if (!string.IsNullOrWhiteSpace(Scalar(frozen, "lighting")))

@@ -58,6 +58,12 @@ public sealed class SceneImageStudioUiContractTests
         // and no longer owns a per-element strategy list. What it still owns is the prompt flow and the inspector.
         Assert.Contains("ImageStepComposer Blueprint=\"CompositionBlueprint\"", CompositionComposerSource, StringComparison.Ordinal);
         Assert.Contains("ForPackIdentityComposition", CompositionComposerSource, StringComparison.Ordinal);
+        // The canvas is a real control from the ONE composer: the page passes its value, and BOTH the prompt draft and the
+        // render read it, so the prose and the frame cannot state different sizes (the size select used to exist only in
+        // the asset creator's own child content, which is why this page had none).
+        Assert.Contains("ImageSize=\"@_compositionImageSize\"", CompositionComposerSource, StringComparison.Ordinal);
+        Assert.Contains("renderSettings.ImageSize = _compositionImageSize;", CompositionComposerSource, StringComparison.Ordinal);
+        Assert.Contains("ImageSize = _compositionImageSize,", CompositionComposerSource, StringComparison.Ordinal);
         Assert.DoesNotContain("@bind=\"_selectedModelId\"", CompositionComposerSource, StringComparison.Ordinal);
         Assert.DoesNotContain("ExecutableStrategies=", CompositionComposerSource, StringComparison.Ordinal);
         // B-111 composer rework: real-payload prompt-input inspector (edit/remove per element, remove
@@ -228,6 +234,8 @@ public sealed class SceneImageStudioUiContractTests
         var method = Source[methodStart..methodEnd];
 
         Assert.Contains("Instruction = \"Face-only identity correction.\"", method, StringComparison.Ordinal);
+        // The pass states the checkpoint it runs on, so the family the operator saw selected is the family that runs.
+        Assert.Contains("EditorModelId = _selectedProductionIdentityEditorModelId,", method, StringComparison.Ordinal);
         // B-130: the identity step's identity IS IdentityReferences. It used to also hand the render the shared
         // reference list, which gave one face two identity channels in a single request - the duplicate path the
         // reference rules forbid. The step now says so explicitly.
@@ -294,6 +302,43 @@ public sealed class SceneImageStudioUiContractTests
         Assert.Contains("@bind-SelectedModelId=\"_selectedGenericModelId\"", Source, StringComparison.Ordinal);
         Assert.Contains("@bind-SelectedModelId:after=\"OnGenericModelChangedAsync\"", Source, StringComparison.Ordinal);
         Assert.Contains("await RefreshIdentityResolutionAsync();\r\n        await RevalidateProductionReferenceStrategiesAsync();", Source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The Identity stage must offer the checkpoints a face-only pass can actually run on, and it must START on the one
+    /// that rendered the attempt. A checkpoint's generation row and editor row are separate registrations, so the
+    /// default is a pairing question the service answers - and the operator may still change it, because editing a Noct Q
+    /// frame on the stock editor re-decodes every pixel through a different VAE.
+    /// </summary>
+    [Fact]
+    public void IdentityStage_DefaultsTheCheckpointToTheOneThatRenderedTheAttempt_AndLetsItChange()
+    {
+        Assert.Contains("@inject IIdentityEditModelCatalog IdentityEditModels", Source, StringComparison.Ordinal);
+        Assert.Contains("Identity editor checkpoint", Source, StringComparison.Ordinal);
+        Assert.Contains("Choices=\"_productionIdentityEditorChoices\"", Source, StringComparison.Ordinal);
+        Assert.Contains("@bind-SelectedModelId=\"_selectedProductionIdentityEditorModelId\"", Source, StringComparison.Ordinal);
+        Assert.Contains(
+            "var described = await IdentityEditModels.DescribeAsync(_selectedProductionAttempt?.RequestedModelId);",
+            Source,
+            StringComparison.Ordinal);
+
+        // Recomputed only when the SOURCE attempt changes: a group reload after every enqueue must not quietly
+        // overwrite a checkpoint the operator picked on purpose.
+        Assert.Contains(
+            "if (string.Equals(sourceId, _productionIdentityEditorChoicesForSourceId, StringComparison.Ordinal)",
+            Source,
+            StringComparison.Ordinal);
+        Assert.Contains("await LoadProductionIdentityEditorModelsAsync();", Source, StringComparison.Ordinal);
+
+        // The service owns the decision: the catalogue resolves it, and the chosen row is recorded on the attempt, so
+        // the NEXT pass on this image pairs through the editor row that actually ran.
+        Assert.Contains(
+            "return await _identityEditModelCatalog.ResolveAsync(requestedModelId, sourceModelId, cancellationToken);",
+            SceneImageServiceSource,
+            StringComparison.Ordinal);
+        Assert.Contains("RequestedModelId = resolvedEditorModel.RegisteredModelId", SceneImageServiceSource, StringComparison.Ordinal);
+        Assert.Contains("public string? EditorModelId { get; set; }", File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "DreamGenClone.Web", "Application", "RolePlay", "Models", "SceneImageIdentityRequest.cs")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -438,9 +483,16 @@ public sealed class SceneImageStudioUiContractTests
             CompositionComposerSource,
             StringComparison.Ordinal);
 
-        // A scene LoRA binds to a model FAMILY, so changing the model must drop the selection rather than carry it to
-        // a family it was not trained against.
-        Assert.Contains("_sceneLoras = [];", CompositionComposerSource, StringComparison.Ordinal);
+        // A model change wipes NOTHING (operator decision 2026-11-16): the handler must not clear the bindings or the
+        // scene LoRAs — the scene-LoRA picker owns the family filter, and the render refuses what it cannot run.
+        var handlerStart = CompositionComposerSource.IndexOf(
+            "private async Task OnCompositionModelSelectedAsync", StringComparison.Ordinal);
+        var handlerEnd = CompositionComposerSource.IndexOf(
+            "private CancellationTokenSource? _pollingCts;", handlerStart, StringComparison.Ordinal);
+        Assert.True(handlerStart >= 0 && handlerEnd > handlerStart, "The composition model-change handler must exist.");
+        var handlerBody = CompositionComposerSource[handlerStart..handlerEnd];
+        Assert.DoesNotContain("_referenceBindings = [];", handlerBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("_sceneLoras = [];", handlerBody, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -673,18 +725,36 @@ public sealed class SceneImageStudioUiContractTests
     }
 
     /// <summary>
-    /// The stage's list is the MATCHED location's images, and only those. The rest of the library is reached through the
-    /// full image search — which is the shared picker, in its bindable, searchable, groupable mode, and which binds
-    /// through the same single path as the inline list.
+    /// The stage lists the Asset Manager's location TREE — every World / Location / Sub-space node with its kind and
+    /// parent path — not only the node whose images happen to exist. A list built from images made a freshly added
+    /// sub-room invisible in the Studio (reported 2026-11-06), so the zero-image nodes are part of the contract too.
+    /// The rest of the library is still reached through the full image search, which is the shared picker in its
+    /// bindable, searchable, groupable mode and binds through the same single path as the inline list.
     /// </summary>
     [Fact]
-    public void ProductionStudio_LocationStage_ListsOnlyTheMatchedLocationAndSearchesTheRestThroughTheSharedPicker()
+    public void ProductionStudio_LocationStage_ListsEveryLocationNodeWithItsKindAndParentPath()
     {
         Assert.Contains("private SceneAsset? MatchedLocationContainer => _locationSuggestion?.Container;", Source, StringComparison.Ordinal);
-        Assert.Contains("if (MatchedLocationContainer is not { } container)", Source, StringComparison.Ordinal);
-        Assert.Contains("_locationImagesByAsset[container.Id] = (await AssetService.ListImagesAsync(container.Id)).ToList();", Source, StringComparison.Ordinal);
-        // No "every Location asset and every image of each" load remains in the stage.
-        Assert.DoesNotContain("asset.Type == SceneAssetType.Location", Source, StringComparison.Ordinal);
+
+        // The directory is the SAME abstraction the picker uses; the stage cannot grow a second notion of the tree.
+        Assert.Contains("private LocationNodeTree _locationTree = LocationNodeTree.Empty;", Source, StringComparison.Ordinal);
+        Assert.Contains("_locationTree = LocationNodeTree.Build(await AssetService.ListAssetsAsync());", Source, StringComparison.Ordinal);
+        Assert.Contains("foreach (var entry in _locationTree.Entries)", Source, StringComparison.Ordinal);
+        Assert.Contains("new LocationStageNode(entry, images)", Source, StringComparison.Ordinal);
+        Assert.Contains("_selectedLocationNodeId = _locationTree.Contains(MatchedLocationContainer?.Id)", Source, StringComparison.Ordinal);
+        Assert.Contains("private List<LocationStageNode> _locationStageNodes = [];", Source, StringComparison.Ordinal);
+        Assert.Contains("private IReadOnlyList<LocationStageNode> LocationStageVisibleNodes", Source, StringComparison.Ordinal);
+        Assert.Contains("SelectLocationNode(node.Entry.Id)", Source, StringComparison.Ordinal);
+
+        // Kind and parent path are rendered, and a node with no image says so instead of disappearing.
+        Assert.Contains("@node.Entry.KindLabel", Source, StringComparison.Ordinal);
+        Assert.Contains("node.Entry.ParentPath", Source, StringComparison.Ordinal);
+        Assert.Contains("No image of this location exists yet", Source, StringComparison.Ordinal);
+        Assert.Contains("Search locations and images", Source, StringComparison.Ordinal);
+
+        // The private path is still the matched-node list, so a card never pretends to belong to another node.
+        Assert.Contains("ContainerKind = node.Entry.KindLabel", Source, StringComparison.Ordinal);
+        Assert.Contains("ContainerPath = node.Entry.Path", Source, StringComparison.Ordinal);
 
         Assert.Contains("Search all image assets", Source, StringComparison.Ordinal);
         Assert.Contains("OpenLocationAssetSearchAsync", Source, StringComparison.Ordinal);
@@ -738,6 +808,75 @@ public sealed class SceneImageStudioUiContractTests
         Assert.Contains("no longer exists in the asset library", Source, StringComparison.Ordinal);
         Assert.Contains("has no stored file, so it cannot be displayed", Source, StringComparison.Ordinal);
         Assert.Contains("href=\"/locations/@boundBackdrop.AssetId\"", Source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The create button must OPEN A CHOOSER, never create a location by itself. Reported 2026-11-07: clicking it
+    /// immediately added a container, so an operator who wanted an existing location (or a sub-location of one) had to
+    /// clean up a duplicate before they could begin. The chooser offers the three answers — use an existing location,
+    /// add a location, add a sub-location — pre-filled from what the moment can derive, and only its footer's confirm
+    /// button writes. Opening an existing node writes nothing at all.
+    /// </summary>
+    [Fact]
+    public void ProductionStudio_LocationStage_CreateOpensAChooserAndWritesNothingUntilConfirmed()
+    {
+        // The stage button opens the chooser; the confirm action is a different, modal-only handler.
+        var createButtonLabel = IndexOf("Create location from this moment</button>");
+        var createButtonStart = Source.LastIndexOf("<button", createButtonLabel, StringComparison.Ordinal);
+        var createButtonEnd = Source.IndexOf("</button>", createButtonLabel, StringComparison.Ordinal);
+        Assert.True(createButtonStart >= 0 && createButtonEnd > createButtonLabel, "Could not isolate the create button.");
+        var createButton = Source[createButtonStart..createButtonEnd];
+        Assert.Contains("OpenLocationCreatorAsync", createButton, StringComparison.Ordinal);
+        Assert.DoesNotContain("CreateLocationFromMomentAsync", createButton, StringComparison.Ordinal);
+
+        // The opening path derives defaults but contains no writer at all.
+        var openStart = Source.IndexOf("private async Task OpenLocationCreatorAsync()", StringComparison.Ordinal);
+        var closeStart = Source.IndexOf("private void CloseLocationCreator()", openStart, StringComparison.Ordinal);
+        Assert.True(openStart >= 0 && closeStart > openStart, "OpenLocationCreatorAsync could not be located in the studio source.");
+        var open = Source[openStart..closeStart];
+        Assert.Contains("SceneMomentLocationCreationDefaults.Derive(", open, StringComparison.Ordinal);
+        Assert.Contains("_locationCreatorOpen = true;", open, StringComparison.Ordinal);
+        Assert.DoesNotContain("CreateLocationContainerAsync", open, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetLocationNodeAsync", open, StringComparison.Ordinal);
+
+        // All three answers are offered, and the panel says plainly that confirming is what writes.
+        Assert.Contains("Create or choose a location", Source, StringComparison.Ordinal);
+        Assert.Contains("Nothing is created until you confirm.", Source, StringComparison.Ordinal);
+        Assert.Contains("Use an existing location", Source, StringComparison.Ordinal);
+        Assert.Contains("Add a location", Source, StringComparison.Ordinal);
+        Assert.Contains("Add a sub-location", Source, StringComparison.Ordinal);
+        Assert.Contains("SceneMomentLocationCreationKind.UseExisting", Source, StringComparison.Ordinal);
+        Assert.Contains("SceneMomentLocationCreationKind.AddLocation", Source, StringComparison.Ordinal);
+        Assert.Contains("SceneMomentLocationCreationKind.AddSubLocation", Source, StringComparison.Ordinal);
+
+        // Choosing an existing node opens Location Studio and creates nothing.
+        var existingStart = Source.IndexOf("private Task UseExistingLocationAsync()", StringComparison.Ordinal);
+        var existingEnd = Source.IndexOf("private async Task CreateLocationFromMomentAsync()", existingStart, StringComparison.Ordinal);
+        Assert.True(existingStart >= 0 && existingEnd > existingStart, "UseExistingLocationAsync could not be located in the studio source.");
+        var existing = Source[existingStart..existingEnd];
+        Assert.Contains("Nav.NavigateTo($\"/locations/{_locationCreateExistingId}?return=", existing, StringComparison.Ordinal);
+        Assert.DoesNotContain("CreateLocationContainerAsync", existing, StringComparison.Ordinal);
+
+        // The one writer is the confirm action, and it derives the node's role from the chosen mode.
+        var createStart = Source.IndexOf("private async Task CreateLocationFromMomentAsync()", StringComparison.Ordinal);
+        var createEnd = Source.IndexOf("private void HandleLocationStageKeyDown", createStart, StringComparison.Ordinal);
+        Assert.True(createStart >= 0 && createEnd > createStart, "CreateLocationFromMomentAsync could not be located in the studio source.");
+        var create = Source[createStart..createEnd];
+        Assert.Contains("LocationCreateBlocker()", create, StringComparison.Ordinal);
+        Assert.Contains("await AssetService.CreateLocationContainerAsync(", create, StringComparison.Ordinal);
+        Assert.Contains("SceneMomentLocationCreationRules.NodeKindFor(_locationCreateKind)", create, StringComparison.Ordinal);
+        Assert.Contains("scenarioLocationId: null", create, StringComparison.Ordinal);
+
+        // The planner's rules gate both the button and the confirm action, so neither can bypass a missing value.
+        Assert.Contains("SceneMomentLocationCreationRules.Validate(", Source, StringComparison.Ordinal);
+
+        // The name, parent and place description are editable pre-fills, not silent values.
+        Assert.Contains("id=\"location-create-name\"", Source, StringComparison.Ordinal);
+        Assert.Contains("id=\"location-create-parent\"", Source, StringComparison.Ordinal);
+        Assert.Contains("OnLocationCreateParentChanged", Source, StringComparison.Ordinal);
+        Assert.Contains("id=\"location-create-description\"", Source, StringComparison.Ordinal);
+        Assert.Contains("SceneMomentLocationCreationDefaults.DeriveAddLocationName(", Source, StringComparison.Ordinal);
+        Assert.Contains("WorldLocationNodeId()", Source, StringComparison.Ordinal);
     }
 
     private static int CountOccurrences(string haystack, string needle)

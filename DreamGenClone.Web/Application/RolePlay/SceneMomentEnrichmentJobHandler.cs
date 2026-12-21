@@ -18,6 +18,8 @@ public sealed class SceneMomentEnrichmentJobHandler : IDurableBackgroundJobHandl
     private readonly IStructuredTextCompletionClient _completionClient;
     private readonly SceneMomentEnrichmentSnapshotBuilder _snapshotBuilder;
     private readonly SceneMomentEnrichmentParser _parser;
+    private readonly ISceneImageWardrobeContext? _wardrobeContext;
+    private readonly ISceneBeatCatalogueRepository? _catalogueRepository;
     private readonly TimeProvider _timeProvider;
 
     public SceneMomentEnrichmentJobHandler(
@@ -26,7 +28,9 @@ public sealed class SceneMomentEnrichmentJobHandler : IDurableBackgroundJobHandl
         IStructuredTextCompletionClient completionClient,
         SceneMomentEnrichmentSnapshotBuilder snapshotBuilder,
         SceneMomentEnrichmentParser parser,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ISceneImageWardrobeContext? wardrobeContext = null,
+        ISceneBeatCatalogueRepository? catalogueRepository = null)
     {
         _repository = repository;
         _providerRepository = providerRepository;
@@ -34,6 +38,8 @@ public sealed class SceneMomentEnrichmentJobHandler : IDurableBackgroundJobHandl
         _snapshotBuilder = snapshotBuilder;
         _parser = parser;
         _timeProvider = timeProvider;
+        _wardrobeContext = wardrobeContext;
+        _catalogueRepository = catalogueRepository;
     }
 
     public string JobType => SceneMomentEnrichmentPipelineService.JobType;
@@ -192,7 +198,8 @@ public sealed class SceneMomentEnrichmentJobHandler : IDurableBackgroundJobHandl
         SceneMomentEnrichmentData data;
         try
         {
-            data = _parser.Parse(result.Content, sourceSnapshot);
+            var wardrobeState = await ResolveWardrobeStateAsync(enrichment, sourceSnapshot, cancellationToken);
+            data = _parser.Parse(result.Content, sourceSnapshot, wardrobeState);
         }
         catch (InvalidOperationException ex)
         {
@@ -228,6 +235,39 @@ public sealed class SceneMomentEnrichmentJobHandler : IDurableBackgroundJobHandl
             message,
             _timeProvider.GetUtcNow().UtcDateTime,
             cancellationToken);
+    }
+
+    /// <summary>
+    /// D-135 (2026-12-03): the session's tracked wardrobe at the beat's narrative interaction, so the enrichment's
+    /// clothing text can be checked against it. Null when the engine does not track a wardrobe, when the session id
+    /// cannot be resolved, or when no catalogue repository is available — each a documented absence, never a guess.
+    /// </summary>
+    private async Task<IReadOnlyList<SceneImageWardrobeState>?> ResolveWardrobeStateAsync(
+        SceneMomentEnrichment enrichment,
+        SceneMomentEnrichmentSourceSnapshot sourceSnapshot,
+        CancellationToken cancellationToken)
+    {
+        if (_wardrobeContext is null || _catalogueRepository is null)
+        {
+            return null;
+        }
+
+        var catalogue = await _catalogueRepository.GetAsync(enrichment.CatalogueId, cancellationToken);
+        if (catalogue is null || string.IsNullOrWhiteSpace(catalogue.SessionId))
+        {
+            return null;
+        }
+
+        var narrative = sourceSnapshot.Evidence.FirstOrDefault(item =>
+                string.Equals(item.Key, "n0", StringComparison.Ordinal))
+            ?? sourceSnapshot.Evidence.FirstOrDefault();
+        if (narrative is null || string.IsNullOrWhiteSpace(narrative.InteractionId))
+        {
+            return null;
+        }
+
+        return await _wardrobeContext.GetWornStateAsync(
+            catalogue.SessionId, narrative.InteractionId, cancellationToken);
     }
 
     private static DurableJobFailureException Permanent(string code, string message)

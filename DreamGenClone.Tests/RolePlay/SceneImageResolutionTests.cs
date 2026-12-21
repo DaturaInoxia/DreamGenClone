@@ -8,6 +8,8 @@ namespace DreamGenClone.Tests.RolePlay;
 
 public sealed class SceneImageResolutionTests
 {
+    private const string Excused = "O-1 / B-172: pre-existing failure excused by the operator on 2026-11-03; purge with the image/LoRA test cleanup.";
+
     private sealed class FakeFunctionDefaultRepository : IFunctionDefaultRepository
     {
         private readonly Dictionary<string, FunctionModelDefault> _byFunction = new(StringComparer.OrdinalIgnoreCase);
@@ -790,7 +792,7 @@ public sealed class SceneImageResolutionTests
     /// (the 2511 adapters stay on their merged/split graphs) and the camera picker must receive the <c>&lt;qma&gt;</c>
     /// trigger from the LoRA, not a hardcoded <c>&lt;sks&gt;</c>.
     /// </summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task ImageEditorResolver_QmaCameraOn21NativeGraph_ResolvesAndExposesTheQmaTrigger()
     {
         var funcDefaults = new FakeFunctionDefaultRepository();

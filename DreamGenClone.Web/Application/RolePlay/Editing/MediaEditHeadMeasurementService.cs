@@ -1,6 +1,9 @@
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Infrastructure.Configuration;
 using Microsoft.Extensions.Options;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Metadata.Profiles.Exif;
+using SixLabors.ImageSharp.Processing;
 
 namespace DreamGenClone.Web.Application.RolePlay.Editing;
 
@@ -50,7 +53,82 @@ public sealed class MediaEditHeadMeasurementService : IMediaEditHeadMeasurementS
         if (!File.Exists(imagePath))
             throw new InvalidOperationException($"The image file was not found at '{imagePath}'.");
 
-        var result = await _measurements.MeasureFileAsync(imagePath, cancellationToken);
-        return result.Measurement.Head;
+        // The tool reads pixels directly (OpenCV, no EXIF orientation), while the head-aware crop engine works
+        // in the DISPLAYED frame. Measuring the encoded pixels of a sideways phone photo would hand the crop
+        // coordinates that the upright image does not share, so the tool is given an upright copy when one is
+        // needed. Nothing is written beside the source; the copy is disposable.
+        var (measurementPath, isTemporary) = await EnsureUprightAsync(imagePath, cancellationToken);
+        try
+        {
+            var result = await _measurements.MeasureFileAsync(measurementPath, cancellationToken);
+            return result.Measurement.Head;
+        }
+        finally
+        {
+            if (isTemporary)
+            {
+                TryDelete(measurementPath);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The path the measurement tool should read: the source itself when it is already upright, otherwise a
+    /// temporary PNG with the EXIF orientation applied and the tag neutralised.
+    /// </summary>
+    private static async Task<(string Path, bool IsTemporary)> EnsureUprightAsync(
+        string imagePath, CancellationToken cancellationToken)
+    {
+        ImageInfo? info;
+        try
+        {
+            await using var stream = File.OpenRead(imagePath);
+            info = await Image.IdentifyAsync(stream, cancellationToken);
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or UnknownImageFormatException
+            or InvalidImageContentException)
+        {
+            // Not something this service can read. Hand the tool the original path exactly as before; the tool
+            // is the authority on whether it can measure the file.
+            return (imagePath, false);
+        }
+
+        if (info is null || DisplayedImageSize.OrientationOf(info) == 1)
+        {
+            return (imagePath, false);
+        }
+
+        using var image = await Image.LoadAsync(imagePath, cancellationToken);
+        image.Mutate(context => context.AutoOrient());
+        image.Metadata.ExifProfile?.SetValue(ExifTag.Orientation, (ushort)1);
+
+        var temporaryPath = Path.Combine(
+            Path.GetTempPath(), $"dreamgenclone-head-measurement-{Guid.NewGuid():N}.png");
+        try
+        {
+            await image.SaveAsPngAsync(temporaryPath, cancellationToken);
+        }
+        catch
+        {
+            // A half-written copy must not be left behind for the next run to measure.
+            TryDelete(temporaryPath);
+            throw;
+        }
+
+        return (temporaryPath, true);
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A leftover temp file is harmless; failing the measurement over it is not.
+        }
     }
 }

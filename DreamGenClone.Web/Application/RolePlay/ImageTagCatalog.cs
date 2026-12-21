@@ -56,6 +56,13 @@ public static class ImageTagCatalog
     /// <summary>The pose library the preset came from.</summary>
     public const string Library = "library";
 
+    /// <summary>
+    /// Which pose vocabulary set the image's pose tags come from — the curated set the pose was authored from.
+    /// Present on images whose pose tags were authored as a set rather than derived from a bound preset; declared so
+    /// the stored tags are searchable instead of silently dropped by the reader.
+    /// </summary>
+    public const string Set = "set";
+
     /// <summary>What the figure is doing with its body (<see cref="PoseStance"/>).</summary>
     public const string Stance = "stance";
 
@@ -108,12 +115,19 @@ public static class ImageTagCatalog
     public const string Source = "source";
 
     /// <summary>
+    /// Which way the FACE is turned in the pose the image stands for — declared separately from
+    /// <see cref="Direction"/> (the body) because a head can turn differently. The word a search for a face angle
+    /// must hit, the same vocabulary the body direction uses.
+    /// </summary>
+    public const string Face = "face";
+
+    /// <summary>
     /// Every prefix this vocabulary recognises, in the order a UI should present them. A tag whose prefix is not in
     /// this list is not a catalog tag, which is what lets a hand-typed tag be refused rather than stored unsearchable.
     /// </summary>
     public static readonly IReadOnlyList<string> Prefixes =
     [
-        Character, Pose, Category, Library, Stance, Direction, Camera, Rating,
+        Character, Pose, Category, Library, Set, Stance, Direction, Camera, Rating, Face,
         Position, Variant, SexPosition, Wardrobe, Location, Expression, Lighting,
         CharacterLora, SceneLora, Model, Reference, Source
     ];
@@ -187,6 +201,12 @@ public static class ImageTagCatalog
         ? null
         : Tag(ImageTagCatalog.Rating, PoseMetadataLabels.Rating(rating));
 
+    /// <summary>The face-angle tag. An undeclared angle contributes nothing — the render treats it as "the face
+    /// follows the body", which the direction tag already states, so a second tag would say the same thing twice.</summary>
+    public static string? FaceAngleTag(PoseFaceAngle angle) => angle == PoseFaceAngle.Unknown
+        ? null
+        : Tag(ImageTagCatalog.Face, PoseMetadataLabels.FaceAngle(angle));
+
     /// <summary>
     /// The stance tag for a stance recorded as its ENUM NAME — the shape a queued render carries when it was
     /// conditioned on a bare stance rather than on a library preset (the payload stores the enum name).
@@ -215,8 +235,9 @@ public static class ImageTagCatalog
     }
 
     /// <summary>
-    /// The tags one pose preset contributes: its name, its category, its library, and the four metadata axes. Anything
-    /// the preset does not declare contributes nothing (see the type's own note on "not declared").
+    /// The tags one pose preset contributes: its name, its category, its library, and the metadata axes — the body's
+    /// stance, direction, camera and rating, plus the face's own angle. Anything the preset does not declare
+    /// contributes nothing (see the type's own note on "not declared").
     /// </summary>
     public static IEnumerable<string> FromPosePreset(PosePreset preset, string? libraryName = null)
     {
@@ -230,10 +251,105 @@ public static class ImageTagCatalog
             StanceTag(preset.Stance),
             DirectionTag(preset.Direction),
             CameraTag(preset.CameraAngle),
-            RatingTag(preset.ContentRating)
+            RatingTag(preset.ContentRating),
+            FaceAngleTag(preset.FaceAngle)
         };
 
         return tags.Where(tag => tag is not null).Select(tag => tag!);
+    }
+
+    /// <summary>
+    /// The words an operator types that mean a stored word the app spells differently. Applied to the SEARCH only —
+    /// the stored vocabulary is unchanged, and a tag is still written with its one spelling.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> SearchSynonyms =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // "laying" is what an operator types for a lying pose; the stored word is the label's own.
+            ["laying"] = "lying"
+        };
+
+    /// <summary>
+    /// Normalizes a SEARCH term the way a tag's value was normalized, and maps the search synonyms — so a search for
+    /// "laying" lands on the same images the stored <c>stance:lying</c> tag is on.
+    /// </summary>
+    public static string NormalizeSearch(string? raw)
+    {
+        var normalized = Normalize(raw);
+        return SearchSynonyms.TryGetValue(normalized, out var synonym) ? synonym : normalized;
+    }
+
+    /// <summary>
+    /// Whether ONE stored tag matches a search term — the same rule the tag search's SQL applies, in C#, so the
+    /// client-side tag filter and the database search cannot drift into two definitions of "matches": the word must
+    /// START the tag's value, or be a complete DASH-SEGMENT of it ("left" matches <c>direction:profile-left</c>),
+    /// with the search synonyms applied. A blank term matches everything (no filter).
+    /// </summary>
+    public static bool ValueMatches(string tag, string? searchTerm)
+    {
+        var term = NormalizeSearch(searchTerm);
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            return true;
+        }
+
+        var separator = tag.IndexOf(':');
+        if (separator < 0)
+        {
+            return false;
+        }
+
+        var value = tag[(separator + 1)..];
+        return value.StartsWith(term, StringComparison.Ordinal)
+            || value.EndsWith('-' + term, StringComparison.Ordinal)
+            || value.Contains('-' + term + '-', StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The words a search box holds, split and normalized: whitespace and commas separate them (the filter's own
+    /// placeholder names its words comma-separated), each word goes through the same normalization and search
+    /// synonyms the single-word search applies, and duplicates collapse. An empty box yields no terms — no filter.
+    /// </summary>
+    public static IReadOnlyList<string> SplitSearchTerms(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return [];
+        }
+
+        var terms = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var word in raw.Split(
+                     [' ', ',', ';', '\t'],
+                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var term = NormalizeSearch(word);
+            if (term.Length > 0 && seen.Add(term))
+            {
+                terms.Add(term);
+            }
+        }
+
+        return terms;
+    }
+
+    /// <summary>
+    /// Whether a stored tag list matches a search box that may hold SEVERAL words: EVERY word must match at least one
+    /// tag, each through the one single-word rule (<see cref="ValueMatches"/>) — so "kneeling left" narrows to the
+    /// images that are both, which is what a curation filter is for. A blank box matches everything (no filter).
+    /// </summary>
+    public static bool TagsMatch(IEnumerable<string> tags, string? searchTerm)
+    {
+        ArgumentNullException.ThrowIfNull(tags);
+
+        var terms = SplitSearchTerms(searchTerm);
+        if (terms.Count == 0)
+        {
+            return true;
+        }
+
+        var materialised = tags as IReadOnlyList<string> ?? tags.ToList();
+        return terms.All(term => materialised.Any(tag => ValueMatches(tag, term)));
     }
 
     /// <summary>

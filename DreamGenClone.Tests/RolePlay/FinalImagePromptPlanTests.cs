@@ -78,6 +78,26 @@ public sealed class FinalImagePromptPlanTests
         Assert.Contains("CAMERA — AUTHORITATIVE", plan.Prompt, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The operator can edit "Prompt sent to the model", which already contains the reference and camera blocks. The
+    /// render must send that text exactly, not append the blocks a second time.
+    /// </summary>
+    [Fact]
+    public void Build_WithTheOperatorsFinalPrompt_DoesNotAppendTheBlocksAgain()
+    {
+        const string final = "An explicitly edited final prompt that already carries every block.";
+
+        var plan = FinalImagePromptPlanBuilder.Build(
+            final, TwoCharacters(), SceneImageModelFamily.Sdxl, blocking: Blocking(),
+            appendAuthoritativeBlocks: false);
+
+        Assert.Equal(final, plan.Prompt);
+        // The map is still built, so the audit still knows which image is which.
+        Assert.Equal(4, plan.References.Count);
+        Assert.DoesNotContain("REFERENCE IMAGES — AUTHORITATIVE", plan.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("CAMERA — AUTHORITATIVE", plan.Prompt, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Build_HonoursTheEditOffsetInTheMap()
     {

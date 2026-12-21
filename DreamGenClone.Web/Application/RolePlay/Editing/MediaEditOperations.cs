@@ -68,11 +68,12 @@ public sealed record MediaEditRegionOperation(
     int FeatherPixels)
 {
     /// <summary>
-    /// The width of the host's own boundary artefact, in frame pixels. <c>VAEEncodeForInpaint</c> confines through a
-    /// latent one eighth of the frame's size, so the boundary between pinned and generated pixels is decoded as a
-    /// smear about one latent block wide (measured on a 1280x1024 outpaint: +80 luminance over the first 8-10 px
-    /// inside the mask's white edge). A fade that begins inside that band multiplies the smear into the result instead
-    /// of away, which is the visible seam the composite exists to remove - so the fade starts after it.
+    /// The width of the host's boundary artefact, in frame pixels. The sampler applies its <c>noise_mask</c> on the
+    /// latent grid, one eighth of the frame's size, so the pinned/generated boundary sits on a whole latent cell and
+    /// is decoded as a smear about one cell wide. (The old <c>VAEEncodeForInpaint</c> route made it worse by bleeding
+    /// a 0.5-grey inpaint fill out of the mask — 8-10 px, +80 luminance — which the graph no longer emits.) A fade
+    /// that begins inside that band blends the boundary into the result instead of away, which is the visible seam
+    /// the composite exists to remove - so the fade starts after it.
     /// </summary>
     public const int HostBoundaryBandPixels = 8;
 
@@ -107,6 +108,18 @@ public sealed record MediaEditRegionOperation(
     /// <summary>The provenance recorded with the produced image - an operation record, not a compiler revision.</summary>
     public string Describe()
         => $"region rect={LeftPercent},{TopPercent} {WidthPercent}x{HeightPercent}% grow={GrowMaskBy} feather={FeatherPixels}";
+
+    /// <summary>
+    /// The confinement clause an instruction carries: the rectangle in frame-relative percent, plus the instruction to
+    /// change only inside it and hold everything outside at input fidelity. Emitted in BOTH halves of the region path —
+    /// the compiler's input (so it writes a region-aware change) and the run's sent instruction (so the editor and the
+    /// recorded instruction name the rectangle deterministically rather than leaving it to the model's prose).
+    /// </summary>
+    public string ConfinementClause()
+        => "The edit is confined to a rectangular region of the source image: "
+            + $"from {LeftPercent:0.#}% to {LeftPercent + WidthPercent:0.#}% of the frame's width, "
+            + $"and from {TopPercent:0.#}% to {TopPercent + HeightPercent:0.#}% of the frame's height. "
+            + "Change only what is inside that rectangle; hold everything outside it at input fidelity.";
 }
 
 /// <summary>The direction an outpaint extends the frame.</summary>

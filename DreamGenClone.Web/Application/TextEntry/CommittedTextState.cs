@@ -18,6 +18,11 @@ namespace DreamGenClone.Web.Application.TextEntry;
 /// keystroke, <see cref="Commit"/> on blur or Enter, and <see cref="AdoptHostText"/> when the host has something the
 /// operator did not type (a seed, a draft load, a compiled prompt, a clear).
 /// </para>
+///
+/// <para>
+/// Which boxes still need this, and how to convert one on another page:
+/// <c>.github/instructions/blazor-text-input-caret.instructions.md</c>.
+/// </para>
 /// </summary>
 public sealed class CommittedTextState
 {

@@ -2125,7 +2125,9 @@ article:has(.rw-shell) {
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 200;
+    /* Above the fixed nav drawer (MainLayout: .sidebar 300, .sidebar-toggle-btn 301) so a modal overlays the
+       navigation instead of being clipped by it — operator report 2026-11-24 on the Drama step-details popup. */
+    z-index: 400;
 }
 
 /* Centered steering overlay — full viewport, centered popup */

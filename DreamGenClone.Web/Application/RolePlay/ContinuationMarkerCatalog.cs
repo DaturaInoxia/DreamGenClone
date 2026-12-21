@@ -90,6 +90,15 @@ public static class ContinuationMarkerCatalog
     };
 
     /// <summary>
+    /// Debug 088 — description for the explicit turn-budget input. The budget drives the Span
+    /// stage directives, the engine beat-budget cursor, and the multi-encounter minimum floor.
+    /// </summary>
+    public static string DescribeSpanTurnBudget(int budget)
+        => $"Moments last {budget} turn" + (budget == 1 ? "" : "s")
+           + " — the prompt holds the moment until turn "
+           + $"{budget}, and a multi-encounter Climax cannot close an encounter earlier.";
+
+    /// <summary>
     /// Per-response duration directive. Carries an explicit turn position and a hard
     /// negative on non-final turns so the model holds the moment instead of resolving it
     /// in a single response.

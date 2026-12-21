@@ -26,6 +26,7 @@ When editing .razor files, obey these constraints absolutely:
 ### Forbidden Actions
 - **Do NOT invent Tag Helpers** that don't exist in this project. If you haven't seen a Tag Helper used elsewhere in the codebase, don't introduce it.
 - **Do NOT introduce Blazor-specific syntax** (`@code { }`, `@bind`, Blazor component tags like `<EditForm>`, `<DataAnnotationsValidator>`) unless the file already uses that pattern. This project uses Razor Components, not Blazor WebAssembly.
+- **Do NOT bind a free-text box per keystroke** (`value="@field" @oninput="…"`, `@bind … @bind:event="oninput"`, or a per-keystroke `@bind:get`/`@bind:set`). On Blazor Server those let a render write the server's older copy back into the DOM, truncating the box and throwing the caret to the end — the standing "the cursor jumps to the end while I type" report. Use `CommittedTextInput` (`Live` / `LiveChanged` / `Committed`) and read [`.github/instructions/blazor-text-input-caret.instructions.md`](blazor-text-input-caret.instructions.md) before touching any prompt, intent, notes, search or description box.
 - **Do NOT restructure layout sections** — preserve `@Body`, sidebar (`<NavMenu />`), `<ProcessingToast />`, and the error UI container exactly as-is.
 - **Do NOT alter model binding** — preserve `@bind`, `[Parameter]`, `value="@..."` patterns as they exist.
 - **Do NOT change directives** — preserve `@page`, `@rendermode`, `@inject`, `@using`, `@inherits`, `@implements` at the top of the file.

@@ -164,7 +164,9 @@ public sealed class CoverageRecord
 
     /// <summary>
     /// One fixed seed per cell, never reused inside a plan. Seeds buy reproducible variety; they do not
-    /// buy identity — identity comes from the reference conditioning and the normalize step.
+    /// buy identity — identity comes from the reference conditioning and the normalize step. The cell's attempts
+    /// render in THIS seed's band (<see cref="LoraCellSeeds"/>), so three candidates are variants of the cell's own
+    /// seed and a good frame can be shot again exactly.
     /// </summary>
     public int Seed { get; set; }
 
@@ -191,8 +193,8 @@ public sealed class CoverageRecord
             throw new InvalidOperationException($"Coverage cell '{Key}' has an unsupported distance.");
         if (!Enum.IsDefined(WardrobeState))
             throw new InvalidOperationException($"Coverage cell '{Key}' has an unsupported wardrobe state.");
-        // The stance rule. A framing that shows a body must claim a stance; a framing that shows none must not
-        // claim one. Both directions are errors, and each names the cell and the frame that caused it.
+        // The stance rule. A framing that states stances must claim one; a framing that states none must not claim
+        // one. Both directions are errors, and each names the cell and the frame that caused it.
         var stances = LoraCellWorkflowKeys.StancesFor(Distance);
         if (PoseClass is { } stance)
         {
@@ -476,6 +478,28 @@ public sealed class CoveragePlan
             staleReason = $"it was generated under schema version {plan.SchemaVersion} and this build generates "
                 + $"version {CurrentSchemaVersion}";
             return plan;
+        }
+
+        // A stored plan is DATA, and its stances are preserved: an approved all-fours/lying cell is a valid training
+        // image, and rewriting it would change the card out from under the picture. Two framing rules still apply on
+        // read, because they describe what the render templates state: a close-up states no stance, and the far
+        // templates state the subject STANDING (so a stored far all-fours/lying becomes standing). Nothing else is
+        // re-dealt; a body cell keeps the class it was shot in.
+        foreach (var record in plan.Records)
+        {
+            var stances = LoraCellWorkflowKeys.StancesFor(record.Distance);
+            if (record.Distance == LoraCoverageDistance.CloseUp)
+            {
+                record.PoseClass = null;
+                continue;
+            }
+
+            if (record.PoseClass is { } stance && stances.Contains(stance))
+            {
+                continue;
+            }
+
+            record.PoseClass = stances[record.Seed % stances.Count];
         }
 
         plan.Validate();

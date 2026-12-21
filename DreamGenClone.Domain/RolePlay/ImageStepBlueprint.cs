@@ -262,14 +262,14 @@ public sealed record ImageStepSlotBlueprint(
     /// of its own — so it is left out of the prompt and shown as supplied, exactly as if this slot were bound.
     /// </summary>
     /// <remarks>
-    /// The LoRA cell is why this exists (2026-09-27). A cell's body reference is always STATE-MATCHED, so a clothed
-    /// cell's reference is a clothed full-body image: the garment is IN that image. The prompt was nonetheless also
-    /// told to wear the coverage plan's outfit phrase ("wearing a plain t-shirt and jeans"), which the reference then
-    /// contradicted — and the wardrobe had no reference of its own, so nothing could express the overlap.
+    /// The field was introduced for the LoRA cell's wardrobe (2026-09-27), whose body reference is state-matched and
+    /// therefore already carries the clothed/unclothed state. The LoRA cell no longer uses it (2026-11-13): the plan's
+    /// outfits are specific and must reach the prompt, and the state-matched reference was silently replacing all of
+    /// them. It stays available because whether one reference carries another element is a fact about the host's
+    /// pipeline, and a future host may genuinely have one.
     ///
-    /// Declared as DATA rather than decided in the composer, the same way requiredness is: whether one reference image
-    /// carries another element is a fact about the host's pipeline, and a component that guessed it would be wrong on
-    /// the next host. Null means the ordinary rule — the slot is supplied only by its own binding.
+    /// Declared as DATA rather than decided in the composer, the same way requiredness is: a component that guessed it
+    /// would be wrong on the next host. Null means the ordinary rule — the slot is supplied only by its own binding.
     /// </remarks>
     public ImageStepSlotKind? SuppliedBySlotKind { get; init; }
 
@@ -311,11 +311,21 @@ public sealed record ImageStepSlotBlueprint(
 /// <param name="Slots">The reference slots, in the order they are offered.</param>
 /// <param name="PersistenceKind">Where the result goes.</param>
 /// <param name="AllowsBatch">
-/// Whether the host offers a batch. Defaults to false, and that default is load-bearing in both directions: the
-/// LoRA studio forbids a sweep ("the set is judged frame by frame"), while the character pose library IS a batch.
-/// The component must never impose either.
+/// Whether the host offers a batch AS ONE SUBMIT. Defaults to false, and that default is load-bearing in both
+/// directions: a LoRA cell is one render per submit (the workspace may queue several attempts around it, but never
+/// accepts one automatically), while the character pose library IS a batch. The component must never impose either.
 /// </param>
 /// <param name="DefaultModelRole">The configured model role to resolve when the caller pins no model.</param>
+/// <param name="ImageSizeChoices">
+/// The canvas sizes this step offers, or null/empty for a step that offers none. The list is DATA so the composer can
+/// render the one shared size control instead of each host re-implementing a select in its own child content: a host
+/// that offers a documented menu gets the control, and a host whose canvas is not the operator's choice (an edit keeps
+/// its source's size) declares none and shows nothing.
+/// </param>
+/// <param name="ImageSizeHelp">
+/// The sentence shown under the size control, when the host has a reason to state one. Null shows the control without
+/// prose, which is the asset creator's existing presentation.
+/// </param>
 public sealed record ImageStepBlueprint(
     ImageStepKind StepKind,
     string Title,
@@ -323,13 +333,50 @@ public sealed record ImageStepBlueprint(
     IReadOnlyList<ImageStepSlotBlueprint> Slots,
     ImageStepPersistenceKind PersistenceKind,
     bool AllowsBatch = false,
-    string? DefaultModelRole = null)
+    string? DefaultModelRole = null,
+    IReadOnlyList<ImageSizeDefaults.ProductionSize>? ImageSizeChoices = null,
+    string? ImageSizeHelp = null)
 {
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(Title))
         {
             throw new InvalidOperationException("An image step blueprint requires a title.");
+        }
+
+        // A size the render would have to refuse is refused HERE, where the operator's menu is declared, instead of at
+        // the sampler. The label is validated too: two entries with one label make the select ambiguous.
+        if (ImageSizeChoices is { Count: > 0 } sizes)
+        {
+            foreach (var choice in sizes)
+            {
+                if (string.IsNullOrWhiteSpace(choice.Label))
+                {
+                    throw new InvalidOperationException(
+                        $"An image step blueprint ('{Title}') declares size '{choice.Size}' with no label, so the select "
+                        + "could not show what the operator is choosing.");
+                }
+
+                try
+                {
+                    ImageSize.Parse(choice.Size);
+                }
+                catch (InvalidOperationException error)
+                {
+                    throw new InvalidOperationException(
+                        $"An image step blueprint ('{Title}') declares a size that is not a canvas: {error.Message}");
+                }
+            }
+
+            var duplicate = sizes
+                .GroupBy(choice => choice.Size, StringComparer.Ordinal)
+                .FirstOrDefault(group => group.Count() > 1);
+            if (duplicate is not null)
+            {
+                throw new InvalidOperationException(
+                    $"An image step blueprint ('{Title}') declares size '{duplicate.Key}' more than once, so the select "
+                    + "would hold two options for one canvas.");
+            }
         }
 
         // Two slots of the same kind for the same actor would both write the same prompt scopes, so which one won

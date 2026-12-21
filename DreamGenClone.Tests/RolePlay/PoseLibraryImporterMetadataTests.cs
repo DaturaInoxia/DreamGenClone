@@ -33,9 +33,61 @@ public sealed class PoseLibraryImporterMetadataTests
         Assert.Equal(PoseFacingDirection.Front, preset.Direction);
         Assert.Equal(PoseCameraAngle.EyeLevel, preset.CameraAngle);
 
+        // The face follows the body from birth: the direction the pose declares (or the measurement decided) is the
+        // face angle it is born with.
+        Assert.Equal(PoseFaceAngle.Front, preset.FaceAngle);
+
         // A prompt that describes THIS pose, not the generic "a fully clothed person" the panel used to start from.
         Assert.Contains("a naked woman", preset.MetadataPrompt, StringComparison.Ordinal);
         Assert.Contains("kneeling", preset.MetadataPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheBackfillSetsTheFaceAngleFromTheDirection_ForRowsStoredBeforeItExisted()
+    {
+        using var fixture = new PoseLibraryTestFixture();
+        var front = await fixture.ImportPoseAsync("standing", "NSFW_standing/512768/NSFW_standing028.json");
+        var back = await fixture.ImportPoseAsync("kneeling", "NSFW_Kneeling/512768/NSFW_Kneeling017.json");
+
+        // Rows stored before the field existed: metadata declared, face angle not. One faces front (a face angle
+        // exists to be derived), one faces back (no face is shown, so there is nothing to derive).
+        foreach (var (preset, direction) in new[] { (front, PoseFacingDirection.Front), (back, PoseFacingDirection.Back) })
+        {
+            var stored = await fixture.Repository.GetAsync(preset.Id);
+            stored!.Direction = direction;
+            stored.FaceAngle = PoseFaceAngle.Unknown;
+            await fixture.Repository.UpdateMetadataAsync(stored);
+        }
+
+        var backfill = await fixture.Importer.EnsureMetadataAsync();
+
+        Assert.Equal(1, backfill.FaceAnglesFilled);
+        Assert.Equal(PoseFaceAngle.Front, (await fixture.Repository.GetAsync(front.Id))!.FaceAngle);
+
+        // A Back pose shows no face, so no face angle is derived for it — "not declared" is the honest record, not
+        // a guessed front.
+        Assert.Equal(PoseFaceAngle.Unknown, (await fixture.Repository.GetAsync(back.Id))!.FaceAngle);
+
+        // Idempotent: a second run fills nothing further.
+        var again = await fixture.Importer.EnsureMetadataAsync();
+        Assert.Equal(0, again.FaceAnglesFilled);
+    }
+
+    [Fact]
+    public async Task TheBackfillNeverTouchesADeclaredFaceAngle()
+    {
+        using var fixture = new PoseLibraryTestFixture();
+        var preset = await fixture.ImportPoseAsync("standing", "NSFW_standing/512768/NSFW_standing028.json");
+
+        var stored = await fixture.Repository.GetAsync(preset.Id);
+        stored!.Direction = PoseFacingDirection.Front;
+        stored.FaceAngle = PoseFaceAngle.ProfileLeft;
+        await fixture.Repository.UpdateMetadataAsync(stored);
+
+        var backfill = await fixture.Importer.EnsureMetadataAsync();
+
+        Assert.Equal(0, backfill.FaceAnglesFilled);
+        Assert.Equal(PoseFaceAngle.ProfileLeft, (await fixture.Repository.GetAsync(preset.Id))!.FaceAngle);
     }
 
     [Fact]

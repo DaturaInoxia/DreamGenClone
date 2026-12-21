@@ -78,6 +78,13 @@ public static class LoraCellWorkflowKeys
     public const string VocabularyBackgroundOutdoors = "lora.vocabulary.background.outdoors";
     public const string VocabularyBackgroundStudio = "lora.vocabulary.background.studio";
 
+    // Two settings added 2026-11-13. The plan grew to 37 core cells when the over-shoulder axis landed, and
+    // the paired table stayed at six settings: eighteen coherent pairs at two cells each is thirty-six slots,
+    // so the thirty-seventh core cell had no pair left and generation failed. These are SETTINGS, not pairs
+    // with existing settings, because the fix has to add rooms rather than shoot one scene twice.
+    public const string VocabularyBackgroundBathroom = "lora.vocabulary.background.bathroom";
+    public const string VocabularyBackgroundOffice = "lora.vocabulary.background.office";
+
     public const string VocabularyOutfitCasual = "lora.vocabulary.outfit.casual";
     public const string VocabularyOutfitFormal = "lora.vocabulary.outfit.formal";
     public const string VocabularyOutfitAthletic = "lora.vocabulary.outfit.athletic";
@@ -165,6 +172,7 @@ public static class LoraCellWorkflowKeys
         VocabularyLightingOutdoorGolden, VocabularyLightingOutdoorNight, VocabularyLightingHardRim,
         VocabularyBackgroundPlainWall, VocabularyBackgroundBedroom, VocabularyBackgroundLivingRoom,
         VocabularyBackgroundKitchen, VocabularyBackgroundOutdoors, VocabularyBackgroundStudio,
+        VocabularyBackgroundBathroom, VocabularyBackgroundOffice,
         VocabularyOutfitCasual, VocabularyOutfitFormal, VocabularyOutfitAthletic,
         VocabularyOutfitLoungewear, VocabularyOutfitSleepwear, VocabularyOutfitUnclothed,
         VocabularyOutfitCasualHalf, VocabularyOutfitFormalHalf, VocabularyOutfitAthleticHalf,
@@ -218,13 +226,13 @@ public static class LoraCellWorkflowKeys
             .ToDictionary(pair => pair.full, pair => pair.half, StringComparer.Ordinal);
 
     /// <summary>
-    /// Whether a framing can show a stance AT ALL.
+    /// Whether a framing STATES a stance. False means the cell claims none, so neither the prompt nor the caption
+    /// names one.
     ///
     /// <para>
-    /// A head-and-shoulders close-up cannot. Standing, sitting and kneeling are indistinguishable inside it - an
-    /// earlier pass restricted the close-up cycle to exactly those three and it fixed nothing, because the problem
-    /// was never which stances were listed but that the frame shows none of them. A stance the picture cannot show
-    /// is a claim the render contradicts and the caption teaches anyway.
+    /// A head-and-shoulders close-up cannot show one. Every other framing states one: the FAR frame's templates state
+    /// the subject standing a long way off, so its only truthful class is Standing; the body framings state the class
+    /// they are shot in.
     /// </para>
     /// </summary>
     public static bool FramingShowsStance(LoraCoverageDistance distance) => distance switch
@@ -237,9 +245,17 @@ public static class LoraCellWorkflowKeys
     };
 
     /// <summary>
-    /// The stances a framing can actually TELL APART, in rotation order. Empty means the frame shows no stance, so
-    /// the cell claims none. Waist up, standing against sitting is readable from the thigh line and the seat; kneeling
-    /// is not, because the knees are below the frame.
+    /// The stances a framing states, in rotation order. Empty means the frame states no stance, so the cell claims
+    /// none. Waist up, standing against sitting is readable from the thigh line and the seat; kneeling is not, because
+    /// the knees are below the frame.
+    ///
+    /// <para>
+    /// A stored plan is DATA: the full-body cycle deliberately keeps all six classes. An approved all-fours cell is a
+    /// valid training image, and narrowing this cycle would rewrite that cell's card out from under its picture
+    /// (measured 2026-11-14: core.pl.fb.2 was accepted all-fours/low-light/living-room and the narrowed cycle changed
+    /// it to standing). The plan's vocabulary therefore stays whole; a pose skeleton, if one is used, is the operator's
+    /// own optional choice in the step's Pose slot, never an automatic prefill.
+    /// </para>
     /// </summary>
     public static IReadOnlyList<LoraCoveragePoseClass> StancesFor(LoraCoverageDistance distance) => distance switch
     {
@@ -250,13 +266,8 @@ public static class LoraCellWorkflowKeys
             LoraCoveragePoseClass.Standing, LoraCoveragePoseClass.Sitting, LoraCoveragePoseClass.Kneeling,
             LoraCoveragePoseClass.Lying, LoraCoveragePoseClass.AllFours, LoraCoveragePoseClass.HandsRaised
         ],
-        // A far frame shows the whole figure in a whole scene, so nothing about the stance is hidden by the frame -
-        // it can tell apart everything a full-body frame can, including more, not less.
-        LoraCoverageDistance.Far =>
-        [
-            LoraCoveragePoseClass.Standing, LoraCoveragePoseClass.Sitting, LoraCoveragePoseClass.Kneeling,
-            LoraCoveragePoseClass.Lying, LoraCoveragePoseClass.AllFours, LoraCoveragePoseClass.HandsRaised
-        ],
+        // The far templates state the subject standing a long way off, so standing is the only class that is true.
+        LoraCoverageDistance.Far => [LoraCoveragePoseClass.Standing],
         _ => throw new InvalidOperationException($"Unsupported distance '{distance}'.")
     };
 

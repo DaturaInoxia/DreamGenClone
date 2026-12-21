@@ -1,0 +1,49 @@
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@*
+    B-170 T-S2-47: a CelList field is a list of expressions, and each row is edited through the same CEL editor (live
+    plain-language rendering and live validation), never through a bare textarea.
+*@
+@foreach (var index in Model.GetRowIndexes(Path))
+{
+    <div class="d-flex align-items-start gap-2 mb-2">
+        <div class="flex-grow-1">
+            <CelExpressionEditor Value="@Model.GetText(DramaFieldPath.Row(Path, index))"
+                                 ValueChanged="@(value => OnChanged(index, value))"
+                                 Context="@CelContext"
+                                 Bindings="@Bindings"
+                                 Rows="2" />
+        </div>
+        <button class="btn btn-sm btn-outline-danger" type="button" @onclick="@(() => Model.RemoveRow(Path, index))">Remove</button>
+    </div>
+}
+<button class="btn btn-sm btn-outline-secondary" type="button" @onclick="AddRow">+ Add expression</button>
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Path { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public DramaFieldDescriptor Field { get; set; } = null!;
+
+    /// <summary>The role names this field's context binds; the type checker validates against them.</summary>
+    [Parameter]
+    public IReadOnlyList<string> Bindings { get; set; } = Array.Empty<string>();
+
+    private DramaCelContext CelContext => Field.CelContext
+        ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='{Model.Kind}', Field='{Field.JsonPath}': a CEL field must name its evaluation context.");
+
+    private void AddRow() => Model.AddStringRow(Path);
+
+    private Task OnChanged(int index, string value)
+    {
+        Model.SetText(DramaFieldPath.Row(Path, index), value);
+        return Task.CompletedTask;
+    }
+}

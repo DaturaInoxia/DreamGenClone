@@ -205,6 +205,29 @@ public sealed class AdaptiveScenarioState
 
     public string? PrimaryThemeId { get; set; }
     public string? SecondaryThemeId { get; set; }
+
+    /// <summary>
+    /// The single canonical identity of the theme currently steering the narrative.
+    /// <para>
+    /// The committed scenario (<see cref="ActiveScenarioId"/>) is authoritative; the tracker's
+    /// primary selection is only a fallback for a session that has not committed yet. Every
+    /// consumer — prompt theme contract, adaptive panel, steering payload, encounter summaries —
+    /// must resolve the active theme through this method instead of picking between the two
+    /// fields itself. Two independent selections are how a session ends up injecting one theme's
+    /// guidance while its panel shows another.
+    /// </para>
+    /// Returns null when nothing is selected (e.g. the configured Observing window), which means
+    /// "no active theme" — never "pick one somehow".
+    /// </summary>
+    public string? ResolveActiveThemeId()
+    {
+        if (!string.IsNullOrWhiteSpace(ActiveScenarioId))
+        {
+            return ActiveScenarioId;
+        }
+
+        return string.IsNullOrWhiteSpace(PrimaryThemeId) ? null : PrimaryThemeId;
+    }
     public string ThemeSelectionRule { get; set; } = "Top1";
     public DateTime ThemeTrackerUpdatedUtc { get; set; } = DateTime.UtcNow;
 
@@ -382,6 +405,11 @@ public sealed class EncounterDetectionResult
 /// With aftermath marker: CloseScene transitions to AftermathCoupleInteraction
 /// (then to AdvanceTime → None). Aftermath-only (no multi-encounter marker):
 /// None → AftermathCoupleInteraction → None.
+/// Post-encounter interlude (all themes, Climax only): the chain's AdvanceTime leg
+/// transitions to ScenarioInterlude instead of None, and marker-less themes enter
+/// ScenarioInterlude directly at the boundary advance. The interlude turn renders
+/// the Reset phase's prompt voice (guidance, directives, scene direction) while the
+/// adaptive state's actual phase is unchanged, then clears back to None.
 /// </summary>
 public enum TimeSkipPhase
 {
@@ -398,5 +426,13 @@ public enum TimeSkipPhase
     /// The wife gets dressed, returns to the normal setting, and interacts with
     /// her husband while concealing what happened.
     /// </summary>
-    AftermathCoupleInteraction = 3
+    AftermathCoupleInteraction = 3,
+    /// <summary>
+    /// Post-encounter interlude pending. The next overflow turn is the interlude:
+    /// it injects a return-to-regular-activities directive and renders the Reset
+    /// phase's prompt voice for that turn, then clears back to None after the
+    /// turn's interactions exist. Set at the encounter boundary advance (marker-less
+    /// themes in Climax) or by the chain's AdvanceTime leg (Climax).
+    /// </summary>
+    ScenarioInterlude = 4
 }

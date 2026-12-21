@@ -6,6 +6,9 @@ public sealed class SessionListItem
 
     public string SessionType { get; set; } = string.Empty;
 
+    /// <summary>Which engine owns the session, so the list can route it to the right workspace.</summary>
+    public DreamGenClone.Web.Domain.RolePlay.RolePlayEngineKind EngineKind { get; set; } = DreamGenClone.Web.Domain.RolePlay.RolePlayEngineKind.Legacy;
+
     public string Title { get; set; } = string.Empty;
 
     public string Status { get; set; } = string.Empty;

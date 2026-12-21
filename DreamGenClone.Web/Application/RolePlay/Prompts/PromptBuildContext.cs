@@ -319,6 +319,13 @@ public sealed record ResolvedCharacterDetail
     /// <summary>Formatted appearance block (from PhysicalAttributesFormatter).</summary>
     public string? AppearanceText { get; init; }
 
+    /// <summary>
+    /// The character's KNOWN wardrobe (B-196): the linked garments' prose, hints and context note, plus the lean line
+    /// when the character's current state matches a configured rule. Null when the character has no links — the prompt
+    /// is byte-identical to the pre-B-196 output for them.
+    /// </summary>
+    public string? WardrobeText { get; init; }
+
     /// <summary>One-line comparison text for non-present characters.</summary>
     public string? ComparisonText { get; init; }
 

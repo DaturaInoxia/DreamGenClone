@@ -52,7 +52,8 @@ public sealed record PoseMetadataBackfillResult(
     int Examined,
     int Filled,
     int Unchanged,
-    IReadOnlyList<string> NotDeclared);
+    IReadOnlyList<string> NotDeclared,
+    int FaceAnglesFilled = 0);
 
 /// <summary>
 /// What a facing recompute did. <paramref name="Repointed"/> is the count that matters — those are poses whose stored
@@ -158,7 +159,8 @@ public sealed class PoseLibraryImporter : IPoseLibraryImporter
         // "Already present" is asked of the STORE, not of the filesystem: the pack files shipping in the repo is
         // exactly the situation that made an unseeded library look populated.
         var existing = await _presets.SearchAsync(
-            keyword: null, category: null, libraryId: PoseLibraryIds.BundledPackFolder, cancellationToken);
+            keyword: null, category: null, libraryId: PoseLibraryIds.BundledPackFolder,
+            approvedForUse: null, cancellationToken: cancellationToken);
 
         if (existing.Count > 0) return null;
 
@@ -431,6 +433,7 @@ public sealed class PoseLibraryImporter : IPoseLibraryImporter
         var filled = 0;
         var unchanged = 0;
         var notDeclared = new List<string>();
+        var filledThisRun = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var preset in stored)
         {
@@ -459,15 +462,43 @@ public sealed class PoseLibraryImporter : IPoseLibraryImporter
 
             await FillMetadataAsync(preset, ReadStoredPose(preset), declaration, cancellationToken);
             filled++;
+            filledThisRun.Add(preset.Id);
         }
 
         var missingDeclarations = notDeclared.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToArray();
+
+        // The FACE angle arrived after the library did: every row stored before it exists comes back "not declared",
+        // and the rule it is born with is that the face follows the body. This pass gives each such row the face angle
+        // its own direction states — except a Back pose, which shows no face, and an Unknown direction, which declares
+        // nothing; both stay undeclared rather than being guessed at. Idempotent: a row that already declares a face
+        // angle (an operator's own, or an earlier pass's) is left exactly as it is.
+        var faceAnglesFilled = 0;
+        foreach (var preset in stored)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // A row this run just filled already carries the analyzer's face angle (derived from the direction the
+            // MEASUREMENT decided, which the stale copy here may not hold) — it is not this pass's to touch again.
+            if (filledThisRun.Contains(preset.Id)
+                || preset.FaceAngle != PoseFaceAngle.Unknown
+                || PoseFaceAngles.FromDirection(preset.Direction) == PoseFaceAngle.Unknown)
+            {
+                continue;
+            }
+
+            preset.FaceAngle = PoseFaceAngles.FromDirection(preset.Direction);
+            await _presets.UpdateMetadataAsync(preset, cancellationToken);
+            faceAnglesFilled++;
+        }
+
         _logger.LogInformation(
             "Pose metadata backfill: {Examined} examined, {Filled} filled, {Unchanged} already had metadata, "
-            + "{NotDeclared} category/categories with no declaration in their pack.json.",
-            stored.Count, filled, unchanged, missingDeclarations.Length);
+            + "{NotDeclared} category/categories with no declaration in their pack.json, {FaceAngles} face angle(s) "
+            + "set from the pose's own direction.",
+            stored.Count, filled, unchanged, missingDeclarations.Length, faceAnglesFilled);
 
-        return new PoseMetadataBackfillResult(stored.Count, filled, unchanged, missingDeclarations);
+        return new PoseMetadataBackfillResult(
+            stored.Count, filled, unchanged, missingDeclarations, faceAnglesFilled);
     }
 
     /// <summary>
@@ -515,6 +546,9 @@ public sealed class PoseLibraryImporter : IPoseLibraryImporter
             MetadataPrompt = metadata.Prompt,
             MetadataNeedsReview = metadata.NeedsReview,
             MetadataReviewNote = metadata.ReviewNote,
+            // The face angle the analyzer derived (the face follows the body at birth). Carried like the rest of the
+            // metadata, because a copy that dropped it would silently reset every import back to "not declared".
+            FaceAngle = metadata.FaceAngle,
             // Carried across rather than reset: this method only ever writes metadata, and a fill must not be able to
             // clear the marker that says an operator owns this row.
             MetadataOperatorEdited = preset.MetadataOperatorEdited

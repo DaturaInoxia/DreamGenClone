@@ -306,6 +306,7 @@ public sealed class CompletionClient : ICompletionClient
                 MaxTokens = resolved.MaxTokens,
                 PresencePenalty = resolved.PresencePenalty,
                 Seed = resolved.Seed,
+                ReasoningEffort = ReasoningEffortFor(resolved),
                 ChatTemplateKwargs = UsesChatTemplateThinking(resolved)
                     ? new Dictionary<string, object> { ["thinking"] = resolved.ThinkingMode == ThinkingMode.Enabled }
                     : null,
@@ -547,6 +548,7 @@ public sealed class CompletionClient : ICompletionClient
             MaxTokens = resolved.MaxTokens,
             PresencePenalty = resolved.PresencePenalty,
             Seed = resolved.Seed,
+            ReasoningEffort = ReasoningEffortFor(resolved),
             Stream = true,
             ChatTemplateKwargs = UsesChatTemplateThinking(resolved)
                 ? new Dictionary<string, object> { ["thinking"] = resolved.ThinkingMode == ThinkingMode.Enabled }
@@ -766,6 +768,7 @@ public sealed class CompletionClient : ICompletionClient
                 MaxTokens = resolved.MaxTokens,
                 PresencePenalty = resolved.PresencePenalty,
                 Seed = resolved.Seed,
+                ReasoningEffort = ReasoningEffortFor(resolved),
                 ChatTemplateKwargs = UsesChatTemplateThinking(resolved)
                     ? new Dictionary<string, object> { ["thinking"] = resolved.ThinkingMode == ThinkingMode.Enabled }
                     : null,
@@ -893,6 +896,7 @@ public sealed class CompletionClient : ICompletionClient
             MaxTokens = resolved.MaxTokens,
             PresencePenalty = resolved.PresencePenalty,
             Seed = resolved.Seed,
+            ReasoningEffort = ReasoningEffortFor(resolved),
             Stream = true,
             ChatTemplateKwargs = UsesChatTemplateThinking(resolved)
                 ? new Dictionary<string, object> { ["thinking"] = resolved.ThinkingMode == ThinkingMode.Enabled }
@@ -1162,6 +1166,7 @@ public sealed class CompletionClient : ICompletionClient
             MaxTokens = resolved.MaxTokens,
             PresencePenalty = resolved.PresencePenalty,
             Seed = resolved.Seed,
+            ReasoningEffort = ReasoningEffortFor(resolved),
         };
 
         var stopwatch = Stopwatch.StartNew();
@@ -1257,6 +1262,7 @@ public sealed class CompletionClient : ICompletionClient
                 MaxTokens = resolved.MaxTokens,
                 PresencePenalty = resolved.PresencePenalty,
                 Seed = resolved.Seed,
+                ReasoningEffort = ReasoningEffortFor(resolved),
             };
 
             var continuationCallStopwatch = Stopwatch.StartNew();
@@ -1346,6 +1352,23 @@ public sealed class CompletionClient : ICompletionClient
         => !UsesDeepSeekThinkingApi(resolved)
            && resolved.SupportsThinkingControl
            && resolved.ThinkingMode != ThinkingMode.Default;
+
+    /// <summary>
+    /// <c>reasoning_effort: "none"</c> for self-hosted llama.cpp runtimes, null otherwise.
+    /// </summary>
+    /// <remarks>
+    /// LM Studio (llama.cpp) ignores both <c>chat_template_kwargs.thinking</c> and <c>enable_thinking</c> for the
+    /// Qwen3.5/3.8 templates and keeps thinking on; measured 2026-11-05 on Qwen3.5-9B: every parameter shape above
+    /// still spent the full max_tokens on the trace and returned empty content, while <c>reasoning_effort: "none"</c>
+    /// returned a direct answer in 0.3s. Only sent for loopback/RFC1918 providers that declare the capability, so a
+    /// hosted provider never sees a value it might reject.
+    /// </remarks>
+    private static string? ReasoningEffortFor(ResolvedModel resolved)
+        => resolved.IsSelfHostedRuntime
+           && resolved.SupportsThinkingControl
+           && resolved.ThinkingMode == ThinkingMode.Disabled
+            ? "none"
+            : null;
 
     /// <summary><c>thinking: {type}</c> for DeepSeek, null when the model has no thinking control.</summary>
     private static Dictionary<string, string>? DeepSeekThinking(ResolvedModel resolved)
@@ -1526,6 +1549,13 @@ public sealed class CompletionClient : ICompletionClient
         [JsonPropertyName("thinking")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<string, string>? Thinking { get; init; }
+
+        // llama.cpp-style local runtimes (LM Studio) ignore chat_template_kwargs for the Qwen3.5/3.8 templates
+        // and keep thinking on; "none" is the value they honour. Omitted for hosted providers, which have their
+        // own suppression mechanisms.
+        [JsonPropertyName("reasoning_effort")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ReasoningEffort { get; init; }
 
         // Reproducible sampling for A/B prose comparisons; omitted so the provider chooses by default.
         [JsonPropertyName("seed")]

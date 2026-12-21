@@ -58,6 +58,10 @@ public sealed class CharacterDataSlot : IPromptSlot
                         sb.AppendLine($"    {detail.Description.Trim()}");
                     if (!string.IsNullOrWhiteSpace(detail.AppearanceText))
                         sb.AppendLine($"    {detail.AppearanceText}");
+                    // B-196: the character's KNOWN wardrobe — linked garments plus the stat-driven lean line. A
+                    // character with no links carries none, so the prompt is byte-identical to the pre-B-196 output.
+                    if (!string.IsNullOrWhiteSpace(detail.WardrobeText))
+                        sb.AppendLine(detail.WardrobeText);
                 }
             }
 
@@ -92,6 +96,16 @@ public sealed class CharacterDataSlot : IPromptSlot
                     if (!string.IsNullOrEmpty(selfAwareness))
                         sb.AppendLine(selfAwareness);
                 }
+
+                // B-196: the persona's KNOWN wardrobe, resolved through the persona character's own detail. The
+                // persona is an ordinary cast member for wardrobe purposes: linked garments render, unlinked do not.
+                if (!string.IsNullOrWhiteSpace(session.PersonaCharacterId)
+                    && context.CharacterDetails is not null
+                    && context.CharacterDetails.TryGetValue(session.PersonaCharacterId, out var personaDetail)
+                    && !string.IsNullOrWhiteSpace(personaDetail.WardrobeText))
+                {
+                    sb.AppendLine(personaDetail.WardrobeText);
+                }
             }
             else if (session.PersonaName != "You")
             {
@@ -111,6 +125,8 @@ public sealed class CharacterDataSlot : IPromptSlot
                     sb.AppendLine($"  {selfDetail.Description.Trim()}");
                 if (!string.IsNullOrWhiteSpace(selfDetail.AppearanceText))
                     sb.AppendLine($"  {selfDetail.AppearanceText}");
+                if (!string.IsNullOrWhiteSpace(selfDetail.WardrobeText))
+                    sb.AppendLine(selfDetail.WardrobeText);
             }
         }
 
@@ -157,6 +173,10 @@ public sealed class CharacterDataSlot : IPromptSlot
                         sb.AppendLine($"    {detail.Description.Trim()}");
                     if (!string.IsNullOrWhiteSpace(detail.AppearanceText))
                         sb.AppendLine($"    {detail.AppearanceText}");
+                    // B-196: the character's KNOWN wardrobe — present characters carry it, comparison-only ones do
+                    // not (the same full-data vs comparison split the description and appearance follow).
+                    if (!string.IsNullOrWhiteSpace(detail.WardrobeText))
+                        sb.AppendLine(detail.WardrobeText);
                 }
             }
         }
@@ -225,8 +245,54 @@ public sealed class CharacterDataSlot : IPromptSlot
     public string Trim(string text, int maxChars)
     {
         if (text.Length <= maxChars) return text;
-        // Trim non-present character data first, then from end.
-        return text[..Math.Max(1, maxChars)];
+
+        // B-196: the KNOWN-wardrobe block drops WHOLE before any truncation. It is one labelled section per
+        // character; truncating mid-item would leave a garment named with no prose (or a lean line naming a garment
+        // that is no longer listed), which is worse than dropping the section and letting the scene dress the cast
+        // from the turn evidence alone.
+        var withoutWardrobe = DropWardrobeBlocks(text);
+        if (withoutWardrobe.Length <= maxChars) return withoutWardrobe;
+
+        // Trim non-present character data first, then from end. At least one character survives a zero budget, the
+        // same floor the previous clamp enforced.
+        var keep = maxChars < 1 ? 1 : maxChars;
+        return withoutWardrobe[..keep];
+    }
+
+    /// <summary>
+    /// Removes every KNOWN-wardrobe block (the header line through the block's last line) from the slot's text. A
+    /// block starts at a "  Known wardrobe (" line and runs until the next line that is not part of it — a garment
+    /// bullet ("    - ") or the lean line ("  Right now (").
+    /// </summary>
+    private static string DropWardrobeBlocks(string text)
+    {
+        var lines = text.Split('\n');
+        var kept = new List<string>(lines.Length);
+        var inBlock = false;
+        foreach (var line in lines)
+        {
+            var trimmed = line.TrimEnd('\r');
+            if (trimmed.StartsWith("  Known wardrobe (", StringComparison.Ordinal))
+            {
+                inBlock = true;
+                continue;
+            }
+
+            if (inBlock)
+            {
+                if (trimmed.StartsWith("    - ", StringComparison.Ordinal)
+                    || trimmed.StartsWith("  Right now (", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                inBlock = false;
+            }
+
+            kept.Add(line);
+        }
+
+        return string.Join('\n', kept);
     }
 
     private static int? ResolvePersonaAwarenessLevel(RolePlaySession session)

@@ -10,11 +10,11 @@ namespace DreamGenClone.Tests.RolePlay;
 /// rectangle honest - a mask that covers the wrong area is not a visibly broken render, it is a correct-looking render
 /// of the wrong area, and an alpha that fades in the wrong place is the visible rectangle coming back.
 ///
-/// The mask is HARD-EDGED and that is the point: the host rounds it to 0/1 before it confines anything with it
-/// (<c>VAEEncodeForInpaint.encode</c> rounds both the pixel path and the sampler's noise mask), so a soft ramp painted
-/// into the mask is discarded and the confined area is a rectangle with a decoded step at its edge. The softening
-/// therefore lives in the alpha, whose transparent end meets the mask's white edge - and stops short of it by the
-/// host's own boundary band, because the host decodes that boundary as an ~8 px smear.
+/// The mask is HARD-EDGED and that is the point: the sampler applies it as its <c>noise_mask</c> on the latent grid
+/// (one eighth of the frame), so a soft ramp painted into the mask is quantized to that grid anyway and the confined
+/// area is a rectangle with a step at its edge. The softening therefore lives in the alpha, whose transparent end meets
+/// the mask's white edge - and stops short of it by the host's own boundary band, because the host decodes that
+/// boundary as an ~8 px smear.
 /// </summary>
 public sealed class ImageRegionMaskEngineTests
 {

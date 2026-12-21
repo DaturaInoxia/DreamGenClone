@@ -52,6 +52,57 @@ public enum PoseFacingDirection
 }
 
 /// <summary>
+/// Which way the FACE is turned, relative to the camera — the axis the FACE reference is matched on, declared
+/// separately from <see cref="PoseFacingDirection"/> because a head can turn differently from the body (a front-facing
+/// body with the head turned three-quarters). The options are the body direction's minus <see cref="PoseFacingDirection.Back"/>:
+/// a back-facing pose shows no face, so there is no face angle to declare.
+///
+/// <para>
+/// <see cref="Unknown"/> is the "not declared" state, and a render treats it as "the face follows the body" — the rule
+/// every pose is given at creation and in the backfill, so an undeclared face angle means exactly what it meant before
+/// the field existed.
+/// </para>
+/// </summary>
+public enum PoseFaceAngle
+{
+    Unknown = 0,
+    Front = 1,
+    ThreeQuarterLeft = 2,
+    ThreeQuarterRight = 3,
+    ProfileLeft = 4,
+    ProfileRight = 5
+}
+
+/// <summary>The one mapping between the body direction and the face angle, and between the face angle and the
+/// identity pack's face views — shared by the analyzer, the reference plan and the backfill so the three cannot
+/// disagree about what "the face is the same as the body" means.</summary>
+public static class PoseFaceAngles
+{
+    /// <summary>The face angle a direction states: the same angle, except that a Back pose shows no face and an
+    /// Unknown direction declares nothing — both map to "not declared".</summary>
+    public static PoseFaceAngle FromDirection(PoseFacingDirection direction) => direction switch
+    {
+        PoseFacingDirection.Front => PoseFaceAngle.Front,
+        PoseFacingDirection.ThreeQuarterLeft => PoseFaceAngle.ThreeQuarterLeft,
+        PoseFacingDirection.ThreeQuarterRight => PoseFaceAngle.ThreeQuarterRight,
+        PoseFacingDirection.ProfileLeft => PoseFaceAngle.ProfileLeft,
+        PoseFacingDirection.ProfileRight => PoseFaceAngle.ProfileRight,
+        _ => PoseFaceAngle.Unknown
+    };
+
+    /// <summary>The identity-pack face view the angle names, or null when the angle is not declared.</summary>
+    public static SceneImageReferenceFaceView? ToFaceView(PoseFaceAngle angle) => angle switch
+    {
+        PoseFaceAngle.Front => SceneImageReferenceFaceView.Front,
+        PoseFaceAngle.ThreeQuarterLeft => SceneImageReferenceFaceView.ThreeQuarterLeft,
+        PoseFaceAngle.ThreeQuarterRight => SceneImageReferenceFaceView.ThreeQuarterRight,
+        PoseFaceAngle.ProfileLeft => SceneImageReferenceFaceView.ProfileLeft,
+        PoseFaceAngle.ProfileRight => SceneImageReferenceFaceView.ProfileRight,
+        _ => null
+    };
+}
+
+/// <summary>
 /// Where the camera sits relative to the figure. Measured at the library level, because a flat keypoint set cannot
 /// encode height above the subject: the same 2D skeleton is a standing figure seen from the front and a lying figure
 /// seen from above, which is exactly the ambiguity that made the model stand a lying pose up.
@@ -97,7 +148,10 @@ public sealed record PoseMetadata(
     PoseContentRating Rating,
     string Prompt,
     bool NeedsReview = false,
-    string ReviewNote = "");
+    string ReviewNote = "",
+    /// <summary>Which way the FACE is turned, declared separately from the body's direction. "Not declared" means the
+    /// face follows the body — the rule every pose is given at creation and in the backfill.</summary>
+    PoseFaceAngle FaceAngle = PoseFaceAngle.Unknown);
 
 /// <summary>
 /// The reference images a pose requires, resolved from what the pose IS rather than chosen by hand: the direction

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.ModelManager;
 using DreamGenClone.Application.Processing;
@@ -10,6 +10,7 @@ using DreamGenClone.Infrastructure.Configuration;
 using DreamGenClone.Infrastructure.RolePlay;
 using DreamGenClone.Web.Application.RolePlay;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DreamGenClone.Tests.RolePlay;
 
@@ -184,7 +185,7 @@ public sealed class SceneBeatCatalogueJobHandlerTests
             CreatedUtc = now,
             UpdatedUtc = now
         };
-        var contract = new SceneBeatCatalogueContract(new SceneBeatCatalogueSnapshotBuilder());
+        var contract = new SceneBeatCatalogueContract(new SceneBeatCatalogueSnapshotBuilder(null, NullLogger<SceneBeatCatalogueSnapshotBuilder>.Instance));
         var handler = new SceneBeatCatalogueJobHandler(
             repository,
             new ProviderRepository(),
@@ -243,3 +244,4 @@ public sealed class SceneBeatCatalogueJobHandlerTests
         public Task<bool> ExistsByNameAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }
+

@@ -1,0 +1,162 @@
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@inject IDramaCatalogStore Store
+
+<div class="drama-catalog-browser">
+    <div class="row g-2 mb-3">
+        <div class="col-md-5">
+            <label class="form-label small">Search</label>
+            <input type="text"
+                   class="form-control form-control-sm"
+                   placeholder="Title or description"
+                   value="@_search"
+                   @oninput="OnSearchInput" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">Status</label>
+            <select class="form-select form-select-sm" value="@_statusFilter" @onchange="OnStatusChanged">
+                <option value="Active">Active</option>
+                <option value="Retired">Retired</option>
+                <option value="All">All statuses</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small">Scope</label>
+            <div class="form-control form-control-sm bg-light">@Scope</div>
+        </div>
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small text-muted">@_entries.Count @Descriptor.DisplayName entries</span>
+        @if (Descriptor.TemplateEntryIds.Count > 0)
+        {
+            <a class="btn btn-sm btn-outline-primary" href="@DramaEditorRoutes.NewFromTemplate(Descriptor.Kind, Descriptor.TemplateEntryIds[0])">
+                New from template
+            </a>
+        }
+    </div>
+
+    @if (_entries.Count == 0)
+    {
+        <div class="alert alert-info">No @Descriptor.DisplayName entries match the filters in scope @Scope.</div>
+    }
+    else
+    {
+        <div class="list-group">
+            @foreach (var entry in _entries)
+            {
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <a class="fw-semibold" href="@DramaEditorRoutes.Entry(Descriptor.Kind, entry.EntryId)">@entry.Title</a>
+                        <span>
+                            @if (entry.Origin == DramaCatalogOrigin.ContentPack)
+                            {
+                                <span class="badge text-bg-info">Content pack</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-warning">Operator</span>
+                            }
+                            @if (entry.Status == DramaCatalogStatus.Active)
+                            {
+                                <span class="badge text-bg-success">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-secondary">Retired</span>
+                            }
+                        </span>
+                    </div>
+                    <div class="small text-muted">@entry.Description</div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="small text-muted">Version @entry.Version</span>
+                        <a class="small" href="@DramaEditorRoutes.NewFromTemplate(Descriptor.Kind, entry.EntryId)">Duplicate</a>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = null!;
+
+    /// <summary>The scope to list: Global, or Scenario:&lt;id&gt;.</summary>
+    [Parameter, EditorRequired]
+    public string Scope { get; set; } = null!;
+
+    /// <summary>Optional initial status filter; null starts on All.</summary>
+    [Parameter]
+    public DramaCatalogStatus? Status { get; set; }
+
+    private IReadOnlyList<DramaCatalogEntry> _allEntries = Array.Empty<DramaCatalogEntry>();
+    private IReadOnlyList<DramaCatalogEntry> _entries = Array.Empty<DramaCatalogEntry>();
+    private string _search = string.Empty;
+    private string _statusFilter = "All";
+    private string? _error;
+    private string? _loadedKey;
+
+    private DramaKindDescriptor Descriptor => DramaKindDescriptors.Get(Kind);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = Kind + "\u0000" + Scope + "\u0000" + Status;
+        if (string.Equals(_loadedKey, key, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _loadedKey = key;
+        _statusFilter = Status is null ? "All" : Status.Value.ToString();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _allEntries = await Store.QueryAsync(Kind, Scope, StatusQuery);
+            _entries = DramaCatalogFilter.Apply(_allEntries, _search);
+            _error = null;
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private DramaCatalogStatus? StatusQuery => _statusFilter switch
+    {
+        "Active" => DramaCatalogStatus.Active,
+        "Retired" => DramaCatalogStatus.Retired,
+        "All" => null,
+        _ => throw new InvalidOperationException($"Unknown status filter '{_statusFilter}'."),
+    };
+
+    private void OnSearchInput(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        _search = value is null ? string.Empty : value;
+        _entries = DramaCatalogFilter.Apply(_allEntries, _search);
+    }
+
+    private async Task OnStatusChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (value is null)
+        {
+            throw new InvalidOperationException("The status filter must have a value.");
+        }
+
+        _statusFilter = value;
+        await LoadAsync();
+    }
+}

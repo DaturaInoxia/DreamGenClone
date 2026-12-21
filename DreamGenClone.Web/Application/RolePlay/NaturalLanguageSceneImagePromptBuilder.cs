@@ -243,7 +243,7 @@ public abstract class NaturalLanguageSceneImagePromptBuilder : ISceneImageLLMPro
         IReadOnlyList<ReferenceApplicationSelection>? bindings,
         IReadOnlyList<ScenePromptFieldOverride> supplied)
     {
-        bool setting = false, appearance = false, clothing = false, pose = false;
+        bool appearance = false, clothing = false, pose = false;
         foreach (var field in supplied)
         {
             var scope = field.ElementKey;
@@ -261,12 +261,6 @@ public abstract class NaturalLanguageSceneImagePromptBuilder : ISceneImageLLMPro
 
             switch (name)
             {
-                // The ROOM's own structure is what a location reference supplies; environment and lighting are not
-                // removed for it any more (operator decision 2026-10-25), so they must not mark the class supplied
-                // either — a class this reports as covered is a class the intent contract forbids the operator to state.
-                case "location":
-                    setting = true;
-                    break;
                 case "appearance":
                     appearance = true;
                     break;
@@ -278,6 +272,16 @@ public abstract class NaturalLanguageSceneImagePromptBuilder : ISceneImageLLMPro
                     break;
             }
         }
+
+        // The SETTING class is read from the SLOT, not from the scope list. A location plate still supplies the room's
+        // structure, but the place's NAME stopped being removed from the brief (2026-11-19 — the caption states it from
+        // the PLACE fact), so the scope list no longer mentions the room at all. Reading the class off the scopes then
+        // told the contract "no image supplies the setting" for a render conditioned on a room plate, and the compiler
+        // went back to writing the room. ENVIRONMENT and LIGHTING are still not marked supplied: they stay the
+        // operator's (2026-10-25), so a class this reports as covered is a class the contract forbids them to state.
+        var setting = bindings is not null && bindings.Any(binding =>
+            ReferenceBindingPromptRemoval.ImpliesRemoval(binding)
+            && ReferenceBindingShape.SlotKindOf(binding) == ImageStepSlotKind.Location);
 
         // A PROP removes no brief element (an object is additive), so it never appears in the scope list above - but it
         // still supplies an image, and the contract has to stop the compiler writing its own version of it.
@@ -360,7 +364,9 @@ public abstract class NaturalLanguageSceneImagePromptBuilder : ISceneImageLLMPro
                 continue;
             }
 
-            var scopes = StepPromptElementPlan.ScopesFor(slotKind, binding.ActorKey);
+            // A User Intent draft has no brief to strip, so the image's ownership is STATED rather than removed — and a
+            // location still owns the room's structure there even though the brief path keeps the place's name.
+            var scopes = StepPromptElementPlan.StatedOwnershipScopesFor(slotKind, binding.ActorKey);
             if (scopes.Count == 0)
             {
                 continue;
@@ -458,9 +464,38 @@ public abstract class NaturalLanguageSceneImagePromptBuilder : ISceneImageLLMPro
         IReadOnlyList<Character>? characters = null,
         SceneImageBeat? selectedBeat = null,
         string? pov = null)
+        => BuildMessages(
+            session,
+            fullTurn,
+            scenarioState,
+            settings,
+            resolvedPolicy,
+            scenarioState.CurrentPhase,
+            excerptOverride,
+            refineInstruction,
+            characters,
+            selectedBeat,
+            pov);
+
+    /// <summary>
+    /// B-170 T-S2-42 / DATA-MODEL 9.3: the full-turn composition with the explicitness phase supplied by the
+    /// engine-neutral <c>ISceneImageNarrativeContext</c> port.
+    /// </summary>
+    public (string SystemPrompt, string UserPrompt) BuildMessages(
+        RolePlaySession session,
+        FullTurnContext fullTurn,
+        AdaptiveScenarioState scenarioState,
+        SceneImageStudioSettings settings,
+        ImageContentPolicy resolvedPolicy,
+        NarrativePhase explicitnessPhase,
+        string? excerptOverride,
+        string? refineInstruction,
+        IReadOnlyList<Character>? characters = null,
+        SceneImageBeat? selectedBeat = null,
+        string? pov = null)
     {
         var selected = fullTurn.SelectedInteraction;
-        var baseUser = BuildUserPrompt(session, selected, scenarioState, settings, resolvedPolicy, scenarioState.CurrentPhase, excerptOverride, refineInstruction, characters, selectedBeat, pov);
+        var baseUser = BuildUserPrompt(session, selected, scenarioState, settings, resolvedPolicy, explicitnessPhase, excerptOverride, refineInstruction, characters, selectedBeat, pov);
 
         var turnContext = BuildFullTurnContextBlock(fullTurn, selected);
         if (!string.IsNullOrWhiteSpace(turnContext))
@@ -643,7 +678,8 @@ public abstract class NaturalLanguageSceneImagePromptBuilder : ISceneImageLLMPro
         sb.AppendLine(projection is { IsOmniscient: false }
             ? "PRODUCTION POV: a participant standing in the scene — that person IS the camera and is never in the picture."
             : $"PRODUCTION POV: {pov}");
-        sb.AppendLine(projection.ToPromptText());
+        sb.AppendLine(projection.ToPromptText(
+            CanonicalCharacterAppearance.GenderByProfileKey(projection, characters)));
         sb.AppendLine($"IMAGE SETTINGS: style={settings.Style}; size={settings.ImageSize}; aspect={settings.AspectRatio}; policy={policy}");
         sb.AppendLine($"EXPLICITNESS: {SceneImageExplicitnessWording.Directive(settings.Explicitness)}");
         if (!string.IsNullOrWhiteSpace(refineInstruction))

@@ -60,4 +60,13 @@ public sealed record ResolvedImageModel(
     /// this list so identity stays closest to the subject.
     /// </para>
     /// </summary>
-    IReadOnlyList<ResolvedSceneLora>? SceneLoras = null);
+    IReadOnlyList<ResolvedSceneLora>? SceneLoras = null,
+
+    /// <summary>
+    /// The registered model's DISPLAY NAME — the label the operator picked in Model Manager, e.g.
+    /// "Qwen-Image-2.1 Noct Q Uncensored (Local ComfyUI)" — as opposed to <see cref="ModelIdentifier"/>, the checkpoint
+    /// file the render actually loaded. Carried for provenance that a person reads (an image's model tag, a log line),
+    /// never for a graph: nothing in the render decides anything by it. Null only when the model was resolved without a
+    /// registered row, which the pinned-by-id path cannot do.
+    /// </summary>
+    string? DisplayName = null);

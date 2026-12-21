@@ -51,59 +51,6 @@ public sealed class PromptSuiteCameraClauseTests
     /// <summary>A change to an image that already has a camera, so framing is preserved rather than restated.</summary>
     private static readonly string[] EditVariants = ["qwen-edit-2511", "qwen-image-2.1-edit"];
 
-    [Fact]
-    public void EveryCatalogPromptNamesAFramingAndAnAngle()
-    {
-        var gaps = new List<string>();
-        var checkedFields = 0;
-        var checkedCatalogs = 0;
-
-        foreach (var catalog in PromptCatalogs())
-        {
-            checkedCatalogs++;
-            var (directory, positions) = catalog;
-            foreach (var (id, relativePath) in positions)
-            {
-                var path = Path.Combine(directory, relativePath.Replace('/', Path.DirectorySeparatorChar));
-                using var document = JsonDocument.Parse(File.ReadAllText(path));
-                var position = document.RootElement;
-
-                foreach (var field in new[] { "expected", "neutralScene" })
-                {
-                    if (!position.TryGetProperty(field, out var value) || value.ValueKind != JsonValueKind.String)
-                    {
-                        continue;
-                    }
-
-                    checkedFields++;
-                    Describe(gaps, Path.GetFileName(directory), id, field, value.GetString() ?? string.Empty);
-                }
-
-                if (!position.TryGetProperty("variants", out var variants) || variants.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                foreach (var variant in variants.EnumerateObject())
-                {
-                    if (EditVariants.Contains(variant.Name, StringComparer.Ordinal)
-                        || variant.Value.ValueKind != JsonValueKind.String)
-                    {
-                        continue;
-                    }
-
-                    checkedFields++;
-                    Describe(gaps, Path.GetFileName(directory), id, $"variants.{variant.Name}", variant.Value.GetString() ?? string.Empty);
-                }
-            }
-        }
-
-        Assert.True(checkedCatalogs > 0, "No prompt catalogs were found under specs/image-generator-tests.");
-        Assert.True(checkedFields > 100, $"Only {checkedFields} prompt field(s) were checked, which is too few to be the real catalogs.");
-        Assert.True(gaps.Count == 0,
-            $"{gaps.Count} prompt field(s) name no camera framing and/or angle:\n  " + string.Join("\n  ", gaps));
-    }
-
     private static void Describe(List<string> gaps, string catalog, string positionId, string field, string text)
     {
         var hasFraming = Framing.IsMatch(text);

@@ -1,0 +1,49 @@
+﻿Test run for D:\src\DreamGenClone\DreamGenClone.Tests\bin\Debug\net9.0\DreamGenClone.Tests.dll (.NETCoreApp,Version=v9.0)
+A total of 1 test files matched the specified pattern.
+dotnet : [xUnit.net 00:00:27.43]     DreamGenClone.Tests.RolePlay.Drama.Orchestration.DramaStepOrchestratorTests.PlaySt
+ep_ExtractionWithOneInvalidFact_CommitsTheRestAndJournalsTheDiscard [FAIL]
+At line:1 char:129
++ ... ew($false); dotnet test DreamGenClone.Tests --no-build --no-restore - ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([xUnit.net 00:0...eDiscard [FAIL]:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[xUnit.net 00:00:27.44]     DreamGenClone.Tests.RolePlay.Drama.Content.ApproachSalienceTests.ApproachBeat_OutranksTheCo
+uplesRoutine_WhileApart_AndStopsCompetingOnceTogether [FAIL]
+  Failed DreamGenClone.Tests.RolePlay.Drama.Orchestration.DramaStepOrchestratorTests.PlayStep_ExtractionWithOneInvalidFact_CommitsTheRestAndJournalsTheDiscard [3 s]
+  Error Message:
+   Assert.Single() Failure: The collection contained 2 items
+Collection: [{"index":1,"agentId":"becky","factTypeId":"saw","reason":"facts[1].args.a of fact type \u0027saw\u0027 (source: prose extraction) must be a string; got a boolean (true). DATA-MODEL 6.3 allows a string or decimal fact argument only. facts[1].args.a of fact type \u0027saw\u0027 (source: prose extraction) is required."}, {"index":null,"agentId":"becky","factTypeId":"saw","reason":"fact type \u0027saw\u0027 for agent \u0027becky\u0027 was discarded: the quoted evidence \u0022She holds his gaze\u0022 does not appear in the reader-visible Public text (source: prose extraction; prose-claim grounding; a position\u0027s discarded \u003Cpublic\u003E is not evidence)."}]
+  Stack Trace:
+     at DreamGenClone.Tests.RolePlay.Drama.Orchestration.DramaStepOrchestratorTests.PlayStep_ExtractionWithOneInvalidFact_CommitsTheRestAndJournalsTheDiscard() in D:\src\DreamGenClone\DreamGenClone.Tests\RolePlay\Drama\Orchestration\DramaStepOrchestratorTests.cs:line 93
+   at DreamGenClone.Tests.RolePlay.Drama.Orchestration.DramaStepOrchestratorTests.PlayStep_ExtractionWithOneInvalidFact_CommitsTheRestAndJournalsTheDiscard() in D:\src\DreamGenClone\DreamGenClone.Tests\RolePlay\Drama\Orchestration\DramaStepOrchestratorTests.cs:line 113
+--- End of stack trace from previous location ---
+  Failed DreamGenClone.Tests.RolePlay.Drama.Content.ApproachSalienceTests.ApproachBeat_OutranksTheCouplesRoutine_WhileApart_AndStopsCompetingOnceTogether [20 s]
+  Error Message:
+   Assert.Contains() Failure: Filter not matched in collection
+Collection: [Fact { FactId = f1:1, FactTypeId = prologue-aspect, Args = System.Collections.Generic.SortedDictionary`2[System.String,System.Object], Provenance = Prose, Channel = Public, Truth = True, ClockMinute = 19, StepIndex = 1, IsMilestone = False, PlannedCheckId = , EvidenceSpan = the room they are staying in }, Fact { FactId = f1:2, FactTypeId = prologue-aspect, Args = System.Collections.Generic.SortedDictionary`2[System.String,System.Object], Provenance = Prose, Channel = Public, Truth = True, ClockMinute = 19, StepIndex = 1, IsMilestone = False, PlannedCheckId = , EvidenceSpan = the room they are staying in }, Fact { FactId = f1:3, FactTypeId = prologue-aspect, Args = System.Collections.Generic.SortedDictionary`2[System.String,System.Object], Provenance = Prose, Channel = Public, Truth = True, ClockMinute = 19, StepIndex = 1, IsMilestone = False, PlannedCheckId = , EvidenceSpan = the room they are staying in }, Fact { FactId = f1:4, FactTypeId = prologue-aspect, Args = System.Collections.Generic.SortedDictionary`2[System.String,System.Object], Provenance = Prose, Channel = Public, Truth = True, ClockMinute = 19, StepIndex = 1, IsMilestone = False, PlannedCheckId = , EvidenceSpan = the room they are staying in }]
+  Stack Trace:
+     at DreamGenClone.Tests.RolePlay.Drama.Content.ApproachSalienceTests.ApproachBeat_OutranksTheCouplesRoutine_WhileApart_AndStopsCompetingOnceTogether() in D:\src\DreamGenClone\DreamGenClone.Tests\RolePlay\Drama\Content\ApproachSalienceTests.cs:line 43
+   at DreamGenClone.Tests.RolePlay.Drama.Content.ApproachSalienceTests.ApproachBeat_OutranksTheCouplesRoutine_WhileApart_AndStopsCompetingOnceTogether() in D:\src\DreamGenClone\DreamGenClone.Tests\RolePlay\Drama\Content\ApproachSalienceTests.cs:line 107
+--- End of stack trace from previous location ---
+[xUnit.net 00:01:04.65]     DreamGenClone.Tests.RolePlay.Drama.Content.BeatChangesTheWorldTests.FirstStep_ProseOriginat
+edDisclosure_CommitsInsteadOfStoppingTheSession [FAIL]
+  Failed DreamGenClone.Tests.RolePlay.Drama.Content.BeatChangesTheWorldTests.FirstStep_ProseOriginatedDisclosure_CommitsInsteadOfStoppingTheSession [12 s]
+  Error Message:
+   Assert.Contains() Failure: Filter not matched in collection
+Collection: [Fact { FactId = f1:1, FactTypeId = prologue-aspect, Args = System.Collections.Generic.SortedDictionary`2[System.String,System.Object], Provenance = Prose, Channel = Public, Truth = True, ClockMinute = 19, StepIndex = 1, IsMilestone = False, PlannedCheckId = , EvidenceSpan = the room they are staying in }, Fact { FactId = f1:2, FactTypeId = prologue-aspect, Args = System.Collections.Generic.SortedDictionary`2[System.String,System.Object], Provenance = Prose, Channel = Public, Truth = True, ClockMinute = 19, StepIndex = 1, IsMilestone = False, PlannedCheckId = , EvidenceSpan = the room they are staying in }, Fact { FactId = f1:3, FactTypeId = prologue-aspect, Args = System.Collections.Generic.SortedDictionary`2[System.String,System.Object], Provenance = Prose, Channel = Public, Truth = True, ClockMinute = 19, StepIndex = 1, IsMilestone = False, PlannedCheckId = , EvidenceSpan = the room they are staying in }, Fact { FactId = f1:4, FactTypeId = prologue-aspect, Args = System.Collections.Generic.SortedDictionary`2[System.String,System.Object], Provenance = Prose, Channel = Public, Truth = True, ClockMinute = 19, StepIndex = 1, IsMilestone = False, PlannedCheckId = , EvidenceSpan = the room they are staying in }, Fact { FactId = f2:1, FactTypeId = stepped-out, Args = System.Collections.Generic.SortedDictionary`2[System.String,System.Object], Provenance = Engine, Channel = Public, Truth = True, ClockMinute = 39, StepIndex = 2, IsMilestone = False, PlannedCheckId = , EvidenceSpan =  }]
+  Stack Trace:
+     at DreamGenClone.Tests.RolePlay.Drama.Content.BeatChangesTheWorldTests.FirstStep_ProseOriginatedDisclosure_CommitsInsteadOfStoppingTheSession() in D:\src\DreamGenClone\DreamGenClone.Tests\RolePlay\Drama\Content\BeatChangesTheWorldTests.cs:line 388
+   at DreamGenClone.Tests.RolePlay.Drama.Content.BeatChangesTheWorldTests.FirstStep_ProseOriginatedDisclosure_CommitsInsteadOfStoppingTheSession() in D:\src\DreamGenClone\DreamGenClone.Tests\RolePlay\Drama\Content\BeatChangesTheWorldTests.cs:line 388
+--- End of stack trace from previous location ---
+[xUnit.net 00:01:05.10]     DreamGenClone.Tests.RolePlay.Drama.Content.ConsequenceWiringTests.ThirtyBeatDrivenRun_Commi
+tsAFactOnAlmostEveryStep_AndReachesAnArcMilestone [FAIL]
+  Failed DreamGenClone.Tests.RolePlay.Drama.Content.ConsequenceWiringTests.ThirtyBeatDrivenRun_CommitsAFactOnAlmostEveryStep_AndReachesAnArcMilestone [42 s]
+  Error Message:
+   28/30 steps committed no fact: 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31
+  Stack Trace:
+     at DreamGenClone.Tests.RolePlay.Drama.Content.ConsequenceWiringTests.ThirtyBeatDrivenRun_CommitsAFactOnAlmostEveryStep_AndReachesAnArcMilestone() in D:\src\DreamGenClone\DreamGenClone.Tests\RolePlay\Drama\Content\ConsequenceWiringTests.cs:line 336
+   at DreamGenClone.Tests.RolePlay.Drama.Content.ConsequenceWiringTests.ThirtyBeatDrivenRun_CommitsAFactOnAlmostEveryStep_AndReachesAnArcMilestone() in D:\src\DreamGenClone\DreamGenClone.Tests\RolePlay\Drama\Content\ConsequenceWiringTests.cs:line 356
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     4, Passed:  1028, Skipped:     0, Total:  1032, Duration: 2 m 48 s - DreamGenClone.Tests.dll (net9.0)

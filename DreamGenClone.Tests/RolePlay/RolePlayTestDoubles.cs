@@ -380,4 +380,158 @@ internal static class RolePlayTestFactory
         public Task SeedDefaultsAsync(CancellationToken cancellationToken = default)
             => Task.CompletedTask;
     }
+
+    /// <summary>
+    /// Shared IRPThemeService test double returning a fixed theme dictionary. Promoted from
+    /// RolePlayContinuationNarrativeValidationTests so multiple test classes can reuse it.
+    /// </summary>
+    internal sealed class StubRpThemeService : IRPThemeService
+    {
+        private readonly Dictionary<string, RPTheme> _themes;
+
+        public StubRpThemeService(params RPTheme[] themes)
+        {
+            _themes = themes
+                .Where(x => !string.IsNullOrWhiteSpace(x.Id))
+                .ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase);
+        }
+
+        public Task<RPThemeProfile> SaveProfileAsync(RPThemeProfile profile, CancellationToken cancellationToken = default)
+            => Task.FromResult(profile);
+
+        public Task<IReadOnlyList<RPThemeProfile>> ListProfilesAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<RPThemeProfile>>([]);
+
+        public Task<RPThemeProfile?> GetProfileAsync(string id, CancellationToken cancellationToken = default)
+            => Task.FromResult<RPThemeProfile?>(null);
+
+        public Task<bool> DeleteProfileAsync(string id, CancellationToken cancellationToken = default)
+            => Task.FromResult(false);
+
+        public Task<RPTheme> SaveThemeAsync(RPTheme theme, CancellationToken cancellationToken = default)
+            => Task.FromResult(theme);
+
+        public Task<RPTheme> CloneThemeAsync(string sourceThemeId, string newThemeId, string newThemeLabel, CancellationToken cancellationToken = default)
+        {
+            var source = _themes.Values.First();
+            return Task.FromResult(new RPTheme
+            {
+                Id = newThemeId,
+                Label = newThemeLabel,
+                Description = source.Description,
+                Category = source.Category,
+                Weight = source.Weight,
+                IsEnabled = source.IsEnabled
+            });
+        }
+
+        public Task<IReadOnlyList<RPTheme>> ListThemesAsync(bool includeDisabled = false, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<RPTheme>>(_themes.Values.ToList());
+
+        public Task<IReadOnlyList<RPTheme>> ListThemesByProfileAsync(string profileId, bool includeDisabled = false, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<RPTheme>>(_themes.Values.ToList());
+
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<RPSemanticEventMapping>>> ResolveSemanticEventMappingsByProfileAsync(string profileId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<RPSemanticEventMapping>>>(new Dictionary<string, IReadOnlyList<RPSemanticEventMapping>>(StringComparer.OrdinalIgnoreCase));
+
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<RPSemanticStatMapping>>> ResolveSemanticStatMappingsByProfileAsync(string profileId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<RPSemanticStatMapping>>>(new Dictionary<string, IReadOnlyList<RPSemanticStatMapping>>(StringComparer.OrdinalIgnoreCase));
+
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<RPSemanticEventMapping>>> ResolveSemanticEventMappingsByThemeIdsAsync(IEnumerable<string> themeIds, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<RPSemanticEventMapping>>>(new Dictionary<string, IReadOnlyList<RPSemanticEventMapping>>(StringComparer.OrdinalIgnoreCase));
+
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<RPSemanticStatMapping>>> ResolveSemanticStatMappingsByThemeIdsAsync(IEnumerable<string> themeIds, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<RPSemanticStatMapping>>>(new Dictionary<string, IReadOnlyList<RPSemanticStatMapping>>(StringComparer.OrdinalIgnoreCase));
+
+        public Task<RPTheme?> GetThemeAsync(string id, CancellationToken cancellationToken = default)
+            => Task.FromResult(_themes.TryGetValue(id, out var theme) ? theme : null);
+
+        public Task<bool> DeleteThemeAsync(string id, CancellationToken cancellationToken = default)
+            => Task.FromResult(false);
+
+        public Task<RPThemeMachineDefinition> SaveMachineDefinitionAsync(RPThemeMachineDefinition definition, CancellationToken cancellationToken = default)
+            => Task.FromResult(definition);
+
+        public Task<IReadOnlyList<RPThemeMachineDefinition>> ListMachineDefinitionsAsync(string themeId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<RPThemeMachineDefinition>>([]);
+
+        public Task<RPThemeMachineDefinition?> GetMachineDefinitionAsync(string definitionId, CancellationToken cancellationToken = default)
+            => Task.FromResult<RPThemeMachineDefinition?>(null);
+
+        public Task ActivateMachineDefinitionAsync(string themeId, string machineKey, int version, string actorId, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task<MachineDefinitionValidationResult> ValidateMachineDefinitionAsync(string definitionId, CancellationToken cancellationToken = default)
+            => Task.FromResult(new MachineDefinitionValidationResult { IsValid = true });
+
+        public Task MigrateSessionMachineVersionAsync(string sessionId, string themeId, string machineKey, int targetVersion, string actorId, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task<RPThemeProfileThemeAssignment> SaveProfileAssignmentAsync(RPThemeProfileThemeAssignment assignment, CancellationToken cancellationToken = default)
+            => Task.FromResult(assignment);
+
+        public Task<IReadOnlyList<RPThemeProfileThemeAssignment>> ListProfileAssignmentsAsync(string profileId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<RPThemeProfileThemeAssignment>>([]);
+
+        public Task<bool> DeleteProfileAssignmentAsync(string assignmentId, CancellationToken cancellationToken = default)
+            => Task.FromResult(false);
+
+        public Task<RPFinishingMoveMatrixRow> SaveFinishingMoveMatrixRowAsync(RPFinishingMoveMatrixRow row, CancellationToken cancellationToken = default)
+            => Task.FromResult(row);
+
+        public Task<IReadOnlyList<RPFinishingMoveMatrixRow>> ListFinishingMoveMatrixRowsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<RPFinishingMoveMatrixRow>>([]);
+
+        public Task<bool> DeleteFinishingMoveMatrixRowAsync(string rowId, CancellationToken cancellationToken = default)
+            => Task.FromResult(false);
+
+        public Task<int> ImportFinishingMoveMatrixRowsFromJsonAsync(string json, bool replaceExisting = false, CancellationToken cancellationToken = default)
+            => Task.FromResult(0);
+
+        public Task<RPSteerPositionMatrixRow> SaveSteerPositionMatrixRowAsync(RPSteerPositionMatrixRow row, CancellationToken cancellationToken = default)
+            => Task.FromResult(row);
+
+        public Task<IReadOnlyList<RPSteerPositionMatrixRow>> ListSteerPositionMatrixRowsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<RPSteerPositionMatrixRow>>([]);
+
+        public Task<bool> DeleteSteerPositionMatrixRowAsync(string rowId, CancellationToken cancellationToken = default)
+            => Task.FromResult(false);
+
+        public Task<int> ImportSteerPositionMatrixRowsFromJsonAsync(string json, bool replaceExisting = false, CancellationToken cancellationToken = default)
+            => Task.FromResult(0);
+
+        public Task<IReadOnlyList<RPThemeImportResult>> ImportFromMarkdownAsync(IReadOnlyList<RPThemeImportFile> files, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<RPThemeImportResult>>([]);
+
+        public Task<IReadOnlyList<RPThemeImportResult>> SyncFromMarkdownDirectoryAsync(string directoryPath, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<RPThemeImportResult>>([]);
+
+        public Task TruncateRolePlayAndScenarioDataAsync(CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task<RPPosition> SavePositionAsync(RPPosition entry, CancellationToken cancellationToken = default) => Task.FromResult(entry);
+        public Task<IReadOnlyList<RPPosition>> ListPositionsAsync(bool includeDisabled = false, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RPPosition>>([]);
+        public Task<IReadOnlyList<RPPosition>> ListPositionsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RPPosition>>([]);
+        public Task<bool> DeletePositionAsync(string entryId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<RPFinishLocation> SaveFinishLocationAsync(RPFinishLocation entry, CancellationToken cancellationToken = default) => Task.FromResult(entry);
+        public Task<IReadOnlyList<RPFinishLocation>> ListFinishLocationsAsync(bool includeDisabled = false, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RPFinishLocation>>([]);
+        public Task<bool> DeleteFinishLocationAsync(string entryId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<RPFinishFacialType> SaveFinishFacialTypeAsync(RPFinishFacialType entry, CancellationToken cancellationToken = default) => Task.FromResult(entry);
+        public Task<IReadOnlyList<RPFinishFacialType>> ListFinishFacialTypesAsync(bool includeDisabled = false, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RPFinishFacialType>>([]);
+        public Task<bool> DeleteFinishFacialTypeAsync(string entryId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<RPFinishReceptivityLevel> SaveFinishReceptivityLevelAsync(RPFinishReceptivityLevel entry, CancellationToken cancellationToken = default) => Task.FromResult(entry);
+        public Task<IReadOnlyList<RPFinishReceptivityLevel>> ListFinishReceptivityLevelsAsync(bool includeDisabled = false, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RPFinishReceptivityLevel>>([]);
+        public Task<bool> DeleteFinishReceptivityLevelAsync(string entryId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<RPFinishHisControlLevel> SaveFinishHisControlLevelAsync(RPFinishHisControlLevel entry, CancellationToken cancellationToken = default) => Task.FromResult(entry);
+        public Task<IReadOnlyList<RPFinishHisControlLevel>> ListFinishHisControlLevelsAsync(bool includeDisabled = false, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RPFinishHisControlLevel>>([]);
+        public Task<bool> DeleteFinishHisControlLevelAsync(string entryId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<RPFinishTransitionAction> SaveFinishTransitionActionAsync(RPFinishTransitionAction entry, CancellationToken cancellationToken = default) => Task.FromResult(entry);
+        public Task<IReadOnlyList<RPFinishTransitionAction>> ListFinishTransitionActionsAsync(bool includeDisabled = false, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RPFinishTransitionAction>>([]);
+        public Task<bool> DeleteFinishTransitionActionAsync(string entryId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+    }
 }

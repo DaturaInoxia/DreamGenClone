@@ -1,0 +1,475 @@
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Catalog;
+
+public sealed class PayloadSchemaValidatorTests
+{
+    public static IEnumerable<object[]> ValidAndInvalidSamples()
+    {
+        yield return new object[]
+        {
+            CatalogKinds.DimensionDefinition,
+            """{"path":"need.intimacy","owner":"Agent","type":"Number","min":0,"max":100,"precision":2,"overflow":"Clamp","writableBy":["Effect","Drift"],"label":"Intimacy need","help":"How much the agent wants closeness.","example":"50"}""",
+            """{"path":"need.intimacy","owner":"Agent","type":"Number","min":100,"max":0,"precision":2,"overflow":"Clamp","writableBy":["Effect"],"label":"Intimacy need","help":"How much the agent wants closeness.","example":"50"}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.FactType,
+            """{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true}],"effects":["set('need.intimacy', 50)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Who kissed whom."}""",
+            """{"category":"LoadBearing","observability":"Observable","args":[],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"hint"}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.Storylet,
+            """{"initiator":{"role":"wife"},"intention":{"predicate":"agent('wife').need.intimacy > 50","strength":"0.8"},"roles":[{"name":"wife","eligibility":"true","renders":true,"order":0}],"preconditions":"true","interest":"recent.tension","tags":["agenda:test"],"checks":[],"effects":[],"contract":{"mustInclude":[],"mustNot":[],"stopCondition":"stop","covertActions":[]},"tempo":"tempo.1","duration":{"min":10,"max":30},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":3},"cooldown":{"minutes":5,"scope":"Storylet"},"milestones":[],"closesBasins":[]}""",
+            """{"initiator":{"role":"wife"},"roles":[],"preconditions":"true","interest":"1","tags":[],"checks":[],"effects":[],"contract":{"mustInclude":[],"mustNot":[],"stopCondition":"s","covertActions":[]},"tempo":"t","duration":{"min":10,"max":30},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":2},"cooldown":{"steps":1,"scope":"Binding"},"milestones":[]}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.ArcRecognizer,
+            """{"roles":[{"name":"a","eligibility":"true"}],"milestones":[],"basins":[{"id":"b1","label":"Ending one","ending":"end.1","predicate":"true","closingTags":[]},{"id":"b2","label":"Ending two","ending":"end.2","predicate":"true","closingTags":[]}],"unnamedBasin":{"label":"Other","closingTags":[]}}""",
+            """{"roles":[],"milestones":[],"basins":[{"id":"b1","label":"x","ending":"e","predicate":"true","closingTags":[]}],"unnamedBasin":{"label":"Other","closingTags":[]}}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.ReasonDefinition,
+            // 2026-11-23: `crossingSupport` is retired with the field (no runtime read it). It is not part of the valid
+            // sample any more; the invalid sample now fails on an EMPTY required string instead.
+            """{"subjectRole":"wife","entry":"agent('self').need.intimacy > 50","exit":"agent('self').need.intimacy < 30","progress":[]}""",
+            """{"subjectRole":"","entry":"true","exit":"true","progress":[]}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.DriftRule,
+            """{"owner":"Agent","applies":"true","perHour":["add('need.intimacy', -1)"]}""",
+            """{"owner":"Agent","applies":"true"}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.BoundaryRule,
+            """{"scope":"Global","kind":"Tag","tags":["blood"]}""",
+            """{"scope":"Global","kind":"Tag"}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.IntensityRung,
+            """{"rung":1,"label":"Warm","directives":{"scene":"s","prose":"p","voice":"v","tone":"t","focus":"f","heat":"h"},"rulesOfThumb":["r"],"avoid":[],"imageNarrativePhase":"Explicit","speechExplicitnessCeiling":1}""",
+            """{"rung":0,"label":"Warm","directives":{"scene":"s","prose":"p","voice":"v","tone":"t","focus":"f","heat":"h"},"rulesOfThumb":[],"avoid":[],"imageNarrativePhase":"Explicit","speechExplicitnessCeiling":1}""",
+        };
+        yield return new object[]
+        {
+            // D-437 (Â§0 ruling 1): every rung states its explicit-dialogue ceiling; an out-of-range ceiling is a load failure.
+            CatalogKinds.IntensityRung,
+            """{"rung":2,"label":"Warm","directives":{"scene":"s","prose":"p","voice":"v","tone":"t","focus":"f","heat":"h"},"rulesOfThumb":[],"avoid":[],"imageNarrativePhase":"Explicit","speechExplicitnessCeiling":0}""",
+            """{"rung":2,"label":"Warm","directives":{"scene":"s","prose":"p","voice":"v","tone":"t","focus":"f","heat":"h"},"rulesOfThumb":[],"avoid":[],"imageNarrativePhase":"Explicit","speechExplicitnessCeiling":4}""",
+        };
+        yield return new object[]
+        {
+            // STEP 10 (TIME-AND-OCCASIONS Â§3.2): a timeframe also declares what one chapter of play is and how many the
+            // span holds, so the valid shape carries `chapterUnit` and `days`; the invalid one keeps a zero span.
+            CatalogKinds.TimeframeProfile,
+            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":240,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2,"memory":{"fullRecentBeats":1,"excerptOlderBeats":4,"excerptSentences":2,"excerptMaxChars":400}},"chapterUnit":"night","days":1}""",
+            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":0,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2,"memory":{"fullRecentBeats":1,"excerptOlderBeats":4,"excerptSentences":2,"excerptMaxChars":400}},"chapterUnit":"night","days":1}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.TempoBounds,
+            """{"mode":"Scene","wordTarget":{"min":50,"max":200}}""",
+            """{"mode":"Nonsense","wordTarget":{"min":50,"max":200}}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.VerifierPolicy,
+            """{"maxRepairs":2,"perClass":{"Crossing":"RejectStep","Disclosure":"RejectStep","Perception":"RejectStep","Commitment":"RejectStep","Presence":"RejectStep","Style":"AcceptWithDeviation","Tempo":"AcceptWithDeviation","Format":"AcceptWithDeviation","Leak":"RejectStep","Boundary":"RejectStep","WardrobeContinuity":"RejectStep"},"deterministic":{"wordBandTolerancePercent":10,"absentNameCheck":true,"covertLeakCheck":true}}""",
+            """{"maxRepairs":2,"perClass":{"Crossing":"RejectStep","Disclosure":"RejectStep","Perception":"RejectStep","Commitment":"RejectStep","Presence":"RejectStep","Style":"AcceptWithDeviation","Tempo":"AcceptWithDeviation","Format":"AcceptWithDeviation","Leak":"RejectStep"},"deterministic":{"wordBandTolerancePercent":10,"absentNameCheck":true,"covertLeakCheck":true}}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.TendencyBundle,
+            """{"tagWeights":[{"tag":"agenda:test","weight":1.5}],"recognizers":["rec.1"],"scenarioDistinction":"note"}""",
+            """{"tagWeights":[{"tag":"","weight":1.5}],"recognizers":[]}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.EngineSettings,
+            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[{"role":"DramaRender","temperature":0.7,"topP":0.9,"maxTokens":2048,"thinking":"on"}],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true,"exposureRisk":{"wifeWillingness":{"weights":{"disposition.exhibitionism":25,"sex.libido":20,"affect.arousal":20,"affect.thrill":15,"disposition.receptivity":10,"disposition.boundaryFirmness":-10},"tierThresholds":{"freed":20,"bare":45,"undressed":70}},"stateBonus":{"maxTiers":1,"threshold":65,"weights":{"affect.arousal":40,"affect.thrill":35,"need.climax":25}},"husbandCaution":{"watchfulFloor":40,"nearWatchfulCap":2,"nearObliviousCap":3,"believedFarCap":3,"unknownCap":2},"otherMan":{"weights":{"disposition.assertiveness":15,"drive.pursuit":15,"disposition.discretion":-15},"maxTierDelta":1},"hardCeilings":{"visibleBystanderCap":0,"walkInUnlockedCap":0,"highTrafficCap":0,"nearbyPeopleCap":0}},"advanceResponse":{"bands":[{"band":1,"acceptFloor":0.55,"compromiseFloor":0.35,"deferFloor":0.20},{"band":2,"acceptFloor":0.65,"compromiseFloor":0.45,"deferFloor":0.30}]}}""",
+            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":1.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true,"exposureRisk":{"wifeWillingness":{"weights":{"disposition.exhibitionism":25,"sex.libido":20,"affect.arousal":20,"affect.thrill":15,"disposition.receptivity":10,"disposition.boundaryFirmness":-10},"tierThresholds":{"freed":20,"bare":45,"undressed":70}},"stateBonus":{"maxTiers":1,"threshold":65,"weights":{"affect.arousal":40,"affect.thrill":35,"need.climax":25}},"husbandCaution":{"watchfulFloor":40,"nearWatchfulCap":2,"nearObliviousCap":3,"believedFarCap":3,"unknownCap":2},"otherMan":{"weights":{"disposition.assertiveness":15,"drive.pursuit":15,"disposition.discretion":-15},"maxTierDelta":1},"hardCeilings":{"visibleBystanderCap":0,"walkInUnlockedCap":0,"highTrafficCap":0,"nearbyPeopleCap":0}}}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.WritingStyle,
+            """{"directives":["Use vivid prose"],"perspective":"third","tense":"past","avoid":["clichÃ©s"]}""",
+            """{"directives":["x"],"perspective":"","tense":"past","avoid":[]}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.RoleDefinition,
+            """{"roleId":"wife","agendaTags":["agenda:a"],"transgressionAgendaTags":["agenda:b"],"presetLayers":["Personality"],"dimensionRanges":[{"path":"need.intimacy","min":0,"max":80}]}""",
+            """{"roleId":"wife","agendaTags":[],"transgressionAgendaTags":[],"presetLayers":[],"dimensionRanges":[{"path":"need.intimacy","min":90,"max":80}]}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.CharacterPreset,
+            """{"layer":"Personality","roles":["wife"],"ranges":[{"path":"need.intimacy","min":0,"max":80}]}""",
+            """{"layer":"Personality","roles":["wife"],"ranges":[{"path":"need.intimacy","min":90,"max":80}]}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.CharacterDefinition,
+            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"adoration":"Praise","husbandReference":"None"}}""",
+            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft"}""",
+        };
+        yield return new object[]
+        {
+            // D-437 (Â§0 ruling 11): optional weighted speech options; an authored list may not be empty and every
+            // option's profile and positive weight are validated.
+            CatalogKinds.CharacterDefinition,
+            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"adoration":"Praise","husbandReference":"None"},"speechOptions":[{"profile":{"vocalMin":1,"vocalMax":4,"explicitMin":1,"explicitMax":2,"adoration":"Praise","husbandReference":"None"},"weight":0.5}]}""",
+            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"adoration":"Praise","husbandReference":"None"},"speechOptions":[{"profile":{"vocalMin":1,"vocalMax":4,"explicitMin":1,"explicitMax":2,"adoration":"Praise","husbandReference":"None"},"weight":0}]}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.OriginType,
+            """{"ranges":{"access":{"min":0,"max":10},"familiarity":{"min":0,"max":10},"stakes":{"min":0,"max":10}},"discoveryChannels":["party"],"impliedRelations":[],"backstoryFacts":[]}""",
+            """{"ranges":{"access":{"min":10,"max":0},"familiarity":{"min":0,"max":10},"stakes":{"min":0,"max":10}},"discoveryChannels":[],"impliedRelations":[],"backstoryFacts":[]}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.CompatibilityRule,
+            """{"applies":"true","effects":[{"dimension":"attraction","amount":"1"}]}""",
+            """{"applies":"true","effects":[{"dimension":"attraction"}]}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.GenesisRule,
+            """{"ruleKind":"NeedSeed","target":"need.intimacy","value":"0.7"}""",
+            """{"ruleKind":"NeedSeed","target":"need.intimacy"}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.Vocabulary,
+            """{"listId":"sexual-tags","entries":[{"key":"k","label":"L","description":"D"}]}""",
+            """{"listId":"sexual-tags","entries":[{"key":"","label":"L","description":"D"}]}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.ScenarioSetup,
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""",
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","cast":[],"pairs":[],"couples":[],"locations":[{"id":"l1","label":"Room","privacy":150,"adjacent":[]}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.PacingBudget,
+            """{"mode":"Normal","targetBeats":{"min":4,"max":8},"stagesPerBeat":{"min":2,"max":3},"density":"Scene","wordScale":1.0}""",
+            """{"mode":"Normal","targetBeats":{"min":9,"max":8},"stagesPerBeat":{"min":2,"max":3},"density":"Scene","wordScale":1.0}""",
+        };
+    }
+
+    [Fact]
+    public void ScenarioSetup_WithoutASettingAnchor_IsANamedSchemaFailure()
+    {
+        // A5-02: the anchor is what keeps "the party has just begun" in every prompt after the prologue. It is required:
+        // there is no default and no derivation from another field, so the validator must name it.
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("Field='settingAnchor'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("is required", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WithABlankSettingAnchor_IsANamedSchemaFailure()
+    {
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"  ","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("Field='settingAnchor'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("non-empty", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FactType_WithoutObservability_IsANamedSchemaFailure()
+    {
+        // ARCHITECTURE-V2 section 14 (amended 2026-11-10): every fact type declares whether it names an event prose can
+        // show (Observable) or a reading of a scene (Interpretive). There is no default - the enum's zero value is
+        // Observable, which would let an unclassified interpretive type reject a step - so the validator names the field.
+        const string json =
+            """{"category":"LoadBearing","outcomeClass":"Perception","args":[],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"The husband gives the wife focused attention."}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.FactType, "husband-attentive", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("Field='observability'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("is required", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Interpretive", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FactType_WithAnUnknownObservability_IsANamedSchemaFailure()
+    {
+        const string json =
+            """{"category":"LoadBearing","observability":"Sometimes","outcomeClass":"Perception","args":[],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"hint"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.FactType, "husband-attentive", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("observability", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WithALocationMissingAnAffordance_IsANamedSchemaFailure()
+    {
+        // S2 (SCENE-FRAMING DESIGN E.1(a)): a missing affordance is a load error, never a default. A place with no
+        // surfaces cannot host a body, and a defaulted undress limit is a place the brief silently mis-reads.
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[],"pairs":[],"couples":[],"locations":[{"id":"hallway","label":"Hallway","privacy":10,"adjacent":[],"description":"Narrow.","surfaces":["wall"],"facilities":[],"sound":"carries","walkIn":true,"opportunity":"brief"}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("locations[0].undressLimit", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("is required", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WithAnUnknownAffordanceValue_IsANamedSchemaFailure()
+    {
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[],"pairs":[],"couples":[],"locations":[{"id":"hallway","label":"Hallway","privacy":10,"adjacent":[],"description":"Narrow.","surfaces":["wall","ceiling"],"undressLimit":"partial","facilities":[],"sound":"carries","walkIn":true,"opportunity":"brief"}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("locations[0].surfaces[1]", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("ceiling", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WithNoEnvironments_IsANamedSchemaFailure()
+    {
+        // S2 (SCENE-FRAMING DESIGN E.1(b)): every scene happens in an environment, and the frame does not invent one.
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("Field='environments'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WhoseDefaultEnvironmentIsNotLast_IsANamedSchemaFailure()
+    {
+        // The engine picks the FIRST matching environment, so the always-matching default must be the LAST declaration;
+        // a default in the middle would shadow every environment after it.
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"},{"id":"asleep","label":"Asleep","traffic":"none","discretion":"critical","opportunity":"open","when":"world.clock.hour >= 2"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("defaultEnvironmentId", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("LAST", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-151 (2026-12-01): a setup's relationships, marriages and start presence are about its OWN cast, so a row that
+    /// names an agent the setup does not cast can never be read. This used to pass here and fail much later inside
+    /// genesis (GEN-011) with raw ids and no section - the operator had removed a cast row and could not tell what was
+    /// still pointing at him. The message names every offending field so the setup is fixed in one pass.
+    /// </summary>
+    [Fact]
+    public void ScenarioSetup_ThatNamesAnUncastAgent_IsANamedSchemaFailureListingEveryField()
+    {
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"ken","characterDefinitionId":"char.ken","role":"husband","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[{"a":"becky","b":"ken","originTypeId":null,"statedFacts":[]},{"a":"becky","b":"sam","originTypeId":null,"statedFacts":[]}],"couples":[{"a":"becky","b":"ken","marriage":{"options":[{"presetId":"marriage.warm","weight":1}]},"stated":null}],"locations":[],"startPresence":[{"agentId":"becky","locationId":"hallway"},{"agentId":"sam","locationId":"living-room"}],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("Field='pairs[1].b'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("not in the cast", ex.Message, StringComparison.Ordinal);
+        // Every stale row is named, not only the first: a setup with two leftovers is fixed in one pass.
+        Assert.Contains("startPresence[1].agentId='sam'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WhoseRelationshipsAllNameCastMembers_IsValid()
+    {
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"ken","characterDefinitionId":"char.ken","role":"husband","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[{"a":"becky","b":"ken","originTypeId":null,"statedFacts":[]}],"couples":[{"a":"becky","b":"ken","marriage":{"options":[{"presetId":"marriage.warm","weight":1}]},"stated":null}],"locations":[],"startPresence":[{"agentId":"becky","locationId":"hallway"},{"agentId":"ken","locationId":"hallway"}],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var payload = Assert.IsType<ScenarioSetup>(
+            PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal(2, payload.Cast.Count);
+        Assert.Single(payload.Pairs);
+    }
+
+    /// <summary>
+    /// D-034/D-045 (2026-11-28): the engine settings must SAY whether the close goes through the same extractor as the
+    /// scene. A payload that omits it is not a defaults question, it is a configuration error with a named message - the
+    /// programme's rule is that a missing config fails loudly, never silently.
+    /// </summary>
+    [Fact]
+    public void EngineSettings_MissingCloseExtraction_FailsWithANamedField()
+    {
+        const string payload = """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"}}""";
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine", payload));
+
+        Assert.Contains("closeExtraction", error.Message, StringComparison.Ordinal);
+    }
+    [Fact]
+    public void Timeframe_MissingHistoryWindowMemory_FailsCfg002NamingTheEntryAndField()
+    {
+        // D-501: every timeframe must author historyWindow.memory; a legacy/third-party payload without it is refused by
+        // name rather than defaulted in code.
+        const string json =
+            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":240,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2},"chapterUnit":"night","days":1}""";
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.TimeframeProfile, "timeframe.test", json));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("Kind='TimeframeProfile'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("EntryId='timeframe.test'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Field='historyWindow.memory'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Timeframe_MissingAMemoryField_FailsCfg002NamingThatField_EvenWhenZeroIsLegal()
+    {
+        // excerptOlderBeats may legally be 0, so a missing field cannot be distinguished from a valid 0 by the typed
+        // record: the raw presence check names it as a configuration failure.
+        const string json =
+            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":240,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2,"memory":{"fullRecentBeats":1,"excerptSentences":2,"excerptMaxChars":400}},"chapterUnit":"night","days":1}""";
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.TimeframeProfile, "timeframe.test", json));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("Field='historyWindow.memory.excerptOlderBeats'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Timeframe_InvalidMemoryTierValues_FailTheCatalogSchema()
+    {
+        static DramaConfigurationException Validate(string memory) => Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(
+                CatalogKinds.TimeframeProfile,
+                "timeframe.test",
+                """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":240,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2,"memory":"""
+                + memory
+                + """},"chapterUnit":"night","days":1}"""));
+
+        var fullZero = Validate("""{"fullRecentBeats":0,"excerptOlderBeats":4,"excerptSentences":2,"excerptMaxChars":400}""");
+        Assert.Equal("DRAMA-SEED-001", fullZero.Code);
+        Assert.Contains("historyWindow.memory.fullRecentBeats", fullZero.Message, StringComparison.Ordinal);
+
+        var negativeOlder = Validate("""{"fullRecentBeats":1,"excerptOlderBeats":-1,"excerptSentences":2,"excerptMaxChars":400}""");
+        Assert.Equal("DRAMA-SEED-001", negativeOlder.Code);
+        Assert.Contains("historyWindow.memory.excerptOlderBeats", negativeOlder.Message, StringComparison.Ordinal);
+
+        var sentencesZero = Validate("""{"fullRecentBeats":1,"excerptOlderBeats":4,"excerptSentences":0,"excerptMaxChars":400}""");
+        Assert.Equal("DRAMA-SEED-001", sentencesZero.Code);
+        Assert.Contains("historyWindow.memory.excerptSentences", sentencesZero.Message, StringComparison.Ordinal);
+
+        var charsZero = Validate("""{"fullRecentBeats":1,"excerptOlderBeats":4,"excerptSentences":2,"excerptMaxChars":0}""");
+        Assert.Equal("DRAMA-SEED-001", charsZero.Code);
+        Assert.Contains("historyWindow.memory.excerptMaxChars", charsZero.Message, StringComparison.Ordinal);
+
+        var tooManyFull = Validate("""{"fullRecentBeats":6,"excerptOlderBeats":4,"excerptSentences":2,"excerptMaxChars":400}""");
+        Assert.Equal("DRAMA-SEED-001", tooManyFull.Code);
+        Assert.Contains("historyWindow.memory.fullRecentBeats", tooManyFull.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidAndInvalidSamples))]
+    public void ValidPayload_PassesValidation(string kind, string validJson, string _)
+    {
+        var payload = PayloadSchemaValidator.Validate(kind, "test-entry", validJson);
+        Assert.NotNull(payload);
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidAndInvalidSamples))]
+    public void InvalidPayload_ThrowsSeedDiagnostic(string kind, string _, string invalidJson)
+    {
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(kind, "test-entry", invalidJson));
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains(kind, ex.Message);
+        Assert.Contains("test-entry", ex.Message);
+    }
+
+    [Fact]
+    public void CharacterDefinition_WithoutHusbandReference_IsANamedSchemaFailure()
+    {
+        const string json = """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"adoration":"Praise"}}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.CharacterDefinition, "test-entry", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("husbandReference", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CharacterDefinition_WithAnUnknownHusbandReference_IsANamedSchemaFailure()
+    {
+        const string json = """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"adoration":"Praise","husbandReference":"Dominate"}}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.CharacterDefinition, "test-entry", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("speechProfile.husbandReference", ex.Message, StringComparison.Ordinal);
+    }
+
+    // W7 Option A: interest is either a constant number (every non-ladder family) or a CEL expression. Both forms
+    // normalise to CEL source text at the payload layer, so the rest of the pipeline sees one shape.
+    private const string StoryletTemplate = """
+        {"initiator":{"role":"wife"},"intention":{"predicate":"agent(wife).need.intimacy > 0","strength":"agent(wife).need.intimacy"},"roles":[{"name":"wife","eligibility":"true","renders":true,"order":0}],"preconditions":"true","interest":__INTEREST__,"tags":["ladder"],"exposureTier":"none","publicContact":"open","checks":[],"effects":[],"contract":{"mustInclude":[],"mustNot":[],"stopCondition":"stop","covertActions":[]},"tempo":"tempo.steady","duration":{"min":10,"max":30},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":2},"cooldown":{"steps":1,"scope":"Storylet"},"milestones":[],"closesBasins":null}
+        """;
+
+    [Theory]
+    [InlineData("8", "8")]
+    [InlineData("\"8\"", "8")]
+    [InlineData("\"8 + (agent(wife).need.intimacy - 50) / 2\"", "8 + (agent(wife).need.intimacy - 50) / 2")]
+    public void StoryletInterest_AcceptsANumberOrACelExpression(string authored, string expected)
+    {
+        var payload = (Storylet)PayloadSchemaValidator.Validate(
+            CatalogKinds.Storylet, "test-entry", StoryletTemplate.Replace("__INTEREST__", authored));
+
+        Assert.Equal(expected, payload.Interest);
+    }
+
+    [Fact]
+    public void StoryletInterest_RejectsANonNumberNonStringValue()
+    {
+        var ex = Assert.Throws<DramaConfigurationException>(() => PayloadSchemaValidator.Validate(
+            CatalogKinds.Storylet, "test-entry", StoryletTemplate.Replace("__INTEREST__", "true")));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("interest", ex.Message);
+    }
+}

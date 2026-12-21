@@ -55,11 +55,17 @@ public static class SceneImagePromptContractValidator
     /// Characters whose appearance the prompt is allowed to describe in words (their appearance element was NOT
     /// supplied by a reference). A name is qualified by a reference OR by this description (D9).
     /// </param>
+    /// <param name="loraAnchoredNames">
+    /// Characters whose identity is supplied by a character LoRA this render applies. A LoRA is an identity anchor in
+    /// exactly the sense a reference image is — its trigger token names the person and its artifact carries the
+    /// identity — so a caption may use the name even though the appearance text was deliberately removed (D6/D9).
+    /// </param>
     public static IReadOnlyList<PromptContractViolation> Validate(
         string prompt,
         SceneImagePovProjection.Projection? projection,
         IReadOnlyList<ReferenceApplicationSelection>? bindings,
-        IReadOnlySet<string>? textDescribedNames = null)
+        IReadOnlySet<string>? textDescribedNames = null,
+        IReadOnlySet<string>? loraAnchoredNames = null)
     {
         ArgumentNullException.ThrowIfNull(prompt);
 
@@ -80,7 +86,9 @@ public static class SceneImagePromptContractValidator
             if (!Names(prompt, character.Name)) continue;
             var qualified = referencedKeys.Contains(character.ProfileKey)
                 || textDescribed.Contains(character.Name)
-                || textDescribed.Contains(character.ProfileKey);
+                || textDescribed.Contains(character.ProfileKey)
+                || (loraAnchoredNames?.Contains(character.Name) ?? false)
+                || (loraAnchoredNames?.Contains(character.ProfileKey) ?? false);
             if (!qualified)
             {
                 violations.Add(new PromptContractViolation(
@@ -129,20 +137,12 @@ public static class SceneImagePromptContractValidator
             }
         }
 
-        if (projection.SceneSuppliedByReference && projection.LocationType is { Length: > 0 } type)
-        {
-            // D5 — the KIND of place should still be named, or the caption reads as if the people float in nowhere.
-            // ADVISORY only: whether a paraphrase names the setting is a judgement about prose, and making it fatal
-            // turned a slightly loose caption into a failed compile (measured 2026-10-20).
-            if (!ContainsAnyWord(prompt, type))
-            {
-                violations.Add(new PromptContractViolation(
-                    "the setting's kind",
-                    null,
-                    $"The setting is supplied by a location reference, but the prompt never names it as {type}. Name "
-                    + "it only as that kind of place."));
-            }
-        }
+        // The setting's KIND is not checked here, and there is no longer such a value to check. A bound location plate
+        // owns the room's structure, but the place's NAME is the brief's own PLACE fact, which the compiler is told to
+        // use — so a "kind" derived from the plate's label was a second, lossy copy of a recorded fact (it turned
+        // "Husband and Wife Trailer - bedroom" into "Husband and Wife"). Its absence from a caption was advisory
+        // anyway, and its PRESENCE was unverifiable: nothing could tell whether the noun came from the brief or from
+        // the compiler's own worked example.
 
         return violations;
     }
@@ -727,10 +727,18 @@ public static class SceneImagePromptContractValidator
     /// Phrasings that state a crop. Deliberately about the EDGE of the picture — a body part that is hidden behind a
     /// bench is a recorded occlusion, not a frame exclusion, and reads differently.
     /// </summary>
+    /// <remarks>
+    /// A bare "edge of the frame/picture" is NOT a crop. The camera holder's visible body legitimately enters the
+    /// picture at the frame's bottom edge, and the projection tells the caption writer to say so; refusing that wording
+    /// rejected every holder-parts caption that used it, three corrective passes in a row (reported live 2026-11-06).
+    /// What is refused is a statement that a person or part is REMOVED by the picture's boundary.
+    /// </remarks>
     private static readonly Regex FrameExclusion = new(
         @"\b(?:not\s+visible\b|is\s+not\s+shown\b|are\s+not\s+shown\b|cuts?\s+off\b|cut\s+off\b|below\s+the\s+frame"
         + @"|above\s+the\s+frame|outside\s+the\s+(?:frame|picture)|out\s+of\s+(?:frame|shot)|off[-\s]?screen"
-        + @"|frame\s+line|edge\s+of\s+the\s+(?:frame|picture)|hidden\s+by\s+the\s+(?:frame|crop))\b",
+        + @"|frame\s+line|hidden\s+by\s+the\s+(?:frame|crop)"
+        + @"|cropp(?:ed|ing)\s+(?:at|by|to)\s+the\s+(?:frame|picture|image)"
+        + @"|(?:disappears|passes|extends|runs)\s+(?:past|beyond|off)\s+the\s+(?:edge\s+of\s+the\s+)?(?:frame|picture))\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>
@@ -803,7 +811,8 @@ public static class SceneImagePromptContractValidator
                     "The request states that this first-person frame SHOWS the camera holder's body ("
                     + Shorten(parts)
                     + "), but the caption never mentions it. State it INSIDE the caption, in the same paragraph as "
-                    + "the in-frame subject, as a second, separate person behind them — not as a sentence added at the end.",
+                    + "the in-frame subject, as the camera holder's own body at the lens — never as a second person in "
+                    + "the scene, and never as a sentence added at the end.",
                     Blocking: true)
             ];
         }
@@ -815,8 +824,9 @@ public static class SceneImagePromptContractValidator
                 null,
                 "The caption mentions the camera holder's body ("
                 + Shorten(parts)
-                + ") but never says it belongs to a SECOND PERSON: it reads as the pictured subject's own body. Write it "
-                + "as someone else's — \"a man stands behind her, his hands on her thighs\".",
+                + ") but never says it belongs to the CAMERA HOLDER: it reads as the pictured subject's own body. Write it "
+                + "as the camera holder's own body at the lens — \"the camera holder's hand enters at the bottom of the "
+                + "frame, his grip at the base of his cock\" — never as a second person standing in the scene.",
                 Blocking: true)
         ];
     }
@@ -871,7 +881,9 @@ public static class SceneImagePromptContractValidator
     /// legitimate re-phrasing ("his palms at her waist") would fail a compile over wording the operator never wrote. A
     /// bare list of body nouns is not enough on its own: "her bare back toward the lens" is the SUBJECT's body and passed
     /// that test, which is the exact failure being guarded. What makes the holder present is a body part attributed to
-    /// someone else ("his forearms", "a man's palms") or a second person stated outright ("a man behind her").
+    /// someone else ("his forearms", "a man's palms") or a second person stated outright ("a man behind her"). The
+    /// corrective message deliberately does NOT ask for a person behind the subject: the holder is the camera, and the
+    /// recorded position may put them in front (reported live 2026-11-06).
     /// </remarks>
     private static readonly Regex OtherBodyInFrame = new(
         @"\b(?:(?:his|their)\b[^.]{0,40}?\b(?:hands?|palms?|fingers?|arms?|forearms?|torso|chest|hips?|thighs?|"

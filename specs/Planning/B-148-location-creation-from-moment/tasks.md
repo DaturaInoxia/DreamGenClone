@@ -19,6 +19,16 @@ list is scoped to the matched location asset, and **Search all image assets** op
 `InAppImagePicker` in its asset-group / search / bindable mode. Tasks below that say "one link per
 moment" or "search across all location assets" are superseded by D13/D17, §6.4 and FR-B148-07a/08/14.
 
+**Revision 2026-11-07 (implemented, per operator):** **create-from-moment is confirm-first.**
+Clicking the button opens a chooser offering *Use an existing location*, *Add a location* and *Add a
+sub-location*; the derived parent/name/description are editable pre-fills and nothing is written
+until the footer's confirm button. The existing-node path opens `/locations/{id}?return=…` and
+creates nothing. New nodes are created with the operator's name/parent, the chosen node kind
+(`Location` / `SubSpace`), `scenarioLocationId: null`, and the place-only seed. This supersedes
+B148-021's "create immediately" wording. *Evidence:* `SceneMomentLocationCreationTests` (derivation
++ validation rules) and `SceneImageStudioUiContractTests`'s
+`ProductionStudio_LocationStage_CreateOpensAChooserAndWritesNothingUntilConfirmed`.
+
 ---
 
 ## 0. Verify before writing code (no code in this phase)
@@ -112,7 +122,8 @@ moment" or "search across all location assets" are superseded by D13/D17, §6.4 
   *File:* `DreamGenClone.Web/Application/RolePlay/` (new resolver, alongside the moment-enrichment
   contracts)
 - [ ] B148-017 Add the create-from-moment and bind services: create container
-  (`CreateAssetAsync` + place-only seed), write the group backdrop + the moment link on bind.
+  (`CreateLocationContainerAsync` with the place-only seed and the chosen node kind), write the group
+  backdrop + the moment link on bind.
   *File:* `DreamGenClone.Web/Application/RolePlay/` (new)
 - [ ] B148-018 [P] Add tests: prefill fills the declared slot; prefill refuses an undeclared slot;
   resolution prefix-matches / token-suggests / falls to ad-hoc; bind writes backdrop + link and is
@@ -132,8 +143,11 @@ moment" or "search across all location assets" are superseded by D13/D17, §6.4 
   images as cards (approved + named + checksummed selectable, via the domain gate; other cards
   disabled with reason + "Finish in Location Studio" link), and search-all / create / skip actions.
   *File:* `DreamGenClone.Web/Components/Pages/SceneImageStudio.razor` (or a new sibling component)
-- [ ] B148-021 Wire the create-from-moment handoff: `CreateAssetAsync` with place-only seed →
-  `/locations/{asset.Id}?return=<pov url>`; add the `?return=` back-link to `LocationStudio`.
+- [ ] B148-021 Wire the create-from-moment handoff as a **confirm-first chooser** (use an existing
+  location / add a location / add a sub-location, with derived editable defaults):
+  `CreateLocationContainerAsync` is called only on confirm, with the operator's name and parent and
+  the chosen node kind; the existing-node path opens `/locations/{id}?return=…` without writing; add
+  the `?return=` back-link to `LocationStudio`.
   *Files:* `DreamGenClone.Web/Components/Pages/SceneImageStudio.razor`,
   `DreamGenClone.Web/Components/Pages/LocationStudio.razor`
 - [ ] B148-022 Add the `WorldLocation` editor to the Scenario Editor's Setting/World section

@@ -1,0 +1,730 @@
+using DreamGenClone.Domain.RolePlay.Drama.Genesis;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+
+namespace DreamGenClone.Domain.RolePlay.Drama.Journal;
+
+/// <summary>
+/// POST-CROSSING (2026-12-09, `POST-CROSSING-PLAN` §1-§4): THE CROSSING IS A FACT BETWEEN TWO CHARACTERS, AND THE RELEASE
+/// IS THE PACING.
+/// <para>
+/// <b>What this class writes.</b> Three engine facts, all derived from what the step actually committed — never from prose
+/// alone and never from a counter:
+/// </para>
+/// <list type="number">
+/// <item><c>sexual-contact {a: wife, b: other, what}</c> — the granular record of the first genital contact (manual, oral
+/// or penetrative), from the step's own <c>intimacy-step</c> codes. Written whether or not the encounter goes on to a
+/// finish, which is what makes the interrupted case leave the pair crossed.</item>
+/// <item><c>crossed {a: wife, b: other}</c> — the model shift, at the same moment and for the same pair: they have been
+/// sexual, both know it, the seduction phase is over. PER PAIR, so the second man in the same session stays uncrossed
+/// until his own first contact. It is what the selector's utility shift and the actors' beats read; it gates nothing.</item>
+/// <item><c>unfinished {a: wife, b: other, scene}</c> — the encounter closed with a contact and no release. One per pair
+/// per scene.</item>
+/// </list>
+/// <para>
+/// <b>What it does not do.</b> No cooldown, no counter, no timer, no willingness score, no first/second/third-encounter
+/// pipeline: <c>crossed</c> changes the ACTORS (the courtship loses its pull, the direct and invitation beats gain it)
+/// and the release changes the STATS. A second encounter may start at any rung she is willing for.
+/// </para>
+/// <para>
+/// <b>Genesis.</b> The pack's two history sources (`om.old-flame`, `origin.her-ex`) mean the pair have already been to
+/// bed, so <see cref="GenesisFacts"/> seeds the same two facts for that ONE man — the documented "start already crossed"
+/// option — and leaves every other man in the cast uncrossed.
+/// </para>
+/// </summary>
+public static class PostCrossing
+{
+    /// <summary>The granular first-contact record.</summary>
+    public const string SexualContactFactType = "sexual-contact";
+
+    /// <summary>The per-pair model shift.</summary>
+    public const string CrossedFactType = "crossed";
+
+    /// <summary>The encounter ended before its release.</summary>
+    public const string UnfinishedFactType = "unfinished";
+
+    /// <summary>Where her guilt begins: a wife at or above this conscience carries the boundary.</summary>
+    public const decimal ConscienceBoundary = 40m;
+
+    /// <summary>Her arousal after a release she reached.</summary>
+    public const decimal ReleaseArousalHer = -30m;
+
+    /// <summary>Her arousal after a release she did not reach: frustration leaves it high.</summary>
+    public const decimal ReleaseArousalHerUnfinished = -15m;
+
+    /// <summary>The release's other stat moves, one table so the plan's §4 numbers live in one place.</summary>
+    public const decimal ReleaseThrillHer = 3m;
+    public const decimal ReleaseGuiltHer = 2m;
+    public const decimal ReleaseArousalHim = -40m;
+    public const decimal ReleaseTensionHim = -15m;
+    public const decimal ReleaseTensionHusband = 3m;
+    public const decimal ReleaseAttentivenessHusband = 2m;
+
+    /// <summary>
+    /// The contact a rung's code names, or null when the code is not a genital contact. The codes are the ladder's own
+    /// (D-089/D-122): <c>3a/3b/3c</c> a hand, <c>5a/5b/6a</c> a mouth, <c>6b</c> and up penetration. A gaze, a kiss, a
+    /// clothed touch, the bare-skin and grind rungs (including the naked grind <c>4c</c>) are NOT genital contact: the
+    /// plan's crossing line is a hand, a mouth or penetration.
+    /// </summary>
+    public static string? ContactOf(string? code)
+    {
+        return code switch
+        {
+            "3a" or "3b" or "3c" => ContactManual,
+            "5a" or "5b" or "6a" => ContactOral,
+            "6b" or "7a" or "7b" or "8a" or "8b" or "8c" or "8d" or "8e" or "8f" or "8g" => ContactPenetrative,
+            _ => null,
+        };
+    }
+
+    public const string ContactManual = "manual";
+    public const string ContactOral = "oral";
+    public const string ContactPenetrative = "penetrative";
+
+    /// <summary>How far a contact goes, so two rungs in one step keep the deepest. -1 for "not a contact".</summary>
+    public static int DepthOf(string? contact)
+        => contact switch
+        {
+            ContactManual => 0,
+            ContactOral => 1,
+            ContactPenetrative => 2,
+            _ => -1,
+        };
+
+    /// <summary>One pair's crossing written at commit: the granular contact and the model shift.</summary>
+    public sealed record CrossingWrite(
+        string WifeId,
+        string OtherId,
+        string Contact,
+        Fact ContactFact,
+        Fact CrossedFact)
+    {
+        public string Detail
+            => "crossing: " + WifeId + "|" + OtherId + ":what=" + Contact;
+    }
+
+    /// <summary>
+    /// THE WRITE POINT. For every other man in the state, if this step committed an <c>intimacy-step</c> at a genital
+    /// contact for the pair and the pair is not already crossed, write the contact and the crossing. Runs after the
+    /// step's effects and its perception pass, so a rung that did not verify (which writes no <c>intimacy-step</c>) does
+    /// not cross anybody, and a rung that DID land crosses even when the scene is interrupted on the next beat.
+    /// </summary>
+    public static IReadOnlyList<CrossingWrite> Apply(
+        DramaState state,
+        IReadOnlyList<Fact> newFacts,
+        int stepIndex,
+        int clockMinute,
+        Func<string> nextFactId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(newFacts);
+        ArgumentNullException.ThrowIfNull(nextFactId);
+
+        var wife = FindRole(state, DramaRoles.Wife);
+        if (wife is null)
+        {
+            return [];
+        }
+
+        var facts = new List<Fact>(state.Facts.Count + newFacts.Count);
+        facts.AddRange(state.Facts);
+        facts.AddRange(newFacts);
+
+        var writes = new List<CrossingWrite>();
+        foreach (var agent in state.Agents.Values)
+        {
+            if (!DramaRoles.IsOtherMan(agent.Role))
+            {
+                continue;
+            }
+
+            if (Exists(facts, CrossedFactType, wife, agent.AgentId))
+            {
+                continue;
+            }
+
+            var contact = DeepestContactThisStep(newFacts, wife, agent.AgentId);
+            if (contact is null)
+            {
+                continue;
+            }
+
+            var contactFact = Fact(
+                nextFactId(),
+                SexualContactFactType,
+                new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["a"] = wife,
+                    ["b"] = agent.AgentId,
+                    ["what"] = contact,
+                },
+                clockMinute,
+                stepIndex);
+            var crossedFact = Fact(
+                nextFactId(),
+                CrossedFactType,
+                new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["a"] = wife,
+                    ["b"] = agent.AgentId,
+                },
+                clockMinute,
+                stepIndex);
+
+            writes.Add(new CrossingWrite(wife, agent.AgentId, contact, contactFact, crossedFact));
+        }
+
+        return writes;
+    }
+
+    /// <summary>The deepest contact this step's own <c>intimacy-step</c> facts name for the pair, or null.</summary>
+    private static string? DeepestContactThisStep(IReadOnlyList<Fact> newFacts, string wifeId, string otherId)
+    {
+        string? deepest = null;
+        var depth = -1;
+        foreach (var fact in newFacts)
+        {
+            if (!string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal)
+                || !DyadHistory.Names(fact, wifeId, otherId))
+            {
+                continue;
+            }
+
+            if (!fact.Args.TryGetValue("code", out var value) || value is not string code)
+            {
+                continue;
+            }
+
+            var contact = ContactOf(code);
+            if (contact is null)
+            {
+                continue;
+            }
+
+            if (DepthOf(contact) > depth)
+            {
+                depth = DepthOf(contact);
+                deepest = contact;
+            }
+        }
+
+        return deepest;
+    }
+
+    /// <summary>One stat move the release applies, named by role and dimension so the committer runs it through CEL.</summary>
+    public sealed record ReleaseMove(string Role, string Dimension, decimal Delta);
+
+    /// <summary>What one finish did to the actors: the stat moves and the journal line.</summary>
+    public sealed record ReleaseResult(string? WifeId, string? OtherId, IReadOnlyList<ReleaseMove> Moves, IReadOnlyList<string> Details);
+
+    /// <summary>The role bindings a release's CEL effects run under.</summary>
+    public static SortedDictionary<string, object> ReleaseBindings(string wifeId, string otherId, string? husbandId)
+    {
+        var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Wife] = wifeId,
+            [DramaRoles.Other] = otherId,
+        };
+        if (husbandId is not null)
+        {
+            bindings[DramaRoles.Husband] = husbandId;
+        }
+
+        return bindings;
+    }
+
+    /// <summary>The CEL effect source of one release move (<c>add(agent(wife).affect.arousal, -30)</c>).</summary>
+    public static string EffectSource(ReleaseMove move)
+    {
+        ArgumentNullException.ThrowIfNull(move);
+        var amount = move.Delta.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return "add(agent(" + move.Role + ")." + move.Dimension + ", " + amount + ")";
+    }
+
+    /// <summary>
+    /// THE RELEASE IS THE PACING (§4). When this step committed a <c>finish</c> for the wife and the other man, move the
+    /// actors' stats: her arousal down (less when she did not come — frustration leaves it high), her thrill up, her
+    /// guilt up when she carries the conscience boundary; his arousal and tension down; the husband's tension up when he
+    /// saw or nearly saw, and his attentiveness up when she was away. No cooldown and no counter is written: the stats
+    /// are the pacing.
+    /// <para>
+    /// It reads the step's own finish, the step's orgasm facts (a her-finish or a wife/orgasm fact means she came), the
+    /// watcher's facts since this encounter's <c>scene-open</c>, and the post-step locations for "she was away".
+    /// </para>
+    /// </summary>
+    public static ReleaseResult Release(
+        DramaState state,
+        IReadOnlyList<Fact> newFacts,
+        IReadOnlyDictionary<string, string?> locations,
+        int clockMinute)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(newFacts);
+        ArgumentNullException.ThrowIfNull(locations);
+
+        var wife = FindRole(state, DramaRoles.Wife);
+        var husband = FindRole(state, DramaRoles.Husband);
+        if (wife is null)
+        {
+            return new ReleaseResult(null, null, [], []);
+        }
+
+        // The OTHER MAN IS THE ONE THE FINISH NAMED, not "the first other man in the cast": a party casts Dean and Sam,
+        // and a finish with Sam must move Sam's stats, not Dean's. Her ending writes a: wife (b: other); his writes
+        // a: other (b: wife). A finish-in-act act is the same record.
+        string? other = null;
+        var herFinish = false;
+        var hisFinish = false;
+        foreach (var fact in newFacts)
+        {
+            if (!string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
+                || FinishTerminal.IsInAct(fact)
+                || !TryPair(fact, out var a, out var b))
+            {
+                // D-372 (2026-12-14, session a83efe65 step 10): HER in-act climax is a record, not the encounter's
+                // terminal finish (Ruling A / D-364). It must not run the release: draining her arousal and his made
+                // every ascending act and finish.him ineligible on the next beat, and the open encounter fell through
+                // to world beats. Only a terminal finish releases.
+                continue;
+            }
+
+            if (string.Equals(a, wife, StringComparison.Ordinal) && IsOtherMan(state, b))
+            {
+                other ??= b;
+                herFinish = other == b;
+            }
+            else if (string.Equals(b, wife, StringComparison.Ordinal) && IsOtherMan(state, a))
+            {
+                other ??= a;
+                hisFinish = other == a;
+            }
+        }
+
+        if (other is null || (!herFinish && !hisFinish))
+        {
+            return new ReleaseResult(null, null, [], []);
+        }
+
+        // She CAME when this step is her own finish, when the prose recorded her orgasm this step, or when an earlier
+        // beat of the SAME encounter had already finished her — a her-finish in the same scene is still this encounter's
+        // release, and her frustration term must not charge her twice for it.
+        var thisScene = newFacts
+            .Where(fact => FinishOf(fact, other, wife) || FinishOf(fact, wife, other))
+            .Select(SceneArg)
+            .FirstOrDefault(scene => scene is not null);
+        var came = herFinish
+            || newFacts.Any(fact => IsOrgasmOf(fact, wife))
+            || state.Facts.Any(fact => IsOrgasmOf(fact, wife) && SameSceneAsThisFinish(fact, newFacts))
+            || (thisScene is { } sceneNumber
+                && state.Facts.Any(fact => FinishOf(fact, wife, other) && SceneArg(fact) == sceneNumber));
+
+        var moves = new List<ReleaseMove>
+        {
+            new(DramaRoles.Wife, "affect.arousal", came ? ReleaseArousalHer : ReleaseArousalHerUnfinished),
+            new(DramaRoles.Wife, "affect.thrill", ReleaseThrillHer),
+        };
+
+        if (state.Agents.TryGetValue(wife, out var wifeAgent)
+            && Dim(wifeAgent, "disposition.conscience") >= ConscienceBoundary)
+        {
+            moves.Add(new ReleaseMove(DramaRoles.Wife, "affect.guilt", ReleaseGuiltHer));
+        }
+
+        moves.Add(new ReleaseMove(DramaRoles.Other, "affect.arousal", ReleaseArousalHim));
+        moves.Add(new ReleaseMove(DramaRoles.Other, "affect.tension", ReleaseTensionHim));
+
+        if (husband is not null)
+        {
+            if (HusbandSawThisEncounter(state.Facts, newFacts, husband, wife, other))
+            {
+                moves.Add(new ReleaseMove(DramaRoles.Husband, "affect.tension", ReleaseTensionHusband));
+            }
+
+            if (WasAway(locations, wife, husband))
+            {
+                moves.Add(new ReleaseMove(DramaRoles.Husband, "disposition.attentiveness", ReleaseAttentivenessHusband));
+            }
+        }
+
+        var detail = $"release: {wife}|{other}:came={came.ToString().ToLowerInvariant()}";
+        return new ReleaseResult(wife, other, moves, [detail]);
+    }
+
+    /// <summary>One pair's "interrupted before the release" write.</summary>
+    public sealed record UnfinishedWrite(string WifeId, string OtherId, int Scene, Fact Fact)
+    {
+        public string Detail => "unfinished: " + WifeId + "|" + OtherId + ":scene=" + Scene;
+    }
+
+    /// <summary>
+    /// AN ENCOUNTER INTERRUPTED BEFORE THE RELEASE (§2, §4). Runs AFTER the scene boundary: for every pair whose scene
+    /// closed on this step, if the pair had crossed and the scene holds no finish for them, write one <c>unfinished</c>
+    /// for that scene. The fact is what lets the beats name the thing left undone; it does not gate anything.
+    /// </summary>
+    public static IReadOnlyList<UnfinishedWrite> MarkUnfinished(
+        DramaState state,
+        IReadOnlyList<Fact> newFacts,
+        int stepIndex,
+        int clockMinute,
+        Func<string> nextFactId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(newFacts);
+        ArgumentNullException.ThrowIfNull(nextFactId);
+
+        var wife = FindRole(state, DramaRoles.Wife);
+        if (wife is null)
+        {
+            return [];
+        }
+
+        var all = new List<Fact>(state.Facts.Count + newFacts.Count);
+        all.AddRange(state.Facts);
+        all.AddRange(newFacts);
+
+        var writes = new List<UnfinishedWrite>();
+        foreach (var agent in state.Agents.Values)
+        {
+            if (!DramaRoles.IsOtherMan(agent.Role))
+            {
+                continue;
+            }
+
+            foreach (var close in newFacts)
+            {
+                if (!string.Equals(close.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal)
+                    || !TryPair(close, out var a, out var b)
+                    || !IsPair(a, b, wife, agent.AgentId)
+                    || SceneOf(close) is not { } scene)
+                {
+                    continue;
+                }
+
+                if (all.Any(fact => string.Equals(fact.FactTypeId, UnfinishedFactType, StringComparison.Ordinal)
+                                    && DyadHistory.Names(fact, wife, agent.AgentId)
+                                    && SceneArg(fact) == scene)
+                    || all.Any(fact => string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
+                                       && DyadHistory.Names(fact, wife, agent.AgentId)
+                                       && SceneArg(fact) == scene))
+                {
+                    continue;
+                }
+
+                // THE ACT MUST BELONG TO THIS SCENE, AND IT MUST BE A GENITAL ONE. A genesis history seeds
+                // `sexual-contact` at step 0 (the dyad has been to bed before tonight), and a pair that has crossed is
+                // written no second `sexual-contact`; so the "was there an encounter here" reading is the scene's own
+                // genital `intimacy-step` (3x/5x/6a/6b+), at or after THIS scene's open. A gaze, a kiss or a clothed
+                // touch in a scene does not make a closed scene an interrupted encounter (night `55779a03`).
+                var sceneOpen = all.FirstOrDefault(fact =>
+                    string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal)
+                    && DyadHistory.Names(fact, wife, agent.AgentId)
+                    && SceneArg(fact) == scene);
+                if (sceneOpen is null)
+                {
+                    continue;
+                }
+
+                if (!all.Any(fact =>
+                        string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal)
+                        && DyadHistory.Names(fact, wife, agent.AgentId)
+                        && fact.Args.TryGetValue("code", out var code)
+                        && code is string codeText
+                        && ContactOf(codeText) is not null
+                        && fact.StepIndex >= sceneOpen.StepIndex))
+                {
+                    continue;
+                }
+
+                var fact = Fact(
+                    nextFactId(),
+                    UnfinishedFactType,
+                    new SortedDictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["a"] = wife,
+                        ["b"] = agent.AgentId,
+                        ["scene"] = (decimal)scene,
+                    },
+                    clockMinute,
+                    stepIndex);
+                writes.Add(new UnfinishedWrite(wife, agent.AgentId, scene, fact));
+            }
+        }
+
+        return writes;
+    }
+
+    /// <summary>
+    /// THE GENESIS "ALREADY CROSSED" OPTION (§5): the pack's two history sources mean the pair have been to bed before
+    /// tonight, so the same two facts are seeded for that one man. The trigger is the documented history rule
+    /// (<see cref="DyadHistory.ImpliesHistory"/>), read per dyad, so a second man in the same cast stays uncrossed — her
+    /// willingness is true, her crossing with him is not. Deterministic ids name the ordered pair, so a replay rebuilds
+    /// them exactly.
+    /// </summary>
+    public static IReadOnlyList<Fact> GenesisFacts(GenesisSeed seed)
+    {
+        ArgumentNullException.ThrowIfNull(seed);
+
+        var agents = new SortedDictionary<string, AgentSeed>(StringComparer.Ordinal);
+        foreach (var agent in seed.Agents)
+        {
+            agents[agent.AgentId] = agent;
+        }
+
+        var facts = new List<Fact>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var dyad in seed.Dyads)
+        {
+            if (!agents.TryGetValue(dyad.A, out var first) || !agents.TryGetValue(dyad.B, out var second))
+            {
+                continue;
+            }
+
+            var wife = string.Equals(first.Role, DramaRoles.Wife, StringComparison.Ordinal) ? first
+                : string.Equals(second.Role, DramaRoles.Wife, StringComparison.Ordinal) ? second
+                : null;
+            var other = DramaRoles.IsOtherMan(first.Role) ? first
+                : DramaRoles.IsOtherMan(second.Role) ? second
+                : null;
+            if (wife is null || other is null || !DyadHistory.ImpliesHistory(dyad, other))
+            {
+                continue;
+            }
+
+            var key = GenesisCollections.OrderedKey(wife.AgentId, other.AgentId);
+            if (!seen.Add(key))
+            {
+                continue;
+            }
+
+            facts.Add(Fact(
+                $"genesis:sexual-contact:{key}",
+                SexualContactFactType,
+                new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["a"] = wife.AgentId,
+                    ["b"] = other.AgentId,
+                    ["what"] = ContactPenetrative,
+                },
+                clockMinute: 0,
+                stepIndex: 0));
+            facts.Add(Fact(
+                $"genesis:crossed:{key}",
+                CrossedFactType,
+                new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["a"] = wife.AgentId,
+                    ["b"] = other.AgentId,
+                },
+                clockMinute: 0,
+                stepIndex: 0));
+        }
+
+        return facts;
+    }
+
+    /// <summary>True when the pair has crossed.</summary>
+    public static bool HasCrossed(IReadOnlyList<Fact> facts, string wifeId, string otherId)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        foreach (var fact in facts)
+        {
+            if (string.Equals(fact.FactTypeId, CrossedFactType, StringComparison.Ordinal)
+                && DyadHistory.Names(fact, wifeId, otherId))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The agent id in a role, or null when the cast has none (a fixture, a one-slot scenario).</summary>
+    public static string? AgentForRole(DramaState state, string role) => FindRole(state, role);
+
+    /// <summary>The first other man of the state, the release's own actor.</summary>
+    public static string? FirstOther(DramaState state) => FirstOtherMan(state);
+
+    private static bool FinishOf(Fact fact, string a, string b)
+        => string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
+            && TryPair(fact, out var first, out var second)
+            && string.Equals(first, a, StringComparison.Ordinal)
+            && string.Equals(second, b, StringComparison.Ordinal);
+
+    private static bool IsOrgasmOf(Fact fact, string agentId)
+        => (string.Equals(fact.FactTypeId, "wife-orgasm", StringComparison.Ordinal)
+            || string.Equals(fact.FactTypeId, "orgasm", StringComparison.Ordinal)
+            || string.Equals(fact.FactTypeId, "sexual-release", StringComparison.Ordinal))
+            && TryPair(fact, out var a, out var b)
+            && (string.Equals(a, agentId, StringComparison.Ordinal)
+                || string.Equals(b, agentId, StringComparison.Ordinal));
+
+    private static bool SameSceneAsThisFinish(Fact orgasm, IReadOnlyList<Fact> newFacts)
+    {
+        var scene = SceneArg(orgasm);
+        if (scene is null)
+        {
+            return false;
+        }
+
+        return newFacts.Any(fact => string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
+                                    && SceneArg(fact) == scene);
+    }
+
+    /// <summary>
+    /// The husband's "+3 tension if he saw or nearly saw". A concealed watcher records a <c>watch-response</c> on the step
+    /// he responds to, and a sighting records <c>watched</c>/<c>secret-voyeur-watch</c>; any of those naming him this step
+    /// is enough, as is one committed since this encounter's most recent <c>scene-open</c> (he watched it all).
+    /// </summary>
+    private static bool HusbandSawThisEncounter(
+        IReadOnlyList<Fact> stateFacts,
+        IReadOnlyList<Fact> newFacts,
+        string husbandId,
+        string wifeId,
+        string otherId)
+    {
+        if (newFacts.Any(fact => NamesHusbandSeeing(fact, husbandId)))
+        {
+            return true;
+        }
+
+        int? sceneOpenClock = null;
+        foreach (var fact in stateFacts)
+        {
+            if (!string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal)
+                || !DyadHistory.Names(fact, wifeId, otherId))
+            {
+                continue;
+            }
+
+            if (sceneOpenClock is null || fact.ClockMinute > sceneOpenClock)
+            {
+                sceneOpenClock = fact.ClockMinute;
+            }
+        }
+
+        return sceneOpenClock is { } opened
+               && stateFacts.Any(fact => fact.ClockMinute >= opened && NamesHusbandSeeing(fact, husbandId));
+    }
+
+    private static bool NamesHusbandSeeing(Fact fact, string husbandId)
+    {
+        var type = fact.FactTypeId;
+        if (!string.Equals(type, "watched", StringComparison.Ordinal)
+            && !string.Equals(type, "secret-voyeur-watch", StringComparison.Ordinal)
+            && !string.Equals(type, "watch-response", StringComparison.Ordinal)
+            && !string.Equals(type, "near-discovery", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return TryPair(fact, out var a, out var b)
+               && (string.Equals(a, husbandId, StringComparison.Ordinal) || string.Equals(b, husbandId, StringComparison.Ordinal));
+    }
+
+    private static bool WasAway(IReadOnlyDictionary<string, string?> locations, string wifeId, string husbandId)
+    {
+        if (!locations.TryGetValue(wifeId, out var wifePlace) || string.IsNullOrWhiteSpace(wifePlace))
+        {
+            return false;
+        }
+
+        if (!locations.TryGetValue(husbandId, out var husbandPlace) || string.IsNullOrWhiteSpace(husbandPlace))
+        {
+            return false;
+        }
+
+        return !string.Equals(wifePlace, husbandPlace, StringComparison.Ordinal);
+    }
+
+    private static bool TryPair(Fact fact, out string a, out string b)
+    {
+        a = string.Empty;
+        b = string.Empty;
+        if (!fact.Args.TryGetValue("a", out var first) || first is not string one
+            || !fact.Args.TryGetValue("b", out var second) || second is not string two)
+        {
+            return false;
+        }
+
+        a = one;
+        b = two;
+        return true;
+    }
+
+    private static bool IsPair(string a, string b, string wifeId, string otherId)
+        => (string.Equals(a, wifeId, StringComparison.Ordinal) && string.Equals(b, otherId, StringComparison.Ordinal))
+            || (string.Equals(a, otherId, StringComparison.Ordinal) && string.Equals(b, wifeId, StringComparison.Ordinal));
+
+    private static int? SceneOf(Fact fact)
+    {
+        if (!fact.Args.TryGetValue("scene", out var value))
+        {
+            return null;
+        }
+
+        return value switch
+        {
+            decimal d => (int)d,
+            int i => i,
+            double d => (int)d,
+            _ => null,
+        };
+    }
+
+    private static int? SceneArg(Fact fact) => SceneOf(fact);
+
+    private static decimal Dim(AgentRuntime agent, string dimension)
+        => agent.Dims.TryGetValue(dimension, out var value) ? value : 0m;
+
+    private static string? FindRole(DramaState state, string role)
+    {
+        foreach (var agent in state.Agents.Values)
+        {
+            if (string.Equals(agent.Role, role, StringComparison.Ordinal))
+            {
+                return agent.AgentId;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? FirstOtherMan(DramaState state)
+    {
+        foreach (var agent in state.Agents.Values)
+        {
+            if (DramaRoles.IsOtherMan(agent.Role))
+            {
+                return agent.AgentId;
+            }
+        }
+
+        return null;
+    }
+
+   /// <summary>True when the agent is one of the cast's other men.</summary>
+    private static bool IsOtherMan(DramaState state, string agentId)
+        => state.Agents.TryGetValue(agentId, out var agent) && DramaRoles.IsOtherMan(agent.Role);
+
+    private static bool Exists(IReadOnlyList<Fact> facts, string factType, string wifeId, string otherId)
+        => facts.Any(fact => string.Equals(fact.FactTypeId, factType, StringComparison.Ordinal)
+                             && DyadHistory.Names(fact, wifeId, otherId));
+
+    private static Fact Fact(
+        string id,
+        string factType,
+        SortedDictionary<string, object> args,
+        int clockMinute,
+        int stepIndex)
+        => new(
+            id,
+            factType,
+            args,
+            StateCommitter.Provenance,
+            FactChannels.Backstory,
+            true,
+            clockMinute,
+            stepIndex,
+            false,
+            null,
+            null);
+}

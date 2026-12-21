@@ -1,0 +1,22 @@
+{
+  "id": "trail-walk-three",
+  "title": "Trail - three walking single file",
+  "actors": "1M1F1M",
+  "closeup": false,
+  "userInput": "Trail - three walking single file",
+  "expected": "Vivid color photograph of two adult men and one adult woman, three separate people with clear space between them walking in single file, each a pace apart. The setting is a narrow dirt trail through a dense forest, with low ferns and leaf litter at the edges and trunks close on both sides. All three are wearing brightly colored hiking clothes in red, blue and yellow. All three are fully clothed. Medium wide shot at eye level from behind, three separate figures with clear space between them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of two adult men and one adult woman, three separate people with clear space between them walking in single file, each a pace apart. The setting is a narrow dirt trail through a dense forest, with low ferns and leaf litter at the edges and trunks close on both sides. All three are wearing brightly colored hiking clothes in red, blue and yellow. All three are fully clothed. Medium wide shot at eye level from behind, three separate figures with clear space between them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of two adult men and one adult woman, three separate people with clear space between them walking in single file, each a pace apart. The setting is a narrow dirt trail through a dense forest, with low ferns and leaf litter at the edges and trunks close on both sides. All three are wearing brightly colored hiking clothes in red, blue and yellow. All three are fully clothed. Medium wide shot at eye level from behind, three separate figures with clear space between them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63033,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

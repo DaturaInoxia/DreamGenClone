@@ -19,29 +19,11 @@ internal static class ScenePromptRemovalNotice
     {
         if (overrides is null || overrides.IsEmpty) return string.Empty;
 
-        var removedKeys = new HashSet<string>(
-            overrides.Fields
-                .Where(field => field.Removed && !string.IsNullOrWhiteSpace(field.ElementKey))
-                .Select(field => field.ElementKey.Trim()),
-            StringComparer.OrdinalIgnoreCase);
-
-        // A bound location takes over the WHOLE room, which is many payload elements. Naming each one would spend the
-        // notice repeating the room back to the model, so the complete signature is said once, in the room's own words.
-        var roomSupplied = RoomScopes.All(removedKeys.Contains);
-
         var elements = new List<string>();
         foreach (var field in overrides.Fields)
         {
             if (!field.Removed || string.IsNullOrWhiteSpace(field.ElementKey)) continue;
-            var key = field.ElementKey.Trim();
-            if (roomSupplied && RoomScopes.Contains(key))
-            {
-                const string room = "the room — its setting, surfaces, fixtures, objects and lighting";
-                if (!elements.Contains(room, StringComparer.OrdinalIgnoreCase)) elements.Add(room);
-                continue;
-            }
-
-            var description = Describe(key, characters);
+            var description = Describe(field.ElementKey.Trim(), characters);
             if (!elements.Contains(description, StringComparer.OrdinalIgnoreCase)) elements.Add(description);
         }
 
@@ -89,14 +71,12 @@ internal static class ScenePromptRemovalNotice
     }
 
     /// <summary>
-    /// Every payload element a bound location image takes over. Sourced from
-    /// <see cref="StepPromptElementPlan.LocationScopes"/> — the ONE owner of the room's complete signature — so the
-    /// notice and a binding's prompt-element removals can never describe two different rooms.
+    /// Each removed element is named on its own, by what the payload calls it. There is deliberately no grouped "the room
+    /// — its setting, surfaces, fixtures, objects and lighting" phrase: it was hard-coded from a scope set that excludes
+    /// ENVIRONMENT and LIGHTING (an operator decision), so the notice told the model the lighting had been removed while
+    /// the fact sheet was handing it a LIGHTING line, and it named the setting after the setting's own NAME had started
+    /// travelling as a fact. A phrase that is not derived from the scope set is a phrase that can lie.
     /// </summary>
-    private static readonly HashSet<string> RoomScopes = new(
-        StepPromptElementPlan.LocationScopes,
-        StringComparer.OrdinalIgnoreCase);
-
     private static readonly IReadOnlyDictionary<string, string> ElementDescriptions =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {

@@ -1,0 +1,22 @@
+{
+  "id": "shower-bench-alone",
+  "title": "Shower block - tying his boots",
+  "actors": "1M",
+  "closeup": false,
+  "userInput": "Shower block - tying his boots",
+  "expected": "Vivid color photograph of one adult man sitting on the wooden bench, bending to tie a boot. The setting is a campground shower block with tiled walls, a bench and a towel hook. He is wearing a bright red t-shirt, blue jeans and boots. He is fully clothed. Medium shot at eye level, the bench and tiled wall around him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man sitting on the wooden bench, bending to tie a boot. The setting is a campground shower block with tiled walls, a bench and a towel hook. He is wearing a bright red t-shirt, blue jeans and boots. He is fully clothed. Medium shot at eye level, the bench and tiled wall around him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man sitting on the wooden bench, bending to tie a boot. The setting is a campground shower block with tiled walls, a bench and a towel hook. He is wearing a bright red t-shirt, blue jeans and boots. He is fully clothed. Medium shot at eye level, the bench and tiled wall around him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63014,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

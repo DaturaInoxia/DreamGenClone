@@ -1,0 +1,47 @@
+@using System.Globalization
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+<input type="number"
+       step="any"
+       class="form-control form-control-sm"
+       min="@Field.Min"
+       max="@Field.Max"
+       value="@Model.GetNumberText(Path)"
+       @onchange="OnChanged" />
+@if (_error is not null)
+{
+    <div class="form-text text-danger">@_error</div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Path { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public DramaFieldDescriptor Field { get; set; } = null!;
+
+    private string? _error;
+
+    private void OnChanged(ChangeEventArgs args)
+    {
+        var text = args.Value?.ToString();
+        if (text is null || text.Trim().Length == 0)
+        {
+            _error = null;
+            Model.Clear(Path);
+            return;
+        }
+
+        if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var number))
+        {
+            _error = $"'{text}' is not a number.";
+            return;
+        }
+
+        _error = null;
+        Model.SetNumber(Path, number);
+    }
+}

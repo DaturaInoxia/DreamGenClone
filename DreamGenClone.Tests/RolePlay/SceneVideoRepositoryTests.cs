@@ -270,9 +270,40 @@ public sealed class SceneVideoRepositoryTests
         Assert.Null(stored.DriftMetricsJson);
     }
 
-    /// <summary>A schema-complete pending composition: the store requires a prompt and its settings blob.</summary>
-    private static SceneVideoRecord NewRecord() => new()
+    [Fact]
+    public async Task StagedUpdate_PersistsTheEdits_AndRefusesOnceTheRowIsClaimed()
     {
+        using var fixture = await Fixture.CreateAsync();
+        var record = NewRecord();
+        await fixture.Repository.InsertAsync(record);
+
+        var staged = await fixture.Repository.GetAsync(record.Id);
+        staged!.Title = "second pass";
+        staged.PromptSnapshot = "the edited document";
+        staged.PromptManuallyEdited = true;
+        staged.SettingsJson = """{"composer":{"shots":[]}}""";
+        staged.ReferencesJson = """[{"FileRelativePath":"a/b.png"}]""";
+        staged.Seed = 7;
+        staged.UpdatedUtc = DateTime.UtcNow;
+
+        Assert.True(await fixture.Repository.TryUpdateStagedAsync(staged));
+
+        var stored = await fixture.Repository.GetAsync(record.Id);
+        Assert.Equal("second pass", stored!.Title);
+        Assert.Equal("the edited document", stored.PromptSnapshot);
+        Assert.True(stored.PromptManuallyEdited);
+        Assert.Contains("composer", stored.SettingsJson, StringComparison.Ordinal);
+        Assert.Equal(7, stored.Seed);
+
+        // A claimed row is the render's input, so a late save must not land.
+        Assert.True(await fixture.Repository.TryClaimAsync(record.Id, DateTime.UtcNow));
+        stored.Title = "too late";
+        Assert.False(await fixture.Repository.TryUpdateStagedAsync(stored));
+        Assert.Equal("second pass", (await fixture.Repository.GetAsync(record.Id))!.Title);
+    }
+
+    /// <summary>A schema-complete pending composition: the store requires a prompt and its settings blob.</summary>
+    private static SceneVideoRecord NewRecord() => new()    {
         Id = Guid.NewGuid().ToString("N"),
         Title = string.Empty,
         Status = SceneVideoStatus.Pending,

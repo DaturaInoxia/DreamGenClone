@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using DreamGenClone.Application.RolePlay;
 using DreamGenClone.Domain.RolePlay;
 
 namespace DreamGenClone.Web.Application.RolePlay;
@@ -23,7 +24,8 @@ public sealed class SceneMomentEnrichmentParser
 
     public SceneMomentEnrichmentData Parse(
         string rawResponse,
-        SceneMomentEnrichmentSourceSnapshot snapshot)
+        SceneMomentEnrichmentSourceSnapshot snapshot,
+        IReadOnlyList<SceneImageWardrobeState>? wardrobeState = null)
     {
         Require(rawResponse, "Moment enrichment response");
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -94,6 +96,7 @@ public sealed class SceneMomentEnrichmentParser
             Require(item.ActionOrObservation, $"Character '{item.Name}' action or observation");
             Require(item.Sightline, $"Character '{item.Name}' sightline");
             Require(item.Clothing, $"Character '{item.Name}' clothing");
+            ValidateWardrobeContinuity(profile, item.Clothing, wardrobeState);
             var wardrobe = NormalizeWardrobe(item.Clothing, item.Name);
             Require(item.At.Anchor, $"Character '{item.Name}' at.anchor");
             Require(item.At.Posture, $"Character '{item.Name}' at.posture");
@@ -172,9 +175,107 @@ public sealed class SceneMomentEnrichmentParser
             JsonSerializer.Serialize(video, JsonOptions));
     }
 
-    private static void ValidateFrozenText(string value, string field)
+    /// <summary>
+    /// D-135 (2026-12-03): the enrichment's clothing text must not contradict the session's recorded wardrobe. The one
+    /// unambiguous contradiction is naming a TRACKED-REMOVED garment as if it were worn; the check is
+    /// deterministic and negation-guarded ("no panties", "barefoot" and the like are the RESULTING state the contract
+    /// asks for, not a claim the garment is on). A session with no recorded wardrobe is skipped entirely.
+    /// </summary>
+    private static void ValidateWardrobeContinuity(
+        SceneMomentEnrichmentParticipantSnapshot profile,
+        string clothing,
+        IReadOnlyList<SceneImageWardrobeState>? wardrobeState)
     {
-        var normalized = $" {value.Trim().ToLowerInvariant()} ";
+        if (wardrobeState is null || string.IsNullOrWhiteSpace(profile.CharacterId))
+        {
+            return;
+        }
+
+        var state = wardrobeState.FirstOrDefault(item =>
+            string.Equals(item.CharacterId, profile.CharacterId, StringComparison.Ordinal));
+        if (state is null || state.Articles.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var article in state.Articles)
+        {
+            if (!string.Equals(article.State, "Removed", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var name in new[] { article.Article, article.Garment })
+            {
+                if (string.IsNullOrWhiteSpace(name) || !NamesAffirmatively(clothing, name))
+                {
+                    continue;
+                }
+
+                throw new InvalidOperationException(
+                    $"Character '{profile.Name}' clothing describes '{name}' as worn, but the session's wardrobe records "
+                    + "it as Removed (D-135). Describe the resulting state of dress (nude, barefoot, an open shirt), never "
+                    + "a garment the character took off.");
+            }
+        }
+    }
+
+    private static readonly HashSet<string> NegationCues = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "no", "not", "without", "none", "bare", "barefoot", "nude", "naked", "off", "gone", "removed", "longer", "missing",
+    };
+
+    /// <summary>True when the text names <paramref name="phrase"/> with no negation cue in the five words before it.</summary>
+    private static bool NamesAffirmatively(string text, string phrase)
+    {
+        if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(phrase))
+        {
+            return false;
+        }
+
+        var tokens = Regex.Matches(text.ToLowerInvariant(), @"[a-z0-9'-]+")
+            .Select(match => match.Value)
+            .ToArray();
+        var needle = Regex.Split(phrase.Trim().ToLowerInvariant(), @"\s+");
+        for (var start = 0; start + needle.Length <= tokens.Length; start++)
+        {
+            var matches = true;
+            for (var i = 0; i < needle.Length; i++)
+            {
+                if (!string.Equals(tokens[start + i], needle[i], StringComparison.Ordinal))
+                {
+                    matches = false;
+                    break;
+                }
+            }
+
+            if (!matches)
+            {
+                continue;
+            }
+
+            var windowStart = Math.Max(0, start - 5);
+            var negated = false;
+            for (var i = windowStart; i < start; i++)
+            {
+                if (NegationCues.Contains(tokens[i]))
+                {
+                    negated = true;
+                    break;
+                }
+            }
+
+            if (!negated)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void ValidateFrozenText(string value, string field)
+    {        var normalized = $" {value.Trim().ToLowerInvariant()} ";
         if (SequentialStateMarkers.Any(marker => normalized.Contains(marker, StringComparison.Ordinal))
             || TemporalActionPhrase.IsMatch(value))
             throw new InvalidOperationException($"Moment enrichment {field} describes sequential before/after/then action instead of one frozen state.");

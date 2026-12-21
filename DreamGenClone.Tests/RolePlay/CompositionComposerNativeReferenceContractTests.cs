@@ -75,6 +75,50 @@ public sealed class CompositionComposerNativeReferenceContractTests
     }
 
     /// <summary>
+    /// The character LoRAs must reach the PROMPT GENERATOR as well as the render (B-166 D6). The generator derives the
+    /// appearance removal from those same selections; when the page handed them only to the render, the prompt described
+    /// a character whose identity the LoRA was about to supply — the operator's report "it has Becky's LoRA linked so it
+    /// should not have the textual description of the character" (2026-11-06).
+    /// </summary>
+    [Fact]
+    public void TheCharacterLorasAlsoReachThePromptGenerator()
+    {
+        var occurrences = Page.Split("CharacterLoras = _characterLoras").Length - 1;
+
+        Assert.True(
+            occurrences >= 2,
+            $"The composition page must hand its character LoRAs to the prompt generator as well as the render, but "
+            + $"'CharacterLoras = _characterLoras' appears {occurrences} time(s).");
+    }
+
+    /// <summary>
+    /// "Prompt sent to the model" is the exact text the render submits, so it is editable (reported 2026-11-06). An
+    /// edited value is passed through with <c>PromptIsFinal</c>, which stops the render appending the reference and
+    /// camera blocks a second time.
+    ///
+    /// <para>
+    /// It is editable through <c>CommittedTextInput</c>, not <c>value="@…" @oninput="…"</c>: the box is typed into while
+    /// a render is in flight, and the 2-second poll's renders used to write the server's older copy of the text back
+    /// into it — truncating the box and throwing the caret to the end mid-sentence (reported 2026-11-19). The binding it
+    /// draws is the override itself (<c>FinalPromptBoxText</c>), and the edit still flows into <c>_finalPromptText</c>,
+    /// which is what the render submits.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ThePromptSentToTheModelIsEditableAndOverridesTheBlocks()
+    {
+        // One-way and per-keystroke bindings are what lost the caret; committed text is what the box draws now.
+        Assert.DoesNotContain("value=\"@PromptAsSent\"", Page, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnFinalPromptInput", Page, StringComparison.Ordinal);
+        Assert.Contains("Live=\"@FinalPromptBoxText\"", Page, StringComparison.Ordinal);
+        Assert.Contains("LiveChanged=\"OnFinalPromptChanged\"", Page, StringComparison.Ordinal);
+        Assert.Contains("private void OnFinalPromptChanged(", Page, StringComparison.Ordinal);
+        Assert.Contains("_finalPromptText = text ?? string.Empty;", Page, StringComparison.Ordinal);
+        Assert.Contains("renderSettings.PromptIsFinal = finalPromptOverride", Page, StringComparison.Ordinal);
+        Assert.Contains("Prompt = promptToSend", Page, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The flag can no longer pick the mode on its own: with it off the page used to hardcode <c>PromptOnly</c>, which
     /// is what threw the bound face away.
     /// </summary>
@@ -87,6 +131,20 @@ public sealed class CompositionComposerNativeReferenceContractTests
             StringComparison.Ordinal);
         // And the graph route is still reachable - it is the first branch, not a leftover.
         Assert.Contains("? SceneImageRenderMode.IdentityControlled", Page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePromptInputInspectorMarksHowEachFieldReachesThePrompt()
+    {
+        // The operator asked to stop guessing which Prompt Input rows affect the prompt: every row carries one badge,
+        // the legend names what the badges mean, and a User Intent source says outright that the brief is not compiled.
+        Assert.Contains("StatusBadge(RowStatus(row, group))", Page, StringComparison.Ordinal);
+        Assert.Contains("IN PROMPT", Page, StringComparison.Ordinal);
+        Assert.Contains("VERBATIM", Page, StringComparison.Ordinal);
+        Assert.Contains("NOT SENT", Page, StringComparison.Ordinal);
+        Assert.Contains("NOT USED", Page, StringComparison.Ordinal);
+        Assert.Contains("Prompt source is User Intent", Page, StringComparison.Ordinal);
+        Assert.Contains("Only the concepts listed here are part of the image brief", Page, StringComparison.Ordinal);
     }
 
     private static string FindRepositoryRoot()

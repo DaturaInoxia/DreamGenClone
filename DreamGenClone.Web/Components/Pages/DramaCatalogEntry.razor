@@ -1,0 +1,120 @@
+@page "/drama/catalog/{Kind}/{EntryId}"
+@rendermode InteractiveServer
+
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@*
+    B-170 T-S2-53 / EDITORS-S2 section 2: one catalog entry in its editor. The five purpose-built kinds render their own
+    screens (T-S2-51/52); every other kind renders the descriptor-driven DramaEntryEditor. The route's new-entry form is
+    DramaEditorRoutes.NewFromTemplate (entry id "new" plus ?template=), so the document is deep-linkable exactly like an
+    existing entry. Nothing here displays a raw catalog id: the descriptor names the kind and the editors show titles.
+*@
+
+<PageTitle>@PageHeading</PageTitle>
+
+<div class="container-fluid py-3 drama-catalog-entry">
+    <div class="mb-3">
+        <a class="small" href="@BackLink">&larr; Back to the catalog</a>
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+    else if (_isNew && _templateEntryId is null)
+    {
+        <div class="alert alert-danger">
+            A new entry needs a template: open it from the catalog's "New from template" link.
+        </div>
+    }
+    else if (Kind == CatalogKinds.Storylet)
+    {
+        <StoryletEditor EntryId="@_editorEntryId" TemplateEntryId="@_templateEntryId" Scope="@Scope" />
+    }
+    else if (Kind == CatalogKinds.ArcRecognizer)
+    {
+        <ArcRecognizerEditor EntryId="@_editorEntryId" TemplateEntryId="@_templateEntryId" Scope="@Scope" />
+    }
+    else if (Kind == CatalogKinds.TendencyBundle)
+    {
+        <TendencyEditor EntryId="@_editorEntryId" TemplateEntryId="@_templateEntryId" Scope="@Scope" />
+    }
+    else if (Kind == CatalogKinds.CharacterPreset)
+    {
+        <PresetEditor EntryId="@_editorEntryId" TemplateEntryId="@_templateEntryId" Scope="@Scope" />
+    }
+    else if (Kind == CatalogKinds.CharacterDefinition)
+    {
+        <CharacterDefinitionEditor EntryId="@_editorEntryId" TemplateEntryId="@_templateEntryId" Scope="@Scope" />
+    }
+    else if (_descriptor is not null)
+    {
+        <DramaEntryEditor Kind="@_descriptor.Kind"
+                          EntryId="@_editorEntryId"
+                          TemplateEntryId="@_templateEntryId"
+                          Scope="@Scope" />
+    }
+</div>
+
+@code {
+    /// <summary>The catalog kind the entry belongs to.</summary>
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = null!;
+
+    /// <summary>The entry to edit, or <see cref="DramaEditorRoutes.NewEntrySegment"/> for a new entry from a template.</summary>
+    [Parameter, EditorRequired]
+    public string EntryId { get; set; } = null!;
+
+    /// <summary>The seeded template a new entry starts from (the page's <c>?template=</c> query).</summary>
+    [SupplyParameterFromQuery(Name = "template")]
+    public string? Template { get; set; }
+
+    /// <summary>
+    /// The catalog scope. The catalog page browses Global; a deep link from a picker or preview can state a scenario scope
+    /// (<c>Scenario:&lt;id&gt;</c>) and the editors resolve the entry there.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "scope")]
+    public string? ScopeQuery { get; set; }
+
+    private const string GlobalScope = "Global";
+
+    private string Scope => string.IsNullOrEmpty(ScopeQuery) ? GlobalScope : ScopeQuery;
+
+    private DramaKindDescriptor? _descriptor;
+    private string? _error;
+    private string? _editorEntryId;
+    private string? _templateEntryId;
+    private bool _isNew;
+
+    private string BackLink => DramaEditorRoutes.CatalogForKind(Kind);
+
+    private string PageHeading => _descriptor is null ? "Drama catalog entry" : _descriptor.DisplayName + " entry";
+
+    protected override void OnParametersSet()
+    {
+        _error = null;
+        _descriptor = null;
+        _editorEntryId = null;
+        _templateEntryId = null;
+        _isNew = string.Equals(EntryId, DramaEditorRoutes.NewEntrySegment, StringComparison.Ordinal);
+
+        if (!DramaKindDescriptors.TryGet(Kind, out var descriptor))
+        {
+            _error = $"Kind='{Kind}': no guided-editor descriptor is registered for this catalog kind.";
+            return;
+        }
+
+        _descriptor = descriptor;
+
+        if (_isNew)
+        {
+            _templateEntryId = Template;
+            return;
+        }
+
+        _editorEntryId = EntryId;
+    }
+}

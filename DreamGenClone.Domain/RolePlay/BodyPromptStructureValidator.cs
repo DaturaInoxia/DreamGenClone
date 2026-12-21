@@ -1,3 +1,5 @@
+using DreamGenClone.Domain.ModelManager;
+
 namespace DreamGenClone.Domain.RolePlay;
 
 /// <summary>Which family's rules a prompt is being validated against.</summary>
@@ -36,6 +38,16 @@ public static class BodyPromptStructureValidator
     /// <summary>The validated Pony ceiling (rule: the ENTIRE prompt under 800 characters / ~40 tags).</summary>
     public const int PonyMaxChars = 800;
 
+    /// <summary>
+    /// The ceiling for a model that reads plain natural language and accepts a long brief — Qwen-Image 2.1, FLUX, the
+    /// API models and Krea 2. It is the same 4000 characters the scene-image natural-language builder allows
+    /// (<c>NaturalLanguageSceneImagePromptBuilder.OutputPromptMaxChars</c>), so one family is not held to two budgets.
+    ///
+    /// Applying the SDXL 800 to these models refused a perfectly good 1332-character Qwen body prompt with
+    /// "The prompt is 1332 characters; the Sdxl ceiling is 800" (reported 2026-11-12, operator picking Qwen models).
+    /// </summary>
+    public const int NaturalLanguageMaxChars = 4000;
+
     /// <summary>The token codes, exposed so tests name defects rather than duplicating string literals.</summary>
     public const string EmptyPrompt = "empty-prompt";
     public const string EmptyJoin = "empty-join";
@@ -52,10 +64,27 @@ public static class BodyPromptStructureValidator
     private static readonly System.Text.RegularExpressions.Regex EmptyJoinPattern =
         new(@",\s*,", System.Text.RegularExpressions.RegexOptions.Compiled);
 
+    /// <summary>
+    /// The length cap for one prompt. The DIALECT decides the structural rules (the Pony negation rule is a property
+    /// of the tag dialect), but the CAP is a property of the MODEL: a natural-language model accepts a long brief
+    /// whatever dialect the assembler wrote it in. A caller that knows the model passes it here; one that does not
+    /// gets the dialect's own conservative cap.
+    /// </summary>
+    public static int CapFor(BodyPromptFamily family, SceneImageModelFamily modelFamily)
+        => modelFamily switch
+        {
+            SceneImageModelFamily.QwenImage21 => NaturalLanguageMaxChars,
+            SceneImageModelFamily.Flux => NaturalLanguageMaxChars,
+            SceneImageModelFamily.Api => NaturalLanguageMaxChars,
+            SceneImageModelFamily.Krea2 => NaturalLanguageMaxChars,
+            _ => family == BodyPromptFamily.Pony ? PonyMaxChars : SdxlMaxChars
+        };
+
     public static IReadOnlyList<BodyPromptFinding> Validate(
         string? prompt,
         BodyPromptFamily family,
-        IReadOnlyList<string>? forbiddenTokens = null)
+        IReadOnlyList<string>? forbiddenTokens = null,
+        int? maxChars = null)
     {
         var findings = new List<BodyPromptFinding>();
         var text = prompt ?? string.Empty;
@@ -80,7 +109,7 @@ public static class BodyPromptStructureValidator
                 + "nothing. Fix the composition rather than the punctuation."));
         }
 
-        var cap = family == BodyPromptFamily.Pony ? PonyMaxChars : SdxlMaxChars;
+        var cap = maxChars ?? (family == BodyPromptFamily.Pony ? PonyMaxChars : SdxlMaxChars);
         if (trimmed.Length > cap)
         {
             findings.Add(new BodyPromptFinding(
@@ -136,9 +165,10 @@ public static class BodyPromptStructureValidator
     public static void RequireValid(
         string? prompt,
         BodyPromptFamily family,
-        IReadOnlyList<string>? forbiddenTokens = null)
+        IReadOnlyList<string>? forbiddenTokens = null,
+        int? maxChars = null)
     {
-        var findings = Validate(prompt, family, forbiddenTokens);
+        var findings = Validate(prompt, family, forbiddenTokens, maxChars);
         if (findings.Count == 0)
         {
             return;

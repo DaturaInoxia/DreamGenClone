@@ -184,9 +184,11 @@ public sealed class SceneImagePromptContractValidatorTests
     }
 
     /// <summary>
-    /// The caption must attribute the holder's body to a SECOND person. Live failure 2026-10-25: the note said "hands on
-    /// Becky's thighs" and the caption wrote "hands clenching tightly around her thighs to steady herself" — her own
-    /// hands — and a sibling render drew no hands at all.
+    /// The caption must attribute the holder's body to the CAMERA HOLDER, not to the subject. Live failure 2026-10-25:
+    /// the note said "hands on Becky's thighs" and the caption wrote "hands clenching tightly around her thighs to steady
+    /// herself" — her own hands — and a sibling render drew no hands at all. The corrective wording deliberately does
+    /// NOT ask for a second person behind the subject: the holder is the camera, and the recorded position may put them
+    /// in front (reported live 2026-11-06).
     /// </summary>
     [Fact]
     public void ValidateCameraHolderBody_RefusesPartsAttributedToTheSubject()
@@ -199,7 +201,8 @@ public sealed class SceneImagePromptContractValidatorTests
             caption, "the camera holder's hands on Becky's thighs (clenching tightly)"));
 
         Assert.True(violation.Blocking);
-        Assert.Contains("SECOND PERSON", violation.Detail, StringComparison.Ordinal);
+        Assert.Contains("CAMERA HOLDER", violation.Detail, StringComparison.Ordinal);
+        Assert.Contains("never as a second person", violation.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -235,8 +238,18 @@ public sealed class SceneImagePromptContractValidatorTests
     [Theory]
     [InlineData("A close view from above in which her whole body lies across the frame, head low over the bench.")]
     [InlineData("Her back is to the lens and her face is turned away toward the tin wall.")]
+    // The camera holder's visible body legitimately enters the picture at the frame's bottom edge. The projection TELLS
+    // the caption writer to say so, so refusing this wording was a self-contradiction that failed every corrective pass
+    // (reported live 2026-11-06).
+    [InlineData("A first-person view in which his hand enters the picture at the bottom edge of the frame, in the near foreground.")]
     public void ValidateNoFrameExclusions_AcceptsWhatTheFrameContains(string caption)
         => Assert.Empty(SceneImagePromptContractValidator.ValidateNoFrameExclusions(caption));
+
+    [Theory]
+    [InlineData("Her head disappears past the edge of the frame, leaving her torso in view.")]
+    [InlineData("The framing is cropped at the frame so only her shoulders are shown.")]
+    public void ValidateNoFrameExclusions_RefusesAnEdgeThatRemovesAPerson(string caption)
+        => Assert.Single(SceneImagePromptContractValidator.ValidateNoFrameExclusions(caption));
 
     [Fact]
     public void ValidateThirdPerson_RefusesAFirstPersonShotDescription()
@@ -278,6 +291,24 @@ public sealed class SceneImagePromptContractValidatorTests
             "The person on the LEFT, Becky, kneels in the CENTER.",
             Projection(),
             bindings: [Binding("p-becky")]);
+
+        Assert.Empty(violations);
+    }
+
+    /// <summary>
+    /// A character LoRA is an identity anchor even though the appearance text was deliberately removed (B-166 D6/D9):
+    /// the trigger token names the person and the artifact carries their identity. The name check must not refuse a
+    /// name whose only anchor is the LoRA this render applies.
+    /// </summary>
+    [Fact]
+    public void Validate_AcceptsANameAnchoredByACharacterLora()
+    {
+        var violations = SceneImagePromptContractValidator.Validate(
+            "The person on the LEFT, Becky, kneels in the CENTER.",
+            Projection(),
+            bindings: null,
+            textDescribedNames: new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            loraAnchoredNames: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Becky" });
 
         Assert.Empty(violations);
     }
@@ -337,8 +368,14 @@ public sealed class SceneImagePromptContractValidatorTests
         Assert.DoesNotContain(violations, violation => violation.Blocking);
     }
 
+    /// <summary>
+    /// There is no "the setting's kind" check any more, and no value to check it against: the place is the brief's own
+    /// PLACE fact, which the compiler is told to use. A kind derived from the plate's label was a second, lossy copy of
+    /// that fact — its absence from a caption was advisory anyway, and its PRESENCE could not be verified, because
+    /// nothing could tell whether the noun came from the brief or from the compiler's worked example.
+    /// </summary>
     [Fact]
-    public void Validate_RefusesAMissingSettingKindWhenTheLocationImageOwnsTheRoom()
+    public void Validate_WithAReferenceSuppliedRoom_DoesNotDemandADerivedSettingKind()
     {
         var violations = SceneImagePromptContractValidator.Validate(
             "The person on the LEFT kneels in the CENTER; another figure waits at the edge.",
@@ -346,7 +383,8 @@ public sealed class SceneImagePromptContractValidatorTests
             bindings: [Binding("p-becky")],
             textDescribedNames: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Becky", "Dean" });
 
-        Assert.Contains(violations, violation => violation.Element == "the setting's kind");
+        Assert.DoesNotContain(violations, violation => violation.Element == "the setting's kind");
+        Assert.DoesNotContain(violations, violation => violation.Blocking);
     }
 
     [Fact]
@@ -647,7 +685,6 @@ public sealed class SceneImagePromptContractValidatorTests
                 subjects,
                 new SceneBlockingCamera("eye level", "medium shot", null),
                 subjects.Select(subject => subject.SubjectKey).ToList(),
-                "rationale"),
-            LocationType: "Shed behind the trailers");
+                "rationale"));
     }
 }

@@ -5,7 +5,7 @@ using DreamGenClone.Web.Application.RolePlay;
 namespace DreamGenClone.Tests.RolePlay;
 
 /// <summary>
-/// Pins the H3 six-section compiler (B-152, C-3): the 33 rules of
+/// Pins the H3 six-section compiler (B-152, C-3): the 34 rules of
 /// <c>specs/Planning/B-152-scene-video-composer/COMPILER-RESEARCH.md</c> §13, the label/slot-order contract, and the
 /// deterministic speaker-id assignment. No ComfyUI and no model call is involved.
 /// </summary>
@@ -86,9 +86,9 @@ public sealed class MiniMaxH3SceneVideoPromptCompilerTests
     {
         var result = new MiniMaxH3SceneVideoPromptCompiler().Compile(ValidInput());
 
-        Assert.Equal(33, result.Findings.Count);
+        Assert.Equal(34, result.Findings.Count);
         Assert.Equal(
-            Enumerable.Range(1, 33).Select(index => $"R{index:00}").ToList(),
+            Enumerable.Range(1, 34).Select(index => $"R{index:00}").ToList(),
             result.Findings.Select(finding => finding.RuleId).ToList());
         Assert.True(result.IsValid, string.Join(" | ", result.Failures.Select(failure => failure.Message)));
     }
@@ -469,6 +469,33 @@ public sealed class MiniMaxH3SceneVideoPromptCompilerTests
 
         Assert.Equal(MiniMaxH3SceneVideoPromptCompiler.CompilerKey, result.CompilerKey);
         Assert.Equal(MiniMaxH3SceneVideoPromptCompiler.CompilerVersion, result.CompilerVersion);
+    }
+
+    [Fact]
+    public void ClinicalRegister_ChangesTheDocument_AndReportsAdvisoryR34()
+    {
+        var input = ValidInput() with { ContentRegister = SceneVideoContentRegister.Clinical };
+
+        var result = new MiniMaxH3SceneVideoPromptCompiler().Compile(input);
+
+        Assert.Contains("clinical, neutral register", result.Prompt, StringComparison.OrdinalIgnoreCase);
+        var register = Rule(result, "R34");
+        Assert.False(register.Passed);
+        Assert.True(register.IsAdvisory);
+        Assert.Contains(register, result.Advisories);
+
+        // An advisory never holds a ~25 minute render hostage.
+        Assert.True(result.IsValid);
+        Assert.Empty(result.BlockingFailures);
+    }
+
+    [Fact]
+    public void ExplicitRegister_LeavesTheDocumentUnchanged_AndPassesR34()
+    {
+        var result = new MiniMaxH3SceneVideoPromptCompiler().Compile(ValidInput());
+
+        Assert.DoesNotContain("clinical", result.Prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.True(Rule(result, "R34").Passed);
     }
 
     private static int CountOccurrences(string haystack, string needle)

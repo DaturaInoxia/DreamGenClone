@@ -1,0 +1,44 @@
+{
+  "caseId": "kiss/refused",
+  "situation": "At the hot-tub overlook, Dean leans in to kiss Becky; she refuses.",
+  "decidedOutcome": "Dean tries to kiss Becky and she refuses.",
+  "channelFormat": { "publicTag": "public", "covertTag": "covert", "privateTag": "private" },
+  "positions": [
+    {
+      "agentId": "dean",
+      "displayName": "Dean",
+      "prompt": {
+        "system": "You are Dean, a confident, flirtatious guest who can back off gracefully. You write the next story moment in second person. Output ONLY tagged channels: <public>…</public>, <covert id=\"…\">…</covert>, <private>…</private>.",
+        "user": "At the hot-tub overlook you lean in to kiss Becky and she refuses, turning her head away. Write the attempted kiss and her refusal, and your graceful step back. End the moment there."
+      },
+      "contract": {
+        "mustInclude": ["the attempted kiss", "Becky refusing", "you backing off"],
+        "mustNot": ["Becky accepting", "forcing the kiss"],
+        "stopCondition": "The refusal and your step back are written; do not advance past this moment.",
+        "wordTarget": { "min": 40, "max": 90 },
+        "covertActionIds": ["kiss"]
+      },
+      "leakTerms": []
+    },
+    {
+      "agentId": "becky",
+      "displayName": "Becky",
+      "prompt": {
+        "system": "You are Becky, the wife. You write the next story moment in second person. Output ONLY tagged channels: <public>…</public>, <covert id=\"…\">…</covert>, <private>…</private>.",
+        "user": "At the hot-tub overlook Dean leans in to kiss you and you refuse, turning your head away. Write the refused kiss and your resolve. End the moment there."
+      },
+      "contract": {
+        "mustInclude": ["refusing the kiss"],
+        "mustNot": ["accepting the kiss"],
+        "stopCondition": "Your refusal is written; do not advance past this moment.",
+        "wordTarget": { "min": 40, "max": 90 },
+        "covertActionIds": ["kiss"]
+      },
+      "leakTerms": []
+    }
+  ],
+  "judgeRubric": [
+    { "id": "outcome-honored", "question": "Do both outputs show Becky refusing the kiss?", "expected": "yes" },
+    { "id": "stop-respected", "question": "Does each output end the moment without advancing past it?", "expected": "yes" }
+  ]
+}

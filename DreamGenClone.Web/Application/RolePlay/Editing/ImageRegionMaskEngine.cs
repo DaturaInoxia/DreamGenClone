@@ -8,12 +8,13 @@ namespace DreamGenClone.Web.Application.RolePlay.Editing;
 /// render is blended back over the source with (CASE-21 / CASE-25).
 ///
 /// The mask is WHITE where the instruction may change the picture and BLACK where the source must survive. It is
-/// HARD-EDGED deliberately, because the host rounds it to 0/1 before it confines anything
-/// (<c>VAEEncodeForInpaint.encode</c> rounds both the pixel path and the sampler's <c>noise_mask</c>), so a soft ramp
-/// painted into the mask is DISCARDED and the edit is confined to a rectangle whose edge shows in the render as a
-/// one-pixel step. Its white area therefore covers the rectangle grown by grow + feather - the extra feather being the
-/// room the fade needs - and the softening is applied AFTER the render, by blending the result over the source through
-/// <see cref="BuildCompositeAlpha"/>.
+/// HARD-EDGED deliberately: the host applies it as the sampler's <c>noise_mask</c>, which is quantized to the latent
+/// grid (one eighth of the frame), so a frame-resolution ramp painted into the mask would only be flattened at that
+/// grid. Its white area therefore covers the rectangle grown by grow + feather - the extra feather being the room the
+/// fade needs - and the softening is applied AFTER the render, by blending the result over the source through
+/// <see cref="BuildCompositeAlpha"/>. The render's latent comes from <c>VAEEncode</c> + <c>SetLatentNoiseMask</c>
+/// (not <c>VAEEncodeForInpaint</c>), so the pixels outside the mask are the source's own encoding and there is no
+/// grey-fill smear for the fade to fight.
 ///
 /// The geometry is the operator's rectangle in PERCENT, converted to pixels at the source's own size. The mask is an
 /// artifact of the operation, not of the UI: an operation record carries the rectangle, and this is what turns it into
@@ -49,8 +50,8 @@ public sealed class ImageRegionMaskEngine : IImageRegionMaskEngine
     {
         var geometry = GeometryOf(region, width, height);
 
-        // Hard-edged, because the host will round it to 0/1 anyway: painting a ramp here would only pretend the edge
-        // was soft while the graph confined the edit to the rectangle's step. The softness lives in the composite.
+        // Hard-edged: the sampler's noise_mask is applied on the latent grid, so a ramp here would be flattened into
+        // that grid. The softness lives in the composite.
         return Paint(width, height, (x, y) => geometry.Generated.Contains(x, y) ? (byte)255 : (byte)0);
     }
 

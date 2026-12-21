@@ -31,10 +31,11 @@ public sealed record SceneImageRecordedInputs(
     IReadOnlyList<SceneImageCharacterLoraSelection> CharacterLoras,
     IReadOnlyList<SceneImageLoraSelection> SceneLoras,
     string? PoseSkeletonRelativePath,
-    double? PoseStrength)
+    double? PoseStrength,
+    long? Seed)
 {
-    /// <summary>Nothing recorded — an image that named no LoRA and no pose to condition on.</summary>
-    public static SceneImageRecordedInputs None { get; } = new([], [], null, null);
+    /// <summary>Nothing recorded — an image that named no LoRA, no pose and no seed to condition on.</summary>
+    public static SceneImageRecordedInputs None { get; } = new([], [], null, null, null);
 
     /// <summary>Reads the recorded inputs out of an image's own settings snapshot.</summary>
     public static SceneImageRecordedInputs Read(string? settingsJson)
@@ -53,7 +54,8 @@ public sealed record SceneImageRecordedInputs(
             characterLoras,
             sceneLoras,
             ReadString(pose, "StoragePath"),
-            ReadDouble(pose, "Strength"));
+            ReadDouble(pose, "Strength"),
+            ReadLong(document, "Seed"));
     }
 
     private static JsonDocument? ReadObject(string? json)
@@ -103,6 +105,24 @@ public sealed record SceneImageRecordedInputs(
             || !document.RootElement.TryGetProperty(property, out var element)
             || element.ValueKind != JsonValueKind.Number
             || !element.TryGetDouble(out var value))
+        {
+            return null;
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    /// One whole-number property. The seed is written as a JSON number by the composer (the settings type serializes
+    /// with the default options), so a value that is not an integral number is not a seed the render could have used
+    /// and reads as nothing recorded.
+    /// </summary>
+    private static long? ReadLong(JsonDocument? document, string property)
+    {
+        if (document is null
+            || !document.RootElement.TryGetProperty(property, out var element)
+            || element.ValueKind != JsonValueKind.Number
+            || !element.TryGetInt64(out var value))
         {
             return null;
         }

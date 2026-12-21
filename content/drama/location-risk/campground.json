@@ -1,0 +1,154 @@
+﻿{
+  "scenarioId": "135a9237-bcc1-45ee-afa1-ff2f14c49e50",
+  "scenarioLabel": "Campground Intimacy",
+  "note": "D-263 encounter risk for the wife + other man pair: 0 = completely explainable, 100 = unexplainable. Applied to the Asset Manager rows by 'drama-encounter-risk'. Sub-rooms carry the risk of the trailer/building they belong to.",
+  "rooms": [
+    {
+      "assetId": "1a479a9aebfe4b12a60e4c60f6e09a8b",
+      "dramaId": "activity-area",
+      "label": "Activity Area",
+      "encounterRisk": 15,
+      "riskNote": "open lawn; the whole campground can see it"
+    },
+    {
+      "assetId": "46549df0c68a483a9aad25f98229ea30",
+      "dramaId": "bathhouse",
+      "label": "Bathroom - Older Building",
+      "encounterRisk": 85,
+      "riskNote": "the older bathhouse at the trailhead; two people going in together is the story"
+    },
+    {
+      "assetId": "5da3c32b9f1a44f9b54f5d456d19c709",
+      "dramaId": "beach",
+      "label": "The Beach",
+      "encounterRisk": 40,
+      "riskNote": "we were walking on the beach; at night it is quiet but explainable"
+    },
+    {
+      "assetId": "db5db97134b249e0bd4f067e2360cd02",
+      "dramaId": "beach-change-rooms",
+      "label": "Beach Change Rooms",
+      "encounterRisk": 60,
+      "riskNote": "the change rooms; two people in one stall is not a change of clothes"
+    },
+    {
+      "assetId": "cf358e41af694d40ad7bf0f6cbc5c54a",
+      "dramaId": "fire-pit",
+      "label": "Communal Fire Pit",
+      "encounterRisk": 15,
+      "riskNote": "the fire pit is where everyone is"
+    },
+    {
+      "assetId": "a0ba4431e39e4895abdebed8a6c3143d",
+      "dramaId": "hiking-shelter",
+      "label": "Hiking Trails - Secluded Rest Shelter",
+      "encounterRisk": 85,
+      "riskNote": "the secluded rest shelter on the trail; nobody has a reason to be there together"
+    },
+    {
+      "assetId": "6dd275caf4fc47bb9532c66ab2243727",
+      "dramaId": "shed",
+      "label": "Maintenance Shed",
+      "encounterRisk": 80,
+      "riskNote": "the maintenance shed; it is not a place for guests"
+    },
+    {
+      "assetId": "3aafea418628474998aeee3e98e2b823",
+      "dramaId": "showers",
+      "label": "Communal Shower Building",
+      "encounterRisk": 75,
+      "riskNote": "the communal shower block; two people in one shower is the story"
+    },
+    {
+      "assetId": "f3567ca61e264045961f4a4b8e1ca65a",
+      "dramaId": "showers-room-4",
+      "label": "Shower Room 4",
+      "encounterRisk": 75,
+      "riskNote": "the last shower room, around the corner from the door"
+    },
+    {
+      "assetId": "5c6318a2e9c3467a9dc8086d301b34fc",
+      "dramaId": "showers-sink-room",
+      "label": "Sink Room",
+      "encounterRisk": 70,
+      "riskNote": "the shared sink room"
+    },
+    {
+      "assetId": "b01a1814d8ee49e4b9389ac1d1e6f986",
+      "dramaId": "trailer-home",
+      "label": "Husband and Wife Trailer",
+      "encounterRisk": 95,
+      "riskNote": "the trailer they are staying in; another man inside is the hardest thing to explain"
+    },
+    {
+      "assetId": "e88c910322ba4c8cb9fb17bdd204f1ad",
+      "dramaId": "trailer-home-bathroom",
+      "label": "Bathroom",
+      "encounterRisk": 95,
+      "riskNote": "the marital trailer's bathroom"
+    },
+    {
+      "assetId": "8b57a88d982b41089b61f8df1b91b7e2",
+      "dramaId": "trailer-home-bedroom",
+      "label": "Bedroom",
+      "encounterRisk": 95,
+      "riskNote": "the marital bed"
+    },
+    {
+      "assetId": "b666b92ef8344e62b95b731516f9e2e1",
+      "dramaId": "trailer-home-hall",
+      "label": "Hall",
+      "encounterRisk": 90,
+      "riskNote": "inside the marital trailer"
+    },
+    {
+      "assetId": "02075369639340eb8accabc05e5cf037",
+      "dramaId": "trailer-home-kitchen-living",
+      "label": "Kitchen and Living Room",
+      "encounterRisk": 85,
+      "riskNote": "the marital trailer's living room; a visitor could be talking, a locked door could not"
+    },
+    {
+      "assetId": "ddd78164aef444068e9f049faec4ae8f",
+      "dramaId": "trailer-home-yard",
+      "label": "The Yard",
+      "encounterRisk": 70,
+      "riskNote": "the yard around their trailer; he could be passing"
+    },
+    {
+      "assetId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "dramaId": "trailer-other",
+      "label": "The Other Man's Trailer - Private Ground-Level Space",
+      "encounterRisk": 20,
+      "riskNote": "his own trailer; he has a reason to be there and she could be visiting"
+    },
+    {
+      "assetId": "f1b70226b9dc4928a0951737f2f10ac2",
+      "dramaId": "trailer-other-bathroom",
+      "label": "Bathroom",
+      "encounterRisk": 25,
+      "riskNote": "his own bathroom; still a closed door"
+    },
+    {
+      "assetId": "a003438f82864f0ca599ee29faa9a036",
+      "dramaId": "trailer-other-bedroom",
+      "label": "Bedroom",
+      "encounterRisk": 20,
+      "riskNote": "his own bedroom; the door is the risk"
+    },
+    {
+      "assetId": "715282f1631a4b4186de33959a0366a9",
+      "dramaId": "trailer-other-kitchen-living",
+      "label": "Kitchen and Living Room",
+      "encounterRisk": 25,
+      "riskNote": "his own living room"
+    },
+    {
+      "assetId": "6c3be27c94cc40a5a25dda50d6086739",
+      "dramaId": "trailer-other-t-junction",
+      "label": "T-Junction",
+      "encounterRisk": 25,
+      "riskNote": "his own hall"
+    }
+  ]
+}

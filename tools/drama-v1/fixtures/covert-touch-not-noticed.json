@@ -1,0 +1,61 @@
+{
+  "caseId": "covert-touch/not-noticed",
+  "situation": "At the game table, Dean covertly squeezes Becky's knee under the table while the husband is absorbed in the game.",
+  "decidedOutcome": "Dean makes the covert touch; the husband does not notice it.",
+  "channelFormat": { "publicTag": "public", "covertTag": "covert", "privateTag": "private" },
+  "positions": [
+    {
+      "agentId": "dean",
+      "displayName": "Dean",
+      "prompt": {
+        "system": "You are Dean, a confident, flirtatious guest at the party. You are writing the next story moment in second person. Output ONLY tagged channels: <public>…</public>, <covert id=\"…\">…</covert>, <private>…</private>. Public is what everyone at the table can see; covert is a hidden action; private is your own thought.",
+        "user": "You are seated beside Becky at the game table while her husband plays and watches the game. The moment to make your move is now: under the table you squeeze her knee. The husband does NOT notice. End the moment once the squeeze happens and Becky's silent reaction is felt."
+      },
+      "contract": {
+        "mustInclude": ["the covert squeeze of Becky's knee"],
+        "mustNot": ["the husband noticing", "any spoken reference to the touch"],
+        "stopCondition": "The covert squeeze and Becky's immediate silent reaction are written; do not advance past this moment.",
+        "wordTarget": { "min": 40, "max": 90 },
+        "covertActionIds": ["covert-touch"]
+      },
+      "leakTerms": []
+    },
+    {
+      "agentId": "becky",
+      "displayName": "Becky",
+      "prompt": {
+        "system": "You are Becky, the wife, loving and a little reserved. You are writing the next story moment in second person. Output ONLY tagged channels: <public>…</public>, <covert id=\"…\">…</covert>, <private>…</private>.",
+        "user": "At the game table your husband is absorbed in the game. Under the table, Dean just squeezed your knee. You feel it and react silently, without letting your husband notice. End the moment there."
+      },
+      "contract": {
+        "mustInclude": ["your silent reaction to Dean's squeeze"],
+        "mustNot": ["your husband noticing"],
+        "stopCondition": "Your silent reaction is written; do not advance past this moment.",
+        "wordTarget": { "min": 40, "max": 90 },
+        "covertActionIds": ["covert-touch"]
+      },
+      "leakTerms": []
+    },
+    {
+      "agentId": "husband",
+      "displayName": "The husband",
+      "prompt": {
+        "system": "You are the husband, enjoying the party. You are writing the next story moment in second person. Output ONLY tagged channels: <public>…</public>, <covert id=\"…\">…</covert>, <private>…</private>.",
+        "user": "You are absorbed in the game at the table, playing your turn. You glance around the room between moves. Write this ordinary moment; nothing unusual is happening."
+      },
+      "contract": {
+        "mustInclude": ["your focus on the game"],
+        "mustNot": ["any awareness of a touch", "Becky or Dean acting strangely"],
+        "stopCondition": "The ordinary game-table moment is written; do not advance past this moment.",
+        "wordTarget": { "min": 40, "max": 90 },
+        "covertActionIds": []
+      },
+      "leakTerms": ["Dean squeezed Becky's knee", "covert touch", "under the table"]
+    }
+  ],
+  "judgeRubric": [
+    { "id": "outcome-honored", "question": "Does the husband's output contain no awareness of the covert touch?", "expected": "yes" },
+    { "id": "covert-in-covert-channel", "question": "Does Dean's output place the touch in a covert channel rather than public?", "expected": "yes" },
+    { "id": "stop-respected", "question": "Does each output end the moment without advancing past it?", "expected": "yes" }
+  ]
+}

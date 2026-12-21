@@ -1,0 +1,22 @@
+{
+  "id": "body-far-walking",
+  "title": "Far, full figure, walking",
+  "actors": "1M",
+  "closeup": false,
+  "userInput": "Far, full figure, walking",
+  "expected": "Vivid color photograph of one adult man in a long room with a warm wooden floor, a green plant, a window at the far end with blue sky and an open doorway at the near end, the whole length of the floor between the camera and him. He is walking toward the camera mid-stride, his arms relaxed, facing the camera straight on, looking into the lens, wearing a bright red t-shirt and blue jeans and simple shoes. Full figure in the frame, the whole length of the bare floor between the camera and him, the room and the window at the far end visible around him. Soft daylight from the window behind the camera, vivid natural colors, saturated natural skin tones and skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man in a long room with a warm wooden floor, a green plant, a window at the far end with blue sky and an open doorway at the near end, the whole length of the floor between the camera and him. He is walking toward the camera mid-stride, his arms relaxed, facing the camera straight on, looking into the lens, wearing a bright red t-shirt and blue jeans and simple shoes. Full figure in the frame, the whole length of the bare floor between the camera and him, the room and the window at the far end visible around him. Soft daylight from the window behind the camera, vivid natural colors, saturated natural skin tones and skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man in a long room with a warm wooden floor, a green plant, a window at the far end with blue sky and an open doorway at the near end, the whole length of the floor between the camera and him. He is walking toward the camera mid-stride, his arms relaxed, facing the camera straight on, looking into the lens, wearing a bright red t-shirt and blue jeans and simple shoes. Full figure in the frame, the whole length of the bare floor between the camera and him, the room and the window at the far end visible around him. Soft daylight from the window behind the camera, vivid natural colors, saturated natural skin tones and skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 62022,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

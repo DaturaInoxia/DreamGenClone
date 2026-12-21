@@ -1,0 +1,40 @@
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@*
+    B-170 T-S2-47: a descriptor's Cel field renders through the CEL editor (live plain-language rendering + live static
+    validation in the field's own DramaCelContext). The label, help, and example stay on the surrounding DramaField so a
+    field's help is authored once, in its descriptor.
+*@
+<CelExpressionEditor Value="@Model.GetText(Path)"
+                     ValueChanged="OnChanged"
+                     Context="@CelContext"
+                     Bindings="@Bindings" />
+
+<div class="form-text">Evaluation context: @CelContext</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Path { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public DramaFieldDescriptor Field { get; set; } = null!;
+
+    /// <summary>The role names this field's context binds; the type checker validates against them.</summary>
+    [Parameter]
+    public IReadOnlyList<string> Bindings { get; set; } = Array.Empty<string>();
+
+    private DramaCelContext CelContext => Field.CelContext
+        ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='{Model.Kind}', Field='{Field.JsonPath}': a CEL field must name its evaluation context.");
+
+    private Task OnChanged(string value)
+    {
+        Model.SetText(Path, value);
+        return Task.CompletedTask;
+    }
+}

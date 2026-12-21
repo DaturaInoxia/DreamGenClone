@@ -47,15 +47,6 @@ public sealed class CharacterAssetCatalogService : ICharacterAssetCatalogService
                 await ResolveBodyAssetsAsync(body, bindings, cancellationToken)));
         }
 
-        foreach (var wardrobe in await _appearance.ListWardrobeLooksAsync(characterProfileId.Trim(), cancellationToken))
-        {
-            var bindings = await _appearance.ListWardrobeAssetBindingsAsync(wardrobe.Id, cancellationToken);
-            results.Add(new CharacterAssetVersionSnapshot(
-                CharacterAssetVersionKind.Wardrobe, wardrobe.Id, wardrobe.CharacterProfileId, wardrobe.Version,
-                wardrobe.Status.ToString(), wardrobe.SupersedesId, wardrobe.DescriptorSnapshotJson,
-                await ResolveWardrobeAssetsAsync(wardrobe, bindings, cancellationToken)));
-        }
-
         return results
             .OrderBy(result => result.Kind)
             .ThenByDescending(result => result.Version)
@@ -73,22 +64,6 @@ public sealed class CharacterAssetCatalogService : ICharacterAssetCatalogService
             var asset = await RequiredAssetAsync(binding.SceneAssetId, cancellationToken);
             results.Add(PickerOption(
                 CharacterAssetVersionKind.Body, version.Id, version.Version, version.Status.ToString(),
-                version.CharacterProfileId, asset, binding.SemanticRole));
-        }
-        return results;
-    }
-
-    private async Task<IReadOnlyList<CharacterAssetPickerOption>> ResolveWardrobeAssetsAsync(
-        CharacterWardrobeLookVersion version,
-        IReadOnlyList<CharacterWardrobeAssetBinding> bindings,
-        CancellationToken cancellationToken)
-    {
-        var results = new List<CharacterAssetPickerOption>(bindings.Count);
-        foreach (var binding in bindings.OrderBy(binding => binding.Ordinal))
-        {
-            var asset = await RequiredAssetAsync(binding.SceneAssetId, cancellationToken);
-            results.Add(PickerOption(
-                CharacterAssetVersionKind.Wardrobe, version.Id, version.Version, version.Status.ToString(),
                 version.CharacterProfileId, asset, binding.SemanticRole));
         }
         return results;

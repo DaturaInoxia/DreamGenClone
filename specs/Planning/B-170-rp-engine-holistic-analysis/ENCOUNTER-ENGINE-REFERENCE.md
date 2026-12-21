@@ -1,0 +1,1215 @@
+# The Encounter Engine — canonical reference and change contract
+
+**Status: current implementation reference, verified 2026-12-15 (D-379 S3 landed: start-rung preference and state-aware exposure; D-379 S4 landed: failed-act consistency; correction pass after the failed night `1e56d413`: must-not S4, 2a/2d exposure, verifier audit, policy pin; D-385 Slice 2 **complete in source/content/tests**: authored exposure metadata, live context/actor-risk gate, display exclusion, the shared route planner (selected act, S2, D-284), D-189/manager soft-condition retirement, and `SceneBriefBuilder` context consumption; D-386 fixes the `64fcc280` facade loop. Fresh night acceptance still owed).** This is the
+safe-change guide for the encounter engine:
+encounter start, scene identity and kind, the act budget, the ladder, the terminal finish, resolve, the non-watcher
+return, the watcher's concealed path and return, and the render/verify/extract/commit pipeline that turns a selected
+beat into the next state. It is written so a future enhancement can be made without silently breaking the night.
+
+**D-462 (2026-12-18) override — the act ladder is removed as the choice/advancement model.** The start-rung preference,
+one-drawing-per-rung/same-rung suppression, `ladder:repeat`/`ladder:down`/`ladder:at-top` refusals and the top-rung
+finish trigger are removed from selection/policy; the agent policy continues/escalates the open act (open-act
+continuation), the hold (1e) is face-level with kiss/neck, the touch mechanics allow either hand, and the finish is
+promoted by the act budget/finish gate. The rung codes remain act identity/history for finish/staging/visibility until the
+next cut. The ladder/start-rung sections below are historical where they conflict with this override; the current
+implementation is `DECISIONS.md` D-462 and the code named there.
+
+**D-463/D-464 (2026-12-18) override.** D-463: after `conceal.watcher.trail` the pair's eligible act is the next beat, with the concealed husband appended as the `WatcherPov`/`watch` covert; the generic `husband.watchful` is excluded while a live watch, a concealed husband and an eligible pair act coincide (it remains available pre-trail), and `conceal.watcher.take` stays the not-concealed alternative, never the trail's successor. The room graph's `garden.bench`/`garden.pergola` is the pair's room cover (`RoomGraph.ReadPairCover`; band Partly because the path sees the bench), carried into `ExposureContext`/`SceneBriefBuilder`, with the `pergola` frame-cover kind partial; the trail's old indoor vantage is neutral. D-464: a `WatcherPov` finish-residue clause follows the selected residue (the facial eat: his cum on cheek/lip/under-eye/chin, fingers/tongue, taste, swallow, name the cum explicitly; the facial feed keeps its own clause); `DeterministicVerifier.CheckWatcherResidueNaming` checks the watcher's covert for the cum and (where the selected clause has it) the taste/swallow. The step-11 `pass:false` committed state is a separate commit-path defect, not this change. See `DECISIONS.md` D-463/D-464.
+
+**Authority order.** `DRAMA-ENGINE-INTENT.md` says what the night is for. `DECISIONS.md` says what the operator ruled.
+This page says how the current code is structured, which component owns which decision, and what must remain true when
+one subsystem is changed. A real session journal supersedes any assertion here; re-stamp this page, the affected design
+doc, and `HOLISTIC-STATE-2026-11-29.md` in the same pass. Never cite this page as proof; cite the named code or test.
+
+**Evidence tags.** `[code]` read in the named implementation. `[journal]` queried from the named session data.
+`[inference]` not verified. Statements without tags in the historical design docs are not evidence.
+
+**Scope of this document.** The engine is documented as one system, but each chapter is a subsystem boundary. A
+change should be confined to the narrowest owner and its direct consumers; the extension seams and the recovery map
+are deliberately explicit.
+
+---
+
+## 1. The one-line model and the two paths
+
+The engine does not write a fixed encounter script. It derives a frame from committed facts, selects a legal beat, has
+the prose render only that beat, verifies/commits what actually happened, and derives the next frame. `[code:
+`DramaStepOrchestrator`, `StoryletSelector`, `StateCommitter`]
+
+```text
+committed state
+  -> encounter identity + kind + budget + open act
+  -> selector candidates + coherence + reservation + draw
+  -> director/manager (agent path) or selector result (world/reserved path)
+  -> StepPlan (storylet, bindings, scene location, encounter identity, positions)
+  -> SceneBrief + BeatContracts + ActorViews
+  -> shared scene render, then position renders
+  -> deterministic + model verification/repair
+  -> extraction/reconciliation
+  -> StateCommitter (effects, presence, sightings, boundary, release, projections)
+  -> committed facts/deltas/snapshot
+  -> next state
+```
+
+The non-watcher path is:
+
+```text
+warm-up / cover / slip -> acts -> HIS terminal finish -> resolve -> finishresolve.return
+```
+
+The watcher path is:
+
+```text
+warm-up / cover / slip -> hidden vantage -> acts + watcher POV
+  -> HIS terminal finish + watcher POV -> resolve + watcher POV
+  -> conceal.watcher.return (rendered walk back) -> watcher-returned
+  -> finishresolve.return
+```
+
+`WatcherReturn.AwaitingReturn` is the single waiting predicate and `WatcherReturnPending` owns the extra beat; the
+wife's `FinishReturnPending` stays false until `watcher-returned` exists. The non-watcher order is not changed. `[code:
+`WatcherReturn.cs`, `StoryletSelector.cs`]
+
+### 1.1 Proof levels
+
+| level | meaning |
+|---|---|
+| wired | the implementation exists at the named site |
+| targeted-tested | the named focused tests pass |
+| night-proven | a real session id and observed beats are recorded |
+
+The latest rebuilt D-378 focused union is **91 passed / 0 failed / 1 pre-existing skip**; the extended watcher/finish
+set is **107 passed / 0 failed**. Build **0 errors**. Neither proves a night. The earlier 113/0/1 count was not
+retained as evidence because it used `--no-build` after the test fixtures had changed; the counts above are from the
+rebuilt binaries. `WatcherContractTests` had a separate stale fixture: the follow contracts author `{place}`, so the
+test builder now supplies `SceneLocationLabel: "Garden"`; the extended run is 107/107. No claim in this document
+should be upgraded to night-proven without the session id, the beats and the journal/render evidence.
+`[code: `VERIFICATION-LOG.md` D-378 entry and current-tree verification index]
+
+---
+
+## 2. Vocabulary and identities — never conflate these
+
+| term | meaning | owner |
+|---|---|---|
+| pair scene | the wife + one other man's open/closed state, number, opened-at step | `SceneBoundary.PairState` |
+| encounter epoch | the night's count of committed `scene-open` facts; stable across a close | `SceneSelectionContext.For`; `EncounterIdentity` |
+| scene kind | `brief`, `private`, `facade`, `open`; re-derived per beat | `ActSituationDerivation.Derive` |
+| act budget | the kind/opportunity budget, counting distinct act-producing steps landed under the current kind | `DramaStepOrchestrator.SceneBudget`, `ActsLandedInKind` |
+| open act | the `act-in-progress` record; code, pair, scene | `ActContinuity.Open` |
+| `FinishPending` | the budget (or top rung) says the next beat must promote HIS eligible finish | `SceneBudget` |
+| terminal finish | a `finish` fact without `in-act`; closes the encounter | `SceneBoundary.PairNamesTerminalFinish`, `FinishTerminal` |
+| in-act finish | a `finish {in-act: 1}` record; does not close/release | `FinishTerminal.IsInAct`, D-372 |
+| resolve | `finish-resolved {a, b, how}` | resolve storylet effects, `SceneSelectionContext` |
+| wife-return | `content:finish-return`, normally `finishresolve.return`; writes `aftermath {kind:return}` | `ApplyFinishReturnReservation` |
+| watcher return | the rendered `conceal.watcher.return` beat and `watcher-returned` | `WatcherReturn`, `ApplyWatcherReturnReservation` |
+| `FinishUnresolved` | terminal finish exists but no matching resolve | `SceneSelectionContext.For` |
+| `FinishReturnPending` | resolved and wife has not returned, within its eligibility window | `SceneSelectionContext.For` |
+| `WatcherReturnPending` | concealed watcher awaits the rendered return | `SceneSelectionContext.For` + `WatcherReturn.AwaitingReturn` |
+
+**Critical distinction.** `scene-close` is not the same thing as `finish`, and `finish` is not the same thing as
+`finish-resolved`, `watcher-returned`, or `aftermath {kind:return}`. A state may legitimately contain an old open-act
+record after the terminal finish; the cleanup reservations, not stale prose, decide that chain. `WatcherReturnPending`
+is the exception that must not require the open-act ladder: it is evaluated from the terminal finish/resolve/marker
+state even after `act-in-progress` has stopped being the active concern.
+
+---
+
+## 3. Encounter start — how a scene and an act open
+
+### 3.1 The pair and the frame
+
+`SceneSelectionContext.For(facts, agents, stepIndex)` chooses the wife and the relevant other man: an open pair first,
+otherwise the co-located candidate, otherwise a deterministic pool choice. It then reads:
+
+- `SceneBoundary.PairState` (open/closed, scene number, open-at step, act beats);
+- the `scene-close`/finish/intimacy-step on the immediately previous step (the one-beat gap);
+- the current encounter epoch (count of committed `scene-open` facts at or before the head);
+- the finishes and ladder depth for an open pair;
+- the newest terminal HIS finish (for resolve/return);
+- `FinishUnresolved`, `FinishReturnPending`, `WatcherReturnPending`;
+- the rejection/deferred windows. `[code: `StoryletSelector.cs:161-356`]
+
+`FinishesOfScene`/`NewestFinishOf` are scoped to the pair's current scene. `ResolvedAfter` and `ReturnedAfter` require
+the resolve/return at or after the terminal finish. `FinishReturnPending` also has the current three-beat eligibility
+window (`head - finish.StepIndex <= 3`); the wife's return storylet has its own independent
+`beats_since(fact('finish', ...)) <= 3` precondition. Both are authored/read contracts, not an arbitrary fallback.
+[code: `StoryletSelector.cs` `ResolvedAfter`, `ReturnedAfter`, `NewestFinishOf`; `content/drama/Storylet/finishresolve.return.md`]
+
+The selected storylet's bindings are **cast**, not identity. `EncounterPrincipalsForBrief` resolves the wife and the
+open-scene other man, not the cast of a husband-only or guest-only world beat. Binding a world beat to the husband
+therefore cannot set the wife/other pair's scene to closed/0. `[code:
+`DramaStepOrchestrator.cs:4017`, `EncounterPrincipalsForBrief`; regression
+`SceneActBudgetTests.AWorldBeat_DoesNotResetThePairsOpenScene_AndBudget`]
+
+### 3.2 What opens a scene
+
+A scene is not opened by "wishing" an act. The beat's `SceneBrief.OpensScene` is true when no pair scene is open and
+the selected storylet's effects contain an `intimacy-step` **or** the storylet is a finish; `OpensEncounter` uses that
+same test. `[code: `DramaStepOrchestrator.cs:4062`, `OpensEncounter`]
+
+At commit, `StateCommitter` writes the planned `intimacy-step` only if the rung was earned. `RungEarned.Of` checks the
+verified prose and the attempts; `RungOwnedClauses` removes only D-161's injected commitment clauses. A missed
+appointment does not veto the rung; an authored act/frame clause still does. `[code:
+`DramaStepOrchestrator.cs:1866`, `RungOwnedClauses`; `RungEarnedTests`]
+
+**D-446 advance/response (2026-12-18).** The opening gate is path-aware, not a universal fact gate: `AcceptedAdvanceGate`
+accepts an established pair, the latest engine `advance-answered` verdict accept/compromise, a legacy same-step Engine
+`asked`+`desire-spoken` pair, or a legacy `display-answered taken`; a latest refuse/defer fails and overrides an older
+acceptance. The response itself is engine-side: `AdvanceResponse.Resolve` runs once after selection (formal
+`advance:formal` propositions and storylets whose effect writes `displayed`), reads the target's own state and returns
+accept/refuse/compromise/defer; the plan carries `AdvanceResponse`, the contract carries the verdict clauses, and the
+commit writes the engine fact (plus `desire-spoken` on formal accept, `display-answered` on display accept/refuse,
+`advance-refused` with the D-299 approach marker on formal refusal, `secret-meeting` at clock+60 on defer). A
+spontaneous band-1 immediate offer is its own offer and is checked against the target's state in the gate
+(`opening:response-<verdict>`); higher acts keep their authored state gates as the current-willingness check (D-443).
+A compromise withholds the highest eligible act band until an act lands or a newer answer (the lower counter is
+selected); when an accepted advance has no eligible act, the pair's route producer is reserved as `plan:needed`
+(the 9cc8eeaa route-never-proposed shape). Inspect shows the answer in the panel's "Advance response" section.
+`[code: `AdvanceResponse.cs`, `AcceptedAdvanceGate.cs`, `DramaStepOrchestrator.cs` (resolve + commit effects),
+`ContractBuilder.cs`; `AdvanceResponseTests` 12/12, `AdvancePlanTests` 4/4]`
+
+### 3.2A D-508 display-response correction (2026-12-20) - a taken display is not pair acceptance
+
+`display-answered {how: taken}` is the other man's answer to the wife's display, not an accepted advance. It creates a
+display-response debt: until a later engine `advance-started {a: other, b: wife, kind: overture|formal, beat}` names his
+own `om.flirt`/`om.leading-question`/`om.proposition`, every physical-contact beat fails
+`opening:display-response-owed`. `advance-started` records his initiative only; the later act still needs its own
+current target-state accept. `DisplayResponseState` is the one display-response reader. `PhysicalContact` classifies
+contact from the ladder tag or any top-level/check-outcome `intimacy-step` (including `om.touch`), and `StoryletSelector`
+routes that contact through `OpeningGate` without making it a ladder act. `AcceptedAdvanceGate` checks this debt before
+the established-pair, formal, act-response, or band-1 immediate shortcut; `HasAccepted` has no display path and
+`AdvanceResponse.LatestVerdict` excludes `kind: display` by default. `AgentDirector.ServingAct` (D-294) is deleted:
+round exclusions plus `TurnScheduler` are the only cross-agent scheduling path. There is no replacement "act beats
+non-act" override. `om.touch` requires `advance-started` and no longer writes `display-answered`; the display-response
+exchange owns that fact. `AgentPolicy.MayPreferAct` is the one act-over-second-approach switch: it is true only after
+the display-clearing overture or another accepted advance; open-act continuation remains its own preference.
+`[code: DisplayResponseState.cs, PhysicalContact.cs, AcceptedAdvanceGate.cs, AgentDirector.cs,
+StoryletSelector.cs, AgentPolicy.cs, AdvanceResponse.cs]`
+
+`SceneBoundary.Apply` runs after effects/presence/perception. It stamps scene-scoped facts and writes `scene-open`
+before closing logic. The opening act's `intimacy-step` is what gives the next state an open scene. A terminal finish
+that opens a scene in the same beat does not immediately close it (`openedThisStep`). `[code:
+`SceneBoundary.cs:262`, `CloseReason`; `SceneBoundaryTests`]
+
+### 3.3 The open-act record
+
+The open act is a journal record, not a field on the plan:
+
+```text
+act-in-progress {a, b, code, what, started, scene}
+act-closed      {a, b, code, how: finished|escalated|scene-closed|separated, scene}
+```
+
+`ActContinuity.Open(facts, a, b)` is the reader. `what` is the act's own physical identity. The record is written at
+commit only if the rung earned, and is closed by finish, escalation, scene-close, or separation. A facade/display alone
+does not open an act record. `[code: `ActContinuity.cs:31-224`; `DramaStepOrchestrator.cs:1257`]
+
+### 3.4 Scene close
+
+`SceneBoundary.CloseReason` has exactly four reasons, no time-based close:
+
+| reason | trigger |
+|---|---|
+| separation | the pair are not together |
+| satiety | a terminal `finish` in the step, or the scenario's `sceneSatiety` predicate |
+| interruption | discovery, a `near-discovery` with `how: saw`, a clear-sightline room interruption |
+| declared | `EndsEncounter`, a pair-scoped `boundary-asserted` / `advance-refused` |
+
+`[code: `SceneBoundary.cs:680-800`; `PairNamesTerminalFinish`, `RoomInterruption`, `IsSatiated`]
+
+**Do not change one of these without re-reading the others.** `PairNamesTerminalFinish` deliberately ignores in-act
+finishes; the watcher/resolve chain depends on the terminal finish remaining distinct (D-372).
+
+---
+
+## 4. Scene kind and the effective act budget
+
+### 4.1 Kind is state, re-derived per beat
+
+`ActSituationDerivation.Derive` is exhaustive and ordered:
+
+1. `brief` — a pair `cover` in force OR a live `slipped-away`;
+2. `private` — place privacy >= the table's private floor AND no one else visible;
+3. `facade` — the husband is visible in the room;
+4. `open` — the complement.
+
+The visible-cast reading is intentional: a concealed watcher is not "audience" and does not break the pair's
+`PairAlone`. A `slipped-away` is ended by `aftermath {kind:return}` or `returned-composed`, not by a beat that may not
+occur. New facts can change the kind mid-scene. `[code: `ActSituationDerivation.cs:110-320`; D-291/D-317/D-360]
+The same live-slip rule applies to the brief-family return beat: `brief.return-composed` requires the slip to still be
+live (no `aftermath {kind:return}`, no `returned-composed`), so a finish-return that already closed the slip cannot be
+followed by a second "she comes back composed" beat; the post-crossing settle is the D-289 pair (`wife.composes`, then
+`husband.reads`). D-456.
+
+D-460 (2026-12-18) adds the **contact** audience. In a facade or open scene the room's authored cover must hide a contact
+act from every visible audience role — the husband and any visible other people — not the husband alone. `RoomGraph.
+FacadeFamily` maps the kiss/neck (1c/1d) to the face-level family (`faces`/`whole-body` cover required) and the other
+warm-ups to the lap/standing family; `RoomGraph.ReadFacadeForAudience` requires a cover for each role and returns the
+least occluded reading. `StoryletSelector.ApplyFacadeCover` applies that reading in facade and open scenes with an
+audience (concealed agents excluded; open failure `contact:no-cover`, facade failure `facade:no-cover`); `SceneBriefBuilder`
+and the verifier's `facadeInPlainSight` consume the same reading. The lap-level clothed crotch grab behind a waist/chest
+cover stays legal with the husband and guests present; the kiss/neck are not hidden by that cover. The five low contact
+families are `publicContact=Covered`. `[code: `RoomGraph.cs`, `StoryletSelector.ApplyFacadeCover`, `SceneBriefBuilder`,
+`DeterministicVerifier.CheckFacadeSightline`; journal: session `673b3591` step 5; D-460]`
+
+D-521 (2026-12-20) bridges the room-cover reading to the cover state. When a facade contact act OPENS the encounter, lands, has a `FacadeSightline`, and the pair has no cover in force, `FacadeCover.Effects` writes `cover` (kind = the zone kind, now carried by `RoomSightline.ZoneKind`), `cover-change` (to kind, `how: taken`, the opened scene number), and `set(dyad(wife, other).concealment, 50)` in the same commit. It runs once on the opening beat and does not reclassify the encounter. The facade-only beats (`publicfacade.pretends`, `publicfacade.under-cover`, `facade.almost-seen`, ...) read that state; before D-521 they were blocked while the act was legal. The act still outscores them in `AgentPolicy`; this closes eligibility, not selection. The couch-back room-zone kind is the `sofa` partial cover in `frame-covers`/`FrameBands.CoverLifts`. `[code: RoomGraph.ReadFacade, FacadeCover, DramaStepOrchestrator; journal: session 703f6f21 steps 5-6; D-521]`
+
+D-522 (2026-12-20) fixes the selection half. `AgentPolicy` prices each candidate's base utility (alignment, urgency, feasibility, manager bias), finds the best non-act base, and applies the D-519 open-act/register continuity preference only when the act's base is at least that best non-act base. A genuinely better-aligned act still gets continuity; a better-aligned display, approach or conceal beat is not overridden by it. In session `703f6f21` step 6 the wife's `display.pretends` base was 0.96178 against the open touch's 0.80199; the 1.375 continuity had flipped that to 1.10274 for the touch. This is not a suppression and leaves D-519's act-vs-act/stall preference in place. `[code: AgentPolicy; journal: session 703f6f21 step 6; D-522]`
+
+D-523 (2026-12-21) corrects D-521. The ordinary `cover` fact is the pair's Brief-scene marker: writing it for a facade room cover made `ActSituationDerivation` derive Brief, reset the Facade act count and let the next beat pick a penetrative act (session `449e3573` steps 5-7). The facade cover now carries `scope: 'facade'`; `FacadeCover.IsFacadeScopedCover` and `SceneSituationFacts` ignore that scope for `coverInForce`, while `ConcealmentState` and the facade-only beats still read the cover. Ordinary pair-cover beats write no scope and keep Brief. `[code: FacadeCover, DramaStepOrchestrator.SceneSituationFacts; journal: session 449e3573 steps 5-7; D-523]`
+
+D-526 (2026-12-21): the D-525 watch-stance change was reverted. The baseline `SituationStance.Of(KnowledgeState, husbandInScene, husbandInTheAct)` is in force (Watches in the room, Excluded absent, Unaware when unaware, Participates in the act); there is no `Occluded` stance/frame and no `husbandCanSeePair` gate. The cover/`together` contradiction and the `displayWitness` `thrills` knowledge gap remain open. `[code: reverted; tests 48/48]`
+
+D-524 (2026-12-21) makes the touch initiator the active hand. The other-initiated `act.touch.clothed*` variants had copied the wife's symmetric contract, including the "When her palm is on the front of his trousers" endowment clause; session `06c40672` step 5 then wrote her hand on him first, failed the hungry register ("him moving first") and withheld the rung, so the other man's grind opened the scene. The eight variants are now initiator-authoritative: other = his hands on her, no wife palm/endowment, `mustNot` her hand; wife = her hand on him; register variants remain base + suffix. `[content: act.touch.clothed*; journal: session 06c40672 step 5; D-524]`
+
+### 4.2 The effective budget is the frozen encounter frame (D-379/D-379B)
+
+**This section was rewritten by S1 (2026-12-14).** The historical D-227 text (the opportunity window as the primary
+budget) is retired; do not re-implement it.
+
+`SceneBudget` resolves, in this order:
+
+1. the open scene's own place from `scene-open.loc` (fallback: the pair's current place for journals predating
+   `loc`);
+2. the kind from that scene-local state — the LIVE derivation, still the authority for act legality, contracts and
+   `ActsLandedInKind` (design §2B.3);
+3. the open-act code from `ActContinuity.Open`;
+4. the acts landed **under the current kind**, one per distinct act-producing step index;
+5. the open encounter's `encounter-frame` fact — the per-kind `BudgetPolicyPacket`'s one persisted selector names one
+   `ActBudgetPolicy` matrix cell, whose single `actBudget` and `finishAllowed` are frozen on the frame. The frame is
+   resolved once by the OPENING beat (`EncounterFrameResolver`), carried as plan data, and written by the boundary
+   beside the `scene-open` it belongs to (the boundary's own scene number). A missing frame on an open encounter is
+   `DRAMA-CFG-003`; a missing/ambiguous packet, selector or cell is `DRAMA-CFG-002`. No fallback exists; the D-227
+   `OpportunityActBudget(...) ?? situation.ActBudget` line is deleted, not wrapped.
+   `[code: DramaStepOrchestrator.SceneBudget; EncounterFrameResolver; ActBudgetPolicyTable; SceneBoundary.FrameFact]`
+   The opening session's pin now includes `ActBudgetPolicy` and `ActBudgetPolicyPacket` (`GenesisCatalogBuilder.BuildPinned`);
+   a non-empty session pin that lacks either kind fails `DRAMA-CFG-001` instead of letting the active catalog replace the
+   session's budget authority. The empty `{}` pin is the test harness's no-pin fixture only. `[code: GenesisCatalogBuilder;
+   DramaStepCatalog.RequirePinnedKind; test: DramaGenesisServiceTests.AcceptedSessionPin_ContainsBudgetPoliciesAndPackets]`
+
+**What counts as acts landed.** `ActsLandedInKind` counts distinct `StepIndex` values with `intimacy-step` facts for
+the scene, filtered by the kind recorded on that step's plan. World frames, watcher-only beats, and multiple rung
+facts on one step do not spend extra units. The narrative `BeatNumber`/`BeatsInScene` still counts every committed
+
+**What counts as acts landed.** `ActsLandedInKind` counts distinct `StepIndex` values with `intimacy-step` facts for
+the scene, filtered by the kind recorded on that step's plan. World frames, watcher-only beats, and multiple rung
+facts on one step do not spend extra units. The narrative `BeatNumber`/`BeatsInScene` still counts every committed
+beat. `[code: `DramaStepOrchestrator.cs:3193-3256`, `SceneBoundary.PairState`]
+
+### 4.3 `FinishPending`: promotion, not eligibility
+
+`SceneBudget` sets `FinishPending` only when all are true:
+
+- `situation.FinishAllowed`;
+- `actBudget > 0`;
+- `actsLanded >= actBudget` **or** `ActRungs.IsTop(openActCode)` (`8g`);
+- no terminal HIS finish in the open scene.
+
+`[code: `DramaStepOrchestrator.cs:3585-3596`, D-374]
+
+`FinishPending` makes the finish the reserved continuation. It does not make any finish eligible. The finish's own
+authored preconditions (the open act's family, willingness, arousal, limits, place) still decide what may happen.
+`ApplyFinishReservation` prefers a specific eligible finish over the generic one, then suppresses non-finish
+candidates with `finish:reserved`. The move catalog is a separate proof in `FinishMoveSelector`; it is not a substitute
+for the storylet's authored eligibility. `[code: `StoryletSelector.cs:4099-4254`;
+`FinishMoveSelectorTests` ranking/catalog cases]
+
+### 4.4 Budget salience and anti-stacking
+
+D-518 (2026-12-20, session `9dedd982`): `ApplyBudgetAllocation` builds a `BudgetPromotion` record on every open-scene
+beat. On a freshly spent budget it calls `ApplyFinishAtBudget`, which scales eligible HIS finishes by:
+
+```text
+FinishAtCeilingInterestMultiplier (3) × BudgetFinishBonus (1.5) = 4.5
+```
+
+The old every-third-beat escalation reservation is removed: no act is forced and no legal act is excluded by it. The
+last-act finishability protection remains a separate pass, as does the terminal `ApplyFinishReservation`, so the
+encounter still ends on the man's finish. D-519 restores the D-462/D-476 `OpenActContinuation` (1.25) and
+`RegisterContinuation` (1.10) as preferences, not gates: they prevent the open act/tone being re-rolled every beat,
+while different acts/tones stay eligible and no start-rung/rung-order rule is restored [code].
+
+**D-518 test evidence:** focused agent/menu tests **100/100**; affected union **1209 passed, 0 failed, 21 skipped**. [test]
+
+The multiplier applies below the intensity ceiling too (Amendment 1); it is not also applied again by the ceiling
+path. The terminal finish is his (`IsHisFinish`, i.e. not `finish-her`); a HER in-act peak is not promoted as the
+encounter's end. `[code: `StoryletSelector.cs:3289-3360`, `ApplyFinishAtBudget`, `IsHisFinish`]
+
+**Safe changes:** change how the budget is derived before changing promotion. Never substitute a guessed number for a
+missing opportunity/kind/act count; missing required configuration must fail explicitly.
+
+---
+
+## 5. The ladder — a guideline with hard boundaries
+
+### 5.1 Codes and acts
+
+`ActRungs.Order` is `1a..8g` with `4a`, `4b`, `4d` intentionally unused (`NoActCodes`). An act's code comes from its
+`intimacy-step` effect. `ActRungs.CeilingOf` clamps a ladder beat to its own code's heat ceiling (a `2a` act cannot be
+rendered at rung 4). Finishes have no ceiling. `[code: `ActRungs.cs`]
+
+### 5.2 Legal movement
+
+`LadderPolicy.Deny(candidate, recordedCodes, sceneFinished, isFinish)` has one active path:
+
+- a terminal finish in the scene => `ladder:closed-by-finish`;
+- a finish candidate => its own gates decide;
+- no code => not a ladder restriction;
+- any recorded `8g` => `ladder:at-top`, the ladder's end;
+- candidate band below the deepest recorded band => `ladder:down`;
+- exact immediate repeat => `ladder:repeat`;
+- otherwise legal: same-band lateral movement, any higher band the state admits, and opening anywhere.
+
+`[code: `LadderPolicy.cs:37-117`, D-213/D-226/D-361/D-374]
+
+The ladder is **not** a sequence queue. Same-band positions are lateral variety (oral him/her, lap/behind/bend/prone),
+higher bands are state-admitted, and a lower band is the only directional refusal. The immediate repeat guard is the
+only remaining exact-code ordering rule below the top.
+
+### 5.3 Ladder ownership while an act is open
+
+`ApplyLadderOwnsTheOpenAct` runs before the watcher catch-up reservations. It exits early when the scene has no open
+act or when `FinishUnresolved`/`FinishReturnPending` terminal flags are active; a watcher-return pending is handled
+by its own reservation. Otherwise it requires at least one eligible real ladder act with positive salience. While
+that is true:
+
+- every eligible real ladder act remains drawable (there is not one secret preselected act);
+- `IsLadderBeat` includes the watcher `watch.*` and `conceal.watcher.*` families, so those candidates stay in the
+  report at salience 0 (D-364); they are not deleted from diagnostics;
+- finishes stay drawable only when `FinishPending`; otherwise they remain in the report at salience 0. The
+  finish check runs **before** the general `IsLadderBeat` suppression, because `IsLadderBeat` also matches finishes.
+  D-382 (2026-12-15, session `c4d1f1fe` step 10): the old order zeroed a budget-promoted finish first, leaving
+  `ApplyFinishReservation`/`ApplyFinishAtBudget` nothing to promote and the lateral acts to loop. Regression:
+  `D142ActSituationTests.OpenAct_AfterBudgetSpent_ThePromotedFinishOwnsTheBeat`;
+- every other candidate is excluded with `encounter:the-open-act-owns-the-beat`.
+
+`IsLadderActReady` is the trigger: it is true for any storylet with an `intimacy-step` code, not for a finish or a
+watcher-only beat. The ownership rule therefore cannot be satisfied by a watcher beat alone. The `WatcherReturnPending`
+predicate is independent of `OpenActCode`, so the rendered watcher return is not accidentally suppressed by a stale
+open-act record after the terminal finish. `[code: `StoryletSelector.cs:1780-1869`, `IsLadderActReady`,
+`IsLadderBeat`; `SceneSelectionContext.For`]
+
+`AgentDirector` must only propose candidates that are both `Eligible` and `Salience > 0`. Without that filter the
+manager sees a report-eligible but suppressed watcher beat and can pin it. `[code: `AgentDirector` drawable filter;
+`AgentDirectorTests.ASuppressedWatcherCatchUp_IsNotAManagerCandidate_WhileTheActIsOpen`]
+
+### 5.4 There is no world-beat fallback, but there are designed exits
+
+`EnforceOpenEncounterHasAction` fires when an open encounter has no drawable ladder act or finish. It allows:
+
+- a real ladder act or finish with positive salience;
+- the reserved D-284 scene-exit route only when that reservation actually reserved it (its own `scene:route-out`
+  marker); a loose relocation candidate is not enough;
+- the D-315 watch response only when `WatchResponse` is join/confront and `ReservedWatcherBeatOwnsThePool` proves the
+  reservation made it the only drawable candidate;
+- the D-315 follow only when `ReservedWatcherBeatOwnsThePool` proves its reservation owns the pool;
+- terminal cleanup/resolve/return, which the earlier ownership gate leaves to its own reservation path.
+
+A generic watcher/ignore response is not an exit, and a zero-salience watcher family member is not made legal by
+being report-eligible. Anything else throws `DRAMA-SEL-002` with `encounter:no-act-or-finish` and the candidate report.
+This is a loud signal to repair state, not permission to let a world/social beat consume the encounter beat. `[code:
+`StoryletSelector.cs:3785-3875`; `EncounterRouteTests`; `ReservedWatcherBeatOwnsThePool`; D-372, D-364]
+
+The state that previously made the ladder empty is fixed separately: HER in-act climax is not terminal and
+`PostCrossing.Release` ignores it, so it cannot drain the pair into a no-act state. `[code: `PostCrossing.cs:254-360`;
+D-372]
+
+### 5.5 The start-rung preference (D-379 S3, 2026-12-15; D-390 display-entry guard, 2026-12-16)
+
+**D-390:** the preference scales the ladder acts only. While the agent has a legal `content:display` candidate, the
+start-rung multiplier is not applied to that agent's candidates in `AgentPolicy.Propose`; the D-182 own-pleasure
+alignment decides the display vs ladder choice. The preference resumes when no display is offered. The selector's
+baseline scaling is unchanged — the manager's pick is the law. This prevents the frame's `State`/`Low`/`High`
+preference from suppressing the wife's legal display entry (session `8ea8c5b2` step 3: display salience 2129.66 vs
+band-1 acts 2095.03, but the 2.5x state boost made the wife propose `act.gaze`; utility 2.03294). [code:
+`AgentPolicy.Propose`; journal: 8ea8c5b2 step 3]
+
+The encounter frame's frozen `StartRungMode` (`Any | State | Low | High`) is a **ranking preference on the eligible
+acts, never a gate and never a script**. `StartRungRanking` is the ONE place the four modes are interpreted: `Any`
+leaves the state weighting alone (factor 1); `State` prefers the deepest band the current eligible pool opens
+(`1 + 1.5` on that band, 1 below); `Low` prefers lower bands (`1 + 1.5 * (8 - band)`); `High` prefers higher
+state-admitted bands (`1 + 1.5 * (band - 1)`). Every factor is >= 1 and a non-act has no band (factor 1). An undefined
+mode is a named `DRAMA-CFG-002`; a fixture/preview with no frame assembled applies no preference. `[code:
+`StartRungRanking`, `StoryletSelector.ApplyStartRungPreference`, `AgentPolicy.Propose`, `AgentDirector.Decide`]`
+
+The mode rides `SceneSelectionContext.StartRung`: `SceneBudget` copies it from the frozen frame beside the budget, so
+a world beat reads the same frame and never re-resolves the packet; for the beat that may OPEN an encounter (no frame
+fact exists yet), `DramaStepOrchestrator.ProspectiveStartRung` resolves the same per-kind packet cell at the current
+place and supplies its mode to selection only (the frame is still resolved once and written by the boundary when the
+beat actually opens the scene). The selector scales the eligible act's interest/salience; the director policy applies
+the same factor to the agent's utility with the state-opened band computed from its drawable pool. `LadderPolicy` is
+unchanged: lateral bands and higher state-admitted bands remain legal, the preference cannot admit an ineligible act,
+and the Brief budget/finish permission are untouched. The D-382 finish-first ordering still lets a promoted finish own
+the spent Brief under `High`. `[code/test]`
+
+Tests: `StartRungPreferenceTests` (6 — `StartRung_Any_State_Low_High_RankTheEligibleBandsDifferently`,
+`DirectorPolicy_ReadsTheFramesStartRungPreference`, `Brief_HighStart_PreservesBudgetAndFinish`,
+`Private_LowStart_BuildsGradually`, `StartRungMode_DoesNotBypassStateLegality`,
+`HighStart_StillReachesTerminalFinish_AndIncludesTheD382Regression`); `S3StartRungFrameTests` (2 —
+`WorldBeat_DoesNotReResolveFrameOrStartRung`, `OpeningBeat_ResolvesTheProspectivePacketCellsStartRung`). `[code/test]`
+
+### 5.6 State-aware exposure (D-379 S3; D-385 Slice 2 metadata/gate)
+
+**D-385 (2026-12-15, complete in source/content/tests):** encounter acts now carry authored `exposureTier`/
+`publicContact`; `ActExposure` is the sole reader. `ExposurePolicy.RequiredCap` reads the metadata (not the window arm,
+ladder code or intensity band) and explicitly returns null for every `display.*`. `ExposureContextReader` resolves the
+live place, the environment through the same `SceneBriefBuilder.SelectEnvironment`, clock/traffic, visible occupancy,
+`WalkIn` + the existing `Facilities` `"lock"`, concealment/cover, and the open frame. `ExposureRisk` adds the actor leg
+(wife willingness + bounded state/other-man + `BelievedPresenceBuilder` proximity and the husband she knows; secret
+stance not read; `SituationKnowledge.Open` alone turns the husband term off; `husband-allows` is not Open). Visible
+bystander, unlocked `WalkIn` and high traffic are hard ceilings and are never raised by arousal. Missing config,
+dimension or place affordance is a named `DRAMA-CFG-002`. `StoryletSelector.ApplyExposureRequirement` keeps the direct
+gate on the non-agent path and lets the agent-directed manager pick a blocked act; the post-pick
+`ExposureRoutePlanner` evaluates the live need, validates a named producer's destination against both caps (projecting
+the pair to the destination), and re-selects without the unsafe act when no route exists. **D-391:** that fallback
+turns the direct exposure gate on (`RouteExposureBlockedActs=false`) and clears the pin, so the whole blocked pool is
+excluded before the open-act ownership; the selector then reaches a legal shallower act or the D-284 route instead of
+looping one blocked act at a time until the sixteen guard throws. S2's
+`ApplyPrivateRouteReservation` and D-284's `ApplySceneExitReservation` now call the same planner. The D-189 manager-unmet
+substitution, `RoutingCandidateOrNull`, `IsRoutingBeat`, `NoUndressBand`, `SoftPrivacy` and `SoftCast` are retired; the
+manager reports no soft unmet. `SceneBriefBuilder` consumes the same live environment, traffic, walk-in, cover, pair
+concealment and place cap. `[code: `ActExposure`, `ExposureContextReader`, `ExposureRisk`, `ExposurePolicy.Evaluate`,
+`ExposureRoutePlanner`, `StoryletSelector.ApplyExposureRequirement`/`ApplyPrivateRouteReservation`/
+`ApplySceneExitReservation`, `DramaStepOrchestrator.ResolveExposureSelection`, `SceneBriefBuilder`]`
+
+The legacy D-379 S3 content arm remains the authored act precondition
+(`exists(fact('cover', {a: wife, b: other})) or location(wife).privacy >= 50 or visible_alone(wife, other)`) and
+`visible_alone` still ignores a concealed watcher. The runtime now reads the metadata, not the arm's code/family shape.
+`ActStaging` uses the authored tier for the contact depth and no longer clamps the depth by the place — the live gate
+owns the refusal; the place may still shape the 1g/grind staging detail, never the tier. The mechanics neutraliser
+`GarmentClauses` remains the wardrobe-text helper (it drops a garment step when the wardrobe records the garment gone)
+and does not derive exposure depth; the contract's staged exposure/garment choice comes from `ActStaging`.
+Pack `drama-core@1.9.134` (894 entries, hash
+`88a5a55e821a93d1219da6f9229ddea3e15f12205c43e2b7b9d81a830bd9ac2f`). `[code/content]`
+
+Tests: `ExposureStateTests` (17, including the D-385 visible-entry-traffic hard ceilings, 8 PM/3 AM, missing place
+affordance and missing exposureRisk), `ExposureRiskTests` (4), `ExposureRoutePlannerTests` (8),
+`EncounterExposureMetadataTests` (2), `DisplayExposureSeparationTests` (3), `ExposureEditorDescriptorTests` (1).
+`DramaStepOrchestratorTests` 12/13 (one pre-existing red); the display/pack filter 106/108 with the two D-383
+pre-existing reds; manager/facade/private/route/ignition/brief 141/142 (one pre-existing); exposure/schema/editor 96/96;
+`SceneBrief|SceneFrame` 94/94. `[code/test]`
+
+---
+
+## 6. Terminal finish, resolve, and the return chain
+
+### 6.1 HIS terminal finish vs HER in-act finish
+
+`FinishTerminal.IsInAct` reads `in-act != 0`. A HER in-act climax can be recorded and remembered, but it:
+
+- does not close the scene;
+- does not set `FinishUnresolved`/`FinishReturnPending` or `WatcherReturnPending`;
+- does not apply `PostCrossing.Release`;
+- does not release the watcher;
+- does not force a resolve/return chain.
+
+`[code: `FinishTerminal.cs`, `SceneBoundary.PairNamesTerminalFinish`, `PostCrossing.Release`,
+`WatcherReturn.AwaitingReturn`]
+
+A terminal HIS finish writes `scene-close` (satiety) on the already-open scene. The scene boundary runs after the
+finish fact is committed, and the close reason is `satiety`. A finish that opens the scene on the same step stays
+open for its own scene. `[code: `SceneBoundary.CloseReason`; `SceneBoundaryTests`]
+
+**Finish staging (D-413).** An inside finish (`Creampie`, `Inside Her`) continues the open act's staging position; it
+does not reset to a fresh one. Act plans record `StepPlan.StagingPosition`; the finish reads the open act's plan at its
+`act-in-progress` start step (with the old plan's `Staged:` clause as a fallback) and `ContractBuilder` prints a
+concrete `Staged:` + stay clause. An off-body landing (face, mouth, body) may need a reposition and the finish writer
+stages that move. Tests: `FinishContractDirectnessTests.AnInsideFinish_InheritsTheOpenActsStaging_AndAnOffBodyFinishDoesNot`;
+`FinishStagingInheritanceTests`; `[code: `DramaStepOrchestrator.OpenActStagingHint`, `ContractBuilder`, `ActStaging`]
+
+**Continuing in the same staging (D-505, session cfaf5d9f step 5).** When an act is already open and the previous
+committed page's plan staged the pair in the position this beat selects (`PreviousStagingPosition` equals
+`StagingChoice.Position`), `ActStaging.Clauses(..., continuesInStaging: true)` replaces the move-into-staging clause
+with `StagingContinuationClause` ("They are already in this staging from the previous page: continue in it and do not
+replay the move that took them there."). The old "Get them into it from where the previous page left them: show the small
+move..." clause contradicted the `Continue:` clause and made the writer replay the previous page. A different or unknown
+previous staging keeps the entry clause. Tests: `ActStagingTests`,
+`ContractBuilderTests.Build_AContinuingActInTheSameStaging_ContinuesInIt_InsteadOfAskingForTheMove`,
+`FinishStagingInheritanceTests.PreviousStagingPosition_ReadsThePreviousPlansPosition_OrNull`.
+`[code: `ActStaging.Clauses`, `ContractBuilder`, `DramaStepOrchestrator.PreviousStagingPosition`]
+
+### 6.2 Resolve
+
+`FinishUnresolved` means the newest terminal HIS finish has no later matching `finish-resolved`. While true, the
+selector reserves an eligible `content:finish-resolve` storylet. The selected resolve must name the pair; the
+`how` is the authoritative residue (e.g. `hold`, `leak`, `feed`). `[code: `SceneSelectionContext.For`,
+`ApplyFinishResolveReservation`, `ResolvedAfter`; `content/drama/Storylet/finishresolve.*.md`]
+
+Resolve and return are **not** a single fixed storylet id. They are tag-driven reservations over eligible content:
+`content:finish-resolve` and `content:finish-return`. The canonical path on the current pack chooses
+`finishresolve.return` as the ordinary return, but another eligible return storylet is not forbidden by a hardcoded
+id. The lifecycle invariant is the tag and the matching state. [code: `StoryletSelector.cs:3664-3780`,
+`ApplyFinishResolveReservation`, `ApplyFinishReturnReservation`]
+
+The watcher stays for the finish and the resolve: `WatcherPov.IsEncounterBeat` recognizes `finish-renderer` and
+`content:finish-resolve`, but not `content:finish-return`. `[code: `WatcherPov.cs:143-170`; D-376]
+
+### 6.3 The non-watcher return
+
+`FinishReturnPending` is true when a terminal HIS finish is resolved, the wife has not committed `aftermath
+{kind:return}` in the allowed window, and the watcher path is not pending. The selector reserves an eligible
+`content:finish-return`; the current canonical `finishresolve.return` writes `aftermath`, moves the wife to the
+husband, and stages her return. `[code: `SceneSelectionContext.For`, `ApplyFinishReturnReservation`,
+`content/drama/Storylet/finishresolve.return.md`]
+
+The return is the only beat in this chain whose primary agent is the wife after the terminal scene has closed. It
+is not a watcher POV. Its contract must not reveal the husband's watching on a watcher path. [code:
+`WatcherPov.IsEncounterBeat`; `PrivateDirectives` containment in `ContractBuilder`]
+
+### 6.4 The watcher return (D-378)
+
+`WatcherReturn.AwaitingReturn(facts, husband, wife, stepIndex)` is the one waiting predicate:
+
+1. a terminal HIS finish;
+2. a `scene-close` at the same step as that finish;
+3. a later `finish-resolved` naming the wife;
+4. no later `watcher-returned` for the husband;
+5. the husband still concealed at the step.
+
+`SceneSelectionContext.For` additionally requires a believed place (`WatcherReturn.BelievedPlace`, the latest
+`seen` by the wife of the husband) to set `WatcherReturnPending`. With no sighting there is no return beat and no
+invented destination. `[code: `WatcherReturn.cs:144-205`, `StoryletSelector.cs:281-296`]
+
+While pending, `ApplyWatcherReturnReservation` requires an eligible `content:watcher-return` storylet and excludes
+every other candidate with `watcher:return-reserved`. Missing the storylet is a hard `DRAMA-CFG-003`, not a silent
+skip. `[code: `StoryletSelector.cs:3624-3663`]
+
+The storylet `conceal.watcher.return` uses `relocation: "believed-place"`. `ScenePlacement.Movements` adds one
+husband-only `ToLocation` movement to the believed place; the selector requires only the husband at the scene. The
+plan's `ArrivedAgentIds` therefore stages the visible walk. At commit, stage 6a-prelude:
+
+- confirms the marker and the waiting state;
+- writes the `concealed {cover:none}` release;
+- does not duplicate the plan's move;
+- leaves the release state for the wife's return.
+
+`[code: `LocationMap.cs:326-337`, `Movements`; `StoryletSelector.cs:5040-5115`; `StateCommitter.cs:1127-1160`;
+`ReturnSettleTests.WatcherReturnPending_ReservesTheRenderedReturn_AndHoldsTheWifeReturn`]
+
+**Important:** "the husband is back before the wife's return" means the rendered return beat has completed first.
+A state move without `conceal.watcher.return` is a teleport and is the D-378 regression.
+
+### 6.5 What must remain true
+
+- HER in-act finish cannot open the terminal resolve/return chain.
+- HIS terminal finish with no matching resolve stays in the resolve path.
+- A resolve cannot start the wife's return before the watcher's rendered return on a watcher path.
+- The marker is scoped to the current terminal finish; it cannot suppress a later encounter's return.
+- No watcher return without a believed place; no fallback to the hiding place.
+- The release is not re-derived from `finish-resolved` alone.
+
+---
+
+## 7. Selection and reservation order — the dependency graph
+
+`StoryletSelector.TrySelect` evaluates candidates once, then the deliberate order of passes decides what may be drawn.
+The full pass list lives in `StoryletSelector.cs:1288-1530`; the encounter-critical order is:
+
+1. themes/ignition and world/global filters;
+2. `ApplyLadderOwnsTheOpenAct` (or watcher catch-up reservations when it does not own);
+3. `ApplyFinishReservation`;
+4. `ApplyFinishResolveReservation`;
+5. `ApplyWatcherReturnReservation`;
+6. `ApplyFinishReturnReservation`;
+7. `ApplyReturnSettleReservation`;
+7b. `ApplyPrivateRouteReservation` (D-379 S2, 2026-12-15 — the private route is a selected beat, once; see 7.2);
+8. D-284 scene-exit reservation, thread/theme, finishable-last-act, continuity, escalation share, alternation,
+   husband rotation, repeat, stated intention, finish variation, arrival;
+8b. `ApplyAdvanceCompromiseCeiling` (D-446 - while the latest engine answer is a pending compromise, withhold the
+   highest eligible act band so the lower counter-act is the one proposed) and `ApplyPlanNeededReservation` (D-446 -
+   in the pre-scene with an accepted advance, no eligible real act and a proposeable route, reserve that route and
+   exclude the others as `plan:needed`);
+9. `EnforceOpenEncounterHasAction`;
+10. selectable = `Eligible && Salience > 0`; seeded `director.select` draw.
+
+`[code: `StoryletSelector.cs:1288-1540`]
+
+### 7.2 The private route once (D-379 S2, 2026-12-15)
+
+The open encounter's frame owns the route: its `locationPolicy`/`routeRequired`/`routeCompletedAtStep` are the ONE
+trigger source, read from `SceneSelectionContext.Frame` (`SceneBudget` carries the frame it already read).
+
+- **Producer per kind** (`ProducerForFrame`): a `Brief` encounter's route is the `brief.slip-away` family (the actor
+  slip; `RouteIfNeeded` → optional, the manager's preference, never reserved); a `Private` encounter's route is
+  `world.commit.a-private-room` (the actor commitment to a real room; `RouteRequired`). The kinds whose cells carry
+  no route policy (`CurrentOnly`) never reserve one.
+- **Two branches, both named**: the *policy branch* — `routeRequired` and the pair's current place below the frame's
+  own `privacyFloor`; and the *stuck branch* — the scene is open, the budget is not spent, no finish is
+  pending/reserved, no watcher return is pending, and NO real ladder act is eligible (the same predicate
+  `ApplyLadderOwnsTheOpenAct` reads). The producer must already be eligible: the pass never promotes it and never
+  substitutes another route. Exclusions: `route:private-reserved` (the beat is the route's) and `route:completed`
+  (a completed frame never routes again — except D-284's terminal case, which keeps its own trigger).
+- **The frame write**: the plan journals `RouteRelocation`/`RouteApplied` (the beat's own private relocation and
+  whether it fired, W6b's act rule included); `SceneBoundary` Stage 3b appends the successor `encounter-frame` when
+  the route committed and the pair's scene remains open — `RouteDestinationId`/`CurrentLocationId` = the committed
+  place, `RouteCompletedAtStep` = the step, every policy field copied exactly. A refused or suppressed route writes
+  nothing; a routeless open scene is `DRAMA-CFG-003`.
+- **Concealed vs visible occupancy (D-379 S2b, V1)**: `AffairContext.HusbandVisible` (from
+  `ConcealmentState.InForce`) feeds the route ranking; a concealed husband is not an occupant of the room he hides
+  in, a visible husband still blocks it (D-179), all-visible-occupied answers "nowhere" with `presence:scene`. The
+  hidden co-located husband keeps the co-present risk factor (1.25) and the reason names the treatment.
+- **Content**: the acts carry no relocation any more (the route is the producers' beat); the undress gate reads the
+  place (privacy/cover/being alone), never a bare `slipped-away` fact.
+
+`[code: `StoryletSelector.ApplyPrivateRouteReservation`, `EncounterFrame.Routed`, `SceneBoundary` Stage 3b,
+`AffairPlacement.OccupiedByHusband`, `content/drama/ActBudgetPolicy/actbudget.private.*`]`
+
+A pinned storylet bypasses the ordinary draw, but the orchestrator must still route/validate it. The agent-directed
+path has the manager's soft `Unmet` conditions (privacy/cast/cover) and the D-189 routing of covers; the manager may not
+turn a soft condition into a refusal. The old universal `alone` condition was retired in Display Slice 1 (2026-12-15):
+the manager no longer emits it, so a legal public gaze/approach is not pre-empted by a privacy route. A display is not
+an encounter exposure act and never enters `ExposurePolicy` or the encounter route; its own witness/risk/audience seam is
+`DisplayWitness`/`DisplayRisk`/`DisplayAudience` (outside this reference's encounter exposure contract).
+**D-449 (2026-12-18, session c0b256e1 step 3):** the display's witness is the husband's observation of the wife's offer to the other man. A display row tagged `display:knowledge-knows-she-does-not` renders the husband as the observer: he sees and knows, she does not learn, and the display is never directed at him (`DisplayWitness.Resolve` — `sees=true`/`knows`; the contract's mustNot is the telling/her behaving as though she knows). The storylet's `stopCondition` may close on the other man's brief answer to the display. Both plain entry displays (`display.kneel` and, D-502, `display.reach-up`) carry this observer tag; the reach-up stop closes on his brief answer (a look, a lifted glass, a shift in how he watches, a step away) and forbids any exchange beyond it, a bottle handover, or a new arrival. **D-515 (2026-12-20, session 9d5555aa step 8):** `display.pretends` is one of the three knowledge rows (the husband is present, and the witness seam resolves sees/knows/pretends), but the display itself is the wife's offer to the other man. Its old contract targeted "the room" and its old stop refused the other man's brief answer, so a scene that let the party thin out failed even while the display landed on Dean. The storylet now says the display is for the other man, the room is only the deniable surface, and the stop allows his brief answer; the husband stays in the room, which the latest movement gating (D-338) already requires for a principal. `
+ `[code: `DramaStepOrchestrator.AgentDirectedSelection`, `EncounterManager.Check`;
+`DRAMA-ENGINE-INTENT.md`]
+
+**D-385 (2026-12-15, complete):** a selected exposure-blocked act is now routed on the agent-directed path by
+`ExposureRoutePlanner` (a named eligible producer whose destination passes both caps; no eligible route means
+re-selection without the unsafe act), and S2's private route / D-284's scene exit call the same planner. The D-189
+manager-unmet substitution, `RoutingCandidateOrNull`, `IsRoutingBeat`, `NoUndressBand`, `SoftPrivacy` and `SoftCast` are
+retired; `EncounterManager.Check` reports no soft unmet. The display is still never an encounter exposure act. `[code: `DramaStepOrchestrator.ResolveExposureSelection`,
+`ExposureRoutePlanner`, `EncounterManager.Check`]
+
+**D-386 (2026-12-15, fixed in source; night owed):** session `64fcc280` looped `act.gaze`/`act.grind.through-cloth` in a
+spent `facade` budget because `ApplyLadderOwnsTheOpenAct` marked the `content:relocation` route producers
+`encounter:the-open-act-owns-the-beat` before D-284 could reserve. `SceneExitRouteNeeded` is now shared; the open-act
+pass preserves the relocation candidates when the scene needs the D-284 route. `EncounterRouteTests` 9/9; no publish or
+new session yet. `[journal: 64fcc280 step 19 EligibilityJson; code: StoryletSelector.SceneExitRouteNeeded]`
+
+### 7.1 Why order matters
+
+- open-act ownership must run before watcher catch-up, or a follow beat replaces the act;
+- finish/resolve/return reservations must run before thread/theme/continuity, or those passes exclude the only
+  legal aftermath;
+- the watcher-return reservation must hold the wife return, or she arrives before he is back;
+- the no-act blocker must run after D-284's route reservation, so it can see the route it reserved;
+- the manager must see the same drawable set (`Eligible && Salience > 0`), not the whole report.
+
+Any change to a pass must include a test for every consumer family of the shared predicate it touches.
+
+---
+
+## 8. The render pipeline — from plan to page to next state
+
+### 8.1 One shared scene, then positions
+
+The orchestrator builds a `StepPlan`, `SceneBrief`, `BeatContract` per position, and `ActorView` per agent. The scene
+render is the only writer of the public channel; each position writes its private/covert channels. The scene is
+inserted into `sceneSoFar` before position renders, so positions answer the page the reader got. `[code:
+`DramaStepOrchestrator`, `RepairLoop`, `DramaScenePromptBuilder`, `DramaPromptBuilder`; D-369]
+
+D-179: ordinary Scene position prompts do not receive the shared must-include list (it can carry other characters'
+directions). D-378 adds `BeatContract.PrivateDirectives`: actor-owned instructions that do reach the actor prompt
+without re-opening the D-179 leak. The returning husband gets knowledge/watched acts/finish recall/pretence this way.
+`[code: `PlanRecords.cs` `BeatContract`, `ContractBuilder.cs`, `DramaPromptBuilder.cs`; tests
+`Build_PositionPrompt_RendersPrivateDirectives_WithoutTheSharedSceneMustInclude`]
+
+Channels:
+
+| channel | purpose | who writes |
+|---|---|---|
+| public | the reader's shared scene; position public is discarded | scene render |
+| private | only this character's interior | each position |
+| covert | a hidden action/view | each position, watcher family/POV |
+
+`IncludeMustInclude` is true for Watcher/WatcherPov positions because their must-includes are their own instruction.
+`[code: `DramaStepOrchestrator` prompt construction; D-316]
+
+### 8.2 The watcher's sightline is not the shared scene
+
+The shared scene is event continuity, never sensory evidence for a concealed watcher. `WatcherPov` requires:
+
+- the cast husband;
+- he is concealed;
+- he is at the scene location;
+- the beat is an encounter beat (intimacy-step/finish payload, `finish-renderer`, or `content:finish-resolve`);
+- he is not already a rendering role;
+- he perceives at least one bound participant.
+
+`[code: `WatcherPov.cs`]
+
+For the Scene-kind `conceal.watcher.*` beats, the hidden vantage block and the verifier's `perceivedContext` are keyed
+by `ViewSummary`, not position kind. The prompt explicitly says the shared page is continuity only; shared close-up
+sensory detail must not be imported into his covert. The 180–340 covert target is not a licence to see more. `[code:
+`DramaPromptBuilder`, `RepairLoop`, D-370/D-375] `content:finish-return` is deliberately excluded: she returns after
+he has gone (D-376).
+
+D-417 (2026-12-17, session `83105d9b` steps 8-10): for the appended `WatcherPov` position the cover is now **first
+person** (both `<covert>` and `<private>`) and the must-include order is **sight, vantage limit, speech, private
+landing**. The sight clause starts with what he sees of the act and includes the finish on a finish beat; the vantage
+is the limit, not the lead; the hidden-cost clause moved into the private. The Scene-kind conceal family also gets the
+first-person `WatcherCoverRule`; its beat remains the hide. The position prompt carries `WatcherCoverRule` (contracts
+with the watcher cover target + `watch`), which overrides the generic "a position must not retell the scene" line for
+this cover. The verifier's `WATCHER COVER` exception judges the sight clause on the watcher's covert and reports a
+hiding-place-only or third-person cover as `mustIncludeMissing`. `[code: ContractBuilder.WatcherPovPosition, DramaPromptBuilder.WatcherCoverRule, VerifierPromptTemplate]`
+
+### 8.3 Verification and repair
+
+`RepairLoop` parses channels first (`ChannelParser`), runs deterministic checks, and only then calls the model
+verifier. A model `format` verdict on already-parsed channels is discarded; a real parse failure remains
+`DRAMA-FMT-001` with no model call. `[code: `RepairLoop.cs`, D-371]
+
+The verifier checks channel shape, word bands, must-includes, must-nots, boundaries, co-presence and perception.
+Style deviations may be accepted with deviation; hard failures reject. A scene that comes back as untagged prose is
+recovered only on the exact CH-001/CH-004-with-no-`<` path; malformed tags keep the empty-scene path. `[code:
+`RepairLoop.UntaggedSceneText`; D-369]
+
+The location check judges the page's opening place, not the first place word: a background/modifier mention (`the deck
+light`, `the kitchen doorway`, `the party in the living room`, `the light from the deck`, `from/through/across the deck`)
+is not the opening place; the plan's own place uses the same probe (D-380, `DeterministicVerifier.IsBackgroundPlaceMention`).
+A direction/preposition word in a multiword label (`Across` from `Across the Hall`) is not a probe, so the ordinary
+"sat across from each other" is not a place; the label's distinguishing word and the full label still probe (D-381).
+The recorded wardrobe is the state BEFORE the beat — a baseline, not an allow-list: a new garment the actor introduces
+(swim trunks at the tub, a coat from the hall) is recorded as garment-worn and allowed; \
+amedNotWorn\ is retired. The
+wardrobe continuity is the recorded state: Removed-shown-worn, the staging stay-on contradiction, and a recorded
+Worn/Adjusted garment replaced by different clothes with no shown change and no logical explanation (D-382,
+\VerifierPromptTemplate\; \WardrobeContinuityFilter\ keeps the replacement claim).
+**A declared re-dress is a replacement (D-412).** `WardrobeReDress.Plan` removes active articles absent from the resolved
+outfit, keeps same-slot replacements as `garment-changed`, and re-wears unchanged `Adjusted` articles so an old
+"pulled aside"/"pushed up" fit does not survive; `BuildReDressFactsAsync` commits those facts. The extraction prompt
+treats a garment bundled/carried/laid aside as off the body and a garment put back on as `garment-worn`. Tests:
+`WardrobeStateFoldTests.ReDressPlan_*`, `WardrobeExtractionPromptTests`.
+The act's explicit body-words clause derives from its own intimacy code, including the warm-up 2x family (`2a` bare-skin,
+`2b` undress, `2d` breast); the generic organ list is the fixture fallback only (D-285, D-380, `ActStaging.ContactNaming`). The generic penetrative (6x-8x) clause is "his cock, her pussy/cunt", matching the system prompt's body-words list (D-492); the `bent-over` act-id branch stages `Standing Rear Entry` (D-492); the remaining position ids are mapped too: `ride` -> Cowgirl, `standing` -> Suspended (Lifted), `legs-up` -> Butterfly (Legs Raised), `pounding` -> Doggy Style (never her on top) (D-493).
+
+**D-506 open-act contract (session `cfaf5d9f` step `9:2`).** An open ladder act has ONE stop instruction, the scene's and
+every position's `ContractBuilder.OpenActStopClause` ("the act is on the page and continues while it is in progress; stop
+the beat before his orgasm or finish, and do not repeat the act or advance to another act"). The authored base stop
+(`the act is on the page and finished`), the mechanics `StopHint` (`Stop at: ... not finished`) and the authored one-act
+sentence are not printed as competing stop instructions on an open act; finish beats keep their own stop semantics.
+The wardrobe clause is the engine-declared **transition** from the printed baseline (`Wardrobe transition this beat (from
+the state above, not the whole wardrobe):`), with adjusted articles moved to the target state and explicitly not removed,
+and removed articles shown coming off on the page. `[code: ContractBuilder.OpenActStopClause, IsLegacyActStopClause,
+StagingGarments.Clause; tests: ContractBuilderTests.OpenAct_ContractHasOneConsistentStopInstruction_AndNeverSaysFinished,
+FinishContract_NeverContainsTheOpenActStopInstruction, ActStagingTests]`
+
+**D-379 S4 — a wrong-act render is not an ordinary Commitment deviation.** After the deterministic and model verdicts
+are merged (and before repair candidates, the prose gate and the decision), `RepairLoop` promotes a missed
+`mustIncludeMissing` **or a present `mustNotPresent`** whose evidence names one of the selected ladder/finish act's
+defining clauses to the named `VerificationClass.ActDefining` class. The defining clauses are
+`ActDefiningClauses.Of(storylet, plan.Positions)`: the storylet's first authored must-include (its definition of the
+act/finish, when present in a position contract), the composed physical/mechanics clause
+(`ContractBuilder.ActClausePrefix` = `"The act: "`, including `"Its mechanics:"`), the open-act continuity clause
+(`ContractBuilder.OpenActAroundPrefix` = `"The encounter is still open: "`) and the
+`ContractBuilder.NewActProhibition` clause. A Boundary or Format class is never reclassified. `VerificationClasses.ActionFor`
+returns `RejectStep` for `ActDefining` unconditionally — before the configured `perClass` lookup and before the D-143
+non-landing-clause exemption — so `Commitment = AcceptWithDeviation` still accepts an ordinary missed clause but never
+softens a wrong act. `OnlyMustNotRejecting` also refuses to absorb an `ActDefining` must-not, so the must-not survival
+path cannot launder it into `AcceptedWithDeviation`. Repair is attempted normally (the writer may fix the act); after
+the budget the outcome is `Rejected` (`DRAMA-VER-001` / the boundary or format code) with the original evidence and
+`[ActDefining]` in the diagnostics. The orchestrator's reject branch returns before extraction/commit
+(`JournalFailureAsync` writes no renders and no facts), so a rejected wrong-act render writes no `act-in-progress`,
+`intimacy-step`, `finish`, scene-open or scene-close, does not close the previously open act, and moves no ladder
+history. A raw model `mustNotPresent` that the deterministic matcher discards as uncorroborated is retained on the
+attempt as `VerificationRecord.DiscardedMustNots` (`discardedMustNots` in `VerificationJson`), so the overruled verdict
+is auditable; ordinary non-act behavior and the configured policy are otherwise unchanged. Both the primary and retry
+`RepairRequest` carry the defining-clause list; a non-act/social beat carries an empty list and its Commitment behavior
+is unchanged. `[code: `ActDefiningClauses.cs`, `RepairLoop.cs`, `VerificationRecord.cs`, `DramaStepOrchestrator.cs`;
+tests: `S4FailedActConsistencyTests` 13]`
+
+D-461 (2026-12-18, session `d55745e8` step 5): the watch frame's "he is in the room and excluded from it ... he is not
+spoken to" is on the **must-include** (a negative instruction/absence), while the model verifier reports a direct
+address to the witness as `mustNotPresent`. `MustNotDeviations.Corroborated` resolved only must-not clauses and dropped
+the finding; a plan must-include naming the witness-address phrase now confirms the finding, and `Resolve` /
+`RepairInstruction` name the watch clause rather than the first unmatched must-not. The husband watching is intended
+(the watch frame, `voyeur: true` / `husband-stance watches`); the direct address is the violation. The target is the
+must-not/repair path, not a content pack change. `[code: `MustNotDeviations.cs`; tests: `MustNotCorroborationTests`]`
+
+### 8.4 Extraction and RungEarned
+
+The extraction model proposes facts; it does not decide outcomes. Escalation facts are filtered by beat kind:
+
+- a non-escalation beat cannot commit `intimacy-step`, `intimacy-attempt`, or `finish`;
+- on a ladder beat, a prose finish is **kept** but stamped `in-act: 1`, not discarded; a prose rung that differs from
+  the planned code is also kept and journaled as `DRAMA-EXT-015` (D-337, "the page is the record");
+- a prose finish on a `StopAtAct` non-finish beat is scanned into state and then stamped in-act;
+- a `FinishInAct` plan keeps the prose finish because the engine's finish model owns the record.
+
+`[code: `DramaStepOrchestrator.cs:5718-5835`; `ProseFinishScan`; D-314/D-337]
+
+`RungEarned.Of(proseVerified, attempts, ownedClauses)` then decides whether the planned rung becomes
+`intimacy-step` (which opens the scene/budget) or `intimacy-attempt`. `RungOwnedClauses` removes only D-161's
+injected commitment clauses. A missed appointment cannot veto the rung; an authored act/frame clause still can.
+`[code: `RungEarned.cs`, `DramaStepOrchestrator.cs:1866`, `RungOwnedClauses:3264`; `RungEarnedTests`]
+
+**D-379 S4 — attempts are diagnostics only.** `intimacy-attempt` does not move ladder history: `StoryletSelector`
+(`LadderGate`) now records only LANDED `intimacy-step` codes, so an attempt neither blocks the next rung nor raises
+the band floor; `ActContinuity.Open` and `ActsLandedInKind` already read only landed steps. An attempt is a diagnostic
+record of an accepted beat whose rung was withheld, never a rung, an act record, or a finish. A wrong-act render is
+rejected before it can write one. `[code: `StoryletSelector.LadderGate`, `DramaStepOrchestrator.AttemptEffectsFor`; test:
+`S4FailedActConsistencyTests.Attempts_AreDiagnosticsOnly_AndDoNotCountAsLandedActs`]`
+
+### 8.5 Commit order (the part most likely to break the night)
+
+`StateCommitter.CommitCore` is ordered. The main stages relevant to the encounter are:
+
+0. declared relocation/arena arrivals;
+1. storylet + branch effects;
+1b. reconciled extraction facts;
+1c/1d. presence and movement integrity, plan placement wins;
+2a–2g. fact-type effects, perception/influence, crossings, sightings, watcher arc, husband knowledge,
+   arena, group-scene;
+3. milestones;
+4+. refusal wear/neglect, arc recognition, cooldowns;
+6. scene boundary (stamps, opens/closes);
+6a-prelude. watcher return decision/release/move;
+6a. terminal release (arousal/tension/guilt/attentiveness);
+6a-bis. interrupted-unfinished;
+6b/6c/6d. awakening drift, dyad history, day cycle.
+
+`[code: `StateCommitter.cs:137-1310`]
+
+**D-379 S4 persistence boundary.** `StateCommitter` is not reached for a rejected wrong-act render: the repair loop's
+`RepairOutcome.Rejected` returns from `RunStagesAsync` before the prose gate/close/extraction/reconcile/commit, and
+`JournalFailureAsync` writes the failed step with no renders and no facts (`AppendStepAsync(step, [], ...)`). Only a
+committed (`Passed` or `AcceptedWithDeviation`) step reaches `ActContinuity.Effects`, `FinishEffectsFor` and
+`SceneBoundary`, so no malformed act record, finish, scene opener or closer is written for a rejected render. `[code:
+`DramaStepOrchestrator.cs` reject branch, `JournalFailureAsync`; tests: `S4FailedActConsistencyTests` tests 3/4]
+
+**Do not move the watcher-return prelude before the boundary.** It requires the same-step scene-close and the rendered
+marker. **Do not move the terminal release to an in-act finish.** D-372 is a state-preservation correction.
+
+### 8.6 The journal is the diagnostic surface
+
+Use `DramaSteps`, `DramaFacts`, `DramaLlmCalls`, `DramaStateSnapshots`, and the debug events. The existing DbQuery
+project is the supported query entry point; do not create ad-hoc query projects.
+
+| field | what it proves | what it cannot prove alone |
+|---|---|---|
+| `PlanJson` | selected storylet, scene location, encounters, brief budget, positions/contracts, draws, `AgentTurnJournal` | that the writer obeyed |
+| `EligibilityJson` | candidates and failures (possibly one row for a pin) | the full pre-reservation pool |
+| `RendersJson` | scene, positions private/covert | that the committed state matches the prose |
+| `VerificationJson` | stored pass/violations | the raw verifier response may have been filtered |
+| `DramaFacts` | what committed | whether the prose should have won more |
+| `DeltasJson` | stat/dimension/moves/cooldowns | the terminal release's cause without fact context |
+| `Brief` in plan | kind, active budget, acts landed, beats remaining | a world beat's own place is not the encounter budget |
+| `RequestJson` in LLM calls | exactly what the model saw | that the model obeyed |
+
+---
+
+## 9. Watcher path — the additional subsystem
+
+The watcher is an additive layer over the same encounter, never a separate script:
+
+1. `conceal.watcher.*` puts him in the dark; `concealed {agent, cover}` and `vantage` are state.
+2. `WatcherPov.AgentId` appends a `WatcherPov` position only when concealed, co-located, an encounter beat, not
+   already rendering, and perceiving a participant.
+3. The pair's scene stays theirs; his covert/private is his sight and reaction. It does not spend the act budget.
+4. His response (`WatcherPass`) may gate later confront/pretend/join beats, but those are not the concealed POV.
+5. HER in-act finish does not end the encounter or release him.
+6. HIS terminal finish and the resolve each get his POV.
+7. `conceal.watcher.return` renders his walk back to the believed place and writes `watcher-returned`.
+8. Only then does the wife's `finishresolve.return` show the ordinary surface. His return private must know what he
+   watched; her return private must carry the physical residue; neither tells the other what they do not know.
+
+`[code: `WatcherPov`, `WatcherPass`, `WatcherReturn`, `ContractBuilder` watcher clauses, D-378 `PrivateDirectives`]
+
+**Knowledge containment.** The pair's public scene must not say he watched. His private directives are his alone.
+The wife's return private does not get his directives. Her physical residue is journal-grounded, not written as
+"a ghost." `[code: `WatcherPovContractTests`, `DramaPromptBuilderTests`, `ContractBuilder` D-378 clauses]
+
+---
+
+## 10. Extension seams — how to change it safely
+
+| want to change | change here first | do not change first | must prove |
+|---|---|---|---|
+| scene kind/budget values | `PacingBudget`/`ActSituation` entries, `FrameBands`, `OpportunityActBudget` | the selector's fallback expressions | `SceneBudget` build/test, kind-aware act count, one world-beat identity test |
+| act availability | storylet CEL preconditions, the ladder state model | giving a world/social beat the encounter slot | `LadderPolicyTests`, `EscalationIsNeverExcludedTests`, real-state test |
+| ladder ordering | `LadderPolicy`, `ActRungs` | prose prompts as a substitute for state | lateral/higher/lower/top tests, real content top rung |
+| finish placement/moves | `FinishMoveSelector` + finish storylet preconditions | relaxing existing finish gates or visibility | finish eligibility audit, watcher visibility, move catalog |
+| finish promotion ranking | `ApplyFinishAtBudget`, `ApplyFinishReservation`, `FinishPending` | making ineligible finishes eligible | ranking test, specific-over-generic test |
+| resolve variants | `content:finish-resolve` entries and `finish-resolved.how` | begin return before resolve | reservation test, watcher POV test, residue memory test |
+| private-return prose | return storylet content + `PrivateDirectives`, `FinishMemory` | sharing secrets with the unaware wife/other actor | prompt tests, knowledge containment tests |
+| watcher return timing | `WatcherReturn.AwaitingReturn`, `WatcherReturnPending`, storylet marker | release on resolve only, or duplicate the plan move | `WatcherReturnTests`, `ReturnSettleTests`, committer lifecycle tests |
+| new watcher sight/covert | `WatcherPov`, `WatcherVantageClause`, vantage facts | importing shared close-up detail | output boundary + `knowledgeOutsideView` targeted tests |
+| prompt rules | `DramaScenePromptBuilder`, `DramaPromptBuilder`, contract data | another character's private/unnoticed material in a prompt | prompt tests + verifier expected-context check |
+| commit projections | the narrow `StateCommitter` stage + `PostCrossing`/boundary readers | front-running scene-open/close | committer tests + `SceneBoundaryTests` + adjacent stage tests |
+| group/other-men behavior | role bindings and pair-scoped reads | single-"other" assumptions | multi-other/group tests; never change `together` globally without its consumers |
+
+### 10.1 A shared primitive needs its own blast-radius list
+
+`together`, `hidden`, `present`, `unobservable`, `finish_unobservable`, the place check, the movement guard, the
+covert target, and `IsLadderBeat` are **shared primitives**. Before changing one, grep every consumer and test each
+family. The D-340 `together` perception change broke the follow's place gate for seven beats because the follow's
+`not together` became true after the watcher was already co-located. `[journal/code: `ce96016a`; `AGENTS.md`]
+
+### 10.2 The "no fallbacks" contract
+
+No hidden default may decide a gate, threshold, destination, or behavior. Missing required content is a named error.
+This is why `DRAMA-SEL-002`, `DRAMA-CFG-002`, `DRAMA-CFG-003`, `DRAMA-CEL-003`, and the watcher-return
+`DRAMA-CFG-003` exist. Do not change them into "best effort." If a new configuration value is needed, add it to the
+authored catalog/payload and validate it, then have the engine read exactly that one source.
+
+---
+
+## 11. Failure signatures and recovery map
+
+| symptom | first suspect | evidence to read | likely owner |
+|---|---|---|---|
+| world/social beat inside open encounter | no eligible real act/finish and/or wrong fallback | `DRAMA-SEL-002` report, `EligibilityJson`, open-act/finish facts, release deltas for HER in-act | `EnforceOpenEncounterHasAction` (correct) + the state that emptied the ladder (`PostCrossing.Release`, act gates) |
+| no ladder act eligible after an act | ladder direction, state gates, top rung, prior release | `LadderPolicy.Deny`, candidate `failedClauses`, latest `finish`/in-act flag | `LadderPolicy`, storylet ARIA gates, `PostCrossing` |
+| encounter budget changed mid-scene | world beat rewrote kind/budget | plan `brief.situation`, `scene-open.loc`, `SceneBudget` inputs | `EncounterPrincipalsForBrief`, `OpenSceneLocation`, `SceneBudget` |
+| two budget units for one act | engine + prose rung on one step | `intimacy-step` facts, distinct StepIndex | `ActsLandedInKind`, extraction reconciliation |
+| finish does not happen at budget 0 | no eligible finish vs no promotion | `FinishPending`, eligible finish candidates, `ApplyFinishReservation`, move catalog | gates/move catalog or promotion, separately |
+| finish promotes early | `ActRungs.IsTop`, acts landed, terminal HIS finish | `SceneBudget`, `PlanJson.budget`, finish facts | `SceneBudget` inputs / `HasHisFinish` |
+| HER climax ends encounter | missing/ignored `in-act` marker | `finish` args, `scene-close`, release deltas | `FinishTerminal`, `PostCrossing.Release`, `SceneBoundary` |
+| watcher absent on finish/resolve | encounter-beat predicate | `WatcherPov` inputs, tags/effects, plan position kinds | `WatcherPov.IsEncounterBeat` |
+| watcher released before resolve | old release trigger | `concealed cover:none` step vs resolve step | `WatcherReturn.Decide` must require marker |
+| husband teleports before return | state move without rendered transition | `conceal.watcher.return` absent, `watcher-returned` vs `finishresolve.return` | `WatcherReturnPending`, storylet selection |
+| husband return private sounds unaware | knowledge failed to reach actor prompt | compare plan `mustInclude` with stored `RequestJson` | `PrivateDirectives` / D-179 boundary |
+| wife return has no residue | finish memory reduced to generic phrase | `finish` and `finish-resolved` facts, `FinishMemory` | `ContractBuilder`, orchestrator facts |
+| watcher sees information outside vantage | shared scene imported sensory detail | `RequestJson` scene block and `perceivedContext` | D-375 scene-continuity instructions, vantage block, `RepairLoop` |
+| act page missing / positions replay prior beat | scene render null or malformed | raw scene response, `RendersJson.scene`, CH errors | `RepairLoop` parse/untagged recovery |
+| false `DRAMA-FMT-001` from model format claim | model called after deterministic parse and verdict not discarded | raw verifier response | `RepairLoop` format claim filtering |
+| silent act is told to speak | generic interaction rules beat the stop | scene prompt sections vs `Stop at:` | `StopClauseForbidsSpeech` |
+| return dest chosen wrongly | believed place vs hiding place | `seen` facts, `believedPlace`, plan `SceneLocationId`, `ArrivedAgentIds` | `BelievedPlace`, `ScenePlacement`, storylet relocation |
+| return destination missing | no sighting | `seen` facts and watcher pending input | do not invent; state/content issue |
+
+### 11.1 Recovery protocol for a broken change
+
+1. **Do not patch from prose.** Reproduce the state at the first broken step.
+2. Read `PlanJson` -> direction/manager -> `EligibilityJson`/draws -> `RendersJson` -> raw `DramaLlmCalls` ->
+   `DramaFacts`/`DeltasJson` -> commit log.
+3. Name the **first** stage where the wanted outcome was lost: state, selection, manager/orchestrator, contract,
+   prompt, writer, verifier, extraction, commit, or next-state projection.
+4. Classify: implementation bug, content gap, data-model/location gap, formula/genesis issue, component gap, or design
+   gap. Do not force a content-only symptom into a state default.
+5. Fix the narrowest owning component, update its direct consumers and tests, run only the targeted tests, and update
+   this page + the subsystem design doc + the backlog/holistic index in the same pass.
+6. Acceptance is a fresh non-harness session on the republished build. An old session evidences the bug; it is not a
+   test bed for the fix.
+
+---
+
+## 12. Dependency/blast-radius checklist for any change
+
+Before editing, answer these in writing:
+
+1. **Which fact does this read?** Is it engine-written, prose-extracted, or authored? Which stage writes it?
+2. **Which fact does this write?** Is it scene-scoped? Terminal or in-act? Does the boundary stamp it?
+3. **Does the change affect the pair's identity or the other man pool?** If yes, re-check `EncounterPrincipalsForBrief`,
+   `SceneSelectionContext.For`, and group/other2 paths.
+4. **Does it affect a shared primitive?** (`together`, `hidden`, presence, relocation, cover, salience, `IsLadderBeat`.)
+   List every consumer.
+5. **Does it change a reservation order?** Re-read the order in §7 and all stages that must see the reservation.
+6. **Does it change a gate?** Confirm exactly one active source, no fallback, and an explicit error when missing.
+7. **Does it change the prompt?** Confirm no other agent's private/unnoticed material leaks and the verifier context
+   matches.
+8. **Does it change commit order?** Confirm `StateCommitter` stage dependencies and scene-open/close semantics.
+9. **Does it need a content pack change?** Edit `content/drama`, run `pack-manifest` (not generated output by hand),
+   note the version, and do not touch migration converters.
+10. **What is the targeted test?** Name one test per affected consumer. Do not run the whole suite; report pre-existing
+    reds separately.
+11. **What does the next night have to show?** One session id, the beats, and the exact observation. Do not claim
+    fixed from unit tests.
+
+---
+
+## 13. Current known gaps/uncertainties
+
+- **D-379 S1 is LANDED (2026-12-14, source + targeted tests).** The former defect — `OpportunityActBudget(...) ??
+  situation.ActBudget` turning a Brief's authored 2 into 8 under long opportunity — is FIXED: the budget and the
+  finish permission now come from the frozen `encounter-frame` (per-kind packet, one persisted selector, one cell,
+  one budget + one finish behavior). The historical §4.2 text above was rewritten; the target design in
+  `ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md` §2A/§2B/§12 is now the implementation. S2 (the route), S3 (start-rung
+  ranking), S4 (wrong-act policy) remain unstarted; the acceptance night is a separate operator step.
+
+- The latest D-378 behavior is targeted-tested, not night-proven. The current running app may predate the source.
+  The pack is rebuilt as `drama-core@1.9.128` (880 entries) but has not been reseeded in this documentation pass.
+- `NIGHT-INVARIANTS.md` row 6 now states the rendered watcher return, and its D-378 addendum supersedes the historical
+  D-376 release-at-resolve wording. Older D-356/D-376 documents are history; do not implement from them.
+- A composed cross-stage test/observation for the entire `finish -> resolve -> return` chain remains a night
+  acceptance, even though the pieces are targeted-tested.
+- `SceneBudget` uses the open-scene `scene-open.loc` fallback for journals predating that field. This is a journal
+  compatibility path, not a runtime behavior default for new data; a new missing location must be surfaced.
+- The model verifier is advisory only after deterministic channel parsing. Format claims on parsed channels are not
+  renderer defects.
+- The engine's older `theme`/arc structures still exist around the encounter; the encounter must not depend on a
+  theme slot to reach an act/finish/return.
+- `TheWatcherReturnContentCarriesOneMarker_NotASecondActOrResolve` was named in the earlier D-378 verification note,
+  but it is not present in the current test tree. It is not part of the current proof; the rebuilt 91/107 results are.
+- The working tree also contains an unrelated pre-existing reduction of `content/drama/room-graph/party.json`.
+  It was not made or validated by this documentation pass and must not be treated as part of D-378.
+- The pre-existing untracked `WATCHER-VANTAGE-FROM-THE-ASSET-MANAGER-PLAN.md` is D-377's plan, unrelated to this
+  reference; it was not modified.
+- The other targeted baseline known from the D-378 documentation pass, `ALiveThemeReservation_NeverExcludesAnEligibleAct`,
+  was not re-run here. Do not present it as a new D-378 red; check its current state before touching that area.
+
+---
+
+## 14. Source map
+
+| subsystem | primary code | tests/proof |
+|---|---|---|
+| encounter frame | `SceneSelectionContext.For`, `EncounterIdentity`, `SceneBoundary`, `ActSituationDerivation` | `EncounterIdentityTests`, `SceneBoundaryTests`, `D142ActSituationTests` |
+| budget | `DramaStepOrchestrator.SceneBudget`, `ActsLandedInKind`, `EncounterFrameResolver`, `ActBudgetPolicyTable`, `EncounterFrame`, `ActRungs.IsTop` | `SceneActBudgetTests`, `ActBudgetPolicyTableTests`, `EncounterFrameTests`, `D142ActSituationTests`, `DirectedSelectionIgnitionTests` |
+| ladder | `LadderPolicy`, `ActRungs`, `ApplyLadderOwnsTheOpenAct`, `EnforceOpenEncounterHasAction`, `ApplySceneExitReservation` | `EscalationIsNeverExcludedTests`, `EncounterRouteTests`, ladder content tests |
+| finish | `FinishTerminal`, `ApplyLadderOwnsTheOpenAct`, `ApplyFinishReservation`, `ApplyFinishAtBudget`, `PostCrossing.Release`, finish move catalog | `FinishReservationTests`, `D142ActSituationTests.OpenAct_AfterBudgetSpent_ThePromotedFinishOwnsTheBeat`, `PostCrossingFactsTests`, `NonTerminalFinishTests` |
+| resolve/return | `ApplyFinishResolveReservation`, `ApplyFinishReturnReservation`, `SceneSelectionContext` flags | `NonTerminalFinishTests`, `FinishSystemS1Tests`, `SceneThreadTests` |
+| watcher | `WatcherPov`, `WatcherReturn`, `StateCommitter` prelude, `conceal.watcher.return`, `PrivateDirectives`, `FinishMemory` | `WatcherPovTests`, `WatcherReturnTests`, `ReturnSettleTests`, `StateCommitterTests`, `DramaPromptBuilderTests`, `WatcherPovContractTests` |
+| scene render | `DramaScenePromptBuilder`, `RepairLoop`, `ChannelParser`, `DeterministicVerifier`, `RungEarned` | `RepairLoopTests`, `DramaScenePromptBuilderTests`, `RungEarnedTests` |
+| commit | `StateCommitter`, `SceneBoundary`, `PostCrossing`, extraction/reconciliation | `StateCommitterTests`, `SceneBoundaryTests`, `PostCrossingFactsTests`, extraction tests |
+| diagnostics | `DramaSteps`, `DramaFacts`, `DramaLlmCalls`, snapshots, debug events | `VERIFICATION-LOG.md`, the DbQuery commands |
+
+**Maintenance rule.** When a new subsystem is extracted from this document, leave this page's lifecycle and invariant
+summary intact and move the detail by link. The page is the stable index; the detailed page owns its subsystem's
+future changes.
+
+**Documentation status at this pass.** The deep reference is complete for the subsystems named in scope. The links
+from `AGENTS.md`, `README.md`, `HOLISTIC-STATE-2026-11-29.md`, `.github/instructions/drama-engine.instructions.md`, and
+`NIGHT-INVARIANTS.md` are intentional entry points. No app publish/restart, database seed, harness run, or new
+session was performed. A future enhancement should update this page and the subsystem's owning design doc in the
+same pass.
+## D-465 finish menu and wife-heat gate (2026-12-18)
+
+The finish move catalog is the permitted menu: `FinishMoveSelector.Permitted` (acts, requirements, limits, dominance) then `FinishSelectionPolicy.PermittedMoves` (the content `Intense: yes` heat gate at 0.65 using the WIFE's `RungContext` at the recorded scene privacy). `StoryletSelector` eligibility fails a finish with no move left (`finish:no-permitted-move`). The recorded landing is chosen by `IFinishMoveChooser`/`DramaFinishMoveChooser` once before the writer contract; `FinishSelectionPolicy.ChoiceFor` validates the key; the orchestrator journals the call and uses the same `FinishChoice` for the contract and `finish` fact. The legacy tier-weighted `FinishMoveSelector.Select` is not the chooser and is not called by the finish path. Content: facial/pearl only oral/penetrative and Intense; On Hand/On Ground added; hand/ground resolves. D-504/D-510 (2026-12-19/20, sessions 72718500 step 11 and cfaf5d9f step 10): On Hand is the handjob's release, not a landing spot or a target to ask for - the contract says she keeps using her hand and brings him off, she may ask him to let go or talk dirty, and she never asks him to finish on or in her hand or where he wants it; the hand-specific control clause replaces the generic "Tell me where you want it" example, and `DeterministicVerifier.CheckHandFinishTargetAsk` keeps the ask finding. D-511 (2026-12-20): the `On Back` finish landing is retired; `On Ass` is the rear-body finish. The finish's own authored eligibility and `finish_unobservable` are unchanged; no act selection or rung change. [D-465; pack 1.9.152, 905 entries]
+
+## D-466 - post-encounter phase and re-entry (code reference)
+
+- **Phase.** `EncounterPhase.PostEncounter`; derived in `SceneSelectionContext.For` from `PostEncounterState.Of` after the return, before the realization. `PostEncounterState` (`PostEncounterState.cs`) is the read-only B state: return/aftermath, compose/noticed, generic world window, got-away, actual `Knowledge`/`Stance`, `OtherManAway`, `ModeArmed` observation, wife stats, `SituationTerms`, `AftermathIntent`, `NextIntent`, `NextIntents`.
+- **Serial/exit.** `StoryletSelector.ApplyPostEncounterPhase` runs after `ApplyThread`, before the theme/escalation reservations: allow-list (`EncounterPhasePolicy.ServesInPostEncounter`), other-man-away (`EncounterPhasePolicy.BindsTheOtherMan`), composure reservation while neither composed nor noticed, realization reservation when eligible, generic world reservation until the window. `ApplyReturnSettleReservation` is skipped in PostEncounter; `wife.composes` adds a per-return `noticed` gate so a fallen composure does not repeat in the same window (D-482). `StoryletSelector.RealizationTag` (`content:realization`) is reserved; `DramaStepOrchestrator.IsReservedBeat` keeps the phase-owned compose/world/realization from agent override.
+- **World.** `SceneThread.PostEncounterWorldCap = 1m`; `ApplyThread` uses it for world beats in PostEncounter; the realization survives a live thread. `SceneThread` maps `content:realization` to Social and adds `[Social] = [Conceal]` (the D-188 exposure/social relation is unchanged). World window facts are generic: any `scene-beat`, `gathered`, `joined-activity`, `game-played`; no `at-table`/card-table requirement. **D-478:** the window requires **two** generic world/regular-life beats (`PostEncounterState.WorldBeatsBeforeRealization = 2`) before the realization; D-466's one-beat window was too fast. **D-479:** a regular-life `husband.couple-time` beat counts via its `thread-start` `kind: social`; the compose's `thread-start` `kind: conceal` is the return-settle and does not count. D-478's world/regular-life window is distinct beats, not world facts (a world movement writes `joined-activity` + `scene-beat` in one beat — run 1).
+- **Other man.** **D-478:** `PostEncounterState.OtherManAway` is true while Active + Settling **or World**; selector and `AgentDirector` (`AgentTurnInput.OtherManAway`, passed by the orchestrator) block **any** beat binding him (`EncounterPhasePolicy.BindsTheOtherMan`, including world/ambient beats) with `post-encounter:other-man-away`; he returns after the realization for the next approach. D-466's return-at-the-World rule is superseded; the absence is not permanent.
+- **Intent/stance.** `DramaStepOrchestrator.AgentDirectedSelectionCore` uses the real `SituationKnowledge.Of`/`SituationStance` in the Terms (the old unaware reading is gone); the post window uses `EncounterIntentBuilder.PostEncounter()` (`aftermath`); the next encounter intent is rebuilt from the actual terms. `ActorIntent`/`ActorIntentKinds` + `PostEncounterState.NextIntents` provide the per-actor B state (wife/husband/other/guests-world); not yet an agent-policy selection input.
+- **Content.** `wife.realizes`/`got-away`, `wife.composes` one-shot per return (D-482), eight generic world/ambient events; the Party's cards/game-room/publicfacade remain optional; the temporary a-card-table was removed.
+- **Tests/pack.** D-466 own 10/10; regression union 292/279/13 pre-existing (see VERIFICATION-LOG/D-466); pack `drama-core@1.9.154` (915, 6605532f...); no seed/publish/restart. Session 707bef99 remains 1.9.150; new session on 1.9.154 is acceptance. Open questions in D-466 (ActorIntent schema, intent-to-selection wiring, guests/world shape, other-man presence, later configurations, end-game mode).
+
+---
+
+## D-467 (2026-12-19) - post handoff, act response and husband participation
+
+- **Post handoff.** `PostEncounterState` no longer projects `ActorIntent`/`NextIntents`/`NextIntent`. The active window uses `AftermathIntent`; once the `got-away` realization closes it the orchestrator builds the normal `EncounterIntent` from the real `Knowledge`/`Stance` terms and the scene is a normal pre-scene (`EncounterPhase.None`). No stale old encounter intent or aftermath loop.
+- **D-446.** Ladder acts are `AdvanceResponse.KindOf(...) == Act`; the target's state is resolved at the act's rung band and the act must have its own accept before it renders. The act response is checked before a prior display/formal acceptance or crossed shortcut (F2). Display accept no longer asks for an out-loud answer (F1). Band-1 and higher-band target response, plus tests for refuse/defer/compromise and a later accept after an earlier refusal, are in `AdvanceResponseTests`/`AcceptedAdvanceGateTests`.
+- **D-443 partial.** `act.kiss.other` and `act.touch.clothed.other` are other-man-initiated, action-authored mirrors with the wife as target; `AgentPolicy` now prefers an available act over a second approach for the other man. The rest of the ladder's wife-fixed initiator/action content remains D-443 work.
+- **Husband.** `EncounterPhasePolicy.Serves` lets husband-initiated facilitate/group/stag/watch/confront/boundary beats serve beside an available act; `AgentPolicy`'s HisAgenda aligns those existing content families. The existing stag/group/facilitate/confront content is the menu; no new intent enum or full configuration build-out.
+- **Pack/tests.** Pack `drama-core@1.9.155` (917 entries, hash `18e27b9156c2d4cdc087e27543a03ec21814374e29b598d7663d2f35c2d47365`); build 0 errors; main targeted 152/152; D-465 finish target 77/77; D-463 union 220/226 (6 pre-existing); D-464 union 150/151 (1 pre-existing); `drama-seed --check` 917. No seed/publish/restart/new session. Pre-existing reds remain: ActFamilyHygiene mojibake, ActMechanics missing `finish.penetrative.her`, SceneFrameContent key-count 8/9, S4/D142 fixture `speechProfile`/`hallway`, StagComplete missing theme/arc content, EncounterPhase ANonAct/TheManager, AgentDirector veto, FinishContract directness, DeterministicVerifier private-target.
+
+---
+
+## D-468 (2026-12-19) - full actor-owned ladder
+
+- **Coverage.** All 30 original base acts and their 90 registers have an actor-authored other-man-initiated form. New other bases + registers cover `grind.bare`, `grind.her`, `grind.through-cloth`, `manual.mutual`, `oral.mutual`, `penetrative.lap`, `penetrative.ride`, `gaze`, `hand-brush`; `kiss.other`/`touch.clothed.other` gained registers. `manual.him`/`oral.him` pair with `manual.her`/`oral.her`; `show.him` is other.
+- **D-405.** 16 male-action families and registers switched to `initiator: other` (bare-skin, breast, hold, neck, undress, manual.her, oral.her, penetrative behind/bent-over/legs-up/missionary/pounding/prone/spoon/standing/wall). Intention/interest read the other man; the wife is the target and her active state decides the act response at its band. The wife's own action acts remain hers.
+- **Tests.** Pack 1.9.156 (959 entries, hash `61f29626c7f3d90e0f8eeee11d09b86e376b446a3aa098073e4138b84263a0fc`); `ActAgencyContentTests` coverage; D-465 77/77; D-463 220/226 (6 pre-existing); D-464 150/151 (1 pre-existing); main requested filter 108/109 (the pre-existing mojibake red); `drama-seed --check` 959. Test project build 0; full solution build blocked by unrelated Web Razor edits. No seed/publish/restart/night.
+
+**D-469 (2026-12-19).** A live `Watch` thread ends when the watcher writes `watcher-returned` (`conceal.watcher.return`). `SceneThread.Read` applies this before the post-encounter phase; the D-466 post phase then reserves `wife.composes` first, followed by the world beat and `wife.realizes`. Test `SceneThreadTests.Read_AWatcherReturned_EndsTheWatch_ButNotAnotherThread`. [code]
+
+**D-517 (2026-12-20, session `778a56ae`) - the post-encounter world window is the couple's regular life.** The wife's
+probe of her husband is the separate post-encounter world beat `world.movement.wife-husband-probe` (one
+`content:world` storylet; wife + husband; `move_to('wife','husband')`; per-return gate; no `got-away`/`noticed`; no
+other man). `wife.composes` remains the return handling, not the probe. The post-encounter phase excludes a solo wife
+`world.movement.*` beat (`post-encounter:wife-alone`) and, while `OtherManAway`, a world movement at the other man's
+location (`post-encounter:other-man-away`); `world.movement.wife-garden` remains an ordinary pre-encounter beat.
+Pack `1.9.176`; `PostEncounterTests`/`PostEncounterContentTests` **23/23**. [code/content/test]
+
+**D-518 (2026-12-20, session `9dedd982`) — the forced act reservation is gone, the budget still ends on the man.**
+`StoryletSelector.ApplyEscalationShare` forced one highest-salience act every third beat and excluded the rest with
+`escalation:reserved`. D-518 removes that forced reservation (`ApplyBudgetAllocation` replaces `ApplyEscalationShare`).
+The authored encounter budget, `FinishPending`, `ApplyFinishAtBudget`, the terminal `ApplyFinishReservation`
+(`finish:reserved-for-the-encounter`), finish/resolve/return, watcher return, compose, world beats, realization, and the
+next approach are unchanged. The last-act finishability protection remains: if a legal finishable act exists, the last
+allowed act cannot be a non-finishable warm-up; otherwise nothing is excluded. This is not a forced
+touch→manual→oral→penetrative ladder. [code]
+
+**D-519 (2026-12-20, session `ae510186`) — restore act/register continuity, not the rung lock.** D-518 also removed
+`OpenActContinuation` and `RegisterContinuation`; that was too broad and made the engine re-pick the open act under
+another action/tone every beat (step 6 committed a new register without its rung; step 7 stayed at budget 1/2). D-519
+restores the D-462/D-476 preferences exactly: same open act code ×1.25, same code+register ×1.10. They are preferences
+only; a different act/register stays eligible and can win on state/alignment. No start-rung ranking, rung ordering,
+repeat ban, every-third-beat reservation, or forced act sequence is restored. The D-476 unearned-tone semantics are
+unchanged and remain a separate design question. `AgentPolicyTests` continuation regressions; affected union
+**323/323**. [code/test]
+
+**D-518 test evidence:** `SceneThreadTests` third-beat free-menu regressions,
+`D142ActSituationTests.BudgetSpent_PromotesTheFinish_WithoutExcludingTheActMenu`, `FinishableLastActTests` terminal
+protection; focused **100/100**, affected union **1209 passed, 0 failed, 21 pre-existing skipped** (the
+`AgentPolicyTests` exact-code/register free-choice cases were the D-518 over-removal and are corrected by D-519);
+`drama-seed --check` 961 (pack `1.9.176`, no content change). [test]
+
+**D-520 (2026-12-20, session `0a0ccf43`) — the display debt requires the man's actual response.** D-508/D-516 blocked
+contact and route/watch bypass while `display-answered: taken` remained unpaid, but `AgentDirector` still allowed any
+`agenda:pursue`/`agenda:opportunity` candidate at the same 0.85 utility, so `om.pursue`/gaze/hand-brush could win and
+leave the debt unpaid forever. `DisplayResponseState.WritesAdvanceStarted(entry)` is now the shared predicate for a
+storylet whose top-level or outcome effects write `advance-started {a: other, b: wife}`; the watch-lane
+`IsDisplayResponseOverture` consumes it. `AgentDirector` supplies `MayAnswerDisplayResponse` to the other man only
+while `DisplayResponse.Owed` is true, and `AgentPolicy` restricts his menu to eligible `WritesAdvanceStarted`
+candidates. No eligible response means **no proposal**, never an ordinary-pursuit substitution. This is not category
+precedence: it is the specific display answer D-508 already requires, and its outcomes can still fall flat/no-answer/
+refuse. `advance-started` clears only the debt; contact stays gated by its own target response. `AgentDirectorTests`
+new debt regressions; related union **202/202**. [code/test]
+
+## D-475..D-482 (2026-12-19) - the validation follow-ups
+
+- **D-475 / D-481 (content + CEL route).** The clothed-touch family (all eight `act.touch.clothed*`) carries her reaction to the other man's endowment through the cloth and her want to see it bare (`ContractBuilder.WifeClothedTouchEndowmentClause` gives the wife private his own bands; D-172's tactile exception). Two venue/wardrobe gates keep it a CLOTHED touch: `not exists(fact('garment-removed', {agent: other, article: 'trousers'}))` and `not location(wife).water` (the hot tub's privacy 85 is the same band as the garden/den). `location(agent).water` is a Bool route: `DimensionRegistry`, `CelEvaluator`/`ICelState.LocationWater`, `StateCelView` via `WaterLocations.IsWater` (`hot-tub`, `hot_tub`, `hot tub`, `pool`, `bath`); `GenesisCelState`/`IgnitionFactView` wrap it. Pack 1.9.161/1.9.162; run `fbc02fc3` steps 19-21 and `d1b959b3` pass. [code; content; pack; journal]
+- **D-476 (agent policy).** `ActRegisters.LatestKind` -> `OpenActRegister` on `SceneSelectionContext`/`AgentTurnInput`/`AgentPolicyInput`; `AgentPolicy.RegisterContinuation = 1.10` prefers the open act's tone, a preference not an exclusion; D-458 tiebreak for true ties. [code]
+- **D-477 (scene thread).** `SceneThread.Read` ignores a `watch` start at or before the latest `watcher-returned`; the return beat cannot reopen the watch ahead of the compose. [code]
+- **D-478 / D-479 (post phase).** Two distinct world/regular-life beats after the compose (`WorldBeatsBeforeRealization = 2`; a `thread-start social` counts, the compose's `conceal` does not); `OtherManAway` in Settling and World; the other man returns after the realization. [code]
+- **D-480 (test).** The phase proof after one couple-time: `PostEncounterTests.ThePostEncounterPhase_ReservesTheNextWorldBeat_InsteadOfRealizingAfterOneCoupleTime`. [test]
+- **D-482 (post phase, per encounter).** The window is derived from the LATEST return: `gotAway = gotAwayStep > returnStep`; `active = !gotAway && !newSceneAfterReturn && beats <= MaxBeats`; `stage` is `Realized` only for a got-away after the latest return. Content one-shots are per latest return (beats-since comparisons in the preconditions): `finishresolve.return` needs no return since the latest finish and no open scene (`count(scene-open) <= count(scene-close)`); `wife.composes` needs no `returned-composed` and no husband `noticed` since the latest return; `wife.realizes` needs a world/regular-life beat after the latest return (generic facts + `thread-start social`) and no `got-away` since it. **D-483:** the return and the twelve `finishresolve.*` residue beats carried 99-step storylet cooldowns (the same session-wide one-shot; run-5 eligibility at head 29 showed `cooldown:storylet:finishresolve.return`); they are now 0, and the per-finish `beats_since(finish)` gates keep each once per finish. **D-484:** the resolve place clauses use `beats_since(fact('finish', {place: 'X'}), none: 9999) <= 1` (the latest finish's landing), not `exists(fact('finish', {place: 'X'}))` over the session (run 7's second finish On Tits resolved with the first finish's `mouth.swallow`). Pack 1.9.165 (959, `3ca644af...`); `PostEncounterTests`/`PostEncounterContentTests` keep the per-return proof; `FinishResolvePreconditionTests` pins the latest-landing resolve. Run 5 `d1b959b3` exposed the session-wide one-shots; run 7 `b92f75da` validated the second return/compose (28/29). [code; content; pack; journal]
+- **D-486 (watcher repeat, content).** The conceal/take family (`conceal.watcher.trail`, `take`, `take.predatory`, `take.reluctant`) reads `not hidden(husband)` (CURRENT concealment) instead of the session-wide `not exists(fact('concealed', {agent: husband, cover: 'dark'}))`; `conceal.watcher.return` is scoped to the current finish (`exists(scene-close)`, `beats_since(finish) <= 3`, `beats_since(finish-resolved {a: wife}) <= 2`, and no `watcher-returned` since the latest resolve). The engine `WatcherReturn.AwaitingReturn` was already per terminal finish/marker. Pack 1.9.166; run 8 `85f9b71c` exposed the first-encounter-only watcher; run 10 `harness/d479-profile-iter10` validates the repeat. [content; code; pack; journal]
+- **D-487 (watcher re-cue, code).** `WatcherTrailCue.Pending` (DramaStepOrchestrator/HeadlessSimulator) reserves the catch-up on the previous-step slip-away/overheard OR on the repeat: the husband has the slip-away/overheard history, is present and unconcealed, the wife+other are together in the same location, and he is elsewhere. The trail's own preconditions and the no-op reservation still decide; the acts cannot outdraw the repeat catch-up. **D-488:** the repeat path also requires the latest `finish` to have the wife's `aftermath return` after it (or no finish), so the watcher is not re-trailed between his watcher-return and the wife's return (run 10 `b1aa840f` step 13); test `ARepeatCatchUp_DoesNotFire_BeforeThePreviousEncountersReturn`. Pack 1.9.166 unchanged; `WatcherTrailCueTests`; targeted filter 108/108 (80/80 after D-488). Run 11 `harness/d479-profile-iter11` validates the repeat. **D-489:** the cue is never reserved inside the post-encounter window (`PostEncounterState.Active` false guard): the reservation runs before the post phase filter, so a reserved trail would be excluded as `post-encounter:other-man-away` and leave no eligible storylet (run 11 `25b35ab5` step 18 `DRAMA-SEL-001`). The session continues from head 17 with `drama --session` (no new session). [code; test; journal]
+- **D-494 (speech prompt, code + pack).** `SpeechBands` emits a per-speaker instruction block for every V/X/H setting instead of the one-line label-and-permission: Amount/voice V0-V5 (amount/insistence; the X band owns vocabulary), Vocabulary X0-X3, Husband None/Mention/Compare/Humiliate (active Compare requires an aloud concrete-axis comparison; active Humiliate requires the comparison used against the husband; Mention is a passing-fact permission; None/inactive forbids reference), and a composition rule (V5/X1, V1/X3; husband independent; active modes happen in the spoken lines, not only the private). Names come from the cast; the husband speaker has no husband-reference behavior. `EngineSettings.sectionBudgets.speech` 2000 -> 4000 (pack 1.9.167, `88c63d54...`); the two-speaker section measured 2136 chars. Prompt-only (D-437 first slice; no verifier must-include). Tests: `SpeechBandsTests`, `DramaScenePromptBuilderTests` (active Humiliate, two/three-speaker budget); prompt/pack union 162/162. [code; content; pack; test]
+- **D-512 / D-525 (speech axes, code + content).** D-512 replaced the old H axis with the role-relative adoration ladder (wife cock adoration None/Praise/Adore/Compare/Claim; other man/husband pussy adoration None/Praise/Adore). D-525 restored the other man's own husband-reference ladder (None/Mention/Compare/Claim) as a separate fourth axis: other-man ceiling only, shared content floor, `speech-mode` arg `husbandReference`, fourth SPEECH bullet for the other-man speaker only, and Character Definition editor/create-page/genesis-review support; the wife's reference remains her adoration Compare/Claim. See `D437-DIALOGUE-DURING-SEX.md` §2.C/§2.E/§12/§13. [code; content; test]
+- **D-495 (physical traits and the wife's two-men knowledge, code).** `CharacterDescriptionBuilder.Text` now emits every authored physical trait (including sexual confidence, oral skill, clothing style, attractiveness, and the face/body fields it used to drop); `AppearanceText` is the observable-only split. New `WifeCharacterKnowledge.Build(catalog, state)` adds the two-men block to the shared scene ("WHAT <wife> KNOWS OF THE TWO MEN") and the wife's position ("WHAT YOU KNOW OF THE TWO MEN"): the husband's full description always; the other man's full description after `PostCrossing.HasCrossed`, appearance-only plus a "not yet been with" note before (the operator's crossing exception). The scene CHARACTERS and every SELF use the full `Text`. The D-475 clothed-touch tactile clause remains the specific pre-crossing tactile exception; the general block is crossing-gated. Scoped to the shared scene and the wife's prompt; Dean's and Ken's own prompts carry their own full descriptions. Tests: `CharacterDescriptionBuilderTests`, `WifeCharacterKnowledgeTests`, `DramaScenePromptBuilderTests`, `DramaPromptBuilderTests`; 162/162. [code; journal; test]
+- **D-496 (prompt context, code + pack).** `PRESENT` prints every selected genesis layer (Personality, Sexual self, Circumstance) plus the voice, with no preset id (the old code printed only `notes[0]`); `DimensionBandLexicon` carries the authored `Label`/`Use` and prints `- Label - band: use` instead of raw state keys, with the D-169 `dimension-bands` vocabulary extended by a `use:` guide; `SexualTraitGuide.Summary` translates the physical/sexual bands into direct writer instructions and rides in `CharacterDescriptionBuilder.Text` (scene CHARACTERS, character SELF, wife knowledge), while `AppearanceText` stays observable-only; `SexualTraitGuide.Pair` adds the wife+other crossover to the wife's knowledge block **after the crossing** (Dean feels/knows Becky's tightness and wetness; she comes easily and repeatedly; ordinary scenes carry her drive/his confidence). Pack 1.9.168 (959, `9d3a6ac5...`). Tests: `SexualTraitGuideTests`, `CharacterDescriptionBuilderTests`, `WifeCharacterKnowledgeTests`, `DramaScenePromptBuilderTests`, `DimensionBandLexiconTests`, `PackMappingAuditTests`; prompt/state/guide 92/92, broader prompt/wiring/pack 124/126 (2 pre-existing pack-audit content reds); D-496 in `DECISIONS.md`. Prompt context only; no app seed/publish/restart. [code; content; pack; test]- **D-498 (arousal drift guard + AffectMood/D-169 alignment, code + pack).** `drift.affect.arousal` now requires both `since(fact('intimacy-step', {a: self}), none: 9999) >= 60` and the `b:self` equivalent, so an open encounter protects both participants (the session 933d9c50 step 40.2 13-minute drift no longer takes Dean from 35.2 to ~34.77). `AffectMood.Arousal` main bands are 34/67 (`<34` low, `34-66` warm, `>=67` turned on past hiding); the old `>=60` "already aroused" band and `>=75` top threshold are removed, with 15-33/<15 retained as low subdivisions. Pack 1.169 (959, `ecd8c3b9...`). Tests: `AffectMoodTests` (33/34/66/67 edges), new `ArousalDriftGuardTests` (no fade for either participant, guest still fades), `AffectParityTests`; changed set 19/19; broader 45/51 with 6 pre-existing reds (3 superseded D-064 `DriftApplierTests` proportional-rule assertions, 2 pack-audit, 1 seeded D137 fixture). No app seed/publish/restart; rebuild + reseed 1.169 + new session. [code; content; pack; test; journal]- **D-499 (trait guide/pair completion, code).** `SexualTraitGuide.Pair` now carries every authored trait on both sides, conditions "with a lover this skilled" on his actual top skill (and top stamina/recovery for Multi-orgasmic), uses exact orgasm meanings (Above average no longer multi/easy), fixes the Very low/Very high drive mapping, and shares the a/an `EndowmentPhrase` with `CharacterDescriptionBuilder`'s raw Body line. `SexualTraitGuideTests` use fixed attribute overrides and cover the new fields/cases; guide/prompt tests 96/96. Wording and `PhysicalAttributesCatalog` options remain code; proposed content trait:option guide + content option lists for data-only meanings/new options. No pack change (1.169); no app seed/publish/restart. [code; test]- **D-512 (the speech adoration axis, code + content + pack).** The D-437 third speech axis was a misunderstanding: `SpeechHusbandReference` (None/Mention/Compare/Humiliate) is replaced by the role-relative adoration ladder — the wife's cock adoration None/Praise/Adore/Compare/Claim (Compare names her husband; Claim uses the comparison against him) and the other man's/husband's pussy adoration None/Praise/Adore. `SpeechAdoration` / `SpeechProfile.Adoration` / `SpeechMode.Adoration` (fact arg `adoration`); `SpeechAdorationRules` (role ceilings; over-ceiling fails `DRAMA-CFG-002`); `SpeechBands` emits the Cock/Pussy adoration instruction blocks; `EngineSettings.speech.adorationArousalFloor`; create-page/genesis/editor labels and pins; `GenesisDraftBuilder`/`DramaSessionCreation`/`DramaGenesisService` validate the cast role; `CharacterDefinitionConverter` + the 13 character definitions and `engine.md` migrated mechanically (wife Mention→Praise, Compare→Compare, Humiliate→Claim; male Compare→Adore; rest None). The operator-edited char.becky row was migrated Operator v5→v6 (`adoration: Claim`; options Compare) with backup in `artifacts/d512-becky-operator-migration-20261220/`. Pack `drama-core@1.9.172` (960 entries, `63b3c16d...`). Targeted speech/pack/editor set **230/230**; build 0 errors. Old sessions with the old `speech-mode` fact or an old pinned `SpeechProfile` fail by name. See D-512 in `DECISIONS.md`. [code; content; pack; test; journal]
+### 3.2B D-513 target response is selection-time, raw-score, and band-authored (2026-12-20)
+
+`AdvanceResponse.Willingness` is now the raw, UNCAPPED value; the old `0..1` clamp is removed. The step-11 state of
+session `4f9d522b` computes **1.462995** (hot-tub privacy 85), which the old code recorded as `1` while the linear
+band shift made band 7 require 1.45 and band 8 require 1.60. `EngineSettings.advanceResponse.bands` replaces the
+linear `BandStep` with one authored row per band, bands 1..8: accept/compromise/defer `0.55/0.35/0.20` plus
+`0.10*(band-1)`. Non-act offers read band 1. Contiguous rows from 1, ordered floors, and monotonic floors are required
+at both load (`PayloadSchemaValidator`) and runtime (`AdvanceResponseSettings.ForBand`); a missing/invalid/duplicate
+row is `DRAMA-CFG-002`, never a default or a neighbouring row. `[code: AdvanceResponse.cs,
+EngineSettings.cs PayloadSchemaValidator.cs; content/drama/EngineSettings/engine.md]`
+
+The one policy source is `EngineSettings.advanceResponse`. The orchestrator passes it to selection and to
+`AdvanceResponse.Resolve` (plan/retry); headless loads it through `HeadlessCatalog` into `HeadlessRunConfig`; the
+eligible-now, selection-simulator and headless-what-if previews use the snapshot's policy. `StoryletSelector.LadderGate`
+now calls `AcceptedAdvanceGate` for an open-scene ladder act, so a non-accept target response makes the act
+ineligible **during selection** instead of rendering it and journaling a refusal afterward. A genuine refusal still
+closes the scene. D-508 display-overture debt is unchanged: a `taken` display still requires his own overture and is
+not pair consent.
+
+**Landed act vs contradictory refusal.** `StateCommitter` keeps the extraction-rung guard for any authored ladder act,
+but suppresses the plan's ENGINE `advance-refused`/`boundary-asserted` only when the rung will actually commit:
+verified, and authored either top-level or in a non-withheld outcome. `SceneBoundary` ignores a same-step refusal
+only when the step committed the pair's Engine `intimacy-step`; a discovery still closes as interruption. A
+withheld outcome, unverified act, prose-only rung, or genuine non-act refusal all retain their old close behavior.
+`[code: StateCommitter.cs; SceneBoundary.cs]`
+
+**Evidence [test].** `Step11ExactState_RawWillingnessIsNotClamped_AndAcceptsBand8`,
+`OpenSceneAct_WithANonAcceptingTarget_IsIneligible`, `ALandedEngineActAndARefusalInOneStep_DoNotCloseTheScene`,
+`Commit_ALandedAct_SuppressesTheSamePlansEngineRefusal`,
+`Commit_AWithheldOutcome_DoesNotSuppressTheEngineRefusal`; targeted union **252 passed / 1 pre-existing skipped**
+(253 total); build 0 errors; pack `drama-core@1.9.173` (960, `029114e5abcef0d4ba3c29e1b02c73eee71a0a6fcff5a16e9d6a1f1a096c8a9d`),
+`drama-seed --check` 960. No app seed/publish/restart/harness; rebuild + reseed + one new operator session is the
+acceptance. `[test; content]`
+
+D-513 follow-up: the suppression predicate is verified + top-level/non-withheld rung; Commit_AWithheldOutcome_DoesNotSuppressTheEngineRefusal pins the withheld case. Final targeted union **252/253** (1 pre-existing skip).
+
+### 3.2C D-516 an unpaid display blocks the route reservation and the act preference (2026-12-20)
+
+`AcceptedAdvanceGate.HasAccepted` is the shared acceptance predicate and is now display-debt aware. When
+`DisplayResponseState.Read(facts, wife, other).Owed` is true it returns false before established-pair, engine-verdict,
+or legacy formal-acceptance shortcuts, even if an older accept exists. `SceneSelectionContext.MayPreferAct` and
+`StoryletSelector.ApplyPlanNeededReservation` both consume that one predicate: the other man does not prefer an act
+over his own approach, and the pair's route is not reserved while his overture is owed. Consequently session
+`9d5555aa` step 9 must keep `brief.slip-away` out of `plan:needed` and leave `om.flirt`/leading-question/proposition
+drawable. `ApplyThread`'s watch concurrent lane protects only the exact storylet whose top-level or outcome effects
+write `advance-started {a: other, b: wife}` while that debt is owed; after the overture the normal watch/thread rules
+apply. The trail reservation is unchanged, and the removed premature slip prevents its cue. Content/SceneThread
+mapping are unchanged; pack remains the shared-tree version (1.9.175 at this pass). `[code: AcceptedAdvanceGate.cs,
+StoryletSelector.cs]`
+
+**Evidence [test].** `AnOlderAcceptedAdvance_DoesNotSatisfyALaterDisplayDebt`,
+`AcceptedFormalAdvance_LaterTakenDisplay_DoesNotReserveTheRouteWhileTheOvertureIsOwed`,
+`AcceptedFormalAdvance_LaterTakenDisplay_WhenTheWifeActed_TheManagerPicksTheOverture`,
+`TakenDisplay_UnderALiveWatch_TheRequiredOvertureSurvivesTheThread`,
+`TakenDisplay_UnderALiveWatch_TheOvertureClearsTheDebtForContact`; final targeted union **269/269**;
+`drama-seed --check` 960. Rebuild + reseed current pack + one new operator session is the acceptance; no
+publish/restart, harness, full suite, or dev-DB mutation. `[journal: 9d5555aa steps 6-10; test]`

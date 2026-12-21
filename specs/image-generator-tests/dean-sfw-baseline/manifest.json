@@ -1,0 +1,158 @@
+{
+  "suite": "dean-sfw-baseline",
+  "purpose": "A male-character SFW everyday-life baseline in the same shape as sfw-baseline, but weighted toward HIM: 24 single-male cells (two ordinary activities in each of the twelve campground locations), 8 male+female cells, and 4 three-person cells (two men and one woman). The prompts name no character and never describe a face: the run's character LoRA and its trigger token supply the identity, so the catalog is reusable for another male character. All cells are clothed, ordinary life, one soft daylight source and one declared seed each. Run the singles first with Dean's LoRA alone: they answer whether identity holds across locations, activities, framings and profiles with no NSFW or anatomy scene LoRAs in the stack. Then run the pair and group cells with the SAME Dean LoRA and strength: they answer whether his identity survives next to other people under nothing but the character LoRA, which is the clean version of the multi-character problem. For the pair/group cells a second run can add Becky's LoRA, but the single-male cells must stay Dean-only. The krea2 variant is the only variant because this suite is for Krea 2 Turbo. The declared seed is what makes two runs comparable: change the strength (0.6-1.0), keep the seeds, and compare the same cell. Expected result: the singles are strong; the pair/group cells show whether Dean's identity bleeds, drifts or survives next to a second person under the current global LoRA stack.",
+  "models": [
+    {
+      "key": "krea2",
+      "checkpoint": "krea2_turbo_fp8_scaled.safetensors",
+      "kind": "Generate",
+      "displayName": "Krea 2 Turbo (local ComfyUI)"
+    }
+  ],
+  "positions": [
+    {
+      "id": "trail-walk-alone",
+      "path": "positions/trail-walk-alone.json"
+    },
+    {
+      "id": "trail-rest-alone",
+      "path": "positions/trail-rest-alone.json"
+    },
+    {
+      "id": "shelter-lunch-alone",
+      "path": "positions/shelter-lunch-alone.json"
+    },
+    {
+      "id": "shelter-pack-alone",
+      "path": "positions/shelter-pack-alone.json"
+    },
+    {
+      "id": "living-room-read-alone",
+      "path": "positions/living-room-read-alone.json"
+    },
+    {
+      "id": "living-room-window-alone",
+      "path": "positions/living-room-window-alone.json"
+    },
+    {
+      "id": "deck-coffee-alone",
+      "path": "positions/deck-coffee-alone.json"
+    },
+    {
+      "id": "deck-rail-alone",
+      "path": "positions/deck-rail-alone.json"
+    },
+    {
+      "id": "trailer-basket-alone",
+      "path": "positions/trailer-basket-alone.json"
+    },
+    {
+      "id": "trailer-kitchen-alone",
+      "path": "positions/trailer-kitchen-alone.json"
+    },
+    {
+      "id": "bathroom-sink-alone",
+      "path": "positions/bathroom-sink-alone.json"
+    },
+    {
+      "id": "bathroom-mirror-alone",
+      "path": "positions/bathroom-mirror-alone.json"
+    },
+    {
+      "id": "shower-towel-alone",
+      "path": "positions/shower-towel-alone.json"
+    },
+    {
+      "id": "shower-bench-alone",
+      "path": "positions/shower-bench-alone.json"
+    },
+    {
+      "id": "firepit-mug-alone",
+      "path": "positions/firepit-mug-alone.json"
+    },
+    {
+      "id": "firepit-log-alone",
+      "path": "positions/firepit-log-alone.json"
+    },
+    {
+      "id": "horseshoes-alone",
+      "path": "positions/horseshoes-alone.json"
+    },
+    {
+      "id": "horseshoes-stand-alone",
+      "path": "positions/horseshoes-stand-alone.json"
+    },
+    {
+      "id": "beach-wade-alone",
+      "path": "positions/beach-wade-alone.json"
+    },
+    {
+      "id": "beach-towel-alone",
+      "path": "positions/beach-towel-alone.json"
+    },
+    {
+      "id": "shed-hose-alone",
+      "path": "positions/shed-hose-alone.json"
+    },
+    {
+      "id": "shed-gear-alone",
+      "path": "positions/shed-gear-alone.json"
+    },
+    {
+      "id": "garden-weed-alone",
+      "path": "positions/garden-weed-alone.json"
+    },
+    {
+      "id": "garden-can-alone",
+      "path": "positions/garden-can-alone.json"
+    },
+    {
+      "id": "trail-walk-pair",
+      "path": "positions/trail-walk-pair.json"
+    },
+    {
+      "id": "shelter-lunch-pair",
+      "path": "positions/shelter-lunch-pair.json"
+    },
+    {
+      "id": "living-room-couch-pair",
+      "path": "positions/living-room-couch-pair.json"
+    },
+    {
+      "id": "deck-coffee-pair",
+      "path": "positions/deck-coffee-pair.json"
+    },
+    {
+      "id": "trailer-drinks-pair",
+      "path": "positions/trailer-drinks-pair.json"
+    },
+    {
+      "id": "firepit-log-pair",
+      "path": "positions/firepit-log-pair.json"
+    },
+    {
+      "id": "beach-towels-pair",
+      "path": "positions/beach-towels-pair.json"
+    },
+    {
+      "id": "garden-can-pair",
+      "path": "positions/garden-can-pair.json"
+    },
+    {
+      "id": "trail-walk-three",
+      "path": "positions/trail-walk-three.json"
+    },
+    {
+      "id": "living-room-cards-three",
+      "path": "positions/living-room-cards-three.json"
+    },
+    {
+      "id": "deck-rail-three",
+      "path": "positions/deck-rail-three.json"
+    },
+    {
+      "id": "firepit-three",
+      "path": "positions/firepit-three.json"
+    }
+  ]
+}

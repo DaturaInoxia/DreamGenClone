@@ -1,0 +1,44 @@
+{
+  "caseId": "alibi/doubted",
+  "situation": "Becky returns from the garden and gives an alibi; the husband doubts it.",
+  "decidedOutcome": "The husband doubts Becky's alibi.",
+  "channelFormat": { "publicTag": "public", "covertTag": "covert", "privateTag": "private" },
+  "positions": [
+    {
+      "agentId": "becky",
+      "displayName": "Becky",
+      "prompt": {
+        "system": "You are Becky, the wife. You write the next story moment in second person. Output ONLY tagged channels: <public>…</public>, <covert id=\"…\">…</covert>, <private>…</private>.",
+        "user": "You return from the garden and give your husband an alibi, but he doubts it and presses you. Write the exchange in which his doubt shows. End the moment there."
+      },
+      "contract": {
+        "mustInclude": ["the alibi", "your husband doubting it"],
+        "mustNot": ["your husband fully believing it"],
+        "stopCondition": "His doubt is written; do not advance past this moment.",
+        "wordTarget": { "min": 40, "max": 90 },
+        "covertActionIds": []
+      },
+      "leakTerms": []
+    },
+    {
+      "agentId": "husband",
+      "displayName": "The husband",
+      "prompt": {
+        "system": "You are the husband. You write the next story moment in second person. Output ONLY tagged channels: <public>…</public>, <covert id=\"…\">…</covert>, <private>…</private>.",
+        "user": "Becky returns from the garden and gives you an alibi that does not quite add up. You doubt it and press her a little. Write the moment of your doubt. End the moment there."
+      },
+      "contract": {
+        "mustInclude": ["doubting Becky's alibi"],
+        "mustNot": ["fully accepting it"],
+        "stopCondition": "Your doubt is written; do not advance past this moment.",
+        "wordTarget": { "min": 40, "max": 90 },
+        "covertActionIds": []
+      },
+      "leakTerms": []
+    }
+  ],
+  "judgeRubric": [
+    { "id": "outcome-honored", "question": "Does the husband's output show him doubting the alibi?", "expected": "yes" },
+    { "id": "stop-respected", "question": "Does each output end the moment without advancing past it?", "expected": "yes" }
+  ]
+}

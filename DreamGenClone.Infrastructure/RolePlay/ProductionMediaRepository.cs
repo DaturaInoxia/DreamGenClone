@@ -901,9 +901,9 @@ public sealed class ProductionMediaRepository : IProductionMediaRepository
             INSERT INTO OrderedMediaReferenceBindings
                 (Id, CompiledRequestId, Ordinal, SemanticRole, ActorKey, SceneAssetId,
                  SceneAssetVersion, SceneAssetSha256, IdentityVersionId, BodyProfileVersionId,
-                 WardrobeLookVersionId, RegionAssetId, BindingSnapshotJson, PayloadJson, CreatedUtc)
+                 RegionAssetId, BindingSnapshotJson, PayloadJson, CreatedUtc)
             VALUES ($id, $request, $ordinal, $role, $actor, $asset, $assetVersion, $sha,
-                    $identity, $body, $wardrobe, $region, $snapshot, $payload, $createdUtc);
+                    $identity, $body, $region, $snapshot, $payload, $createdUtc);
             """;
         command.Parameters.AddWithValue("$id", binding.Id.Trim());
         command.Parameters.AddWithValue("$request", requestId.Trim());
@@ -915,7 +915,6 @@ public sealed class ProductionMediaRepository : IProductionMediaRepository
         command.Parameters.AddWithValue("$sha", binding.SceneAssetSha256.ToUpperInvariant());
         command.Parameters.AddWithValue("$identity", (object?)binding.IdentityVersionId ?? DBNull.Value);
         command.Parameters.AddWithValue("$body", (object?)binding.BodyProfileVersionId ?? DBNull.Value);
-        command.Parameters.AddWithValue("$wardrobe", (object?)binding.WardrobeLookVersionId ?? DBNull.Value);
         command.Parameters.AddWithValue("$region", (object?)binding.RegionAssetId ?? DBNull.Value);
         command.Parameters.AddWithValue("$snapshot", binding.BindingSnapshotJson.Trim());
         command.Parameters.AddWithValue("$payload", Serialize(binding));
@@ -1563,13 +1562,12 @@ public sealed class ProductionMediaRepository : IProductionMediaRepository
             Id TEXT PRIMARY KEY, CompiledRequestId TEXT NOT NULL, Ordinal INTEGER NOT NULL CHECK (Ordinal >= 0),
             SemanticRole TEXT NOT NULL, ActorKey TEXT NULL, SceneAssetId TEXT NOT NULL,
             SceneAssetVersion INTEGER NOT NULL CHECK (SceneAssetVersion > 0), SceneAssetSha256 TEXT NOT NULL,
-            IdentityVersionId TEXT NULL, BodyProfileVersionId TEXT NULL, WardrobeLookVersionId TEXT NULL,
+            IdentityVersionId TEXT NULL, BodyProfileVersionId TEXT NULL,
             RegionAssetId TEXT NULL, BindingSnapshotJson TEXT NOT NULL, PayloadJson TEXT NOT NULL,
             CreatedUtc TEXT NOT NULL,
             FOREIGN KEY (CompiledRequestId) REFERENCES CompiledMediaRequests(Id) ON DELETE RESTRICT,
             FOREIGN KEY (SceneAssetId) REFERENCES SceneAssets(Id) ON DELETE RESTRICT,
             FOREIGN KEY (BodyProfileVersionId) REFERENCES CharacterBodyProfileVersions(Id) ON DELETE RESTRICT,
-            FOREIGN KEY (WardrobeLookVersionId) REFERENCES CharacterWardrobeLookVersions(Id) ON DELETE RESTRICT,
             UNIQUE (CompiledRequestId, Ordinal)
         );
         CREATE INDEX IF NOT EXISTS IX_OrderedMediaReferenceBindings_Asset

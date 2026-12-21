@@ -73,7 +73,7 @@ place" from "the hidden view of the place" from "what this place makes possible.
 | D8 | Scenarios **reference** locations by id with an optional per-scenario `NarrativeOverride`; they no longer embed the canonical text. |
 | D9 | **No existing RP-session data migration.** Only the scenario payload needs backward-compatible read. |
 | D10 | **The world is the ambient environment.** The world node's text and prompt are always injected as a *separate* element beside any node's own; each location/sub-space node is self-contained and never concatenates with its parent. |
-| D11 | **Voyeur trigger (per-character).** A character is on the voyeur path when its `CharacterProfile.HiddenVoyeur` is set, OR its `EncounterStats["Voyeurism"]` is `> 45`. That character's **own** RP prompt additionally receives the current location's hidden-voyeur texts. |
+| D11 | **Voyeur trigger (per-character).** A character is on the voyeur path when its `CharacterProfile.HiddenVoyeur` is set, OR its `EncounterStats["Voyeurism"]` is `> 45`. That character's **own** RP prompt additionally receives the current location's hidden-voyeur texts. **Drama amendment (2026-11-09):** the Drama prompt uses the same profile rule; `DramaCastVoyeurResolver` resolves it once at session creation and snapshots `CastMember.Voyeur` in `ResolvedSetupJson`. It is not gated by the generated Drama dimension `agent.disposition.voyeurism`. |
 
 ---
 
@@ -93,6 +93,20 @@ field is typed, and the app UI edits typed fields, never a blob:
 | `PathHints` | INTEGER NULL | Bitmask of `LocationPathHint` flags (the fixed seed list). |
 | `VoyeurNarrativeDescription` | TEXT NULL | The hidden-vantage RP text. |
 | `VoyeurImagePrompt` | TEXT NULL | The hidden-vantage Krea brief. |
+
+**Drama bridge amendment (2026-11-09):** the Drama location bridge adds four more location-only
+columns. These are Drama metadata, not B-168 narrative fields:
+
+| Column | Type | Meaning |
+|---|---|---|
+| `DramaInclude` | INTEGER NOT NULL DEFAULT 1 | Whether the new-session projector includes this node. |
+| `DramaLocationId` | TEXT NULL | Stable Drama location id; blank derives a slug from the name. |
+| `DramaPrivacy` | INTEGER NULL | 0–100 Drama privacy; blank derives from `PathHints`. |
+| `DramaAdjacentJson` | TEXT NULL | Explicit adjacent Drama location ids; blank derives parent/children. |
+
+`DramaAdjacentJson` is the one list-valued bridge field and is stored as JSON; the B-168 narrative
+fields above remain typed, non-JSON columns. See
+`../B-170-rp-engine-holistic-analysis/DRAMA-LOCATION-BRIDGE-PLAN.md`.
 
 `Prompt` (existing) is **reinterpreted as the `ImagePrompt`** — the Krea-compatible rendering brief. No
 column rename (additive-only rule); its semantics are documented and the migration seeds `Prompt` into
@@ -206,12 +220,15 @@ Three consumers, three reads (D4), plus two new gated reads:
 | RP narrative | the world node's `NarrativeDescription` (ambient) **+** the current node's `NarrativeDescription` | always (world is a separate, always-on element) |
 | Krea (Studio) | the world node's `Prompt` (environment) **+** the current node's `Prompt` | always, compiled per-model by the existing `Krea2SceneImagePromptCompiler` |
 | Studio/Qwen reference | `Views[]` (every accepted image) | always, via the existing Location slot |
-| **Voyeur path** | `VoyeurNarrativeDescription` + `VoyeurImagePrompt` | injected into a voyeur-path character's **own** prompt (per-character, D11) |
+| **Voyeur path** | `VoyeurNarrativeDescription` + `VoyeurImagePrompt` | injected into a voyeur-path character's **own** prompt (per-character, D11); Drama uses the same profile-derived flag from the snapshot |
 | **Location selection** | `PathHints` (bitmask) | consulted by the RP selection/steering step |
 
 - **Voyeur gating** is **per-character** (D11): the voyeur text is injected into the voyeur character's
   own prompt — never the ambient/session description — which is exactly the "included when it does not
   make sense" defect this removes.
+- **Drama amendment (2026-11-09):** the Drama prompt follows the same profile rule. The session's
+  resolved cast carries `Voyeur` from `DramaCastVoyeurResolver`; `DramaPromptBuilder` uses that flag.
+  The generated `agent.disposition.voyeurism` dimension is not the gate.
 - **Path hints** feed a location *selection/steering* step that does not exist yet; this item specifies
   the storage and the taxonomy, and the selection consumer is wired as a follow-on to the theme/phase
   machinery that already tracks "voyeurism" (`ThemeCatalogService`, `HusbandAwarenessProfile`).
@@ -290,7 +307,8 @@ link-or-create: reuses a pointed-at node, creates a legacy one, sets `LocationNo
 Library** mode (locations only) so a scenario can point at an existing node.
 
 **UI.** `LocationStudio` is the node editor: narrative, image prompt, path-hint chips, sub-space add/list,
-a parent-navigation button above the sub-space list, and voyeur narrative + prompt (text only). `ScenarioEditor`'s location field is labelled as the
+a parent-navigation button above the sub-space list, and voyeur narrative + prompt (text only). The
+Drama bridge (2026-11-09) adds a **Drama** card with include/id/privacy/adjacency fields. `ScenarioEditor`'s location field is labelled as the
 narrative override. The Asset Manager renders location roots as a **collapsible tree** (World → Location →
 Sub-space) with role badges, **drag-to-reparent**, **sibling up/down**, and an inspector **move picker** and
 **merge** action.

@@ -129,7 +129,7 @@ public sealed class MediaEditCompilationJobHandler : IDurableBackgroundJobHandle
                 cancellationToken);
 
             attempt.RawModelResponse = completion.Content;
-            var result = compiler.Parse(completion.Content, input.Width, input.Height);
+            var result = compiler.Parse(completion.Content, input.Width, input.Height, region);
             attempt.ParsedResultJson = JsonSerializer.Serialize(result, JsonOptions);
             attempt.Status = result.Status switch
             {

@@ -21,6 +21,15 @@ production flow, without leaving the surface and without pre-registering the loc
 `Location` stage sits **before Composition** in the Production POV workbench and is **optional**:
 skipping it leaves the composition with a text-only location.
 
+### FR-B148-01a — Choose before creating *(amended 2026-11-07)*
+The **Create location from this moment** action must not create a container when it is clicked. It
+must offer the operator the three answers the flow actually needs — **use an existing location**,
+**add a location**, or **add a sub-location** — and create only after an explicit confirmation.
+Derived defaults (parent, name, place description) may be pre-filled because they are suggestions,
+but the operator edits them and nothing is written until the confirm step. Using an existing
+location opens it and creates nothing. A blank name, parent or description is refused with its own
+message; the action never invents a value.
+
 ### FR-B148-02 — Seed from the moment
 The creation surface must be pre-filled from the moment's own frozen state. The seeded description
 must describe **the place**, not the action occurring in it — a location reference is a backdrop,

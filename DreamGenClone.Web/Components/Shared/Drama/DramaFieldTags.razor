@@ -1,0 +1,30 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+<input type="text"
+       class="form-control form-control-sm"
+       placeholder="Comma-separated values"
+       value="@Model.GetTagsCsv(Path)"
+       @onchange="OnChanged" />
+@if (Model.GetTags(Path).Count > 0)
+{
+    <div class="mt-1">
+        @foreach (var tag in Model.GetTags(Path))
+        {
+            <span class="badge text-bg-secondary me-1">@tag</span>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Path { get; set; } = null!;
+
+    private void OnChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        Model.SetTags(Path, value is null ? string.Empty : value);
+    }
+}

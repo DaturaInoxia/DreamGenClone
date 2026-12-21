@@ -805,6 +805,21 @@ public sealed class ImageWorkflowRepository : IImageWorkflowRepository
                 WorkflowStep = "LoraCellVocabulary",
                 Body = "a plain studio backdrop with a soft shadow on the floor"
             },
+            // Added 2026-11-13 with the two new background keys in LoraCellWorkflowKeys: the paired table had more
+            // cells than pair slots once the over-shoulder axis was added, and the fix was two more rooms rather
+            // than a repeated scene.
+            new ImageWorkflowPromptTemplate
+            {
+                Key = LoraCellWorkflowKeys.VocabularyBackgroundBathroom,
+                WorkflowStep = "LoraCellVocabulary",
+                Body = "a plain bathroom with a tiled wall and a mirror"
+            },
+            new ImageWorkflowPromptTemplate
+            {
+                Key = LoraCellWorkflowKeys.VocabularyBackgroundOffice,
+                WorkflowStep = "LoraCellVocabulary",
+                Body = "a simple office with a desk and one window"
+            },
             new ImageWorkflowPromptTemplate
             {
                 Key = LoraCellWorkflowKeys.VocabularyOutfitCasual,

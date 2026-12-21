@@ -59,6 +59,7 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
     private readonly IScenarioEngineSettingsRepository? _engineSettingsRepository;
     private readonly ILocationNodeTextResolver? _locationNodeTextResolver;
     private readonly IActorViewTextResolver? _actorViewTextResolver;
+    private readonly ICharacterWardrobeTextResolver? _characterWardrobeTextResolver;
     private readonly ILogger<RolePlayContinuationService> _logger;
 
     public RolePlayContinuationService(
@@ -85,7 +86,8 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
         IOptions<RolePlayMemoryOptions>? memoryOptions = null,
         IScenarioEngineSettingsRepository? engineSettingsRepository = null,
         ILocationNodeTextResolver? locationNodeTextResolver = null,
-        IActorViewTextResolver? actorViewTextResolver = null)
+        IActorViewTextResolver? actorViewTextResolver = null,
+        ICharacterWardrobeTextResolver? characterWardrobeTextResolver = null)
     {
         _completionClient = completionClient;
         _modelResolver = modelResolver;
@@ -107,6 +109,7 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
         _engineSettingsRepository = engineSettingsRepository;
         _locationNodeTextResolver = locationNodeTextResolver;
         _actorViewTextResolver = actorViewTextResolver;
+        _characterWardrobeTextResolver = characterWardrobeTextResolver;
         _enableLocationServices = rolePlayDecisionOptions?.Value.EnableLocationServices ?? true;
         _includeCandidateMenuWhileObserving = rolePlayFeatureFlagsOptions?.Value.IncludeCandidateMenuWhileObserving ?? true;
         _memoryOptions = memoryOptions;
@@ -627,7 +630,10 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
         }
 
         // ── Resolve phase ──
-        var phase = session.AdaptiveState.CurrentPhase.ToString();
+        // Single decision path for the prompt's phase voice (see ResolvePromptPhase):
+        // an interlude turn speaks with the Reset phase's voice while the adaptive
+        // state's actual phase is unchanged.
+        var phase = RolePlayAssistantPrompts.ResolvePromptPhase(session.AdaptiveState);
 
         // ── Opening phase: resolve couple IDs for character filtering ──
         // The opening scene is exclusively about the couple (user + spouse).
@@ -674,6 +680,13 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
         IReadOnlyDictionary<string, ResolvedCharacterDetail>? charDetails = null;
         if (scenario is not null && scenario.Characters.Count > 0)
         {
+            // B-196: the known-wardrobe text per character, resolved for the SAME filtered cast the details render.
+            // Null keeps every detail's WardrobeText null, so a prompt with no linked garments is byte-identical to
+            // the pre-B-196 output.
+            var wardrobeTexts = _characterWardrobeTextResolver is null
+                ? null
+                : await _characterWardrobeTextResolver.ResolveAsync(scenarioCharacters, session, cancellationToken);
+
             var dict = new Dictionary<string, ResolvedCharacterDetail>(StringComparer.OrdinalIgnoreCase);
             foreach (var ch in scenario.Characters)
             {
@@ -685,6 +698,10 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
                 {
                     Description = ch.Description,
                     AppearanceText = appearance,
+                    WardrobeText = wardrobeTexts is not null
+                        && wardrobeTexts.TryGetValue(ch.Id, out var wardrobeText)
+                            ? wardrobeText
+                            : null,
                     ComparisonText = null,
                     Gender = ch.Gender,
                 };
@@ -1229,9 +1246,10 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
             }
         }
 
-        // Resolve scene direction from phase + active theme
-        var activeTheme = session.AdaptiveState.PrimaryThemeId is not null
-            ? await _rpThemeService?.GetThemeAsync(session.AdaptiveState.PrimaryThemeId, cancellationToken)
+        // Resolve scene direction from phase + active theme (canonical identity, same as the prompt theme)
+        var activeThemeId = session.AdaptiveState.ResolveActiveThemeId();
+        var activeTheme = activeThemeId is not null
+            ? await _rpThemeService?.GetThemeAsync(activeThemeId, cancellationToken)
             : null;
         var sceneDirection = SceneDirectionResolver.Resolve(phase, activeTheme, ClimaxSubPhase.None, PromptIntent.Message);
 
@@ -1262,23 +1280,29 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
         };
     }
 
-    private async Task<ResolvedThemeData> ResolveThemeAsync(
+    private Task<ResolvedThemeData> ResolveThemeAsync(
         RolePlaySession session, string phase, CancellationToken cancellationToken)
+        => ResolveThemeAsync(_rpThemeService, session, phase, cancellationToken);
+
+    /// <summary>
+    /// Resolves the theme contract for the prompt. Internal so the "one canonical active-theme
+    /// identity" rule can be tested directly instead of only through a fully built prompt.
+    /// </summary>
+    internal static async Task<ResolvedThemeData> ResolveThemeAsync(
+        IRPThemeService? rpThemeService,
+        RolePlaySession session,
+        string phase,
+        CancellationToken cancellationToken)
     {
-        if (_rpThemeService is null)
+        if (rpThemeService is null)
             return new ResolvedThemeData();
 
-        var themeId = session.AdaptiveState.PrimaryThemeId;
-
-        // Fallback: if PrimaryThemeId isn't synced from the V2 tracker yet,
-        // use the first active theme from ThemeScores (set by theme machine).
-        // During Opening phase, themes are not selected yet — skip fallback.
-        if (string.IsNullOrWhiteSpace(themeId)
-            && !string.Equals(phase, nameof(NarrativePhase.Opening), StringComparison.OrdinalIgnoreCase)
-            && session.AdaptiveState.ThemeScores is { Count: > 0 })
-        {
-            themeId = session.AdaptiveState.ThemeScores.Keys.First();
-        }
+        // Resolve the active theme through the one canonical identity shared with the adaptive panel
+        // and the engine. There is deliberately NO fallback to ThemeScores order here: a dictionary's
+        // insertion order is not a selection. When nothing is active (the Observing window, or a
+        // session that has not chosen yet) this returns null and the prompt carries no theme contract,
+        // which is exactly what the panel reports.
+        var themeId = session.AdaptiveState.ResolveActiveThemeId();
 
         if (string.IsNullOrWhiteSpace(themeId))
         {
@@ -1290,7 +1314,7 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
                 var themes = new List<RPTheme>(session.SessionThemeSelections.Count);
                 foreach (var s in session.SessionThemeSelections)
                 {
-                    var t = await _rpThemeService.GetThemeAsync(s.ThemeId, cancellationToken);
+                    var t = await rpThemeService.GetThemeAsync(s.ThemeId, cancellationToken);
                     if (t is not null) themes.Add(t);
                 }
 
@@ -1309,7 +1333,7 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
             return new ResolvedThemeData();
         }
 
-        var theme = await _rpThemeService.GetThemeAsync(themeId, cancellationToken);
+        var theme = await rpThemeService.GetThemeAsync(themeId, cancellationToken);
         if (theme is null)
             return new ResolvedThemeData();
 

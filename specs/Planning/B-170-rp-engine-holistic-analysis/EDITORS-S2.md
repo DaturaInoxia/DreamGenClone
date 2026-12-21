@@ -139,11 +139,16 @@ A `<details>` card "Drama Engine" bound to the scenario's `ScenarioSetup` entry 
 | Cast | Table of the scenario's characters, the persona slot, and background agents: role, principal, control, character definition picker (with "open definition"); add background agent |
 | Relationships | Each principal pair: origin-type picker or "genesis decides" (explicit choice); stated facts |
 | Couples | Marriage preset options with weights; stated sex-life values |
-| Places | The scenario's locations: privacy slider, adjacency picker; added Drama-only places |
+| Places | The scenario's linked locations: privacy slider, adjacency picker; added Drama-only places. **Bridge amendment (2026-11-09):** every new session projects the scenario-linked `SceneAssets` nodes; this table remains the authored base/legacy list and drama-only entries. Asset-backed prose/voyeur text is edited in `LocationStudio`. |
 | Opening, tendencies, boundaries | Pickers and weight sliders |
 | Validate | Runs the validator for the setup and lists actionable messages |
 
 Legacy behavior of the editor is unchanged; saving the scenario and saving the Drama setup are separate actions.
+
+**Voyeur amendment (2026-11-09):** the cast voyeur flag is not authored here. `DramaCastVoyeurResolver`
+resolves it from each scenario character's `DefaultEncounterProfileId` encounter profile at session
+creation and writes it into the resolved snapshot. Edit the character's encounter profile, not the
+Drama setup.
 
 ### 4.2 Session creation (`RolePlayCreate.razor`)
 

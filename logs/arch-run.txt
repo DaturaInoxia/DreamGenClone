@@ -1,0 +1,4 @@
+﻿Test run for D:\src\DreamGenClone\DreamGenClone.Tests\bin\Debug\net9.0\DreamGenClone.Tests.dll (.NETCoreApp,Version=v9.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    44, Skipped:     0, Total:    44, Duration: 32 s - DreamGenClone.Tests.dll (net9.0)

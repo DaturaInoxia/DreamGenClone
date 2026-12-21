@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using DreamGenClone.Application.RolePlay;
 using DreamGenClone.Domain.RolePlay;
@@ -60,6 +60,24 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         }
 
         return results;
+    }
+
+    /// <inheritdoc />
+    public async Task<SceneAsset?> GetCharacterPosesContainerAsync(
+        string characterProfileId, CancellationToken cancellationToken = default)
+    {
+        Require(characterProfileId, "Character profile id");
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await EnsureSchemaAsync(connection, cancellationToken);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {AssetSelectColumns} FROM SceneAssets WHERE Type = $type AND CharacterProfileId = $characterId ORDER BY CreatedUtc DESC LIMIT 1;";
+        command.Parameters.AddWithValue("$type", SceneAssetType.CharacterPoses.ToString());
+        command.Parameters.AddWithValue("$characterId", characterProfileId.Trim());
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ReadAsset(reader) : null;
     }
 
     public async Task<IReadOnlyList<SceneAsset>> ListByPackAsync(
@@ -173,13 +191,13 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 AssociationMetadataJson, FileRelativePath, MediaType, Width, Height, ByteLength,
                 Sha256, ErrorMessage, SourceProvenanceJson, ProductionApprovalStatus, ConsentState,
                 LicenseState, LicenseLabel, ApprovedUseScope, ContentPolicyKey,
-                CompatibilityMetadataJson, ProductionVersion, CandidateBatchId, CandidateDecision, CandidateNotes, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, ValidationResultJson, PipelineStepsJson, NegativePrompt, PromptCompilerId, Seed, TagsJson, DisplayName, GateResultsJson, SentInstructionSnapshot)
+                CompatibilityMetadataJson, ProductionVersion, CandidateBatchId, CandidateDecision, CandidateNotes, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, ValidationResultJson, PipelineStepsJson, NegativePrompt, PromptCompilerId, Seed, TagsJson, DisplayName, GateResultsJson, SentInstructionSnapshot, ImportedFromImageId)
             VALUES (
                 $id, $assetId, $kind, $status, $prompt, $sourceImageId, $modelSnapshotJson,
                 $associationMetadataJson, $fileRelativePath, $mediaType, $width, $height, $byteLength,
                 $sha256, $errorMessage, $sourceProvenanceJson, $productionApprovalStatus, $consentState,
                 $licenseState, $licenseLabel, $approvedUseScope, $contentPolicyKey,
-                $compatibilityMetadataJson, $productionVersion, $candidateBatchId, $candidateDecision, $candidateNotes, $createdUtc, $startedUtc, $completedUtc, $updatedUtc, $validationResultJson, $pipelineStepsJson, $negativePrompt, $promptCompilerId, $seed, $tagsJson, $displayName, $gateResultsJson, $sentInstructionSnapshot)
+                $compatibilityMetadataJson, $productionVersion, $candidateBatchId, $candidateDecision, $candidateNotes, $createdUtc, $startedUtc, $completedUtc, $updatedUtc, $validationResultJson, $pipelineStepsJson, $negativePrompt, $promptCompilerId, $seed, $tagsJson, $displayName, $gateResultsJson, $sentInstructionSnapshot, $importedFromImageId)
             ON CONFLICT(Id) DO UPDATE SET
                 Status = excluded.Status,
                 ModelSnapshotJson = excluded.ModelSnapshotJson,
@@ -291,7 +309,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
     /// <para>
     /// Deliberately knows NOTHING about the vocabulary: it stores the list it is given (after a structural check that
     /// every entry is <c>prefix:value</c>) and matches a query the caller already normalized. The vocabulary and its
-    /// normalization live in one place — <c>ImageTagCatalog</c>, which reuses the pose library's own label owner — so
+    /// normalization live in one place Ã¢â‚¬â€ <c>ImageTagCatalog</c>, which reuses the pose library's own label owner Ã¢â‚¬â€ so
     /// the storage layer cannot become a second, drifting opinion about what a tag looks like.
     /// </para>
     /// </summary>
@@ -318,7 +336,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
     }
 
     /// <summary>
-    /// Sets the operator-entered <see cref="SceneAssetImage.DisplayName"/> — the label every reference picker shows.
+    /// Sets the operator-entered <see cref="SceneAssetImage.DisplayName"/> Ã¢â‚¬â€ the label every reference picker shows.
     ///
     /// <para>
     /// A blank name is REFUSED rather than treated as "clear it": an accepted location image with no name is exactly
@@ -358,7 +376,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
     /// <para>
     /// The state it returns to is <see cref="SceneAssetProductionApprovalStatus.Draft"/>, deliberately not
     /// <see cref="SceneAssetProductionApprovalStatus.Revoked"/>: approval refuses any row that "is not null and not
-    /// Draft", so moving an image to Revoked would make it permanently un-approvable — a worse trap than the one this
+    /// Draft", so moving an image to Revoked would make it permanently un-approvable Ã¢â‚¬â€ a worse trap than the one this
     /// exists to close. Draft is the one state that is both un-pickable and re-approvable.
     /// </para>
     ///
@@ -473,7 +491,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
 
     /// <summary>
     /// Images whose tag list contains a tag VALUE matching the query. The match is done inside SQLite over the JSON
-    /// text, which is exact enough because a tag value can only contain <c>[a-z0-9-]</c> — the catalog's normalization
+    /// text, which is exact enough because a tag value can only contain <c>[a-z0-9-]</c> Ã¢â‚¬â€ the catalog's normalization
     /// removed every character that could make one tag a substring of an unrelated one.
     ///
     /// <para>
@@ -482,11 +500,11 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
     /// </para>
     /// </summary>
     public async Task<IReadOnlyList<SceneAssetImage>> SearchImagesByTagAsync(
-        string tagQuery,
+        IReadOnlyList<string> tagTerms,
         int maxResults = 200,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(tagQuery))
+        if (tagTerms.Count == 0)
         {
             // Nothing asked for is not the whole library: a search that silently returns everything when given a
             // blank box is indistinguishable from one that ignored the query.
@@ -501,19 +519,33 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         await EnsureSchemaAsync(connection, cancellationToken);
         await using var command = connection.CreateCommand();
 
-        // $value holds ':<normalized>' so the match is anchored to a tag's VALUE rather than its prefix: searching
-        // "lora" must not return every image whose list mentions a scene-lora.
-        command.CommandText = $"""
-            {ImageSelectSql}
-            WHERE TagsJson IS NOT NULL
-              AND EXISTS (
-                    SELECT 1 FROM json_each(SceneAssetImages.TagsJson) AS tag
-                    WHERE tag.value LIKE '%' || $value || '%'
-              )
-            ORDER BY CreatedUtc DESC, Id DESC
-            LIMIT $limit;
-            """;
-        command.Parameters.AddWithValue("$value", $":{tagQuery.Trim().ToLowerInvariant()}");
+        // One EXISTS per term, ANDed: an image is a hit only when EVERY word matches at least one of its tags, so
+        // "kneeling left" narrows to the images that are both. Each term keeps the two match shapes, deliberately,
+        // both on the tag's VALUE (the part after the colon Ã¢â‚¬â€ the prefix is never matched):
+        //   ':' || term  Ã¢â‚¬â€ the value STARTS with (or contains) the word, so "kneel" finds stance:kneeling and "lora"
+        //                  cannot reach scene-lora:Ã¢â‚¬Â¦ (the word would have to sit right after the colon).
+        //   '-' || term  Ã¢â‚¬â€ the word is a complete DASH-SEGMENT of the value, so "left" finds direction:profile-left
+        //                  and direction:3-4-left, which the colon anchor alone can never reach (the word sits after
+        //                  a dash, not after the colon). A segment must be dash-delimited or value-final, so
+        //                  "scene-lora" still cannot match for "lora" Ã¢â‚¬â€ but a character NAMED with the word
+        //                  (ohwx-dean-lora-dataset-v1) legitimately does, because the word is in its name.
+        var existsClauses = new List<string>();
+        for (var index = 0; index < tagTerms.Count; index++)
+        {
+            existsClauses.Add($"""
+                EXISTS (
+                      SELECT 1 FROM json_each(SceneAssetImages.TagsJson) AS tag{index}
+                      WHERE tag{index}.value LIKE '%' || ':' || $term{index} || '%'
+                         OR (instr(tag{index}.value, ':') > 0
+                             AND (substr(tag{index}.value, instr(tag{index}.value, ':') + 1) LIKE '%-' || $term{index} || '-%'
+                               OR substr(tag{index}.value, instr(tag{index}.value, ':') + 1) LIKE '%-' || $term{index}))
+                  )
+                """);
+            command.Parameters.AddWithValue($"$term{index}", tagTerms[index].Trim().ToLowerInvariant());
+        }
+
+        command.CommandText = $"{ImageSelectSql} WHERE TagsJson IS NOT NULL AND {string.Join(" AND ", existsClauses)} "
+            + "ORDER BY CreatedUtc DESC, Id DESC LIMIT $limit;";
         command.Parameters.AddWithValue("$limit", maxResults);
 
         var images = new List<SceneAssetImage>();
@@ -577,12 +609,12 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         // An image's edit history is keyed by the image the operation CONSUMED, and those rows are RESTRICTed
         // against deletion (SceneAssetImageEditSessions.SourceImageId and its compilation attempts / prompt
         // revisions, plus the shared store's equivalents after the media-edit cutover). Without clearing them the
-        // source of any recorded operation could never be deleted — every source is held forever by the record of
+        // source of any recorded operation could never be deleted Ã¢â‚¬â€ every source is held forever by the record of
         // the operation that used it, and the operator only saw "SQLite Error 19: FOREIGN KEY constraint failed"
         // (2026-09-24, deleting an uploaded front candidate whose de-clothe/crop/enhance chain was kept).
         //
         // The images those sessions PRODUCED are kept: their own operation provenance records the source checksum,
-        // and that checksum — not this row — is what the canonical-front lineage walk reads (B-121 note 011).
+        // and that checksum Ã¢â‚¬â€ not this row Ã¢â‚¬â€ is what the canonical-front lineage walk reads (B-121 note 011).
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
 
         foreach (var statement in await BuildEditHistoryDeletesAsync(connection, cancellationToken))
@@ -609,7 +641,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
     /// <summary>
     /// The deletes that clear one image's edit history, bottom-up, for each edit store that exists in this database:
     /// the asset-image edit tables and, after the media-edit cutover, the shared store's rows for asset images. The
-    /// tables are checked rather than assumed — the cutover is in progress, and a database that has never run an edit
+    /// tables are checked rather than assumed Ã¢â‚¬â€ the cutover is in progress, and a database that has never run an edit
     /// has neither store's tables (which is also the shape the repository's own unit tests create).
     /// </summary>
     private static async Task<IReadOnlyList<string>> BuildEditHistoryDeletesAsync(
@@ -738,7 +770,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
     /// Refuses production approval of an image inside a LOCATION container when it carries no operator-entered name.
     ///
     /// <para>
-    /// A location is a container of several accepted images — four elevations, an interior — and the name is how a
+    /// A location is a container of several accepted images Ã¢â‚¬â€ four elevations, an interior Ã¢â‚¬â€ and the name is how a
     /// reference is RETRIEVED. Approving an unnamed one would create a row that cannot be told apart from its
     /// siblings in every picker, which is the exact state the name column exists to prevent.
     /// </para>
@@ -806,7 +838,10 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 IsContainerOnly, ViewDescriptorJson, BodyView, BodyState,
                 ParentAssetId, ScenarioLocationId, ScenarioId,
                 LocationNodeKind, NarrativeDescription, PathHints, VoyeurNarrativeDescription, VoyeurImagePrompt,
-                SortOrder)
+                SortOrder, DramaInclude, DramaLocationId, DramaPrivacy, DramaAdjacentJson,
+                DramaSurfacesJson, DramaUndressLimit, DramaFacilitiesJson, DramaSound, DramaWalkIn,
+                DramaOpportunity, DramaOwnerRole, WardrobeHints, DramaGarmentHints,
+                DramaCoverJson, DramaVantagesJson, DramaSightlinesJson, DramaEncounterRisk, DramaRiskNote)
             VALUES (
                 $id, $name, $kind, $status, $prompt, $sourceAssetId, $modelSnapshotJson, $fileRelativePath,
                 $mediaType, $width, $height, $byteLength, $sha256, $faceView, $identityPackId, $characterProfileId,
@@ -818,7 +853,10 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 $isContainerOnly, $viewDescriptorJson, $bodyView, $bodyState,
                 $parentAssetId, $scenarioLocationId, $scenarioId,
                 $locationNodeKind, $narrativeDescription, $pathHints, $voyeurNarrativeDescription, $voyeurImagePrompt,
-                $sortOrder);
+                $sortOrder, $dramaInclude, $dramaLocationId, $dramaPrivacy, $dramaAdjacentJson,
+                $dramaSurfacesJson, $dramaUndressLimit, $dramaFacilitiesJson, $dramaSound, $dramaWalkIn,
+                $dramaOpportunity, $dramaOwnerRole, $wardrobeHints, $dramaGarmentHints,
+                $dramaCoverJson, $dramaVantagesJson, $dramaSightlinesJson, $dramaEncounterRisk, $dramaRiskNote);
             """;
         command.Parameters.AddWithValue("$id", asset.Id.Trim());
         command.Parameters.AddWithValue("$name", asset.Name ?? string.Empty);
@@ -857,6 +895,30 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         command.Parameters.AddWithValue("$voyeurNarrativeDescription", (object?)asset.VoyeurNarrativeDescription ?? DBNull.Value);
         command.Parameters.AddWithValue("$voyeurImagePrompt", (object?)asset.VoyeurImagePrompt ?? DBNull.Value);
         command.Parameters.AddWithValue("$sortOrder", (object?)asset.SortOrder ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaInclude", asset.DramaInclude ? 1 : 0);
+        command.Parameters.AddWithValue("$dramaLocationId", (object?)asset.DramaLocationId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaPrivacy", (object?)asset.DramaPrivacy ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaAdjacentJson", (object?)asset.DramaAdjacentJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaSurfacesJson", (object?)asset.DramaSurfacesJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaUndressLimit", (object?)asset.DramaUndressLimit ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaFacilitiesJson", (object?)asset.DramaFacilitiesJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaSound", (object?)asset.DramaSound ?? DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$dramaWalkIn",
+            asset.DramaWalkIn is null ? DBNull.Value : (object)(asset.DramaWalkIn.Value ? 1 : 0));
+        command.Parameters.AddWithValue("$dramaOpportunity", (object?)asset.DramaOpportunity ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaOwnerRole", (object?)asset.DramaOwnerRole ?? DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$wardrobeHints",
+            asset.WardrobeHints is null ? DBNull.Value : (object)(int)asset.WardrobeHints.Value);
+        command.Parameters.AddWithValue(
+            "$dramaGarmentHints",
+            string.IsNullOrWhiteSpace(asset.DramaGarmentHints) ? DBNull.Value : asset.DramaGarmentHints.Trim());
+        command.Parameters.AddWithValue("$dramaCoverJson", (object?)asset.DramaCoverJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaVantagesJson", (object?)asset.DramaVantagesJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaSightlinesJson", (object?)asset.DramaSightlinesJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaEncounterRisk", (object?)asset.DramaEncounterRisk ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaRiskNote", (object?)asset.DramaRiskNote ?? DBNull.Value);
 
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -945,7 +1007,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
 
     /// <summary>
     /// Writes (or clears, when both texts are blank) a location node's hidden-voyeur vantage text (B-168). The ONE
-    /// writer of the two voyeur text columns. The voyeur feature is TEXT ONLY — it does not tag images.
+    /// writer of the two voyeur text columns. The voyeur feature is TEXT ONLY Ã¢â‚¬â€ it does not tag images.
     /// </summary>
     public async Task<SceneAsset> SetVoyeurVariantAsync(
         string assetId,
@@ -983,6 +1045,52 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
     }
 
     /// <summary>
+    /// Writes a WARDROBE item's RP prose and fixed garment-hint bitmask (B-196). The ONE writer of the wardrobe
+    /// authoring columns, so an ordinary asset upsert (a rename, a status change) cannot erase text an operator wrote Ã¢â‚¬â€
+    /// the same narrow-writer rule <see cref="SetLocationNodeAsync"/> follows for location nodes.
+    /// </summary>
+    /// <remarks>
+    /// The hint mask is validated against the code-owned vocabulary first: an unknown bit is refused by name rather
+    /// than stored, because a hint the stat-lean evaluator cannot recognise would silently never match.
+    /// </remarks>
+    public async Task<SceneAsset> SetWardrobeAuthoringAsync(
+        string assetId,
+        string? narrativeDescription,
+        WardrobeGarmentHint? wardrobeHints,
+        CancellationToken cancellationToken = default)
+    {
+        Require(assetId, "Asset id");
+        var validated = wardrobeHints is null
+            ? (WardrobeGarmentHint?)null
+            : WardrobeGarmentHintCatalog.Validate(wardrobeHints.Value);
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await EnsureSchemaAsync(connection, cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE SceneAssets
+            SET NarrativeDescription = $narrativeDescription,
+                WardrobeHints = $wardrobeHints,
+                UpdatedUtc = $updatedUtc
+            WHERE Id = $id AND Type = 'Wardrobe';
+            """;
+        command.Parameters.AddWithValue(
+            "$narrativeDescription",
+            string.IsNullOrWhiteSpace(narrativeDescription) ? DBNull.Value : narrativeDescription.Trim());
+        command.Parameters.AddWithValue("$wardrobeHints", validated is null ? DBNull.Value : (object)(int)validated.Value);
+        command.Parameters.AddWithValue("$updatedUtc", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", assetId.Trim());
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException(
+                $"Wardrobe item '{assetId}' was not found, so its prose and hints cannot be saved.");
+
+        return await GetAsync(assetId, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Wardrobe item '{assetId}' was not found after its prose and hints were saved.");
+    }
+
+    /// <summary>
     /// Sets a node's manual order among its siblings (B-168). A narrow UPDATE: ordering is an operator decision and
     /// must not be lost when an unrelated field of the row is saved.
     /// </summary>
@@ -1004,6 +1112,168 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         command.Parameters.AddWithValue("$id", assetId.Trim());
         if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
             throw new InvalidOperationException($"Scene asset '{assetId}' was not found, so its order was not saved.");
+    }
+
+    /// <summary>
+    /// Writes the explicit Drama-location metadata for one asset, including the six place affordances and the owner
+    /// role (operator ruling B, 2026-11-30: the asset row is the single author of a Drama place). A narrow UPDATE:
+    /// these are gameplay/authoring values the operator owns, and an unrelated asset save must not erase them.
+    /// </summary>
+    public async Task SetDramaLocationMetadataAsync(
+        string assetId,
+        bool dramaInclude,
+        string? dramaLocationId,
+        int? dramaPrivacy,
+        string? dramaAdjacentJson,
+        string? dramaSurfacesJson,
+        string? dramaUndressLimit,
+        string? dramaFacilitiesJson,
+        string? dramaSound,
+        bool? dramaWalkIn,
+        string? dramaOpportunity,
+        string? dramaOwnerRole,
+        string? dramaGarmentHints,
+        CancellationToken cancellationToken = default)
+    {
+        Require(assetId, "Asset id");
+        if (dramaPrivacy is < 0 or > 100)
+        {
+            throw new InvalidOperationException(
+                $"Drama privacy for scene asset '{assetId}' must be between 0 and 100, not '{dramaPrivacy}'.");
+        }
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await EnsureSchemaAsync(connection, cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE SceneAssets
+            SET DramaInclude = $dramaInclude,
+                DramaLocationId = $dramaLocationId,
+                DramaPrivacy = $dramaPrivacy,
+                DramaAdjacentJson = $dramaAdjacentJson,
+                DramaSurfacesJson = $dramaSurfacesJson,
+                DramaUndressLimit = $dramaUndressLimit,
+                DramaFacilitiesJson = $dramaFacilitiesJson,
+                DramaSound = $dramaSound,
+                DramaWalkIn = $dramaWalkIn,
+                DramaOpportunity = $dramaOpportunity,
+                DramaOwnerRole = $dramaOwnerRole,
+                DramaGarmentHints = $dramaGarmentHints,
+                UpdatedUtc = $updatedUtc
+            WHERE Id = $id;
+            """;
+        command.Parameters.AddWithValue("$dramaInclude", dramaInclude ? 1 : 0);
+        command.Parameters.AddWithValue("$dramaLocationId", (object?)dramaLocationId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaPrivacy", (object?)dramaPrivacy ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaAdjacentJson", (object?)dramaAdjacentJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaSurfacesJson", (object?)dramaSurfacesJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaUndressLimit", (object?)dramaUndressLimit ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaFacilitiesJson", (object?)dramaFacilitiesJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaSound", (object?)dramaSound ?? DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$dramaWalkIn",
+            dramaWalkIn is null ? DBNull.Value : (object)(dramaWalkIn.Value ? 1 : 0));
+        command.Parameters.AddWithValue("$dramaOpportunity", (object?)dramaOpportunity ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaOwnerRole", (object?)dramaOwnerRole ?? DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$dramaGarmentHints",
+            string.IsNullOrWhiteSpace(dramaGarmentHints) ? DBNull.Value : dramaGarmentHints.Trim());
+        command.Parameters.AddWithValue("$updatedUtc", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", assetId.Trim());
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+        {
+            throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found, so its Drama metadata was not saved.");
+        }
+    }
+
+    /// <summary>
+    /// D-239 (2026-12-08): writes one room's authored graph Ã¢â‚¬â€ the cover zones, vantages and sightlines as JSON. A narrow
+    /// UPDATE, for the same reason as <see cref="SetDramaLocationMetadataAsync"/>: the room graph is the operator's
+    /// authored geometry and an unrelated asset save must not erase it. All three parts are written together or not at
+    /// all (null clears them); half a graph is refused by name here as it is by the projection and the pack validator.
+    /// </summary>
+    public async Task SetDramaRoomGraphAsync(
+        string assetId,
+        string? dramaCoverJson,
+        string? dramaVantagesJson,
+        string? dramaSightlinesJson,
+        CancellationToken cancellationToken = default)
+    {
+        Require(assetId, "Asset id");
+        var any = dramaCoverJson is not null || dramaVantagesJson is not null || dramaSightlinesJson is not null;
+        if (any && (dramaCoverJson is null || dramaVantagesJson is null || dramaSightlinesJson is null))
+        {
+            throw new InvalidOperationException(
+                $"Scene asset '{assetId}': the room graph is authored in three parts (cover, vantages, sightlines); "
+                + "write all three or clear them all.");
+        }
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await EnsureSchemaAsync(connection, cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE SceneAssets
+            SET DramaCoverJson = $dramaCoverJson,
+                DramaVantagesJson = $dramaVantagesJson,
+                DramaSightlinesJson = $dramaSightlinesJson,
+                UpdatedUtc = $updatedUtc
+            WHERE Id = $id;
+            """;
+        command.Parameters.AddWithValue("$dramaCoverJson", (object?)dramaCoverJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaVantagesJson", (object?)dramaVantagesJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaSightlinesJson", (object?)dramaSightlinesJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$updatedUtc", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", assetId.Trim());
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+        {
+            throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found, so its room graph was not saved.");
+        }
+    }
+
+    /// <summary>
+    /// D-263 (2026-12-08): writes one place's encounter risk and its authored reason. A narrow UPDATE for the same reason
+    /// as the room graph: the risk is an authored gameplay value and an unrelated asset save must not erase it. The value
+    /// is 0..100 (0 = explainable, 100 = unexplainable); null clears it.
+    /// </summary>
+    public async Task SetEncounterRiskAsync(
+        string assetId,
+        int? encounterRisk,
+        string? riskNote,
+        CancellationToken cancellationToken = default)
+    {
+        Require(assetId, "Asset id");
+        if (encounterRisk is < 0 or > 100)
+        {
+            throw new InvalidOperationException(
+                $"Scene asset '{assetId}': the encounter risk must be between 0 and 100, not '{encounterRisk}'.");
+        }
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await EnsureSchemaAsync(connection, cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE SceneAssets
+            SET DramaEncounterRisk = $risk,
+                DramaRiskNote = $note,
+                UpdatedUtc = $updatedUtc
+            WHERE Id = $id;
+            """;
+        command.Parameters.AddWithValue("$risk", (object?)encounterRisk ?? DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$note",
+            string.IsNullOrWhiteSpace(riskNote) ? DBNull.Value : riskNote.Trim());
+        command.Parameters.AddWithValue("$updatedUtc", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", assetId.Trim());
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+        {
+            throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found, so its encounter risk was not saved.");
+        }
     }
 
     /// <summary>
@@ -1290,11 +1560,11 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
 
         // Production provenance: rows that record this asset as the thing that was approved, bound or trained on.
         // Named one at a time BESIDE the fact that it is in use, because the generic phrase alone leaves the operator
-        // with nowhere to look — and the phrase itself is kept, because callers and tests already match on it.
+        // with nowhere to look Ã¢â‚¬â€ and the phrase itself is kept, because callers and tests already match on it.
         foreach (var (table, description) in new[]
         {
             ("CharacterBodyAssetBindings", "a character's body build"),
-            ("CharacterWardrobeAssetBindings", "a character's wardrobe"),
+            ("CharacterWardrobeLinks", "a character's wardrobe links"),
             ("CharacterLoraDatasetMembers", "a character LoRA dataset"),
             ("OrderedMediaReferenceBindings", "a compiled media request's references"),
             ("ProductionDerivatives", "an approved production derivative")
@@ -1473,12 +1743,36 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
             ,VoyeurNarrativeDescription = reader.IsDBNull(51) ? null : reader.GetString(51)
             ,VoyeurImagePrompt = reader.IsDBNull(52) ? null : reader.GetString(52)
             ,SortOrder = reader.IsDBNull(53) ? null : reader.GetInt32(53)
+            // Drama location bridge: appended after SortOrder, in AssetSelectColumns order.
+            ,DramaInclude = reader.GetInt32(54) != 0
+            ,DramaLocationId = reader.IsDBNull(55) ? null : reader.GetString(55)
+            ,DramaPrivacy = reader.IsDBNull(56) ? null : reader.GetInt32(56)
+            ,DramaAdjacentJson = reader.IsDBNull(57) ? null : reader.GetString(57)
+            // B-196: the wardrobe item's fixed garment-hint bitmask, appended last in AssetSelectColumns order.
+            ,WardrobeHints = reader.IsDBNull(58) ? null : (WardrobeGarmentHint)reader.GetInt32(58)
+            // Drama place affordances (operator ruling B, 2026-11-30): appended after WardrobeHints, in
+            // AssetSelectColumns order Ã¢â‚¬â€ the ordinal reader appends, it never inserts.
+            ,DramaSurfacesJson = reader.IsDBNull(59) ? null : reader.GetString(59)
+            ,DramaUndressLimit = reader.IsDBNull(60) ? null : reader.GetString(60)
+            ,DramaFacilitiesJson = reader.IsDBNull(61) ? null : reader.GetString(61)
+            ,DramaSound = reader.IsDBNull(62) ? null : reader.GetString(62)
+            ,DramaWalkIn = reader.IsDBNull(63) ? null : reader.GetInt32(63) != 0
+            ,DramaOpportunity = reader.IsDBNull(64) ? null : reader.GetString(64)
+            ,DramaOwnerRole = reader.IsDBNull(65) ? null : reader.GetString(65)
+            ,DramaGarmentHints = reader.IsDBNull(66) ? null : reader.GetString(66)
+            // D-239 (2026-12-08): the room graph, appended last in AssetSelectColumns order.
+            ,DramaCoverJson = reader.IsDBNull(67) ? null : reader.GetString(67)
+            ,DramaVantagesJson = reader.IsDBNull(68) ? null : reader.GetString(68)
+            ,DramaSightlinesJson = reader.IsDBNull(69) ? null : reader.GetString(69)
+            // D-263 (2026-12-08): the encounter-risk score and its authored reason, appended last.
+            ,DramaEncounterRisk = reader.IsDBNull(70) ? null : reader.GetInt32(70)
+            ,DramaRiskNote = reader.IsDBNull(71) ? null : reader.GetString(71)
         };
     }
 
     /// <summary>
     /// The ONE asset column list. Every read uses it, so a new column cannot be added to one query and forgotten in
-    /// another — the ordinal reader would otherwise silently shift onto the wrong property.
+    /// another Ã¢â‚¬â€ the ordinal reader would otherwise silently shift onto the wrong property.
     /// </summary>
     private const string AssetSelectColumns = """
         Id, Name, Kind, Status, Prompt, SourceAssetId, ModelSnapshotJson, FileRelativePath,
@@ -1491,7 +1785,10 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         IsContainerOnly, ViewDescriptorJson, BodyView, BodyState,
         ParentAssetId, ScenarioLocationId, ScenarioId,
         LocationNodeKind, NarrativeDescription, PathHints, VoyeurNarrativeDescription, VoyeurImagePrompt,
-        SortOrder
+        SortOrder, DramaInclude, DramaLocationId, DramaPrivacy, DramaAdjacentJson,
+        WardrobeHints, DramaSurfacesJson, DramaUndressLimit, DramaFacilitiesJson, DramaSound,
+        DramaWalkIn, DramaOpportunity, DramaOwnerRole, DramaGarmentHints,
+        DramaCoverJson, DramaVantagesJson, DramaSightlinesJson, DramaEncounterRisk, DramaRiskNote
         """;
 
     private const string ImageSelectSql = """
@@ -1501,7 +1798,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                LicenseState, LicenseLabel, ApprovedUseScope, ContentPolicyKey,
                CompatibilityMetadataJson, ProductionVersion, CandidateBatchId, CandidateDecision, CandidateNotes, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, ValidationResultJson, PipelineStepsJson, NegativePrompt, PromptCompilerId, Seed, TagsJson, DisplayName, GateResultsJson,
                LocationAnalysisJson, LocationAnalyzedSha256, LocationAnalyzedUtc,
-               SentInstructionSnapshot
+               SentInstructionSnapshot, ImportedFromImageId
         FROM SceneAssetImages
         """;
 
@@ -1555,7 +1852,8 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
             LocationAnalysisJson = reader.IsDBNull(39) ? null : reader.GetString(39),
             LocationAnalyzedSha256 = reader.IsDBNull(40) ? null : reader.GetString(40),
             LocationAnalyzedUtc = reader.IsDBNull(41) ? null : ParseUtc(reader.GetString(41), id, "LocationAnalyzedUtc"),
-            SentInstructionSnapshot = reader.IsDBNull(42) ? null : reader.GetString(42)
+            SentInstructionSnapshot = reader.IsDBNull(42) ? null : reader.GetString(42),
+            ImportedFromImageId = reader.IsDBNull(43) ? null : reader.GetString(43)
         };
     }
 
@@ -1606,6 +1904,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         command.Parameters.AddWithValue("$displayName", (object?)image.DisplayName ?? DBNull.Value);
         command.Parameters.AddWithValue("$gateResultsJson", (object?)image.GateResultsJson ?? DBNull.Value);
         command.Parameters.AddWithValue("$sentInstructionSnapshot", (object?)image.SentInstructionSnapshot ?? DBNull.Value);
+        command.Parameters.AddWithValue("$importedFromImageId", (object?)image.ImportedFromImageId ?? DBNull.Value);
     }
 
     private static void AddPromotionParameters(SqliteCommand command, SceneAsset asset)
@@ -1769,6 +2068,23 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 VoyeurNarrativeDescription TEXT NULL,
                 VoyeurImagePrompt   TEXT NULL,
                 SortOrder           INTEGER NULL,
+                DramaInclude        INTEGER NOT NULL DEFAULT 1,
+                DramaLocationId     TEXT NULL,
+                DramaPrivacy        INTEGER NULL,
+                DramaAdjacentJson   TEXT NULL,
+                DramaSurfacesJson   TEXT NULL,
+                DramaUndressLimit   TEXT NULL,
+                DramaFacilitiesJson TEXT NULL,
+                DramaSound          TEXT NULL,
+                DramaWalkIn         INTEGER NULL,
+                DramaOpportunity    TEXT NULL,
+                DramaOwnerRole      TEXT NULL,
+               DramaGarmentHints   TEXT NULL,
+                DramaCoverJson      TEXT NULL,
+                DramaVantagesJson   TEXT NULL,
+                DramaSightlinesJson TEXT NULL,
+                DramaEncounterRisk  INTEGER NULL,
+                DramaRiskNote       TEXT NULL,
                 ErrorMessage       TEXT NULL,
                 CreatedUtc         TEXT NOT NULL,
                 StartedUtc         TEXT NULL,
@@ -1816,7 +2132,32 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
             ("PathHints", "ALTER TABLE SceneAssets ADD COLUMN PathHints INTEGER NULL"),
             ("VoyeurNarrativeDescription", "ALTER TABLE SceneAssets ADD COLUMN VoyeurNarrativeDescription TEXT NULL"),
             ("VoyeurImagePrompt", "ALTER TABLE SceneAssets ADD COLUMN VoyeurImagePrompt TEXT NULL"),
-            ("SortOrder", "ALTER TABLE SceneAssets ADD COLUMN SortOrder INTEGER NULL")
+            ("SortOrder", "ALTER TABLE SceneAssets ADD COLUMN SortOrder INTEGER NULL"),
+            // Drama location bridge: the explicit metadata the Drama session projection reads.
+            ("DramaInclude", "ALTER TABLE SceneAssets ADD COLUMN DramaInclude INTEGER NOT NULL DEFAULT 1"),
+            ("DramaLocationId", "ALTER TABLE SceneAssets ADD COLUMN DramaLocationId TEXT NULL"),
+            ("DramaPrivacy", "ALTER TABLE SceneAssets ADD COLUMN DramaPrivacy INTEGER NULL"),
+            ("DramaAdjacentJson", "ALTER TABLE SceneAssets ADD COLUMN DramaAdjacentJson TEXT NULL"),
+            // B-196: the wardrobe item's fixed garment-hint bitmask (its own column, never PathHints).
+            ("WardrobeHints", "ALTER TABLE SceneAssets ADD COLUMN WardrobeHints INTEGER NULL"),
+            // Drama place affordances (operator ruling B, 2026-11-30): the six affordances + the owner role live on
+            // the asset row; null means "not authored" and the projection fails fast by name, never a default.
+            ("DramaSurfacesJson", "ALTER TABLE SceneAssets ADD COLUMN DramaSurfacesJson TEXT NULL"),
+            ("DramaUndressLimit", "ALTER TABLE SceneAssets ADD COLUMN DramaUndressLimit TEXT NULL"),
+            ("DramaFacilitiesJson", "ALTER TABLE SceneAssets ADD COLUMN DramaFacilitiesJson TEXT NULL"),
+            ("DramaSound", "ALTER TABLE SceneAssets ADD COLUMN DramaSound TEXT NULL"),
+            ("DramaWalkIn", "ALTER TABLE SceneAssets ADD COLUMN DramaWalkIn INTEGER NULL"),
+            ("DramaOpportunity", "ALTER TABLE SceneAssets ADD COLUMN DramaOpportunity TEXT NULL"),
+            ("DramaOwnerRole", "ALTER TABLE SceneAssets ADD COLUMN DramaOwnerRole TEXT NULL"),
+        ("DramaGarmentHints", "ALTER TABLE SceneAssets ADD COLUMN DramaGarmentHints TEXT NULL"),
+            // D-239 (2026-12-08): the room graph Ã¢â‚¬â€ cover zones, vantages and sightlines. Authored together or not at
+            // all; the projection refuses half a graph. Null means "not authored", an empty array is a real value.
+            ("DramaCoverJson", "ALTER TABLE SceneAssets ADD COLUMN DramaCoverJson TEXT NULL"),
+            ("DramaVantagesJson", "ALTER TABLE SceneAssets ADD COLUMN DramaVantagesJson TEXT NULL"),
+            ("DramaSightlinesJson", "ALTER TABLE SceneAssets ADD COLUMN DramaSightlinesJson TEXT NULL"),
+            // D-263 (2026-12-08): the encounter-risk score and its authored reason (the cost of the pair being found there).
+            ("DramaEncounterRisk", "ALTER TABLE SceneAssets ADD COLUMN DramaEncounterRisk INTEGER NULL"),
+            ("DramaRiskNote", "ALTER TABLE SceneAssets ADD COLUMN DramaRiskNote TEXT NULL")
         })
         {
             await using var check = connection.CreateCommand();
@@ -1926,15 +2267,20 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
             ("DisplayName", "ALTER TABLE SceneAssetImages ADD COLUMN DisplayName TEXT NULL"),
             ("GateResultsJson", "ALTER TABLE SceneAssetImages ADD COLUMN GateResultsJson TEXT NULL"),
             // The instruction the editor actually received, when the send-time reference role clause added to the
-            // compiled prompt — the asset row's own record of what the model read.
+            // compiled prompt Ã¢â‚¬â€ the asset row's own record of what the model read.
             ("SentInstructionSnapshot", "ALTER TABLE SceneAssetImages ADD COLUMN SentInstructionSnapshot TEXT NULL"),
 
-            // B-160: what a vision model found IN this location image — its prose and its anchors, plus the checksum of
+            // B-160: what a vision model found IN this location image Ã¢â‚¬â€ its prose and its anchors, plus the checksum of
             // the exact version it analysed. The checksum is what makes the analysis answerable as stale rather than
             // silently describing a picture that has since been superseded.
             ("LocationAnalysisJson", "ALTER TABLE SceneAssetImages ADD COLUMN LocationAnalysisJson TEXT NULL"),
             ("LocationAnalyzedSha256", "ALTER TABLE SceneAssetImages ADD COLUMN LocationAnalyzedSha256 TEXT NULL"),
-            ("LocationAnalyzedUtc", "ALTER TABLE SceneAssetImages ADD COLUMN LocationAnalyzedUtc TEXT NULL")
+            ("LocationAnalyzedUtc", "ALTER TABLE SceneAssetImages ADD COLUMN LocationAnalyzedUtc TEXT NULL"),
+
+            // B-197: the image a row was IMPORTED from (a Playground container image), written once at import. The
+            // dedupe reads it Ã¢â‚¬â€ re-importing the same container adds only what is new Ã¢â‚¬â€ and the copy's independence
+            // is the point: the source container can be deleted without touching this row or its file.
+            ("ImportedFromImageId", "ALTER TABLE SceneAssetImages ADD COLUMN ImportedFromImageId TEXT NULL")
         })
         {
             await using var imageColumnCheck = connection.CreateCommand();

@@ -38,6 +38,17 @@ public sealed class OpenAiMultimodalCompletionClient : IMultimodalCompletionClie
         ValidateRequest(model, request);
         var stopwatch = Stopwatch.StartNew();
         using var client = CreateClient(model);
+
+        // Image-prompt compilation is a short strict-JSON task. A model whose template thinks by default
+        // (Qwen3.5/3.8) spends the entire max_tokens budget on the reasoning trace and returns empty
+        // content — measured against LM Studio 2026-11-05: 256 and 512 tokens both fully consumed,
+        // contentLen=0. LM Studio ignores chat_template_kwargs.thinking and enable_thinking; the one
+        // parameter it honours is reasoning_effort="none". Only sent when the model row declares the
+        // capability, so providers that would reject the value never see it.
+        var reasoningEffort = model.SupportsThinkingControl && model.ThinkingMode == ThinkingMode.Disabled
+            ? "none"
+            : null;
+
         var payload = new ChatCompletionRequest(
             model.ModelIdentifier,
             [
@@ -51,7 +62,8 @@ public sealed class OpenAiMultimodalCompletionClient : IMultimodalCompletionClie
             model.Temperature,
             model.TopP,
             model.MaxTokens,
-            new ResponseFormat("json_schema", new JsonSchema(request.ResponseSchemaName, true, request.ResponseSchema)));
+            new ResponseFormat("json_schema", new JsonSchema(request.ResponseSchemaName, true, request.ResponseSchema)),
+            reasoningEffort);
 
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, model.ChatCompletionsPath.TrimStart('/'))
         {
@@ -269,7 +281,9 @@ public sealed class OpenAiMultimodalCompletionClient : IMultimodalCompletionClie
         [property: JsonPropertyName("temperature")] double Temperature,
         [property: JsonPropertyName("top_p")] double TopP,
         [property: JsonPropertyName("max_tokens")] int MaxTokens,
-        [property: JsonPropertyName("response_format")] ResponseFormat ResponseFormat);
+        [property: JsonPropertyName("response_format")] ResponseFormat ResponseFormat,
+        [property: JsonPropertyName("reasoning_effort"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        string? ReasoningEffort);
 
     private sealed record ChatMessage(
         [property: JsonPropertyName("role")] string Role,

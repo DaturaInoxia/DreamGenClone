@@ -1,0 +1,20 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+<input type="text"
+       class="form-control form-control-sm"
+       value="@Model.GetText(Path)"
+       @onchange="OnChanged" />
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Path { get; set; } = null!;
+
+    private void OnChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        Model.SetText(Path, value is null ? string.Empty : value);
+    }
+}

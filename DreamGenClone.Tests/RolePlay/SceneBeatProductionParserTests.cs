@@ -88,6 +88,53 @@ public sealed class SceneBeatProductionParserTests
     }
 
     [Fact]
+    public void Parse_AcceptsTheSourceSuppliedWardrobeAssetOnTheWardrobeReference()
+    {
+        // B-196 §5.2: the assembler binds wardrobe-{profileKey} to the participant's linked wardrobe item, which
+        // travels on the immutable source snapshot. The parser must accept exactly that asset — and nothing else.
+        var snapshot = CreateSnapshotWithWardrobe("dress-1");
+        var response = MutateResponse(root => BindWardrobeReference(root, "dress-1"));
+
+        var reference = Assert.Single(Parse(response, snapshot).VideoCoveragePlans).References
+            .Single(item => item.Role == TypedMediaReferenceRole.WardrobeContinuity);
+
+        Assert.Equal("dress-1", reference.AssetId);
+        Assert.Equal("character-becky", reference.SubjectCharacterId);
+    }
+
+    [Fact]
+    public void Parse_RejectsAWardrobeAssetTheSourceSnapshotDidNotSupply()
+    {
+        var snapshot = CreateSnapshotWithWardrobe("dress-1");
+        var response = MutateResponse(root => BindWardrobeReference(root, "dress-9"));
+
+        var error = Assert.Throws<InvalidOperationException>(() => Parse(response, snapshot));
+
+        Assert.Contains("supplies no such wardrobe asset", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Parse_RejectsAnAssetOnANonWardrobeReference()
+    {
+        var snapshot = CreateSnapshotWithWardrobe("dress-1");
+        var response = MutateResponse(root => root["typedReferences"]![0]!["assetId"] = "dress-1");
+
+        var error = Assert.Throws<InvalidOperationException>(() => Parse(response, snapshot));
+
+        Assert.Contains("only a participant's linked wardrobe", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Parse_RejectsAnInventedSourceRecord()
+    {
+        var response = MutateResponse(root => root["typedReferences"]![0]!["sourceRecordId"] = "record-1");
+
+        var error = Assert.Throws<InvalidOperationException>(() => Parse(response));
+
+        Assert.Contains("cannot invent source records", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Parse_AllowsDialogueAndNarrationToShareOneChronologicalOrder()
     {
         // The spoken track may interleave narration and dialogue chronologically. The response
@@ -363,6 +410,24 @@ public sealed class SceneBeatProductionParserTests
     private static SceneBeatProductionPlanData Parse(string response)
         => new SceneBeatProductionParser().Parse("plan-1", response, CreateSnapshot());
 
+    private static SceneBeatProductionPlanData Parse(string response, SceneBeatProductionSourceSnapshot snapshot)
+        => new SceneBeatProductionParser().Parse("plan-1", response, snapshot);
+
+    /// <summary>
+    /// Turns the fixture's single CharacterIdentity reference into the assembler's wardrobe-{profileKey} reference,
+    /// bound to <paramref name="assetId"/>, and points the video coverage at it.
+    /// </summary>
+    private static void BindWardrobeReference(JsonObject root, string assetId)
+    {
+        var reference = root["typedReferences"]![0]!;
+        reference["referenceKey"] = "wardrobe-p0";
+        reference["role"] = "WardrobeContinuity";
+        reference["mediaKind"] = "Wardrobe";
+        reference["assetId"] = assetId;
+        reference["subjectKey"] = "p0";
+        root["videoCoverage"]![0]!["referenceKeys"] = new JsonArray("wardrobe-p0");
+    }
+
     private static string MutateResponse(Action<JsonObject> mutation)
     {
       var root = JsonNode.Parse(ValidResponse)!.AsObject();
@@ -388,6 +453,19 @@ public sealed class SceneBeatProductionParserTests
                 new("p0", "character-becky", "Becky", "Wife", "Female", "", "", "", false, new string('D', 64)),
                 new("p1", "character-dean", "Dean", "Husband", "Male", "", "", "", true, new string('E', 64))
             ]);
+
+    internal static SceneBeatProductionSourceSnapshot CreateSnapshotWithWardrobe(string wardrobeAssetId)
+    {
+        var snapshot = CreateSnapshot();
+        return snapshot with
+        {
+            Profiles = snapshot.Profiles
+                .Select(profile => string.Equals(profile.Key, "p0", StringComparison.Ordinal)
+                    ? profile with { WardrobeAssetId = wardrobeAssetId }
+                    : profile)
+                .ToList()
+        };
+    }
 
     private static SceneBeatProductionSourceSnapshot CreateTrailingNewlineSnapshot()
         => new(

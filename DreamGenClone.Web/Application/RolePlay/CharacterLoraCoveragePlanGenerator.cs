@@ -104,10 +104,19 @@ public sealed class CharacterLoraCoveragePlanGenerator : ICharacterLoraCoverageP
     ///
     /// What holds here, and is asserted by test, is COHERENCE and BALANCE rather than a formula: every natural-light
     /// setup sits outdoors or by a window, the studio's three setups are lit by studio light, night is lit by one
-    /// practical source, and across the eighteen pairs each of the six backgrounds appears three times and each of the
-    /// six lightings appears at least twice (four at most) — so a 36-cell plan still shows every axis value without
-    /// ever pairing two that cannot both be true. Each pair is used twice across the plan, and no two cells of the same
-    /// view sit on the same pair, because the table's neighbours differ in both axes.
+    /// practical source, and across the twenty-four pairs each of the eight settings appears three times and each of
+    /// the six lightings appears three times — so the plan still shows every axis value without ever pairing two that
+    /// cannot both be true. Each pair is used at most twice across the plan, and no two cells of the same view sit on
+    /// the same pair, because the table's neighbours differ in both axes.
+    ///
+    /// <para>
+    /// The table has to hold at least half the plan's cells, because a pair is dealt at most
+    /// <see cref="PairsPerCondition"/> times. It stood at eighteen pairs, which covered the 36-cell plan it was
+    /// written for. Adding the over-shoulder axis made the matrix thirty-seven core cells plus six variation cells,
+    /// and the dealer ran out at cell 36 with "no setting is left": the last cell of the os|fb group had plenty of
+    /// unused settings but no pair with a slot left. The answer is more ROOMS rather than repeating a scene twice
+    /// more, so the table gained bathroom and office — two settings, six coherent pairs, forty-eight slots.
+    /// </para>
     /// </summary>
     private static readonly (string LightingKey, string BackgroundKey)[] LightingBackgroundPairs =
     [
@@ -128,7 +137,16 @@ public sealed class CharacterLoraCoveragePlanGenerator : ICharacterLoraCoverageP
         (LoraCellWorkflowKeys.VocabularyLightingIndoorBright, LoraCellWorkflowKeys.VocabularyBackgroundStudio),
         (LoraCellWorkflowKeys.VocabularyLightingOutdoorGolden, LoraCellWorkflowKeys.VocabularyBackgroundBedroom),
         (LoraCellWorkflowKeys.VocabularyLightingHardRim, LoraCellWorkflowKeys.VocabularyBackgroundLivingRoom),
-        (LoraCellWorkflowKeys.VocabularyLightingIndoorDim, LoraCellWorkflowKeys.VocabularyBackgroundStudio)
+        (LoraCellWorkflowKeys.VocabularyLightingIndoorDim, LoraCellWorkflowKeys.VocabularyBackgroundStudio),
+
+        // The two settings added 2026-11-13, three coherent lights each. They are appended rather than woven in so the
+        // existing table order — and therefore the rotation each angle group starts from — is untouched.
+        (LoraCellWorkflowKeys.VocabularyLightingIndoorBright, LoraCellWorkflowKeys.VocabularyBackgroundBathroom),
+        (LoraCellWorkflowKeys.VocabularyLightingIndoorDim, LoraCellWorkflowKeys.VocabularyBackgroundBathroom),
+        (LoraCellWorkflowKeys.VocabularyLightingHardRim, LoraCellWorkflowKeys.VocabularyBackgroundBathroom),
+        (LoraCellWorkflowKeys.VocabularyLightingIndoorBright, LoraCellWorkflowKeys.VocabularyBackgroundOffice),
+        (LoraCellWorkflowKeys.VocabularyLightingIndoorDim, LoraCellWorkflowKeys.VocabularyBackgroundOffice),
+        (LoraCellWorkflowKeys.VocabularyLightingOutdoorDay, LoraCellWorkflowKeys.VocabularyBackgroundOffice)
     ];
 
     /// <summary>
@@ -143,7 +161,7 @@ public sealed class CharacterLoraCoveragePlanGenerator : ICharacterLoraCoverageP
             group => group.Select(pair => pair.BackgroundKey).Distinct(StringComparer.Ordinal).ToArray(),
             StringComparer.Ordinal);
 
-    /// <summary>The six settings, in table order — the order the dealer walks them in.</summary>
+    /// <summary>The eight settings, in table order — the order the dealer walks them in.</summary>
     private static readonly string[] BackgroundOrder = LightingBackgroundPairs
         .Select(pair => pair.BackgroundKey)
         .Distinct(StringComparer.Ordinal)
@@ -156,6 +174,59 @@ public sealed class CharacterLoraCoveragePlanGenerator : ICharacterLoraCoverageP
             group => group.Key,
             group => group.Select(pair => pair.LightingKey).Distinct(StringComparer.Ordinal).ToArray(),
             StringComparer.Ordinal);
+
+    /// <summary>
+    /// The lights that READ at a FAR distance. A far cell is a wide shot with the subject small in the frame, so the
+    /// light has to describe the whole space: bright, even interior light or natural daylight. A portrait rim light
+    /// ("along the edge of the body, the far side in deep shadow") and a low-key interior are close-up/MEDIUM statements
+    /// - at 1536x1024 with a 60-pixel subject they are invisible at best and a mostly-black frame at worst, which is the
+    /// "far and low lighting does not make sense" card the operator reported (2026-11-13).
+    /// </summary>
+    private static readonly string[] FarLightingKeys =
+    [
+        LoraCellWorkflowKeys.VocabularyLightingIndoorBright,
+        LoraCellWorkflowKeys.VocabularyLightingOutdoorDay,
+        LoraCellWorkflowKeys.VocabularyLightingOutdoorGolden
+    ];
+
+    /// <summary>Whether a light can carry a far wide shot.</summary>
+    public static bool IsFarLighting(string lightingKey)
+        => FarLightingKeys.Contains(lightingKey, StringComparer.Ordinal);
+
+    /// <summary>Whether the paired table holds this (light, setting) pair.</summary>
+    public static bool IsCoherentPair(string lightingKey, string backgroundKey)
+        => LightingsForBackground.TryGetValue(backgroundKey, out var lights)
+            && lights.Contains(lightingKey, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Repairs a plan that was stored before the far-lighting rule: a far cell carrying a portrait light is given the
+    /// first bright/ambient light its setting is coherent in, so the plan opens and its card/caption describe a light
+    /// the wide shot can actually show. The setting is never changed, and a cell whose setting has no bright light is
+    /// left exactly as stored rather than being given a light the table says cannot occur there.
+    /// </summary>
+    public static void NormalizeFarLighting(CoveragePlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        foreach (var record in plan.Records)
+        {
+            if (record.Distance != LoraCoverageDistance.Far || IsFarLighting(record.LightingKey))
+            {
+                continue;
+            }
+
+            if (!LightingsForBackground.TryGetValue(record.BackgroundKey, out var coherent))
+            {
+                continue;
+            }
+
+            var replacement = coherent.FirstOrDefault(IsFarLighting);
+            if (replacement is not null)
+            {
+                record.LightingKey = replacement;
+            }
+        }
+    }
 
     /// <summary>
     /// The garments a full-body frame rotates through. The rotation itself lives in
@@ -472,6 +543,22 @@ public sealed class CharacterLoraCoveragePlanGenerator : ICharacterLoraCoverageP
             null, LoraCellWorkflowKeys.VocabularyLightingOutdoorDay, LoraCellWorkflowKeys.VocabularyExpressionSurprised)
     ];
 
+    /// <summary>
+    /// How many cells of each lighting the CORE matrix may claim, with the variation cells' declared lights held back.
+    ///
+    /// <para>
+    /// A variation cell declares the light it varies, so it has no choice of pair. If the core matrix dealt every slot
+    /// of that light, the variation cell had to push a pair to a third use — measured before this reservation: four
+    /// pairs carried three or four cells, on a plan whose rule is two. Subtracting the declared demand first makes the
+    /// variation cells' slots part of the plan's arithmetic instead of whatever the core dealer happens to leave.
+    /// </para>
+    /// </summary>
+    private static readonly Dictionary<string, int> CoreLightingCapacity = BackgroundsForLighting.ToDictionary(
+        pair => pair.Key,
+        pair => (PairsPerCondition * pair.Value.Length)
+                - Variations.Count(cell => string.Equals(cell.LightingKey, pair.Key, StringComparison.Ordinal)),
+        StringComparer.Ordinal);
+
     /// <summary>A variation cell: which angle it borrows, what it varies, and what stays as the matrix has it.</summary>
     private sealed record VariationCell(
         string Key,
@@ -547,10 +634,12 @@ public sealed class CharacterLoraCoveragePlanGenerator : ICharacterLoraCoverageP
     /// Deals the next coherent (light, setting) pair for one cell.
     ///
     /// <para>
-    /// Two rules, both from the researched diversity guidance, and both of them are the reason this is a dealer
+    /// Three rules, all of them from the researched diversity guidance, and all of them the reason this is a dealer
     /// rather than a lookup: <b>(1)</b> no setting repeats inside an angle group - cells an operator shoots back to
-    /// back, and the pair that a near-duplicate would come from; <b>(2)</b> a pair already used twice is only chosen
-    /// when nothing else is coherent, because repeating one exactly is what makes two frames the same shot.
+    /// back, and the pair that a near-duplicate would come from; <b>(2)</b> a pair is used at most
+    /// <see cref="PairsPerCondition"/> times; <b>(3)</b> the variation cells' declared lights have their slots reserved
+    /// before the core matrix is dealt, and a variation cell prefers a pair with a slot left, so <b>(2)</b> holds for
+    /// the whole plan instead of only for the core cells.
     /// </para>
     /// </summary>
     private static (string LightingKey, string BackgroundKey) NextLightingBackgroundPair(
@@ -569,6 +658,11 @@ public sealed class CharacterLoraCoveragePlanGenerator : ICharacterLoraCoverageP
             axesInUse[seriesKey] = used;
         }
 
+        // The first coherent setting this group has not used, kept only as a fallback: a variation cell that DECLARES
+        // its light still gets a cell if that light has no pair with a slot left. It is the last resort, never the
+        // first choice, because it is the one path that can push a pair past its share.
+        (string LightingKey, string BackgroundKey)? fallback = null;
+
         for (var step = 0; step < BackgroundOrder.Length; step++)
         {
             var background = BackgroundOrder[(axisOffset + step) % BackgroundOrder.Length];
@@ -579,30 +673,65 @@ public sealed class CharacterLoraCoveragePlanGenerator : ICharacterLoraCoverageP
 
             // A variation cell DECLARES its light, so that light decides which settings are available to it. A core cell
             // picks the light with the most REMAINING capacity, so no coherent pair is dealt more than twice and no
-            // light runs away - capacity, not usage, is what makes that true: indoor-bright is coherent with four
-            // settings and hard-rim with only two, so equal USAGE would push hard-rim's two pairs past their share.
-            var light = declaredLightingKey ?? LightingsForBackground[background]
+            // light runs away - capacity, not usage, is what makes that true: indoor-bright is coherent with six
+            // settings and hard-rim with three, so equal USAGE would push hard-rim's three pairs past their share.
+            if (declaredLightingKey is not null)
+            {
+                if (!LightingsForBackground[background].Contains(declaredLightingKey, StringComparer.Ordinal))
+                {
+                    continue;
+                }
+
+                var candidate = (declaredLightingKey, background);
+                fallback ??= candidate;
+                if (Usage(pairUsage, declaredLightingKey, background) >= PairsPerCondition)
+                {
+                    continue;
+                }
+
+                return Deal(candidate);
+            }
+
+            var light = LightingsForBackground[background]
                 .Where(candidate => Usage(pairUsage, candidate, background) < PairsPerCondition)
+                // A far cell needs a light that reads across the room; a portrait rim or a low-key interior would be
+                // invisible on a small subject. Non-far cells keep the whole coherent table.
+                .Where(candidate => distance != LoraCoverageDistance.Far || IsFarLighting(candidate))
+                // The variation cells' declared lights are held back here, so the core matrix cannot take the last
+                // slot a variation cell has to have. Without this the last cells of the plan pushed four pairs to a
+                // third or fourth use even though the table had slots left on other settings.
+                .Where(candidate => LightUsage(lightUsage, candidate) < CoreLightingCapacity[candidate])
                 .OrderByDescending(candidate => PairsPerCondition - Usage(pairUsage, candidate, background))
                 .ThenBy(candidate => LightUsage(lightUsage, candidate))
                 .ThenBy(candidate => candidate, StringComparer.Ordinal)
                 .FirstOrDefault();
 
-            if (light is null || !LightingsForBackground[background].Contains(light, StringComparer.Ordinal))
+            if (light is null)
             {
                 continue;
             }
 
-            used.Add(background);
-            pairUsage[$"{light}|{background}"] = Usage(pairUsage, light, background) + 1;
-            lightUsage[light] = LightUsage(lightUsage, light) + 1;
-            return (light, background);
+            return Deal((light, background));
+        }
+
+        if (fallback is { } viable)
+        {
+            return Deal(viable);
         }
 
         throw new InvalidOperationException(
-            $"No setting is left for cell {index} of {seriesKey} that has not already been used in that group. The plan "
-            + $"has {BackgroundOrder.Length} settings and this group asked for more: add settings to the paired table "
-            + "rather than repeating a scene.");
+            $"No coherent (light, setting) pair is left for cell {index} of {seriesKey}: every setting this group has "
+            + $"not used either is not lit by the light the cell requires, or has already carried {PairsPerCondition} "
+            + $"cells. The paired table has {LightingBackgroundPairs.Length} pairs across {BackgroundOrder.Length} "
+            + "settings: add settings to the paired table rather than repeating a scene.");
+
+        (string LightingKey, string BackgroundKey) Deal((string LightingKey, string BackgroundKey) pair)
+        {
+            used.Add(pair.BackgroundKey);
+            pairUsage[$"{pair.LightingKey}|{pair.BackgroundKey}"] = Usage(pairUsage, pair.LightingKey, pair.BackgroundKey) + 1;
+            lightUsage[pair.LightingKey] = LightUsage(lightUsage, pair.LightingKey) + 1;
+            return pair;
+        }
     }
 
     private static int LightUsage(Dictionary<string, int> lightUsage, string lightingKey)
@@ -610,8 +739,9 @@ public sealed class CharacterLoraCoveragePlanGenerator : ICharacterLoraCoverageP
 
     /// <summary>
     /// How many cells may share one coherent (light, setting) pair. Two, and the number is forced rather than chosen:
-    /// there are 18 coherent pairs and 36 cells, so two per pair is the only allocation that uses the whole coherent
-    /// space without putting three frames in one identical condition.
+    /// there are 24 coherent pairs and 43 cells, so two per pair is the only allocation that covers the matrix without
+    /// putting three frames in one identical condition. The table therefore has to hold at least
+    /// <c>ceil(cells / 2)</c> pairs; this is the number that says so.
     /// </summary>
     private const int PairsPerCondition = 2;
 

@@ -1,5 +1,27 @@
 # DreamGenClone Non-Negotiable Rules
 
+> **Before any Drama-engine work**, read `AGENTS.md` at the repository root, and through it
+> `specs/Planning/B-170-rp-engine-holistic-analysis/HOLISTIC-STATE-2026-11-29.md` (the entry point: state, in-flight
+> work, organised backlog, validation checklist). The page is an index — cite the session id / test / file, never the
+> page, as evidence.
+
+> **Then read `specs/Planning/B-170-rp-engine-holistic-analysis/DRAMA-ENGINE-INTENT.md`** — the north star (the genre,
+> the encounter as the goal, the warm-up ladder, the manager's pick as the law, the gates-are-routes rule). It is
+> referenced by every agent prompt (the scene and position templates carry it). Where the code, a doc or a night
+> disagrees with it, the page is right.
+
+## Hard Rule: Code Change = Design Doc Change
+- When a code change corrects a behaviour, update the design documents the agents read to verify the design (the intent
+  page, the component map, the relevant handoff/design doc, the backlog item) **in the same pass**. The doc is the
+  authority the next change is measured against; a correction that lives only in the code will be reverted by the next
+  agent reading the stale doc.
+
+## Hard Rule: Verify Before You Claim
+- Before saying a thing **needs fixing**, find it in the code.
+- Before saying it is **fixed**, verify the result (the build, the test, the journal). A claim without evidence is a defect.
+- **One instruction, one scope**: do not touch the app (publish/restart), the tests, or the tree beyond what was asked;
+  if the asked change needs more, say so and ask first.
+
 These rules are mandatory for all coding tasks in this repository.
 
 ## Hard Rule: Never Use Git Restore
@@ -25,11 +47,18 @@ These rules are mandatory for all coding tasks in this repository.
 
 ## Hard Rule: All Tests Must Pass On Implementation Changes
 - Every implementation change must leave the test suite green — do not introduce or leave failing tests.
-- After any code change (implementation, fix, or refactor), run the test suite (at minimum the affected test project/areas, ideally the full suite) and confirm all tests pass before declaring the task complete.
+- After any code change (implementation, fix, or refactor), run **only the targeted tests** for the changed decision — a `--filter` on the affected class/namespace/test name (e.g. `dotnet test DreamGenClone.Tests --no-build --nologo --filter "FullyQualifiedName~FinishMoveSelector"`) — and confirm they pass before declaring the task complete.
+- Do **not** run the full unit-test suite. It is slow and its noise hides the change's own reds; the targeted run plus the pre-existing-reds list is the proof.
+- Report any pre-existing failing tests separately (run the focused namespace before/after if in doubt) — never present them as the change's reds, and never silently ignore them.
 - Do not mark a task done, request review, or report a fix while any test is failing.
 - New tests written to cover the change must also pass — no skipped or disabled tests as a way to hide failures.
 - If a test fails after a change, the change is not complete: fix the code (or, only with explicit user approval, the test) forward — never via `git restore`/reverting.
 - Pre-existing failing tests must be reported and resolved (fixed or explicitly removed with user approval) rather than silently ignored.
+
+## Hard Rule: The Session Harness Is Opt-In And Single-Session
+- Do not run the SessionHarness (`drama-create`, the seeded/harness nights) unless the operator explicitly asks to include it.
+- When it is used, run exactly one session (`--runs 1`) to validate — no multi-seed or multi-run sweeps.
+- The harness is a validation aid, not the default proof; the operator's own app session is the acceptance.
 
 ## Hard Rule: Reuse Shared Components — Do Not Invent New UI For What Already Exists
 - Before creating a new Razor component, page, picker, panel, or UI pipeline, SEARCH for an existing shared one and use it.
@@ -39,6 +68,7 @@ These rules are mandatory for all coding tasks in this repository.
 - The **metadata rail** of every review surface is **exactly one component**: `ImageMetadataRail` (`DreamGenClone.Web/Components/Shared/ImageMetadataRail.razor`). Every route of the review deck — the production-studio attempt deck, the asset batch, the LoRA-dataset scope — renders it, so "what is this image" is answered the same way everywhere. A route difference (which tag store the id belongs to, whether the image is a library asset or one of the app's own renders) is **data the caller passes**, never a second rail.
 - **What an image was generated with** is **exactly one record and one view**: `ImageGenerationInputDetails` (one factory per store — `FromAssetImage`, `FromSceneImage`) rendered by `GenerationDetails`. Read provenance from the image's OWN row, by property, and never deserialize `SceneImageStudioSettings` (its defaults would report a recipe the render never used). For a scene image the model shown is `ModelIdentifier` — the model that actually RAN — falling back to `RequestedModelId` only when the render never resolved one; `RequestedModelId` on a rendered row is the **registration's id**, i.e. a GUID, so preferring it prints a GUID where a model name belongs.
 - **Tags** are read/written through `IImageTagService` + the `ImageTags` component, which is handed an image id and an `ImageTagTarget`; never write a tag store directly and never add a second tag editor.
+- **Every free-text box** (prompt, intent, notes, search, description) is `CommittedTextInput` — one component, one rule, so no box can be truncated by a render while it is being typed into. See the "Free-Text Boxes Must Go Through `CommittedTextInput`" rule below; do not hand-bind `value` + `@oninput`.
 
 ## Hard Rule: No RP Engine Code Changes Without Plan + Confirmation
 - Before ANY code change to RP engine files (`RolePlayEngineService.cs`, `RolePlayContinuationService.cs`, prompt slots, etc.), present: root cause, proposed fix with file list, and blast radius.
@@ -76,6 +106,20 @@ These rules are mandatory for all coding tasks in this repository.
 When editing or creating `.razor`, `.razor.cs`, or `.razor.css` files, follow the rules in [`.github/instructions/razor-editing.instructions.md`](instructions/razor-editing.instructions.md). These rules enforce full-context reads, anti-hallucination constraints, Razor grammar reminders, a self-validation checklist, and diff-only / micro-step workflows. They are mandatory for all models editing Razor files in this repository.
 
 For this project's Razor style conventions and patterns, see [`.github/razor-style-reference.md`](razor-style-reference.md).
+
+## Hard Rule: Free-Text Boxes Must Go Through `CommittedTextInput` (No Caret Jumps)
+
+Any `<textarea>` or text `<input>` the operator types into MUST draw committed text through
+`DreamGenClone.Web/Components/Shared/CommittedTextInput.razor`. Do NOT bind a text box with `value="@field" @oninput="…"`,
+`@bind … @bind:event="oninput"`, or a per-keystroke `@bind:get`/`@bind:set` — on Blazor Server those let every render
+write the server's (older) copy back into the DOM, which truncates the box and throws the caret to the end. A periodic
+poll makes it happen while the operator types; that is the standing "**the cursor jumps to the end while I type**"
+report (operator, 2026-11-19, Composition Composer).
+
+Read [`.github/instructions/blazor-text-input-caret.instructions.md`](instructions/blazor-text-input-caret.instructions.md)
+before binding or debugging any text box. It carries the mechanism, the `Live` / `LiveChanged` / `Committed` contract,
+the conversion checklist (including the "host falls back to a generated value when empty" pitfall), the one-line
+PowerShell scan for remaining offenders on other pages, and the dated list of boxes still to convert.
 
 ## Pacing Directive Findings (MANDATORY for pacing work)
 

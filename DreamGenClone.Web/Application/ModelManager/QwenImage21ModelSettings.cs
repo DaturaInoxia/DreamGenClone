@@ -49,6 +49,35 @@ public static class QwenImage21ModelSettings
     }
 
     /// <summary>
+    /// The DiT artifact this model's passing <c>NativeMultiReference</c> qualification was measured against, or
+    /// <c>null</c> when it declares none.
+    ///
+    /// This is the ONLY honest join between a GENERATION row and its EDITOR row: the two rows carry different
+    /// <c>ModelIdentifier</c>s on purpose (the editor row is a separate registration so the generation row stays in
+    /// the composition pickers), but both name the same diffusion artifact — the generation row in its qualification,
+    /// the editor row in its configured <c>ImageEditorDiffusionModel</c>. Artifact names are configured data, never
+    /// inferred from one another, and this reader never throws: a model with no passing qualification simply has no
+    /// artifact to pair on, which is a real answer rather than a listing failure.
+    /// </summary>
+    public static string? TryResolveQualifiedUnetName(RegisteredModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+
+        try
+        {
+            var qualification = ParseQualifications(model.CapabilityQualificationsJson).FirstOrDefault(entry =>
+                string.Equals(entry.Strategy, ReferenceStrategy, StringComparison.OrdinalIgnoreCase)
+                && entry.Qualified
+                && !string.IsNullOrWhiteSpace(entry.ProofId));
+            return string.IsNullOrWhiteSpace(qualification?.UnetName) ? null : qualification!.UnetName!.Trim();
+        }
+        catch (ModelResolutionException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Reads ONLY the reference pixel budget from a model's NativeMultiReference qualification. Used by
     /// the 2.1 EDITOR row, whose artifacts live in the editor columns while its budget lives with the
     /// capability it was qualified for.

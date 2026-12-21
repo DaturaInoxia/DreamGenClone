@@ -131,16 +131,32 @@ public sealed class SceneDirectionConsolidationTests
     }
 
     [Fact]
-    public async Task SubsequentActor_GetsPaceLine_OmitsTempoAndSpan()
+    public async Task SubsequentActor_GetsPaceLine_AndSpanHold_OnNonFinalTurn()
     {
         var text = await _slot.WriteAsync(
             CreateContext(PromptVariant.Character, positionInTurn: 2, ShortDirection(), turnsInCurrentBeat: 1),
             CancellationToken.None);
 
         // B-094/D-1: only the first actor sets the pace — position 2+ get the tempo-independent
-        // subsequent-actor line, never a Tempo value, and never a Span duration directive.
+        // subsequent-actor line and never a Tempo value.
         Assert.Contains("HARD CONSTRAINT — Subsequent actor: The first actor has set the pace — continue the beat at that pace", text);
         Assert.DoesNotContain("HARD CONSTRAINT — Tempo:", text);
+        // Debug 088 (supersedes D-1 for non-final turns): the completing actor must hold the
+        // moment too, so position 2+ get the Span stage line on non-final beat turns.
+        Assert.Contains("HARD CONSTRAINT — Span: Scene.", text);
+        Assert.Contains("You are on turn 2 of 3 — develop it further. Do NOT bring the moment to its climax or conclusion this turn.", text);
+    }
+
+    [Fact]
+    public async Task SubsequentActor_FinalBeatTurn_GetsNoSpanLine()
+    {
+        // turnsInCurrentBeat=2 → beat position 3 of 3 → final beat turn: no Span line for
+        // position 2+ so the moment can conclude (debug 088).
+        var text = await _slot.WriteAsync(
+            CreateContext(PromptVariant.Character, positionInTurn: 2, ShortDirection(), turnsInCurrentBeat: 2),
+            CancellationToken.None);
+
+        Assert.Contains("HARD CONSTRAINT — Subsequent actor: The first actor has set the pace", text);
         Assert.DoesNotContain("HARD CONSTRAINT — Span", text);
     }
 

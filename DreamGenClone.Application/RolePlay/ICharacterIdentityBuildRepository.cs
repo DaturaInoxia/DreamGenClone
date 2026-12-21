@@ -32,6 +32,13 @@ public interface ICharacterIdentityBuildRepository
 
     Task DeleteAngleAttemptAsync(string attemptId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Removes every angle record of a build together with its attempts. Used when the canonical front is cleared
+    /// or replaced: the views were derived from an image that is no longer the build's anchor, so keeping them
+    /// would leave the build claiming angles of a face it no longer uses.
+    /// </summary>
+    Task DeleteAnglesAsync(string buildId, CancellationToken cancellationToken = default);
+
     Task RecordAngleAttemptOverrideAsync(string attemptId, string reason, string author, CancellationToken cancellationToken = default);
 
     /// <summary>Persists one body view's state (B-122 Phase 0). Keyed by the view's own id.</summary>

@@ -13,14 +13,4 @@ public interface ICharacterAppearanceVersionRepository
     Task<CharacterBodyProfileVersion> ApproveBodyProfileAsync(string id, string descriptorSnapshotJson, CancellationToken cancellationToken = default);
     Task<CharacterBodyProfileVersion> SupersedeBodyProfileAsync(string id, CancellationToken cancellationToken = default);
     Task DeleteBodyProfileAsync(string id, CancellationToken cancellationToken = default);
-
-    Task<CharacterWardrobeLookVersion?> GetWardrobeLookAsync(string id, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<CharacterWardrobeLookVersion>> ListWardrobeLooksAsync(string characterProfileId, CancellationToken cancellationToken = default);
-    Task<CharacterWardrobeLookVersion?> GetLatestApprovedWardrobeLookAsync(string characterProfileId, CancellationToken cancellationToken = default);
-    Task<CharacterWardrobeLookVersion> CreateWardrobeLookDraftAsync(CharacterWardrobeLookVersion version, CancellationToken cancellationToken = default);
-    Task AddWardrobeAssetBindingAsync(CharacterWardrobeAssetBinding binding, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<CharacterWardrobeAssetBinding>> ListWardrobeAssetBindingsAsync(string wardrobeLookVersionId, CancellationToken cancellationToken = default);
-    Task<CharacterWardrobeLookVersion> ApproveWardrobeLookAsync(string id, string descriptorSnapshotJson, string coverageFactsJson, CancellationToken cancellationToken = default);
-    Task<CharacterWardrobeLookVersion> SupersedeWardrobeLookAsync(string id, CancellationToken cancellationToken = default);
-    Task DeleteWardrobeLookAsync(string id, CancellationToken cancellationToken = default);
 }

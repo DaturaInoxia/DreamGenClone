@@ -166,6 +166,27 @@ public sealed class SceneVideoRepository : ISceneVideoRepository
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
+    public async Task<bool> TryUpdateStagedAsync(SceneVideoRecord record, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE SceneVideos
+            SET Title = $title, PromptSnapshot = $promptSnapshot, PromptManuallyEdited = $promptManuallyEdited,
+                CompilerKey = $compilerKey, CompilerVersion = $compilerVersion, SettingsJson = $settingsJson,
+                ReferencesJson = $referencesJson, LoraStackJson = $loraStackJson,
+                ModelIdentifier = $modelIdentifier, RequestedModelId = $requestedModelId, ProviderName = $providerName,
+                Seed = $seed, Width = $width, Height = $height, Length = $length, Steps = $steps, Fps = $fps,
+                RefImageSize = $refImageSize, ErrorMessage = NULL, UpdatedUtc = $updatedUtc
+            WHERE Id = $id AND Status = $pending;
+            """;
+        AddRecordParameters(command, record);
+        command.Parameters.AddWithValue("$pending", (int)SceneVideoStatus.Pending);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
     public async Task<bool> TryCompleteAsync(SceneVideoRecord record, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(record);

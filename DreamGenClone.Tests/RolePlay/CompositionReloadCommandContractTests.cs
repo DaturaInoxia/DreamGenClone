@@ -75,18 +75,50 @@ public sealed class CompositionReloadCommandContractTests
             "The enabled model list must be loaded before a reload request is applied.");
     }
 
-    /// <summary>The LoRAs and the pose the render carried are part of "all of the data used to generate that image".</summary>
+    /// <summary>The LoRAs, the pose and the seed the render carried are part of "all of the data used to generate that image".</summary>
     [Fact]
-    public void Composer_ReloadRestoresTheRecordedLorasAndPose()
+    public void Composer_ReloadRestoresTheRecordedLorasPoseAndSeed()
     {
         Assert.Contains("SceneImageRecordedInputs.Read(attempt.SettingsJson)", ComposerSource, StringComparison.Ordinal);
         Assert.Contains("_characterLoras = recorded.CharacterLoras;", ComposerSource, StringComparison.Ordinal);
         Assert.Contains("_sceneLoras = recorded.SceneLoras;", ComposerSource, StringComparison.Ordinal);
         Assert.Contains("_poseStoragePath = recorded.PoseSkeletonRelativePath;", ComposerSource, StringComparison.Ordinal);
 
+        // The seed is restored from the row's own column — the number the renderer actually used, pinned or drawn —
+        // with the settings snapshot as the fallback for a row written before that column existed.
+        Assert.Contains("if (attempt.Seed is { } rowSeed)", ComposerSource, StringComparison.Ordinal);
+        Assert.Contains("else if (recorded.Seed is { } pinnedSeed)", ComposerSource, StringComparison.Ordinal);
+        Assert.Contains("_seedText = rowSeed.ToString(CultureInfo.InvariantCulture);", ComposerSource, StringComparison.Ordinal);
+
+        // No recorded seed CLEARS the box: leaving the previous render's number in it would silently reproduce the
+        // wrong image, and the report names the input that did not come back.
+        Assert.Contains("_seedText = string.Empty;", ComposerSource, StringComparison.Ordinal);
+        Assert.Contains("notRecorded.Add(\"the seed\");", ComposerSource, StringComparison.Ordinal);
+
         // The report names what was NOT on the row, so "reloaded" never covers an input that silently did not come back.
         Assert.Contains("notRecorded.Add(", ComposerSource, StringComparison.Ordinal);
         Assert.Contains("not recorded on this image", ComposerSource, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The composer's new Seed box: a label and a text box beside the image count, its value parsed into the render
+    /// settings when it holds a number, blank meaning a fresh draw, and a non-number refused instead of quietly
+    /// becoming a random render.
+    /// </summary>
+    [Fact]
+    public void Composer_SeedBoxIsBesideTheImageCountAndTravelsOnTheRenderSettings()
+    {
+        Assert.Contains("for=\"compose-seed\">Seed</label>", ComposerSource, StringComparison.Ordinal);
+        Assert.Contains("id=\"compose-seed\"", ComposerSource, StringComparison.Ordinal);
+        Assert.Contains("Live=\"@_seedText\" LiveChanged=\"OnSeedTextChanged\"", ComposerSource, StringComparison.Ordinal);
+        Assert.Contains("private long? ResolveCompositionSeed()", ComposerSource, StringComparison.Ordinal);
+        Assert.Contains("if (seed is { } pinnedSeed)", ComposerSource, StringComparison.Ordinal);
+        Assert.Contains("renderSettings.Seed = pinnedSeed;", ComposerSource, StringComparison.Ordinal);
+
+        // An unrenderable entry disables Generate rather than being ignored.
+        Assert.Contains("SeedRefusal() is not null", ComposerSource, StringComparison.Ordinal);
+        Assert.Contains("is not a whole number. Leave it blank to draw a new one.", ComposerSource,
+            StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -138,8 +170,9 @@ public sealed class CompositionReloadCommandContractTests
     }
 
     /// <summary>
-    /// A host whose generator restores a different input set says so. The default promise names a size and a seed, which
-    /// the Composition step has no control for — a host that cannot restore them must not claim it will.
+    /// A host whose generator restores a different input set says so. The default promise names a size as well as a
+    /// seed, and the Composition step has no size control on this surface — a host that cannot restore an input must
+    /// not claim it will. The seed IS restored now, so the composer's own promise names it.
     /// </summary>
     [Fact]
     public void Card_CommandTitlesAreOverridableAndTheHostsUseIt()
@@ -155,13 +188,15 @@ public sealed class CompositionReloadCommandContractTests
         Assert.Contains("Load the prompt, model, size, seed and references that made this image into the generator above",
             CardSource, StringComparison.Ordinal);
 
-        // The composer restores the prompt, model, references, LoRAs and pose — and says exactly that.
-        Assert.Contains("LoadIntoGeneratorTitle=\"Reload the prompt, model, references, LoRAs and pose that made this Composition\"",
+        // The composer restores the prompt, model, seed, references, LoRAs and pose — and says exactly that.
+        Assert.Contains("LoadIntoGeneratorTitle=\"Reload the prompt, model, seed, references, LoRAs and pose that made this Composition\"",
             ComposerSource, StringComparison.Ordinal);
         Assert.Contains("UseAsReferenceTitle=\"Use as reference: reload what made this Composition, and bind this image itself as the composition's Location reference\"",
             ComposerSource, StringComparison.Ordinal);
 
         // The production canvas hands off to that same composer, so it promises the same thing.
+        Assert.Contains("LoadIntoGeneratorTitle=\"Reload the prompt, model, seed, references, LoRAs and pose that made this Composition\"",
+            StudioSource, StringComparison.Ordinal);
         Assert.Contains("UseAsReferenceTitle=\"Use as reference: reload what made this Composition, and bind this image itself as the composition's Location reference\"",
             StudioSource, StringComparison.Ordinal);
     }

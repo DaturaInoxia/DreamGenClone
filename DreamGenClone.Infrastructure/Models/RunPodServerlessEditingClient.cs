@@ -237,7 +237,7 @@ public sealed class RunPodServerlessEditingClient : IImageEditingClient
         throw new ImageGenerationException(
             $"Image editor provider '{model.ProviderName}' cannot apply a region mask: the RunPod serverless edit "
             + "transport carries no mask input. Confinement needs the ComfyUI Qwen-Image-2.1 native graph "
-            + "(VAEEncodeForInpaint over a masked latent) - configure a ComfyUI editor model, or edit without a region.",
+            + "(VAEEncode under a SetLatentNoiseMask) - configure a ComfyUI editor model, or edit without a region.",
             model.ProviderName,
             reasonCode: "region_mask_unsupported_transport");
     }

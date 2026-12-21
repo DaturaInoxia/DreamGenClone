@@ -340,6 +340,8 @@ public sealed class SceneVideoService : ISceneVideoService
                 + "and a composition with none is not the render this path produces.");
         }
 
+        RequireReferenceFiles(request.References);
+
         if (record.Length <= 0 || record.Width <= 0 || record.Height <= 0 || record.Steps <= 0)
         {
             throw new InvalidOperationException(
@@ -386,6 +388,104 @@ public sealed class SceneVideoService : ISceneVideoService
             record.Id, job.Status, request.References.Count, record.Length, record.Steps, record.Seed);
 
         return record;
+    }
+
+    public async Task<SceneVideoRecord> UpdateStagedAsync(
+        SceneVideoComposeRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var incoming = request.Record;
+        ArgumentNullException.ThrowIfNull(incoming);
+
+        if (string.IsNullOrWhiteSpace(incoming.Id))
+        {
+            throw new InvalidOperationException(
+                "Saving a staged composition needs the record it came from; reopen the composition from the queue.");
+        }
+
+        var stored = await RequireRecordAsync(incoming.Id, cancellationToken);
+        if (stored.Status != SceneVideoStatus.Pending)
+        {
+            throw new InvalidOperationException(
+                $"Composition '{stored.Id}' is '{stored.Status}' and can no longer be edited; only a staged "
+                + "composition can be.");
+        }
+
+        if (string.IsNullOrWhiteSpace(stored.JobId))
+        {
+            throw new InvalidOperationException(
+                $"Composition '{stored.Id}' has no durable job, so it is not staged; stage it again from the composer.");
+        }
+
+        var job = await _durableQueue.GetAsync(stored.JobId, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"The staged job for composition '{stored.Id}' no longer exists; stage it again from the composer.");
+
+        if (job.Status != DurableBackgroundJobStatus.Staged)
+        {
+            throw new InvalidOperationException(
+                $"Composition '{stored.Id}' is no longer staged (its job is '{job.Status}'), so its inputs are locked. "
+                + "Refresh the queue to see where it is.");
+        }
+
+        // The same validity contract EnqueueAsync enforces: the save path must not be able to store a composition the
+        // render would refuse.
+        if (string.IsNullOrWhiteSpace(incoming.PromptSnapshot))
+        {
+            throw new InvalidOperationException(
+                "A video composition needs its compiled prompt before it can be saved; recompile it first.");
+        }
+
+        if (request.References.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "A video composition needs at least one reference image; a composition with none is not the render "
+                + "this path produces.");
+        }
+
+        RequireReferenceFiles(request.References);
+
+        if (incoming.Length <= 0 || incoming.Width <= 0 || incoming.Height <= 0 || incoming.Steps <= 0)
+        {
+            throw new InvalidOperationException(
+                "The video composition is missing its frame count, canvas or steps. Fill the Sampling & Output tab "
+                + "before saving.");
+        }
+
+        var now = DateTime.UtcNow;
+        stored.Title = incoming.Title;
+        stored.PromptSnapshot = incoming.PromptSnapshot;
+        stored.PromptManuallyEdited = incoming.PromptManuallyEdited;
+        stored.CompilerKey = incoming.CompilerKey;
+        stored.CompilerVersion = incoming.CompilerVersion;
+        stored.SettingsJson = incoming.SettingsJson;
+        stored.ReferencesJson = JsonSerializer.Serialize(request.References, JsonOptions);
+        stored.LoraStackJson = incoming.LoraStackJson;
+        stored.ModelIdentifier = incoming.ModelIdentifier;
+        stored.RequestedModelId = incoming.RequestedModelId;
+        stored.ProviderName = incoming.ProviderName;
+        stored.Seed = incoming.Seed;
+        stored.Width = incoming.Width;
+        stored.Height = incoming.Height;
+        stored.Length = incoming.Length;
+        stored.Steps = incoming.Steps;
+        stored.Fps = incoming.Fps;
+        stored.RefImageSize = incoming.RefImageSize;
+        stored.UpdatedUtc = now;
+
+        if (!await _repository.TryUpdateStagedAsync(stored, cancellationToken))
+        {
+            throw new InvalidOperationException(
+                $"Composition '{stored.Id}' changed while the edits were being saved (a render may have started). "
+                + "Refresh the queue before editing it again.");
+        }
+
+        _logger.LogInformation(
+            "Scene video staged composition updated: RecordId={RecordId}, References={References}, Frames={Frames}, "
+            + "Steps={Steps}, Seed={Seed}",
+            stored.Id, request.References.Count, stored.Length, stored.Steps, stored.Seed);
+
+        return stored;
     }
 
     public async Task<SceneVideoRecord> StartStagedAsync(
@@ -438,6 +538,27 @@ public sealed class SceneVideoService : ISceneVideoService
     public Task<IReadOnlyList<SceneVideoRecord>> ListBySessionAsync(
         string sessionId, CancellationToken cancellationToken = default) =>
         _repository.ListBySessionAsync(sessionId, cancellationToken);
+
+    /// <summary>
+    /// A reference is usable only when it names a stored file. A pathless reference resolves to nothing at render
+    /// time, so it is refused at admission and at save instead of failing the job after the host has rendered.
+    /// </summary>
+    private static void RequireReferenceFiles(IReadOnlyList<SceneVideoReference> references)
+    {
+        var missing = references
+            .Select((reference, index) => (reference, position: index + 1))
+            .Where(pair => string.IsNullOrWhiteSpace(pair.reference.FileRelativePath)
+                           || string.IsNullOrWhiteSpace(pair.reference.FileName))
+            .Select(pair => pair.position)
+            .ToList();
+
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Reference(s) {string.Join(", ", missing)} carry no stored file, so the render could not read them. "
+                + "Re-select the image(s) before queueing or saving.");
+        }
+    }
 
     private async Task<SceneVideoRecord> RequireRecordAsync(
         string recordId, CancellationToken cancellationToken)

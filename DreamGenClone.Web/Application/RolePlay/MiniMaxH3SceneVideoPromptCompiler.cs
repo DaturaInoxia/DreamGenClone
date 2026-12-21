@@ -12,7 +12,7 @@ namespace DreamGenClone.Web.Application.RolePlay;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The rule set is <c>specs/Planning/B-152-scene-video-composer/COMPILER-RESEARCH.md</c> §13 (33 rules); the official
+/// The rule set is <c>specs/Planning/B-152-scene-video-composer/COMPILER-RESEARCH.md</c> §13 (34 rules); the official
 /// worked example in its §17.1 is the golden fixture. Rules are enforced in CODE as well as by the validator: the
 /// compiler emits untimed <c>[Shot 1]</c>, strictly increasing cut times, closed-vocabulary camera phrasing, stable
 /// <c>(Sx)</c> ids assigned by vocal-event order, verbatim quoted on-screen text, and the <c>N/A</c> sentinel.
@@ -31,8 +31,10 @@ public sealed class MiniMaxH3SceneVideoPromptCompiler
     /// Version of the rule set this compiler implements. Bump when a rule changes.
     /// 1.1.0 - rule severity split (only malformed-document rules block queueing) and the N/A sentinel for an
     /// unauthored soundscape or score, which changes the emitted document.
+    /// 1.2.0 - the configured content register is read: Clinical adds its register note to the summary and reports
+    /// R34, so the choice changes the document instead of being ignored.
     /// </summary>
-    public const string CompilerVersion = "1.1.0";
+    public const string CompilerVersion = "1.2.0";
 
     /// <summary>The documented sentinel for "there is deliberately none of this".</summary>
     public const string NotApplicableSentinel = "N/A";
@@ -202,10 +204,17 @@ public sealed class MiniMaxH3SceneVideoPromptCompiler
             : string.Join(", ", labels.Subjects.Select(subject => $"<Subject {subject.SubjectNumber}>"));
 
         var lead = FirstSentence(input.SceneDescription);
+
+        // The register is a CONFIGURED choice (G-8): the explicit register is the adapters' trained vocabulary and
+        // needs no note, while the clinical register changes the document the model reads instead of being ignored.
+        var registerNote = input.ContentRegister == SceneVideoContentRegister.Clinical
+            ? " The scene is described in a clinical, neutral register."
+            : string.Empty;
+
         var summary =
             $"[{string.Join(" + ", tokens)}] The target video is rendered from "
             + $"{DescribePi(labels.References.Count)} and carries {subjects}. It runs {duration} seconds at "
-            + $"{input.Fps} fps. {lead}";
+            + $"{input.Fps} fps. {lead}{registerNote}";
 
         return summary.Trim();
     }
@@ -551,7 +560,7 @@ public sealed class MiniMaxH3SceneVideoPromptCompiler
             .TrimEnd() + "\n";
 
     // ---------------------------------------------------------------------------------------------------------
-    // Validation (the 33 rules)
+    // Validation (the 34 rules)
     // ---------------------------------------------------------------------------------------------------------
 
     private List<SceneVideoValidationFinding> Validate(
@@ -983,6 +992,17 @@ public sealed class MiniMaxH3SceneVideoPromptCompiler
             summarySentences.Count == 0
                 ? "Every sentence carries composition, subject state, environment, action, camera, sound or a reference point."
                 : $"Sentences that carry no visual, camera, sound or reference detail: {string.Join(" | ", summarySentences)}",
+            advisory: true);
+
+        // 34 - the configured content register is READ, not stored and ignored (G-8). ADVISORY: the register is the
+        // operator's deliberate choice, and the clinical one measurably underperforms against the adapters' training.
+        var clinicalRegister = input.ContentRegister == SceneVideoContentRegister.Clinical;
+        Add("R34", "document", !clinicalRegister,
+            clinicalRegister
+                ? "Compiled in the Clinical register: the document carries a clinical phrasing note. The NSFW adapters "
+                  + "are trained on explicit vocabulary, so this register measurably underperforms — the render still "
+                  + "uses it as chosen."
+                : "Compiled in the Explicit register, the vocabulary the NSFW adapters were trained on.",
             advisory: true);
 
         return findings;

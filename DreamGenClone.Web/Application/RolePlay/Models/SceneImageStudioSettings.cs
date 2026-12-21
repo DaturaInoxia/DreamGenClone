@@ -95,7 +95,12 @@ public sealed class SceneImageStudioSettings
     /// </summary>
     public string? CameraHolderPartsText { get; set; }
 
-    public string ImageSize { get; set; } = "1024x1024";
+    /// <summary>
+    /// The production still's canvas. Defaults to the multi-figure size — a square frame holds two people without the
+    /// room becoming the subject — from the ONE owner of these defaults
+    /// (<see cref="DreamGenClone.Domain.RolePlay.ImageSizeDefaults"/>); the studio's menu is that owner's list.
+    /// </summary>
+    public string ImageSize { get; set; } = DreamGenClone.Domain.RolePlay.ImageSizeDefaults.ProductionMultipleFigures;
 
     public string? AspectRatio { get; set; }
 
@@ -142,6 +147,14 @@ public sealed class SceneImageStudioSettings
     /// unchanged (default behavior).
     /// </summary>
     public ScenePromptOverrides? PromptOverrides { get; set; }
+
+    /// <summary>
+    /// True when the prompt is the operator's FINAL text — the compiled prose plus the reference and camera blocks —
+    /// and the render must send it as-is instead of assembling those blocks again. The composition page sets this only
+    /// for an edited "Prompt sent to the model"; an unedited render keeps composing from the references actually sent,
+    /// which is what keeps the preview and the render identical.
+    /// </summary>
+    public bool PromptIsFinal { get; set; }
 
     /// <summary>
     /// The character LoRAs this render applies, in chain order (one per bound character). Null/empty means NO

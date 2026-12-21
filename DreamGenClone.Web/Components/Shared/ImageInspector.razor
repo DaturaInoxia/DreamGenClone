@@ -58,9 +58,14 @@
                         <kbd>1</kbd> 1:1 · <kbd>Esc</kbd> close
                     </span>
                     <span class="d-flex gap-2">
-                        <a class="btn btn-outline-secondary btn-sm" href="@ImagePath" target="_blank" rel="noopener" title="Open the raw file in a new tab">
-                            <i class="bi bi-box-arrow-up-right me-1"></i>Raw file
-                        </a>
+                        @* A data: URL has no file behind it — browsers refuse a top-level navigation to one — so the
+                           raw-file link is only offered for a real path. *@
+                        @if (!ImagePath.StartsWith("data:", StringComparison.Ordinal))
+                        {
+                            <a class="btn btn-outline-secondary btn-sm" href="@ImagePath" target="_blank" rel="noopener" title="Open the raw file in a new tab">
+                                <i class="bi bi-box-arrow-up-right me-1"></i>Raw file
+                            </a>
+                        }
                         <button type="button" class="btn btn-secondary" @onclick="CloseAsync">Close</button>
                     </span>
                 </div>
@@ -73,7 +78,11 @@
     /// <summary>Whether the inspector is showing. The host owns this; the component never closes itself silently.</summary>
     [Parameter] public bool Open { get; set; }
 
-    /// <summary>Path under /scene-images, e.g. <c>/scene-images/assets/abc.png</c>.</summary>
+    /// <summary>
+    /// What the <c>&lt;img&gt;</c> shows: a path under /scene-images (e.g. <c>/scene-images/assets/abc.png</c>) or a
+    /// data URL for an image that was never written to disk. A data URL gets no raw-file link, because a browser
+    /// refuses a top-level navigation to one.
+    /// </summary>
     [Parameter, EditorRequired] public string? ImagePath { get; set; }
 
     /// <summary>The leading part of the title, e.g. the image's status.</summary>

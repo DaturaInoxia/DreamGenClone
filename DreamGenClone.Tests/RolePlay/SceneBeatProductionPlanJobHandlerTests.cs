@@ -65,7 +65,30 @@ public sealed class SceneBeatProductionPlanJobHandlerTests
         finally { Cleanup(fixture.Path); }
     }
 
-    private static async Task<Fixture> CreateFixtureAsync(string response)
+    [Fact]
+    public async Task Handle_SnapshotBoundWardrobeReferenceCompletesPlan()
+    {
+        // Regression: the assembler binds wardrobe-{profileKey} to the participant's linked wardrobe item
+        // (B-196 §5.2). The parser used to reject every non-null assetId as invented, so any character with a
+        // linked wardrobe item failed the whole plan with "Reference 'wardrobe-p0' cannot invent source records
+        // or assets during analysis."
+        var snapshot = SceneBeatProductionParserTests.CreateSnapshotWithWardrobe("dress-1");
+        var fixture = await CreateFixtureAsync(SceneBeatProductionParserTests.ValidResponse, snapshot);
+        try
+        {
+            await fixture.Handler.HandleAsync(fixture.Job);
+
+            var plan = await fixture.Repository.GetAsync(fixture.PlanId);
+            Assert.Equal(SceneBeatCatalogueStatus.Complete, plan!.Status);
+            Assert.Contains("wardrobe-p0", plan.TypedReferencesJson, StringComparison.Ordinal);
+            Assert.Contains("dress-1", plan.TypedReferencesJson, StringComparison.Ordinal);
+        }
+        finally { Cleanup(fixture.Path); }
+    }
+
+    private static async Task<Fixture> CreateFixtureAsync(
+        string response,
+        SceneBeatProductionSourceSnapshot? sourceSnapshot = null)
     {
         var path = Path.Combine(Path.GetTempPath(), $"scene-production-handler-{Guid.NewGuid():N}.db");
         var repository = new SceneBeatProductionPlanRepository(Options.Create(new PersistenceOptions
@@ -85,7 +108,7 @@ public sealed class SceneBeatProductionPlanJobHandlerTests
             Version = 1, CurrentAttemptId = attemptId, SchemaVersion = 1,
             PromptContractVersion = SceneBeatProductionContract.ContractVersion,
             SourceSnapshotJson = JsonSerializer.Serialize(
-                SceneBeatProductionParserTests.CreateSnapshot(),
+                sourceSnapshot ?? SceneBeatProductionParserTests.CreateSnapshot(),
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)),
             ExecutionSettingsJson = JsonSerializer.Serialize(execution, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
             CreatedUtc = now, UpdatedUtc = now

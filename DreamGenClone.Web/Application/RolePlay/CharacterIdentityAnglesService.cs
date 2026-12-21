@@ -157,19 +157,16 @@ public sealed class CharacterIdentityAnglesService : ICharacterIdentityAnglesSer
             ?? throw new InvalidOperationException($"Angle '{view}' has not been prepared.");
         var build = await _builds.GetBuildAsync(buildId, cancellationToken)
             ?? throw new InvalidOperationException($"Character identity build '{buildId}' was not found.");
+        var output = await RequireCompleteImageAsync(outputArtifactId, cancellationToken);
+        RequireOwnBatch(view, build, output);
         var existingAttempt = (await _repository.ListAngleAttemptsAsync(record.Id, cancellationToken))
-            .FirstOrDefault(attempt => string.Equals(attempt.OutputArtifactId, outputArtifactId.Trim(), StringComparison.Ordinal));
+            .FirstOrDefault(attempt => string.Equals(attempt.OutputArtifactId, output.Id, StringComparison.Ordinal));
         if (existingAttempt is not null)
         {
             existingAttempt.Status = CharacterIdentityAngleStatus.Complete;
             existingAttempt.UpdatedUtc = DateTime.UtcNow;
             await _repository.UpsertAngleAttemptAsync(existingAttempt, cancellationToken);
-            return await ApplyDirectionGateAsync(
-                build,
-                record,
-                existingAttempt,
-                await RequireCompleteImageAsync(existingAttempt.OutputArtifactId, cancellationToken),
-                cancellationToken);
+            return await ApplyDirectionGateAsync(build, record, existingAttempt, output, cancellationToken);
         }
         if (!string.IsNullOrWhiteSpace(promptText))
             record.ResolvedPromptText = promptText.Trim();
@@ -179,18 +176,36 @@ public sealed class CharacterIdentityAnglesService : ICharacterIdentityAnglesSer
             AngleId = record.Id,
             AttemptNumber = attempts.Count + 1,
             InputArtifactId = record.InputArtifactId ?? throw new InvalidOperationException($"Angle '{view}' has no input artifact."),
-            OutputArtifactId = outputArtifactId.Trim(),
+            OutputArtifactId = output.Id,
             PromptText = record.ResolvedPromptText,
             ResolvedModelId = record.ResolvedModelId,
             Status = CharacterIdentityAngleStatus.Complete
         };
         await _repository.UpsertAngleAttemptAsync(created, cancellationToken);
-        return await ApplyDirectionGateAsync(
-            build,
-            record,
-            created,
-            await RequireCompleteImageAsync(created.OutputArtifactId, cancellationToken),
-            cancellationToken);
+        return await ApplyDirectionGateAsync(build, record, created, output, cancellationToken);
+    }
+
+    /// <summary>
+    /// A view's result must be an image of THIS view's candidate batch. The batch is the ownership stamp every
+    /// image a card produces carries, and the same rule acceptance already enforces
+    /// (<see cref="AcceptCandidateAsync"/>). Without it here, the workspace could hand a picture belonging to
+    /// another card to this one, and the card would then render the other card's image — the operator report of
+    /// 2026-11-11 ("Profile Right overwrites Profile Left and vice versa"). An image with no batch at all is a
+    /// legacy row whose provenance predates the stamp: it is not evidence of another owner, so it is allowed.
+    /// </summary>
+    private static void RequireOwnBatch(
+        CharacterIdentityAngleView view, CharacterIdentityBuild build, SceneAssetImage image)
+    {
+        var expected = CandidateBatchIdFor(build.Id, view);
+        if (string.IsNullOrWhiteSpace(image.CandidateBatchId)
+            || string.Equals(image.CandidateBatchId, expected, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            $"Image '{image.Id}' belongs to batch '{image.CandidateBatchId}', not to {view}'s batch '{expected}', "
+            + $"so it cannot be recorded as {view}'s result. Accept it on the card that owns it instead.");
     }
 
     public async Task<CharacterIdentityAngleRecord> RunAsync(
@@ -628,6 +643,17 @@ public sealed class CharacterIdentityAnglesService : ICharacterIdentityAnglesSer
         return absolute;
     }
 
+    /// <summary>
+    /// The image a view is produced from. The three-quarter views start at the approved canonical front; a profile
+    /// prefers the ACCEPTED three-quarter on its own side, and falls back to the canonical front when that side has
+    /// not been accepted yet.
+    ///
+    /// The fallback is not a convenience: the profile card offers an Upload and a prepared edit, and refusing both
+    /// because a sibling view is unaccepted made the card a dead end — the operator's photo could not be uploaded at
+    /// all and the UI said nothing on the card (2026-11-11, "Profile Left upload photo does not work, nothing
+    /// happens"). A profile is also a legitimate edit of the front; the chain through the three-quarter is the
+    /// preferred path for identity consistency, never a prerequisite for supplying an image.
+    /// </summary>
     private static string ResolveSource(CharacterIdentityAngleView view, string canonical, IReadOnlyList<CharacterIdentityAngleRecord> angles)
     {
         if (view is CharacterIdentityAngleView.ThreeQuarterLeft or CharacterIdentityAngleView.ThreeQuarterRight)
@@ -635,10 +661,8 @@ public sealed class CharacterIdentityAnglesService : ICharacterIdentityAnglesSer
         var prior = view == CharacterIdentityAngleView.ProfileLeft
             ? CharacterIdentityAngleView.ThreeQuarterLeft
             : CharacterIdentityAngleView.ThreeQuarterRight;
-        var source = angles.FirstOrDefault(a => a.View == prior && a.Status == CharacterIdentityAngleStatus.Accepted)?.OutputArtifactId;
-        return !string.IsNullOrWhiteSpace(source)
-            ? source
-            : throw new InvalidOperationException($"Accept the {prior} angle before creating {view}.");
+        var accepted = angles.FirstOrDefault(a => a.View == prior && a.Status == CharacterIdentityAngleStatus.Accepted)?.OutputArtifactId;
+        return string.IsNullOrWhiteSpace(accepted) ? canonical : accepted;
     }
 
     private static string PromptKey(CharacterIdentityAngleView view) => view switch

@@ -44,5 +44,38 @@ public enum AppFunction
     /// render is a ~25 to ~100 minute single-GPU job with its own concurrency, lease and polling bounds, and
     /// because a video model can never be substituted for an image one.
     /// </summary>
-    RolePlaySceneVideo
+    RolePlaySceneVideo,
+
+    /// <summary>
+    /// The model that renders one Drama position's prose (B-170 S2, ARCHITECTURE-V2 section 19.1). One call per
+    /// rendering position plus one per repair.
+    /// </summary>
+    DramaRender,
+
+    /// <summary>
+    /// The model that renders the reader-facing narrative close after a Drama step commits (B-170 S2).
+    /// </summary>
+    DramaNarrativeClose,
+
+    /// <summary>
+    /// The model that verifies a rendered Drama step against its beat contract (B-170 S2). One batched call plus
+    /// one per repair.
+    /// </summary>
+    DramaVerifier,
+
+    /// <summary>
+    /// The model that extracts load-bearing facts from a rendered Drama step (B-170 S2). One batched call.
+    /// </summary>
+    DramaExtraction,
+
+    /// <summary>
+    /// The model that proposes the session genesis seed (B-170 S2, A-45). Runs at every session start.
+    /// </summary>
+    DramaGenesis,
+
+    /// <summary>
+    /// The model that converts legacy content into Drama catalog entries (B-170 S2 / B-192). Build-time only; the
+    /// harness's <c>convert</c> command resolves it.
+    /// </summary>
+    DramaContentConversion
 }

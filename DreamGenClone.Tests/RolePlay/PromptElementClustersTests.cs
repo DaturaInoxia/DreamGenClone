@@ -44,7 +44,9 @@ public sealed class PromptElementClustersTests
 
         Assert.Equal(["frozenState.location"], cluster.EditScopes);
         Assert.Equal(StepPromptElementPlan.LocationScopes, cluster.EffectiveRemoveScopes);
-        Assert.Contains("frozenState.location", cluster.EffectiveRemoveScopes);
+        // The row is still EDITABLE (#1) but a bound plate no longer removes it: the caption has to say which place it
+        // is, and this row is the fact it says it from.
+        Assert.DoesNotContain("frozenState.location", cluster.EffectiveRemoveScopes);
     }
 
     [Fact]

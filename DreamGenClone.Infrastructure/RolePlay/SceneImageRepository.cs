@@ -404,7 +404,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
                 BeatProductionPlanId, BeatProductionPlanVersion, MomentSetId, MomentSetVersion,
                 MomentId, MomentEnrichmentId, MomentEnrichmentRevision, TypedReferenceSnapshotJson,
                 Sha256, BytesPurgedUtc, DispositionUpdatedUtc, RequestedModelId,
-                FinishChangeClass, IdentityStale, IdentityReferenceBindingsJson, AppliedReferenceBindingsJson, DisplayName, TagsJson, SentInstructionSnapshot)
+                FinishChangeClass, IdentityStale, IdentityReferenceBindingsJson, AppliedReferenceBindingsJson, DisplayName, TagsJson, SentInstructionSnapshot, Seed)
             VALUES (
                 $id, $sessionId, $interactionId, $promptRecordId, $promptSnapshot, $status,
                 $operation, $sourceImageId, $editSessionId, $editCompilationAttemptId, $editPromptRevisionId, $editIntentSnapshot, $editCompilerProvenanceJson,
@@ -414,7 +414,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
                 $beatProductionPlanId, $beatProductionPlanVersion, $momentSetId, $momentSetVersion,
                 $momentId, $momentEnrichmentId, $momentEnrichmentRevision, $typedReferenceSnapshotJson,
                 $sha256, $bytesPurgedUtc, $dispositionUpdatedUtc, $requestedModelId,
-                $finishChangeClass, $identityStale, $identityReferenceBindingsJson, $appliedReferenceBindingsJson, $displayName, $tagsJson, $sentInstructionSnapshot);
+                $finishChangeClass, $identityStale, $identityReferenceBindingsJson, $appliedReferenceBindingsJson, $displayName, $tagsJson, $sentInstructionSnapshot, $seed);
             """;
         command.Parameters.AddWithValue("$id", image.Id);
         command.Parameters.AddWithValue("$sessionId", image.SessionId.Trim());
@@ -444,6 +444,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
         // written shape and the searched shape would drift apart.
         command.Parameters.AddWithValue("$tagsJson", (object?)image.TagsJson ?? DBNull.Value);
         command.Parameters.AddWithValue("$sentInstructionSnapshot", (object?)image.SentInstructionSnapshot ?? DBNull.Value);
+        command.Parameters.AddWithValue("$seed", (object?)image.Seed ?? DBNull.Value);
         command.Parameters.AddWithValue("$providerName", (object?)image.ProviderName ?? DBNull.Value);
         command.Parameters.AddWithValue("$contentPolicy", image.ContentPolicy.ToString());
         command.Parameters.AddWithValue("$imageSize", (object?)image.ImageSize ?? DBNull.Value);
@@ -499,7 +500,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
                      ErrorMessage, RegenerateOfId, BeatId, Pov, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, RenderMode, IdentityPackId, IdentityPacksJson,
                      ProductionGroupId, CompiledMediaBriefId, ProductionStage, Disposition, CatalogueId,
                      BeatProductionPlanId, BeatProductionPlanVersion, MomentSetId, MomentSetVersion,
-                     MomentId, MomentEnrichmentId, MomentEnrichmentRevision, TypedReferenceSnapshotJson, Sha256, BytesPurgedUtc, DispositionUpdatedUtc, RequestedModelId, FinishChangeClass, IdentityStale, IdentityReferenceBindingsJson, AppliedReferenceBindingsJson, DisplayName, TagsJson, SentInstructionSnapshot
+                     MomentId, MomentEnrichmentId, MomentEnrichmentRevision, TypedReferenceSnapshotJson, Sha256, BytesPurgedUtc, DispositionUpdatedUtc, RequestedModelId, FinishChangeClass, IdentityStale, IdentityReferenceBindingsJson, AppliedReferenceBindingsJson, DisplayName, TagsJson, SentInstructionSnapshot, Seed
             FROM SceneImages
             WHERE Id = $id;
             """;
@@ -593,6 +594,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
                 ModelIdentifier = $modelIdentifier, ProviderName = $providerName,
                 ContentPolicy = $contentPolicy, Sha256 = $sha256, ImageSize = $imageSize,
                 SentInstructionSnapshot = $sentInstructionSnapshot,
+                Seed = $seed,
                 ErrorMessage = NULL, CompletedUtc = $completedUtc, UpdatedUtc = $updatedUtc
             WHERE Id = $id AND Status IN ('Pending', 'Generating');
             """;
@@ -604,6 +606,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
         command.Parameters.AddWithValue("$sha256", (object?)image.Sha256 ?? DBNull.Value);
         command.Parameters.AddWithValue("$imageSize", (object?)image.ImageSize ?? DBNull.Value);
         command.Parameters.AddWithValue("$sentInstructionSnapshot", (object?)image.SentInstructionSnapshot ?? DBNull.Value);
+        command.Parameters.AddWithValue("$seed", (object?)image.Seed ?? DBNull.Value);
         command.Parameters.AddWithValue("$completedUtc", image.CompletedUtc.Value.ToString("O"));
         command.Parameters.AddWithValue("$updatedUtc", image.UpdatedUtc.ToString("O"));
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
@@ -626,6 +629,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
                 ModelIdentifier = $modelIdentifier, ProviderName = $providerName,
                 ContentPolicy = $contentPolicy, Sha256 = $sha256, ImageSize = $imageSize,
                 SentInstructionSnapshot = $sentInstructionSnapshot,
+                Seed = $seed,
                 ErrorMessage = NULL, CompletedUtc = $completedUtc, UpdatedUtc = $updatedUtc
             WHERE Id = $id AND Status = 'Generating';
             """;
@@ -637,6 +641,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
         command.Parameters.AddWithValue("$sha256", (object?)image.Sha256 ?? DBNull.Value);
         command.Parameters.AddWithValue("$imageSize", (object?)image.ImageSize ?? DBNull.Value);
         command.Parameters.AddWithValue("$sentInstructionSnapshot", (object?)image.SentInstructionSnapshot ?? DBNull.Value);
+        command.Parameters.AddWithValue("$seed", (object?)image.Seed ?? DBNull.Value);
         command.Parameters.AddWithValue("$completedUtc", image.CompletedUtc.Value.ToString("O"));
         command.Parameters.AddWithValue("$updatedUtc", image.UpdatedUtc.ToString("O"));
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
@@ -684,7 +689,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
                      ErrorMessage, RegenerateOfId, BeatId, Pov, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, RenderMode, IdentityPackId, IdentityPacksJson,
                      ProductionGroupId, CompiledMediaBriefId, ProductionStage, Disposition, CatalogueId,
                      BeatProductionPlanId, BeatProductionPlanVersion, MomentSetId, MomentSetVersion,
-                     MomentId, MomentEnrichmentId, MomentEnrichmentRevision, TypedReferenceSnapshotJson, Sha256, BytesPurgedUtc, DispositionUpdatedUtc, RequestedModelId, FinishChangeClass, IdentityStale, IdentityReferenceBindingsJson, AppliedReferenceBindingsJson, DisplayName, TagsJson, SentInstructionSnapshot
+                     MomentId, MomentEnrichmentId, MomentEnrichmentRevision, TypedReferenceSnapshotJson, Sha256, BytesPurgedUtc, DispositionUpdatedUtc, RequestedModelId, FinishChangeClass, IdentityStale, IdentityReferenceBindingsJson, AppliedReferenceBindingsJson, DisplayName, TagsJson, SentInstructionSnapshot, Seed
             FROM SceneImages
             WHERE SessionId = $sessionId AND InteractionId = $interactionId
             ORDER BY CreatedUtc DESC;
@@ -723,7 +728,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
                    ErrorMessage, RegenerateOfId, BeatId, Pov, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, RenderMode, IdentityPackId, IdentityPacksJson,
                    ProductionGroupId, CompiledMediaBriefId, ProductionStage, Disposition, CatalogueId,
                    BeatProductionPlanId, BeatProductionPlanVersion, MomentSetId, MomentSetVersion,
-                   MomentId, MomentEnrichmentId, MomentEnrichmentRevision, TypedReferenceSnapshotJson, Sha256, BytesPurgedUtc, DispositionUpdatedUtc, RequestedModelId, FinishChangeClass, IdentityStale, IdentityReferenceBindingsJson, AppliedReferenceBindingsJson, DisplayName, TagsJson, SentInstructionSnapshot
+                   MomentId, MomentEnrichmentId, MomentEnrichmentRevision, TypedReferenceSnapshotJson, Sha256, BytesPurgedUtc, DispositionUpdatedUtc, RequestedModelId, FinishChangeClass, IdentityStale, IdentityReferenceBindingsJson, AppliedReferenceBindingsJson, DisplayName, TagsJson, SentInstructionSnapshot, Seed
             FROM SceneImages
             WHERE ProductionGroupId = $productionGroupId
                OR ($momentSetId <> '' AND $momentId <> ''
@@ -767,7 +772,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
                      ErrorMessage, RegenerateOfId, BeatId, Pov, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, RenderMode, IdentityPackId, IdentityPacksJson,
                      ProductionGroupId, CompiledMediaBriefId, ProductionStage, Disposition, CatalogueId,
                      BeatProductionPlanId, BeatProductionPlanVersion, MomentSetId, MomentSetVersion,
-                     MomentId, MomentEnrichmentId, MomentEnrichmentRevision, TypedReferenceSnapshotJson, Sha256, BytesPurgedUtc, DispositionUpdatedUtc, RequestedModelId, FinishChangeClass, IdentityStale, IdentityReferenceBindingsJson, AppliedReferenceBindingsJson, DisplayName, TagsJson, SentInstructionSnapshot
+                     MomentId, MomentEnrichmentId, MomentEnrichmentRevision, TypedReferenceSnapshotJson, Sha256, BytesPurgedUtc, DispositionUpdatedUtc, RequestedModelId, FinishChangeClass, IdentityStale, IdentityReferenceBindingsJson, AppliedReferenceBindingsJson, DisplayName, TagsJson, SentInstructionSnapshot, Seed
             FROM SceneImages
             WHERE SessionId = $sessionId
             ORDER BY CreatedUtc DESC;
@@ -931,7 +936,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
                      ErrorMessage, RegenerateOfId, BeatId, Pov, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, RenderMode, IdentityPackId, IdentityPacksJson,
                      ProductionGroupId, CompiledMediaBriefId, ProductionStage, Disposition, CatalogueId,
                      BeatProductionPlanId, BeatProductionPlanVersion, MomentSetId, MomentSetVersion,
-                     MomentId, MomentEnrichmentId, MomentEnrichmentRevision, TypedReferenceSnapshotJson, Sha256, BytesPurgedUtc, DispositionUpdatedUtc, RequestedModelId, FinishChangeClass, IdentityStale, IdentityReferenceBindingsJson, AppliedReferenceBindingsJson, DisplayName, TagsJson, SentInstructionSnapshot
+                     MomentId, MomentEnrichmentId, MomentEnrichmentRevision, TypedReferenceSnapshotJson, Sha256, BytesPurgedUtc, DispositionUpdatedUtc, RequestedModelId, FinishChangeClass, IdentityStale, IdentityReferenceBindingsJson, AppliedReferenceBindingsJson, DisplayName, TagsJson, SentInstructionSnapshot, Seed
             FROM SceneImages
             WHERE Id = $imageId;
             """;
@@ -1321,6 +1326,8 @@ public sealed class SceneImageRepository : ISceneImageRepository
             ,DisplayName = reader.IsDBNull(52) ? null : reader.GetString(52)
             ,TagsJson = reader.IsDBNull(53) ? null : reader.GetString(53)
             ,SentInstructionSnapshot = reader.IsDBNull(54) ? null : reader.GetString(54)
+            // The last column. The five full-record SELECTs all end with it, so its ordinal is fixed by them.
+            ,Seed = reader.IsDBNull(55) ? null : reader.GetInt64(55)
         };
     }
 
@@ -1430,6 +1437,7 @@ public sealed class SceneImageRepository : ISceneImageRepository
                 ,DisplayName TEXT NULL
                 ,TagsJson TEXT NULL
                 ,SentInstructionSnapshot TEXT NULL
+                ,Seed INTEGER NULL
             );
             CREATE INDEX IF NOT EXISTS IX_SceneImages_Session
                 ON SceneImages (SessionId);
@@ -1540,7 +1548,10 @@ public sealed class SceneImageRepository : ISceneImageRepository
             // The instruction the editor actually received, when the send-time reference role clause added to the
             // compiled prompt. PromptSnapshot keeps the accepted revision (its checksum is validated before a run), so
             // this is the only record of what the model read.
-            ("SentInstructionSnapshot", "ALTER TABLE SceneImages ADD COLUMN SentInstructionSnapshot TEXT NULL")
+            ("SentInstructionSnapshot", "ALTER TABLE SceneImages ADD COLUMN SentInstructionSnapshot TEXT NULL"),
+            // The seed the sampler actually used, drawn once by the renderer when the operator left it blank. Null on
+            // every row written before this column existed, which reads as "no seed recorded" rather than as zero.
+            ("Seed", "ALTER TABLE SceneImages ADD COLUMN Seed INTEGER NULL")
         })
         {
             await using var check = connection.CreateCommand();

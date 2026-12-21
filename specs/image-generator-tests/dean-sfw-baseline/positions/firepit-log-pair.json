@@ -1,0 +1,22 @@
+{
+  "id": "firepit-log-pair",
+  "title": "Fire pit - sharing the log",
+  "actors": "1M1F",
+  "closeup": false,
+  "userInput": "Fire pit - sharing the log",
+  "expected": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them sitting on the same log with a mug each, the fire in front of them. The setting is a stone fire ring with logs, pines and the trailers beyond. Both are wearing brightly colored casual clothes in red, blue and yellow. Both are fully clothed. Medium shot at eye level, the fire and pines around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them sitting on the same log with a mug each, the fire in front of them. The setting is a stone fire ring with logs, pines and the trailers beyond. Both are wearing brightly colored casual clothes in red, blue and yellow. Both are fully clothed. Medium shot at eye level, the fire and pines around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them sitting on the same log with a mug each, the fire in front of them. The setting is a stone fire ring with logs, pines and the trailers beyond. Both are wearing brightly colored casual clothes in red, blue and yellow. Both are fully clothed. Medium shot at eye level, the fire and pines around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63030,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

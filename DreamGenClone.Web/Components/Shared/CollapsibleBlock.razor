@@ -1,0 +1,85 @@
+@* One collapsible block: native <details>/<summary>, so the open/closed state is the browser's and survives a Blazor
+   re-render without any server state or JS. When the block holds no second item there is nothing to collapse, so it is
+   rendered as an ordinary div (a single-item section must not grow a disclosure arrow). *@
+
+@if (Expandable)
+{
+    <details class="@CssClass">
+        <summary class="@SummaryClass">
+            @if (SummaryExtra is null)
+            {
+                @SummaryText
+            }
+            else
+            {
+                <span class="d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">@SummaryText</span>
+                    @SummaryExtra
+                </span>
+            }
+        </summary>
+        @if (BodyClass is null)
+        {
+            @ChildContent
+        }
+        else
+        {
+            <div class="@BodyClass">@ChildContent</div>
+        }
+    </details>
+}
+else
+{
+    <div class="@CssClass">
+        <div class="@SummaryClass">
+            @if (SummaryExtra is null)
+            {
+                @SummaryText
+            }
+            else
+            {
+                <span class="d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">@SummaryText</span>
+                    @SummaryExtra
+                </span>
+            }
+        </div>
+        @if (BodyClass is null)
+        {
+            @ChildContent
+        }
+        else
+        {
+            <div class="@BodyClass">@ChildContent</div>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>True when the block holds more than one item, so collapsing it has a purpose.</summary>
+    [Parameter]
+    public bool Expandable { get; set; }
+
+    /// <summary>The class of the outer element (a card, or a bordered item).</summary>
+    [Parameter]
+    public string CssClass { get; set; } = string.Empty;
+
+    /// <summary>The class of the header/summary (the card header, or the item title).</summary>
+    [Parameter]
+    public string SummaryClass { get; set; } = string.Empty;
+
+    /// <summary>The class of the wrapper around the content (a card body); null renders the content unwrapped.</summary>
+    [Parameter]
+    public string? BodyClass { get; set; }
+
+    /// <summary>The header text. A block with an action (the section re-roll button) renders it bold beside the action.</summary>
+    [Parameter]
+    public string SummaryText { get; set; } = string.Empty;
+
+    /// <summary>An optional header action, such as the section's re-roll button.</summary>
+    [Parameter]
+    public RenderFragment? SummaryExtra { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

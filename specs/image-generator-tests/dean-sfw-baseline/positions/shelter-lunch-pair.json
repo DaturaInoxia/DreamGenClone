@@ -1,0 +1,22 @@
+{
+  "id": "shelter-lunch-pair",
+  "title": "Shelter - lunch for two",
+  "actors": "1M1F",
+  "closeup": false,
+  "userInput": "Shelter - lunch for two",
+  "expected": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them sitting across from each other at the picnic table with sandwiches and cups. The setting is an open-sided wooden shelter with a picnic table, a forest clearing around it. Both are wearing brightly colored casual clothes in red, blue and yellow. Both are fully clothed. Medium shot at eye level across the table. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them sitting across from each other at the picnic table with sandwiches and cups. The setting is an open-sided wooden shelter with a picnic table, a forest clearing around it. Both are wearing brightly colored casual clothes in red, blue and yellow. Both are fully clothed. Medium shot at eye level across the table. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them sitting across from each other at the picnic table with sandwiches and cups. The setting is an open-sided wooden shelter with a picnic table, a forest clearing around it. Both are wearing brightly colored casual clothes in red, blue and yellow. Both are fully clothed. Medium shot at eye level across the table. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63026,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

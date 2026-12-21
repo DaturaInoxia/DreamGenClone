@@ -18,6 +18,12 @@ public interface ISceneVideoRepository
     /// <summary>Claims a Pending row for the run that is about to call the model.</summary>
     Task<bool> TryClaimAsync(string id, DateTime startedUtc, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Saves an edited composition back onto a row that is still <c>Pending</c> — the reopen → edit → save path for a
+    /// STAGED composition. Guarded on the status, so a render that has already been claimed can never be overwritten.
+    /// </summary>
+    Task<bool> TryUpdateStagedAsync(SceneVideoRecord record, CancellationToken cancellationToken = default);
+
     Task<bool> TryCompleteAsync(SceneVideoRecord record, CancellationToken cancellationToken = default);
 
     Task<bool> TryFailAsync(SceneVideoRecord record, CancellationToken cancellationToken = default);

@@ -20,6 +20,8 @@ public sealed class ImageTagUiContractTests
         Root, "DreamGenClone.Web", "Components", "Pages", "AssetStudio.razor"));
     private static readonly string DetailSource = File.ReadAllText(Path.Combine(
         Root, "DreamGenClone.Web", "Components", "Pages", "AssetStudioView.razor"));
+    private static readonly string ImageCardListSource = File.ReadAllText(Path.Combine(
+        Root, "DreamGenClone.Web", "Components", "Assets", "ImageCardList.razor"));
     private static readonly string ReviewSource = File.ReadAllText(Path.Combine(
         Root, "DreamGenClone.Web", "Components", "Pages", "AssetReview.razor"));
 
@@ -53,19 +55,19 @@ public sealed class ImageTagUiContractTests
     [Fact]
     public void AssetDetailPage_ShowsTheTagEditorOnCompletedImagesOnly()
     {
-        // The card is the shared ImageCard; the detail page renders it from the one model helper.
-        Assert.Contains("<ImageCard Model=\"CardModel(image)\"", DetailSource, StringComparison.Ordinal);
+        // The card is the shared ImageCard, hosted by the shared list component the detail page renders.
+        Assert.Contains("<ImageCardList", DetailSource, StringComparison.Ordinal);
+        Assert.Contains("<ImageCard Model=\"CardModel(image)\"", ImageCardListSource, StringComparison.Ordinal);
 
         // The tag editor is host content handed to the card, and it sits inside the completed-image branch so a
         // pending or failed row never offers to tag a picture that does not exist.
-        Assert.Contains("<ImageTags ImageId=\"image.Id\" Target=\"ImageTagTarget.AssetLibrary\"",
-            DetailSource, StringComparison.Ordinal);
-        Assert.Contains("TagsChanged=\"LoadAsync\"", DetailSource, StringComparison.Ordinal);
-        var tagEditor = DetailSource.IndexOf("<ImageTags ImageId=\"image.Id\"", StringComparison.Ordinal);
-        var completionGuard = DetailSource.LastIndexOf(
+        Assert.Contains("<ImageTags ImageId=\"@image.Id\" Target=\"ImageTagTarget.AssetLibrary\"",
+            ImageCardListSource, StringComparison.Ordinal);
+        var tagEditor = ImageCardListSource.IndexOf("<ImageTags ImageId=\"@image.Id\"", StringComparison.Ordinal);
+        var completionGuard = ImageCardListSource.LastIndexOf(
             "image.Status == SceneAssetStatus.Complete", tagEditor, StringComparison.Ordinal);
         Assert.True(completionGuard >= 0,
-            "The tag editor must sit inside the completed-image branch of the asset detail page.");
+            "The tag editor must sit inside the completed-image branch of the shared image list.");
     }
 
     [Fact]
@@ -75,7 +77,7 @@ public sealed class ImageTagUiContractTests
         Assert.Contains("await TagService.SearchImagesByTagAsync(_tagSearch)", ManagerSource, StringComparison.Ordinal);
 
         // The results show their OWN tags read-only, which is what makes a hit explicable ("why did this match?").
-        Assert.Contains("<ImageTags ImageId=\"tagged.Id\" Target=\"ImageTagTarget.AssetLibrary\" TagsJson=\"tagged.TagsJson\" />",
+        Assert.Contains("<ImageTags ImageId=\"@tagged.Id\" Target=\"ImageTagTarget.AssetLibrary\" TagsJson=\"@tagged.TagsJson\" />",
             ManagerSource, StringComparison.Ordinal);
 
         // The search matches a tag VALUE, and the page says so: an operator who typed "lora" and found nothing because
@@ -96,7 +98,7 @@ public sealed class ImageTagUiContractTests
     [Fact]
     public void ReviewPage_TagsTheImageAndRoutesTheRoundTripToTheGeneratorsOwnLoad()
     {
-        Assert.Contains("<ImageTags ImageId=\"_image.Id\" Target=\"ImageTagTarget.AssetLibrary\"", ReviewSource,
+        Assert.Contains("<ImageTags ImageId=\"@_image.Id\" Target=\"ImageTagTarget.AssetLibrary\"", ReviewSource,
             StringComparison.Ordinal);
         Assert.Contains("TagsChanged=\"ReloadImageAsync\"", ReviewSource, StringComparison.Ordinal);
         Assert.Contains("href=\"/asset-studio/@AssetId?loadImageId=@ImageId\"", ReviewSource, StringComparison.Ordinal);

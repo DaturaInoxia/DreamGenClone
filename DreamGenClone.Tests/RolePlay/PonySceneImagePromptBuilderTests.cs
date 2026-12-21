@@ -177,7 +177,11 @@ public sealed class PonySceneImagePromptBuilderTests
             null, null, null, [face, location]);
 
         Assert.Contains("<image1> (Front)", user, StringComparison.Ordinal);
-        Assert.Contains("<image2> (Workbench Back)", user, StringComparison.Ordinal);
+        Assert.Contains("<image2>", user, StringComparison.Ordinal);
+        Assert.Contains("is the LOCATION reference", user, StringComparison.Ordinal);
+        // A single place's plate NAME is not an element of the picture: the place is named from the brief's PLACE fact,
+        // and splicing the plate's display name in is what let a caption call the room "Clothesline Close".
+        Assert.DoesNotContain("Workbench Back", user, StringComparison.Ordinal);
         Assert.Contains("USER REMOVALS ARE AUTHORITATIVE", system, StringComparison.Ordinal);
     }
 

@@ -91,19 +91,33 @@
                        not have to page through every other place's to find them. *@
                     @if (_sourceId == LibrarySourceId && Groups.Count > 0)
                     {
-                        <div class="d-flex flex-wrap align-items-center gap-1 mb-3" aria-label="Asset groups">
-                            <span class="small text-muted me-1">Asset groups</span>
+                        <div class="d-flex flex-wrap align-items-start gap-1 mb-3" aria-label="Asset groups">
+                            <span class="small text-muted me-1 mt-1">Asset groups</span>
                             <button type="button" class="btn btn-sm @(_groupIds.Count == 0 ? "btn-primary" : "btn-outline-secondary")"
                                     aria-pressed="@(_groupIds.Count == 0).ToString().ToLowerInvariant()" @onclick="ClearGroups">
-                                All (@Groups.Count)
+                                All (@SourceOptions.Count)
                             </button>
                             @foreach (var group in Groups)
                             {
                                 var isGroupSelected = _groupIds.Contains(group.Id);
-                                <button type="button" class="btn btn-sm @(isGroupSelected ? "btn-primary" : "btn-outline-secondary")"
+                                <button type="button"
+                                        class="btn btn-sm text-start @(isGroupSelected ? "btn-primary" : "btn-outline-secondary")"
                                         aria-pressed="@isGroupSelected.ToString().ToLowerInvariant()"
-                                        title="@group.Name" @onclick="() => ToggleGroup(group.Id)">
-                                    @group.Name (@group.Count)
+                                        disabled="@(!group.HasImages)"
+                                        title="@($"{group.Path} · {group.Kind} · {group.Count} image(s)" + (group.HasImages ? string.Empty : " — no complete image yet"))"
+                                        @onclick="() => ToggleGroup(group.Id)">
+                                    <span class="d-block">
+                                        @group.Name
+                                        @if (!string.IsNullOrWhiteSpace(group.Kind))
+                                        {
+                                            <span class="badge text-bg-secondary ms-1">@group.Kind</span>
+                                        }
+                                        <span class="ms-1">(@group.Count)</span>
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(group.ParentPath))
+                                    {
+                                        <span class="d-block small opacity-75">@group.ParentPath</span>
+                                    }
                                 </button>
                             }
                         </div>
@@ -259,6 +273,15 @@
 
         public string? GroupName { get; init; }
 
+        /// <summary>
+        /// Where the group sits in the location tree (its ancestors, without its own name), when the source is the
+        /// location library. Empty for a non-location group and for a root so the picker never invents a trail.
+        /// </summary>
+        public string GroupParentPath { get; init; } = string.Empty;
+
+        /// <summary>The node's role in the location tree (World / Location / SubSpace), empty for a non-location group.</summary>
+        public string GroupKind { get; init; } = string.Empty;
+
         /// <summary>Why this image cannot be picked, or null when it can.</summary>
         public string? UnavailableReason { get; init; }
 
@@ -267,12 +290,41 @@
 
         /// <summary>The app's own rendered image this is, when the source is the production list.</summary>
         public InAppPickedRenderedImage? RenderedImage { get; init; }
+
+        /// <summary>
+        /// The identity-pack reference this is, when the source is the identity-pack list. A pack image is not a scene
+        /// asset, so a host that binds by reference needs the pack and the pack's asset id — carried here so the pick
+        /// can travel as a pack binding instead of arriving with no reference identity at all.
+        /// </summary>
+        public InAppPickedPackReference? PackReference { get; init; }
+    }
+
+    /// <summary>One asset-group button: a location node when the filter is Location, any asset group otherwise.</summary>
+    private sealed record PickGroup(
+        string Id,
+        string Name,
+        string Kind,
+        string ParentPath,
+        string Path,
+        int Count)
+    {
+        public bool HasImages => Count > 0;
     }
 
     private readonly Dictionary<string, List<PickOption>> _cache = new(StringComparer.Ordinal);
     private readonly HashSet<string> _groupIds = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The Asset Manager's location tree, built only when the host asked for the Location filter. It carries the nodes
+    /// that have no image yet, which the image-derived group list cannot know about.
+    /// </summary>
+    private LocationNodeTree _locationTree = LocationNodeTree.Empty;
     private string? _openedFor;
     private string _sourceId = LibrarySourceId;
+
+    /// <summary>The CHARACTER POSES container id per character profile id, seen in the last library listing — the
+    /// group a character slot's search pre-selects when it opens.</summary>
+    private readonly Dictionary<string, string> _posesContainerByCharacter = new(StringComparer.Ordinal);
     private string _search = string.Empty;
     private string? _statusKey;
     private string? _selectedKey;
@@ -317,16 +369,51 @@
         ImageCardStatus.Build(SourceOptions.Select(option => option.Card));
 
     /// <summary>
-    /// The asset groups the filtered type offers, with the number of images each holds. Derived from the options in
-    /// hand rather than asked for separately, so a group can never be listed without the images that back it.
+    /// The asset groups the filtered type offers, with the number of images each holds.
+    ///
+    /// <para>
+    /// A LOCATION filter lists the Asset Manager's tree instead: every World / Location / Sub-space node, with the kind
+    /// it plays and its parent path, whether or not it has an image. The image-driven version silently omitted a node
+    /// that had no complete image yet, which is exactly how a newly added sub-room vanished from this picker (reported
+    /// 2026-11-06). The zero-image groups are still listed so the operator can see the node exists; they cannot be
+    /// selected because there is nothing to pick in them.
+    /// </para>
     /// </summary>
-    private IReadOnlyList<(string Id, string Name, int Count)> Groups =>
-        SourceOptions
-            .Where(option => option.GroupId is not null && option.GroupName is not null)
-            .GroupBy(option => option.GroupId!, StringComparer.Ordinal)
-            .Select(group => (Id: group.Key, Name: group.First().GroupName!, Count: group.Count()))
-            .OrderBy(group => group.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+    private IReadOnlyList<PickGroup> Groups
+    {
+        get
+        {
+            if (AssetTypeFilter == SceneAssetType.Location && _locationTree.Count > 0)
+            {
+                var byGroup = SourceOptions
+                    .Where(option => option.GroupId is not null)
+                    .GroupBy(option => option.GroupId!, StringComparer.Ordinal)
+                    .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+                return _locationTree.Entries
+                    .Select(entry => new PickGroup(
+                        entry.Id,
+                        entry.Name,
+                        entry.KindLabel,
+                        entry.ParentPath,
+                        entry.Path,
+                        byGroup.TryGetValue(entry.Id, out var count) ? count : 0))
+                    .ToList();
+            }
+
+            return SourceOptions
+                .Where(option => option.GroupId is not null && option.GroupName is not null)
+                .GroupBy(option => option.GroupId!, StringComparer.Ordinal)
+                .Select(group => new PickGroup(
+                    group.Key,
+                    group.First().GroupName!,
+                    Kind: string.Empty,
+                    ParentPath: string.Empty,
+                    Path: group.First().GroupName!,
+                    Count: group.Count()))
+                .OrderBy(group => group.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+    }
 
     private IReadOnlyList<PickOption> VisibleOptions => SourceOptions
         .Where(option => ImageCardStatus.Matches(option.Card, _statusKey))
@@ -349,7 +436,11 @@
         }
 
         return (option.Card.DisplayName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (option.GroupName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false);
+            || (option.GroupName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+            // A location's parent path and kind are what distinguishes two sub-rooms with the same name, so they are
+            // searchable too: "trailer bedroom" and "subspace" both have to find the node a flat name list cannot.
+            || (option.GroupParentPath.Contains(query, StringComparison.OrdinalIgnoreCase))
+            || (option.GroupKind.Contains(query, StringComparison.OrdinalIgnoreCase));
     }
 
     private void ToggleGroup(string groupId)
@@ -451,9 +542,19 @@
                 return "Use the source buttons to look in the other place.";
             }
 
-            return _groupIds.Count > 0 || _search.Trim().Length > 0
-                ? "Clear the asset groups or the search to see the rest of the library."
-                : "The library holds no completed image yet.";
+            if (_groupIds.Count > 0 || _search.Trim().Length > 0)
+            {
+                return "Clear the asset groups or the search to see the rest of the library.";
+            }
+
+            if (AssetTypeFilter == SceneAssetType.Location && Groups.Count > 0)
+            {
+                // The tree has nodes but none holds a complete image. Naming the tree matters: "the library holds no
+                // completed image" reads as if the location itself is gone when it is the image that is missing.
+                return "No location node has a complete image yet. Add or finish one in Location Studio.";
+            }
+
+            return "The library holds no completed image yet.";
         }
     }
 
@@ -474,12 +575,17 @@
         {
             _openedFor = openKey;
             _cache.Clear();
+            _locationTree = LocationNodeTree.Empty;
             _selectedKey = null;
             _statusKey = null;
             _loadError = null;
             _search = string.Empty;
             _groupIds.Clear();
-            _sourceId = HasIdentitySource ? IdentitySourceId : LibrarySourceId;
+            // The search opens on the ASSET LIBRARY — the asset-manager search — for every slot that offers it. A
+            // character slot's pack source stays one click away on the source buttons, but the search the operator
+            // asked for is over the app's images, starting at the character's poses container (operator request
+            // 2026-11-17); opening on the packs instead would make the poses search the second click every time.
+            _sourceId = LibrarySourceId;
             // The scope opens where the host said it should - the current moment, in practice - and the operator
             // widens it from there.
             _scopeLevel = ProductionScope?.Level ?? SceneImageSearchScopeLevel.Moment;
@@ -583,6 +689,18 @@
                 _ => await LoadLibraryOptionsAsync()
             };
             _cache[sourceId] = options;
+
+            // The library search for a CHARACTER's slot opens on that character's POSES container (operator request
+            // 2026-11-17): a pose render is the body reference an operator is usually looking for, so its group is
+            // pre-selected and every other container is one click away on the group buttons that were already here.
+            // Applied once per open, only while the operator has chosen no group of their own.
+            if (sourceId == LibrarySourceId
+                && !string.IsNullOrWhiteSpace(CharacterTemplateId)
+                && _groupIds.Count == 0
+                && _posesContainerByCharacter.TryGetValue(CharacterTemplateId, out var posesContainer))
+            {
+                _groupIds.Add(posesContainer);
+            }
         }
         catch (Exception exception)
         {
@@ -641,7 +759,10 @@
                     // Newest pack first, then the pack's own view order, so the image just superseded is not buried
                     // under ten older copies of the same face.
                     Order: (-pack.Version * 100) + ViewOrder(asset),
-                    ReadBytes: () => IdentityService.ReadAssetBytesAsync(asset)));
+                    ReadBytes: () => IdentityService.ReadAssetBytesAsync(asset))
+                {
+                    PackReference = new InAppPickedPackReference(pack.Id, asset.Id, describe, asset.IsApproved)
+                });
             }
         }
 
@@ -650,9 +771,29 @@
 
     private async Task<List<PickOption>> LoadLibraryOptionsAsync()
     {
-        var assets = (await AssetService.ListAssetsAsync())
+        var allAssets = await AssetService.ListAssetsAsync();
+        var assets = allAssets
             .Where(asset => AssetTypeFilter is null || asset.Type == AssetTypeFilter)
             .ToList();
+
+        // The character's POSES containers, by the character they belong to: the group a character slot's search
+        // pre-selects, so the search opens on the poses the operator is usually looking for.
+        _posesContainerByCharacter.Clear();
+        foreach (var asset in allAssets)
+        {
+            if (asset.Type == SceneAssetType.CharacterPoses
+                && !string.IsNullOrWhiteSpace(asset.CharacterProfileId))
+            {
+                _posesContainerByCharacter[asset.CharacterProfileId] = asset.Id;
+            }
+        }
+
+        // The directory is built from ALL rows rather than the filtered list: a World is a location node even when its
+        // Type drifted, and the location tree is the one thing this picker must not silently truncate.
+        _locationTree = AssetTypeFilter == SceneAssetType.Location
+            ? LocationNodeTree.Build(allAssets)
+            : LocationNodeTree.Empty;
+
         var options = new List<PickOption>();
         foreach (var asset in assets)
         {
@@ -672,6 +813,7 @@
                 var provenance = string.IsNullOrWhiteSpace(image.DisplayName)
                     ? $"asset library · {asset.Name}"
                     : $"asset library · {asset.Name} · {image.DisplayName}";
+                var locationEntry = _locationTree.Find(asset.Id);
                 options.Add(new PickOption(
                     Key: image.Id,
                     SourceId: LibrarySourceId,
@@ -703,6 +845,10 @@
                 {
                     GroupId = asset.Id,
                     GroupName = asset.Name,
+                    // The location tree's own words for the node, so a sub-room is distinguishable from a location of
+                    // the same name and the group buttons can show the kind and the parent path.
+                    GroupParentPath = locationEntry?.ParentPath ?? string.Empty,
+                    GroupKind = locationEntry?.KindLabel ?? string.Empty,
                     // The eligibility rule is the DOMAIN's, so the images offered here and the images the bind accepts
                     // cannot disagree; the reason shown is the diagnostic the bind itself would have raised.
                     UnavailableReason = BlockerFor(image),
@@ -914,7 +1060,8 @@
         {
             var content = await option.ReadBytes();
             await Picked.InvokeAsync(new InAppPickedImage(
-                option.SourceLabel, option.FileName, option.MediaType, content, option.Identity, option.RenderedImage));
+                option.SourceLabel, option.FileName, option.MediaType, content, option.Identity,
+                option.RenderedImage, option.PackReference));
             await CancelAsync();
         }
         catch (Exception exception)

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using DreamGenClone.Application.RolePlay;
 using DreamGenClone.Domain.RolePlay;
@@ -161,157 +161,6 @@ public sealed class CharacterAppearanceVersionRepository : ICharacterAppearanceV
         await transaction.CommitAsync(cancellationToken);
     }
 
-    public async Task<CharacterWardrobeLookVersion?> GetWardrobeLookAsync(
-        string id, CancellationToken cancellationToken = default)
-    {
-        Require(id, "Wardrobe look version id");
-        await using var connection = await OpenAsync(cancellationToken);
-        return await GetWardrobeLookAsync(connection, null, id.Trim(), cancellationToken);
-    }
-
-    public async Task<IReadOnlyList<CharacterWardrobeLookVersion>> ListWardrobeLooksAsync(
-        string characterProfileId, CancellationToken cancellationToken = default)
-    {
-        Require(characterProfileId, "Character profile id");
-        await using var connection = await OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = $"{WardrobeLookSelect} WHERE CharacterProfileId = $owner ORDER BY Version DESC;";
-        command.Parameters.AddWithValue("$owner", characterProfileId.Trim());
-        return await ReadWardrobeLooksAsync(command, cancellationToken);
-    }
-
-    public async Task<CharacterWardrobeLookVersion?> GetLatestApprovedWardrobeLookAsync(
-        string characterProfileId, CancellationToken cancellationToken = default)
-    {
-        Require(characterProfileId, "Character profile id");
-        await using var connection = await OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = $"{WardrobeLookSelect} WHERE CharacterProfileId = $owner AND Status = 'Approved' ORDER BY Version DESC LIMIT 1;";
-        command.Parameters.AddWithValue("$owner", characterProfileId.Trim());
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken) ? ReadWardrobeLook(reader) : null;
-    }
-
-    public async Task<CharacterWardrobeLookVersion> CreateWardrobeLookDraftAsync(
-        CharacterWardrobeLookVersion version, CancellationToken cancellationToken = default)
-    {
-        ValidateWardrobeLookDraft(version);
-        await using var connection = await OpenAsync(cancellationToken);
-        await InsertWardrobeLookAsync(connection, null, version, cancellationToken);
-        return (await GetWardrobeLookAsync(connection, null, version.Id.Trim(), cancellationToken))!;
-    }
-
-    public async Task AddWardrobeAssetBindingAsync(
-        CharacterWardrobeAssetBinding binding, CancellationToken cancellationToken = default)
-    {
-        ValidateWardrobeBinding(binding);
-        await using var connection = await OpenAsync(cancellationToken);
-        await RequireWardrobeDraftAsync(connection, null, binding.WardrobeLookVersionId, cancellationToken);
-        await RequireSceneAssetAsync(connection, null, binding.SceneAssetId, SceneAssetType.Wardrobe, cancellationToken);
-        await InsertWardrobeBindingAsync(connection, null, binding, cancellationToken);
-    }
-
-    public async Task<IReadOnlyList<CharacterWardrobeAssetBinding>> ListWardrobeAssetBindingsAsync(
-        string wardrobeLookVersionId, CancellationToken cancellationToken = default)
-    {
-        Require(wardrobeLookVersionId, "Wardrobe look version id");
-        await using var connection = await OpenAsync(cancellationToken);
-        return await ListWardrobeBindingsAsync(connection, null, wardrobeLookVersionId.Trim(), cancellationToken);
-    }
-
-    public async Task<CharacterWardrobeLookVersion> ApproveWardrobeLookAsync(
-        string id,
-        string descriptorSnapshotJson,
-        string coverageFactsJson,
-        CancellationToken cancellationToken = default)
-    {
-        Require(id, "Wardrobe look version id");
-        RequireJson(descriptorSnapshotJson, "Wardrobe descriptor snapshot");
-        RequireJson(coverageFactsJson, "Wardrobe coverage facts");
-        await using var connection = await OpenAsync(cancellationToken);
-        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
-        var look = await RequireWardrobeDraftAsync(connection, transaction, id.Trim(), cancellationToken);
-        var bindings = await ListWardrobeBindingsAsync(connection, transaction, look.Id, cancellationToken);
-        if (bindings.Count == 0)
-            throw new InvalidOperationException("A wardrobe look requires at least one wardrobe asset binding before approval.");
-        foreach (var binding in bindings)
-        {
-            await RequireApprovedSceneAssetAsync(
-                connection,
-                transaction,
-                binding.SceneAssetId,
-                SceneAssetType.Wardrobe,
-                SceneAssetApprovedUseScope.CharacterWardrobe,
-                cancellationToken);
-        }
-
-        var approvedUtc = DateTime.UtcNow;
-        await using var update = connection.CreateCommand();
-        update.Transaction = transaction;
-        update.CommandText = """
-            UPDATE CharacterWardrobeLookVersions
-            SET Status = 'Approved', DescriptorSnapshotJson = $descriptor,
-                CoverageFactsJson = $coverage, ApprovedUtc = $approvedUtc
-            WHERE Id = $id AND Status = 'Draft';
-            """;
-        update.Parameters.AddWithValue("$descriptor", descriptorSnapshotJson.Trim());
-        update.Parameters.AddWithValue("$coverage", coverageFactsJson.Trim());
-        update.Parameters.AddWithValue("$approvedUtc", approvedUtc.ToString("O"));
-        update.Parameters.AddWithValue("$id", look.Id);
-        if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
-            throw new InvalidOperationException($"Wardrobe look version '{look.Id}' changed before approval completed.");
-        await transaction.CommitAsync(cancellationToken);
-        return (await GetWardrobeLookAsync(connection, null, look.Id, cancellationToken))!;
-    }
-
-    public async Task<CharacterWardrobeLookVersion> SupersedeWardrobeLookAsync(
-        string id, CancellationToken cancellationToken = default)
-    {
-        Require(id, "Wardrobe look version id");
-        await using var connection = await OpenAsync(cancellationToken);
-        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
-        var current = await GetWardrobeLookAsync(connection, transaction, id.Trim(), cancellationToken)
-            ?? throw new InvalidOperationException($"Wardrobe look version '{id}' was not found.");
-        if (current.Status != CharacterAppearanceVersionStatus.Approved)
-            throw new InvalidOperationException($"Only an approved wardrobe look can be superseded; '{id}' is {current.Status}.");
-
-        var next = new CharacterWardrobeLookVersion
-        {
-            CharacterProfileId = current.CharacterProfileId,
-            Version = await GetNextVersionAsync(connection, transaction, "CharacterWardrobeLookVersions", current.CharacterProfileId, cancellationToken),
-            Status = CharacterAppearanceVersionStatus.Draft,
-            DescriptorSnapshotJson = current.DescriptorSnapshotJson,
-            CoverageFactsJson = current.CoverageFactsJson,
-            SupersedesId = current.Id,
-            CreatedUtc = DateTime.UtcNow
-        };
-        await RetireVersionAsync(connection, transaction, "CharacterWardrobeLookVersions", current.Id, cancellationToken);
-        await InsertWardrobeLookAsync(connection, transaction, next, cancellationToken);
-        foreach (var binding in await ListWardrobeBindingsAsync(connection, transaction, current.Id, cancellationToken))
-        {
-            binding.Id = Guid.NewGuid().ToString("N");
-            binding.WardrobeLookVersionId = next.Id;
-            binding.CreatedUtc = DateTime.UtcNow;
-            await InsertWardrobeBindingAsync(connection, transaction, binding, cancellationToken);
-        }
-        await transaction.CommitAsync(cancellationToken);
-        return next;
-    }
-
-    public async Task DeleteWardrobeLookAsync(string id, CancellationToken cancellationToken = default)
-    {
-        Require(id, "Wardrobe look version id");
-        await using var connection = await OpenAsync(cancellationToken);
-        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
-        var look = await RequireWardrobeDraftAsync(connection, transaction, id.Trim(), cancellationToken);
-        await RestoreSupersededParentAsync(
-            connection, transaction, "CharacterWardrobeLookVersions", look.SupersedesId, cancellationToken);
-        await DeleteVersionAsync(
-            connection, transaction, "CharacterWardrobeAssetBindings", "WardrobeLookVersionId",
-            "CharacterWardrobeLookVersions", look.Id, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-    }
-
     private async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
     {
         var connection = new SqliteConnection(_connectionString);
@@ -361,55 +210,14 @@ public sealed class CharacterAppearanceVersionRepository : ICharacterAppearanceV
                 ON CharacterBodyAssetBindings (BodyProfileVersionId, Ordinal);
             CREATE INDEX IF NOT EXISTS IX_CharacterBodyAssetBindings_Asset
                 ON CharacterBodyAssetBindings (SceneAssetId);
-
-            CREATE TABLE IF NOT EXISTS CharacterWardrobeLookVersions (
-                Id TEXT PRIMARY KEY,
-                CharacterProfileId TEXT NOT NULL,
-                Version INTEGER NOT NULL CHECK (Version > 0),
-                Status TEXT NOT NULL,
-                DescriptorSnapshotJson TEXT NOT NULL,
-                CoverageFactsJson TEXT NOT NULL,
-                SupersedesId TEXT NULL,
-                CreatedUtc TEXT NOT NULL,
-                ApprovedUtc TEXT NULL,
-                UNIQUE (CharacterProfileId, Version),
-                FOREIGN KEY (SupersedesId) REFERENCES CharacterWardrobeLookVersions(Id) ON DELETE RESTRICT
-            );
-            CREATE INDEX IF NOT EXISTS IX_CharacterWardrobeLookVersions_Owner
-                ON CharacterWardrobeLookVersions (CharacterProfileId, Version DESC);
-
-            CREATE TABLE IF NOT EXISTS CharacterWardrobeAssetBindings (
-                Id TEXT PRIMARY KEY,
-                WardrobeLookVersionId TEXT NOT NULL,
-                SceneAssetId TEXT NOT NULL,
-                SemanticRole TEXT NOT NULL,
-                Ordinal INTEGER NOT NULL CHECK (Ordinal >= 0),
-                GarmentFactsJson TEXT NOT NULL,
-                ColorFactsJson TEXT NOT NULL,
-                BodyCoverageJson TEXT NOT NULL,
-                CreatedUtc TEXT NOT NULL,
-                UNIQUE (WardrobeLookVersionId, Ordinal),
-                UNIQUE (WardrobeLookVersionId, SemanticRole),
-                FOREIGN KEY (WardrobeLookVersionId) REFERENCES CharacterWardrobeLookVersions(Id) ON DELETE RESTRICT,
-                FOREIGN KEY (SceneAssetId) REFERENCES SceneAssets(Id) ON DELETE RESTRICT
-            );
-            CREATE INDEX IF NOT EXISTS IX_CharacterWardrobeAssetBindings_Version
-                ON CharacterWardrobeAssetBindings (WardrobeLookVersionId, Ordinal);
-            CREATE INDEX IF NOT EXISTS IX_CharacterWardrobeAssetBindings_Asset
-                ON CharacterWardrobeAssetBindings (SceneAssetId);
             """;
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private const string BodyProfileSelect = """
-        SELECT Id, CharacterProfileId, Version, Status, DescriptorSnapshotJson, SupersedesId, CreatedUtc, ApprovedUtc
-        FROM CharacterBodyProfileVersions
-        """;
-
-    private const string WardrobeLookSelect = """
-        SELECT Id, CharacterProfileId, Version, Status, DescriptorSnapshotJson, CoverageFactsJson, SupersedesId, CreatedUtc, ApprovedUtc
-        FROM CharacterWardrobeLookVersions
-        """;
+                    private const string BodyProfileSelect = """
+                        SELECT Id, CharacterProfileId, Version, Status, DescriptorSnapshotJson, SupersedesId, CreatedUtc, ApprovedUtc
+                        FROM CharacterBodyProfileVersions
+                        """;
 
     private static async Task<CharacterBodyProfileVersion?> GetBodyProfileAsync(
         SqliteConnection connection,
@@ -425,20 +233,6 @@ public sealed class CharacterAppearanceVersionRepository : ICharacterAppearanceV
         return await reader.ReadAsync(cancellationToken) ? ReadBodyProfile(reader) : null;
     }
 
-    private static async Task<CharacterWardrobeLookVersion?> GetWardrobeLookAsync(
-        SqliteConnection connection,
-        SqliteTransaction? transaction,
-        string id,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = $"{WardrobeLookSelect} WHERE Id = $id;";
-        command.Parameters.AddWithValue("$id", id);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken) ? ReadWardrobeLook(reader) : null;
-    }
-
     private static CharacterBodyProfileVersion ReadBodyProfile(SqliteDataReader reader) => new()
     {
         Id = reader.GetString(0),
@@ -451,34 +245,12 @@ public sealed class CharacterAppearanceVersionRepository : ICharacterAppearanceV
         ApprovedUtc = reader.IsDBNull(7) ? null : ParseUtc(reader.GetString(7), "body profile", reader.GetString(0))
     };
 
-    private static CharacterWardrobeLookVersion ReadWardrobeLook(SqliteDataReader reader) => new()
-    {
-        Id = reader.GetString(0),
-        CharacterProfileId = reader.GetString(1),
-        Version = reader.GetInt32(2),
-        Status = ParseEnum<CharacterAppearanceVersionStatus>(reader.GetString(3), "wardrobe look", reader.GetString(0)),
-        DescriptorSnapshotJson = reader.GetString(4),
-        CoverageFactsJson = reader.GetString(5),
-        SupersedesId = reader.IsDBNull(6) ? null : reader.GetString(6),
-        CreatedUtc = ParseUtc(reader.GetString(7), "wardrobe look", reader.GetString(0)),
-        ApprovedUtc = reader.IsDBNull(8) ? null : ParseUtc(reader.GetString(8), "wardrobe look", reader.GetString(0))
-    };
-
     private static async Task<IReadOnlyList<CharacterBodyProfileVersion>> ReadBodyProfilesAsync(
         SqliteCommand command, CancellationToken cancellationToken)
     {
         var results = new List<CharacterBodyProfileVersion>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken)) results.Add(ReadBodyProfile(reader));
-        return results;
-    }
-
-    private static async Task<IReadOnlyList<CharacterWardrobeLookVersion>> ReadWardrobeLooksAsync(
-        SqliteCommand command, CancellationToken cancellationToken)
-    {
-        var results = new List<CharacterWardrobeLookVersion>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken)) results.Add(ReadWardrobeLook(reader));
         return results;
     }
 
@@ -511,43 +283,9 @@ public sealed class CharacterAppearanceVersionRepository : ICharacterAppearanceV
                 AngleFactsJson = reader.GetString(6),
                 BodyCoverageJson = reader.GetString(7),
                 CreatedUtc = ParseUtc(reader.GetString(8), "body asset binding", reader.GetString(0))
-            });
-        }
-        return results;
-    }
-
-    private static async Task<IReadOnlyList<CharacterWardrobeAssetBinding>> ListWardrobeBindingsAsync(
-        SqliteConnection connection,
-        SqliteTransaction? transaction,
-        string versionId,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            SELECT Id, WardrobeLookVersionId, SceneAssetId, SemanticRole, Ordinal,
-                   GarmentFactsJson, ColorFactsJson, BodyCoverageJson, CreatedUtc
-            FROM CharacterWardrobeAssetBindings WHERE WardrobeLookVersionId = $id ORDER BY Ordinal;
-            """;
-        command.Parameters.AddWithValue("$id", versionId);
-        var results = new List<CharacterWardrobeAssetBinding>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            results.Add(new CharacterWardrobeAssetBinding
-            {
-                Id = reader.GetString(0),
-                WardrobeLookVersionId = reader.GetString(1),
-                SceneAssetId = reader.GetString(2),
-                SemanticRole = reader.GetString(3),
-                Ordinal = reader.GetInt32(4),
-                GarmentFactsJson = reader.GetString(5),
-                ColorFactsJson = reader.GetString(6),
-                BodyCoverageJson = reader.GetString(7),
-                CreatedUtc = ParseUtc(reader.GetString(8), "wardrobe asset binding", reader.GetString(0))
-            });
-        }
-        return results;
+                    });
+                }
+                return results;
     }
 
     private static async Task InsertBodyProfileAsync(
@@ -565,25 +303,6 @@ public sealed class CharacterAppearanceVersionRepository : ICharacterAppearanceV
             """;
         AddVersionParameters(command, version.Id, version.CharacterProfileId, version.Version, version.Status,
             version.DescriptorSnapshotJson, version.SupersedesId, version.CreatedUtc, version.ApprovedUtc);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    private static async Task InsertWardrobeLookAsync(
-        SqliteConnection connection,
-        SqliteTransaction? transaction,
-        CharacterWardrobeLookVersion version,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO CharacterWardrobeLookVersions
-                (Id, CharacterProfileId, Version, Status, DescriptorSnapshotJson, CoverageFactsJson, SupersedesId, CreatedUtc, ApprovedUtc)
-            VALUES ($id, $owner, $version, $status, $descriptor, $coverage, $supersedes, $createdUtc, $approvedUtc);
-            """;
-        AddVersionParameters(command, version.Id, version.CharacterProfileId, version.Version, version.Status,
-            version.DescriptorSnapshotJson, version.SupersedesId, version.CreatedUtc, version.ApprovedUtc);
-        command.Parameters.AddWithValue("$coverage", version.CoverageFactsJson.Trim());
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -630,28 +349,6 @@ public sealed class CharacterAppearanceVersionRepository : ICharacterAppearanceV
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task InsertWardrobeBindingAsync(
-        SqliteConnection connection,
-        SqliteTransaction? transaction,
-        CharacterWardrobeAssetBinding binding,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO CharacterWardrobeAssetBindings
-                (Id, WardrobeLookVersionId, SceneAssetId, SemanticRole, Ordinal,
-                 GarmentFactsJson, ColorFactsJson, BodyCoverageJson, CreatedUtc)
-            VALUES ($id, $versionId, $assetId, $role, $ordinal, $garment, $color, $coverage, $createdUtc);
-            """;
-        AddBindingParameters(command, binding.Id, binding.WardrobeLookVersionId, binding.SceneAssetId,
-            binding.SemanticRole, binding.Ordinal, binding.CreatedUtc);
-        command.Parameters.AddWithValue("$garment", binding.GarmentFactsJson.Trim());
-        command.Parameters.AddWithValue("$color", binding.ColorFactsJson.Trim());
-        command.Parameters.AddWithValue("$coverage", binding.BodyCoverageJson.Trim());
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
     private static void AddBindingParameters(
         SqliteCommand command,
         string id,
@@ -679,19 +376,6 @@ public sealed class CharacterAppearanceVersionRepository : ICharacterAppearanceV
             ?? throw new InvalidOperationException($"Body profile version '{id}' was not found.");
         if (version.Status != CharacterAppearanceVersionStatus.Draft)
             throw new InvalidOperationException($"Body profile version '{id}' is {version.Status}; only drafts can be modified.");
-        return version;
-    }
-
-    private static async Task<CharacterWardrobeLookVersion> RequireWardrobeDraftAsync(
-        SqliteConnection connection,
-        SqliteTransaction? transaction,
-        string id,
-        CancellationToken cancellationToken)
-    {
-        var version = await GetWardrobeLookAsync(connection, transaction, id.Trim(), cancellationToken)
-            ?? throw new InvalidOperationException($"Wardrobe look version '{id}' was not found.");
-        if (version.Status != CharacterAppearanceVersionStatus.Draft)
-            throw new InvalidOperationException($"Wardrobe look version '{id}' is {version.Status}; only drafts can be modified.");
         return version;
     }
 
@@ -834,14 +518,6 @@ public sealed class CharacterAppearanceVersionRepository : ICharacterAppearanceV
             version.DescriptorSnapshotJson, version.ApprovedUtc, "Body profile");
     }
 
-    private static void ValidateWardrobeLookDraft(CharacterWardrobeLookVersion version)
-    {
-        ArgumentNullException.ThrowIfNull(version);
-        ValidateVersion(version.Id, version.CharacterProfileId, version.Version, version.Status,
-            version.DescriptorSnapshotJson, version.ApprovedUtc, "Wardrobe look");
-        RequireJson(version.CoverageFactsJson, "Wardrobe coverage facts");
-    }
-
     private static void ValidateVersion(
         string id,
         string owner,
@@ -867,16 +543,6 @@ public sealed class CharacterAppearanceVersionRepository : ICharacterAppearanceV
         RequireJson(binding.CropFactsJson, "Body crop facts");
         RequireJson(binding.AngleFactsJson, "Body angle facts");
         RequireJson(binding.BodyCoverageJson, "Body coverage facts");
-    }
-
-    private static void ValidateWardrobeBinding(CharacterWardrobeAssetBinding binding)
-    {
-        ArgumentNullException.ThrowIfNull(binding);
-        ValidateBinding(binding.Id, binding.WardrobeLookVersionId, binding.SceneAssetId,
-            binding.SemanticRole, binding.Ordinal, "Wardrobe asset binding");
-        RequireJson(binding.GarmentFactsJson, "Wardrobe garment facts");
-        RequireJson(binding.ColorFactsJson, "Wardrobe color facts");
-        RequireJson(binding.BodyCoverageJson, "Wardrobe body coverage facts");
     }
 
     private static void ValidateBinding(

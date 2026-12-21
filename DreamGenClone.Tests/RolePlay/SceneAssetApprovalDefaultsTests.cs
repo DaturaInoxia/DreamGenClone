@@ -61,8 +61,9 @@ public sealed class SceneAssetApprovalDefaultsTests
     }
 
     /// <summary>
-    /// A scope is derived only from types that settle it. A location is approved as a location, and a prop is approved
-    /// as a production source — the one thing an approved prop image is here. A style or a playground container settles
+    /// A scope is derived only from types that settle it. A location is approved as a location, a prop as a production
+    /// source — the one thing an approved prop image is here — and a character-poses image as a production source too,
+    /// for the same reason: its one production use is as a render reference. A style or a playground container settles
     /// nothing, so the default is null and the operator is asked.
     /// </summary>
     [Theory]
@@ -71,6 +72,7 @@ public sealed class SceneAssetApprovalDefaultsTests
     [InlineData(SceneAssetType.CharacterFace, SceneAssetApprovedUseScope.CharacterIdentity)]
     [InlineData(SceneAssetType.CharacterBody, SceneAssetApprovedUseScope.CharacterBody)]
     [InlineData(SceneAssetType.Prop, SceneAssetApprovedUseScope.ProductionSource)]
+    [InlineData(SceneAssetType.CharacterPoses, SceneAssetApprovedUseScope.ProductionSource)]
     public void ASettledScopeIsDerived(SceneAssetType type, SceneAssetApprovedUseScope expected)
         => Assert.Equal(expected, SceneAssetApprovalDefaults.UseScopeFor(type));
 

@@ -1,0 +1,22 @@
+{
+  "id": "deck-coffee-pair",
+  "title": "Deck - two mugs",
+  "actors": "1M1F",
+  "closeup": false,
+  "userInput": "Deck - two mugs",
+  "expected": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them sitting on the deck steps with a mug each, shoulders almost touching. The setting is a wooden deck outside a trailer, with a railing and pines beyond. Both are wearing brightly colored casual clothes in red, blue and yellow with light jackets. Both are fully clothed. Medium shot at eye level, the deck and pines around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them sitting on the deck steps with a mug each, shoulders almost touching. The setting is a wooden deck outside a trailer, with a railing and pines beyond. Both are wearing brightly colored casual clothes in red, blue and yellow with light jackets. Both are fully clothed. Medium shot at eye level, the deck and pines around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them sitting on the deck steps with a mug each, shoulders almost touching. The setting is a wooden deck outside a trailer, with a railing and pines beyond. Both are wearing brightly colored casual clothes in red, blue and yellow with light jackets. Both are fully clothed. Medium shot at eye level, the deck and pines around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63028,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

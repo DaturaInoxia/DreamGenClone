@@ -54,9 +54,63 @@ public sealed class ImageTagCatalogTests
     }
 
     [Fact]
-    public void TagHelpers_OmitEveryValueThatWasNeverDeclared()
+    public void NormalizeSearch_MapsTheWordsAnOperatorTypesOntoTheStoredSpelling()
     {
-        // "Not declared" is not a tag: a search for stance:unknown would be a hit for a fact nobody stated.
+        // "laying" is what an operator types for a lying pose; the stored tag is the label's own word.
+        Assert.Equal("lying", ImageTagCatalog.NormalizeSearch("laying"));
+        Assert.Equal("lying", ImageTagCatalog.NormalizeSearch("  Laying  "));
+
+        // Every other word normalizes exactly as a tag's value does — the synonym map adds, never replaces.
+        Assert.Equal("kneeling", ImageTagCatalog.NormalizeSearch("kneeling"));
+        Assert.Equal("from-above", ImageTagCatalog.NormalizeSearch("from above"));
+        Assert.Equal(string.Empty, ImageTagCatalog.NormalizeSearch("   "));
+    }
+
+    [Fact]
+    public void SplitSearchTerms_SplitsOnSpacesAndCommas_AndNormalizesEachWord()
+    {
+        // The filter's own placeholder names its words comma-separated; spaces are what an operator actually types.
+        Assert.Equal(["kneeling", "left", "becky"], ImageTagCatalog.SplitSearchTerms("kneeling left becky"));
+        Assert.Equal(["kneeling", "left", "becky"], ImageTagCatalog.SplitSearchTerms("kneeling, left, becky"));
+
+        // Each word goes through the search synonyms on its own, so "laying left" lands on the stored spellings.
+        Assert.Equal(["lying", "left"], ImageTagCatalog.SplitSearchTerms("laying left"));
+
+        // Duplicates collapse, empties drop, and a blank box is no terms at all.
+        Assert.Equal(["kneeling"], ImageTagCatalog.SplitSearchTerms("kneeling  Kneeling, ,"));
+        Assert.Empty(ImageTagCatalog.SplitSearchTerms("   "));
+        Assert.Empty(ImageTagCatalog.SplitSearchTerms(null));
+    }
+
+    [Fact]
+    public void TagsMatch_AndEveryWord_SoASecondWordNarrowsAndNeverWidens()
+    {
+        var tags = new[] { "stance:kneeling", "direction:profile-left", "character:becky" };
+
+        // One word: the single-word rule, unchanged.
+        Assert.True(ImageTagCatalog.TagsMatch(tags, "kneeling"));
+        Assert.True(ImageTagCatalog.TagsMatch(tags, "left"));
+        Assert.False(ImageTagCatalog.TagsMatch(tags, "standing"));
+
+        // Several words: EVERY word must match at least one tag — "kneeling left" is the image that is both.
+        Assert.True(ImageTagCatalog.TagsMatch(tags, "kneeling left"));
+        Assert.True(ImageTagCatalog.TagsMatch(tags, "kneeling, left"));
+        Assert.False(ImageTagCatalog.TagsMatch(tags, "kneeling standing"));
+
+        // A word may match a DIFFERENT tag than another word; the AND is over the words, not within one tag.
+        Assert.True(ImageTagCatalog.TagsMatch(tags, "becky left"));
+
+        // The synonyms apply per word, so "laying left" finds the stored "lying" spelling.
+        Assert.True(ImageTagCatalog.TagsMatch(["stance:lying", "direction:profile-left"], "laying left"));
+
+        // A blank box is no filter at all.
+        Assert.True(ImageTagCatalog.TagsMatch(tags, "   "));
+        Assert.True(ImageTagCatalog.TagsMatch(tags, null));
+    }
+
+    [Fact]
+    public void TagHelpers_OmitEveryValueThatWasNeverDeclared()
+    {        // "Not declared" is not a tag: a search for stance:unknown would be a hit for a fact nobody stated.
         Assert.Null(ImageTagCatalog.StanceTag(PoseStance.Unknown));
         Assert.Null(ImageTagCatalog.DirectionTag(PoseFacingDirection.Unknown));
         Assert.Null(ImageTagCatalog.CameraTag(PoseCameraAngle.Unknown));
@@ -86,7 +140,7 @@ public sealed class ImageTagCatalogTests
     }
 
     [Fact]
-    public void FromPosePreset_TagsTheNameCategoryLibraryAndTheFourAxes()
+    public void FromPosePreset_TagsTheNameCategoryLibraryAndTheMetadataAxes()
     {
         var preset = new PosePreset
         {
@@ -97,7 +151,8 @@ public sealed class ImageTagCatalogTests
             Stance = PoseStance.AllFours,
             Direction = PoseFacingDirection.ThreeQuarterLeft,
             CameraAngle = PoseCameraAngle.FromAbove,
-            ContentRating = PoseContentRating.Nsfw
+            ContentRating = PoseContentRating.Nsfw,
+            FaceAngle = PoseFaceAngle.ProfileLeft
         };
 
         var tags = ImageTagCatalog.FromPosePreset(preset, "Imported packs").ToList();
@@ -110,7 +165,8 @@ public sealed class ImageTagCatalogTests
                 "stance:all-fours",
                 "direction:3-4-left",
                 "camera:from-above",
-                "rating:nsfw"
+                "rating:nsfw",
+                "face:profile-left"
             ],
             tags);
     }
@@ -122,7 +178,8 @@ public sealed class ImageTagCatalogTests
 
         var tags = ImageTagCatalog.FromPosePreset(preset).ToList();
 
-        // The name survives; nothing else is invented.
+        // The name survives; nothing else is invented. An undeclared face angle contributes nothing in particular:
+        // the render treats it as "the face follows the body", which the direction tag already states.
         Assert.Equal(["pose:untitled"], tags);
     }
 

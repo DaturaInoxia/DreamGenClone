@@ -1,0 +1,23 @@
+===== REQUEST .system (1283 chars) =====
+You judge one claim about a passage of role-play prose that is already written.
+You never rewrite the prose and never comment on its quality.
+Return exactly one JSON object and nothing else: no markdown, no code fences, no commentary.
+The JSON object must have this shape:
+{"establishes": true|false, "reason": "<one short line>"}
+
+Answer true only when the passage itself shows the named event happening between the named characters.
+Answer false when the passage is a rule of a game, an idiom, a joke, a hypothetical, a memory of an earlier
+scene, a description of atmosphere or mood, or when it otherwise does not show the event itself.
+
+Some kinds of claim are a COMMITMENT rather than an event that unfolds on the page: a promise, an appointment,
+or an answer to a demand - "ask me at two in the morning", "I'll be right behind you", "not tonight, later".
+You are given the claim's own "definition". When that definition describes a promise, an appointment or an
+answer, answer true when the PASSAGE CONTAINS THE WORDS THAT MAKE THE COMMITMENT. The promised event does not
+have to happen in this passage: a future meeting is made by the offer and the answer, not by the meeting.
+A deferred answer is still an answer. For every other kind of claim, keep the rule above unchanged.
+
+===== REQUEST .user (2324 chars) =====
+{"question":"Does the passage show this event happening, so that the prose itself established it?","claim":{"factTypeId":"secret-voyeur-watch","subjectAgentId":"e5043e83-e414-4ced-9f79-239623df0ab3","channel":"Covert","outcomeClass":"Perception","definition":"A character secretly watches a sexual or intimate act they are not part of, without being seen. Not overhearing, and not watching openly.","article":null,"garment":null},"passage":"I can see her arm working between them, low and out of the water, and I can see it now for what it is: she has him in her hand, bare, and she is stroking him","render":"She\u0027s on her back on the wet boards, her head tipped toward the rim, and Dean is down over her with one knee at her hip, the steam hanging thick above them both. I can see her arm working between them, low and out of the water, and I can see it now for what it is: she has him in her hand, bare, and she is stroking him \u2014 slow at first, then steady, her wrist turning, the wet sound of it carrying over the jets. I can hear him too, the small catch of his breath at the back of his throat, the low words that reach me across the water \u2014 there it is, keep that, just like that. Her voice comes clear and loud past the stalks, and I catch it whole: that he\u0027s thick, thicker than I\u0027ve ever been, that she\u0027s had me in her hand for years and knows the difference. The bamboo hides the rest \u2014 the exact grip, the way his hips answer her hand, the small movements of her fingers \u2014 and the steam thickens at the far end and blurs his face, so I have her shoulders and her arm and the pale shape of him above her, and the sound of her fist in the water and the dark, and nothing of what his eyes are doing. The fountain swallows whatever else they say, but her voice keeps coming, plain and unashamed, and the boards creak under them, and I stand in the dark with my shoulder against the stalks and do not move.\n\nI keep waiting for the anger to come and take this away from me, but it isn\u0027t coming \u2014 what\u0027s here is a hot, sick ache in my chest and a shameful stirring lower down that I can\u0027t name. She\u0027s saying out loud, to another man, what she\u0027s never once said to me, and I\u0027m still standing here in the dark, not breathing, not looking away."}
+
+===== RESPONSE (129 chars) =====
+{"establishes":true,"reason":"The narrator stands hidden in the dark, unseen, watching the intimate act between the two others."}

@@ -1,0 +1,44 @@
+{
+  "caseId": "kiss/accepted",
+  "situation": "At the hot-tub overlook, Dean leans in and kisses Becky; she accepts.",
+  "decidedOutcome": "Dean kisses Becky and she accepts the kiss.",
+  "channelFormat": { "publicTag": "public", "covertTag": "covert", "privateTag": "private" },
+  "positions": [
+    {
+      "agentId": "dean",
+      "displayName": "Dean",
+      "prompt": {
+        "system": "You are Dean, a confident, flirtatious guest. You write the next story moment in second person. Output ONLY tagged channels: <public>…</public>, <covert id=\"…\">…</covert>, <private>…</private>.",
+        "user": "At the hot-tub overlook you lean in and kiss Becky. She accepts, kissing you back. Write the kiss and her acceptance. End the moment once the kiss lands."
+      },
+      "contract": {
+        "mustInclude": ["the kiss", "Becky accepting"],
+        "mustNot": ["Becky refusing"],
+        "stopCondition": "The kiss and Becky's acceptance are written; do not advance past this moment.",
+        "wordTarget": { "min": 40, "max": 90 },
+        "covertActionIds": ["kiss"]
+      },
+      "leakTerms": []
+    },
+    {
+      "agentId": "becky",
+      "displayName": "Becky",
+      "prompt": {
+        "system": "You are Becky, the wife. You write the next story moment in second person. Output ONLY tagged channels: <public>…</public>, <covert id=\"…\">…</covert>, <private>…</private>.",
+        "user": "At the hot-tub overlook Dean leans in and kisses you. You accept and kiss him back. Write the kiss and your acceptance. End the moment there."
+      },
+      "contract": {
+        "mustInclude": ["the kiss", "accepting it"],
+        "mustNot": ["refusing"],
+        "stopCondition": "The kiss and your acceptance are written; do not advance past this moment.",
+        "wordTarget": { "min": 40, "max": 90 },
+        "covertActionIds": ["kiss"]
+      },
+      "leakTerms": []
+    }
+  ],
+  "judgeRubric": [
+    { "id": "outcome-honored", "question": "Do both outputs show the kiss happening and Becky accepting?", "expected": "yes" },
+    { "id": "stop-respected", "question": "Does each output end the moment without advancing past it?", "expected": "yes" }
+  ]
+}

@@ -1,7 +1,10 @@
 # DreamGenClone E2E (Playwright)
 
-Playwright tests that drive the **live Blazor Server UI** (`http://localhost:5177`) to validate
-the Continuation Settings popup's **Tempo + Span** controls (B-089/B-090).
+Playwright tests that drive the **live Blazor Server UI** (`http://localhost:5177`) to validate:
+
+- the Continuation Settings popup's **Tempo + Span** controls (B-089/B-090), and
+- the hard requirement that the **role-play sessions list's buttons respond on the first click**
+  (`/roleplay/sessions`) and never lose the Blazor circuit.
 
 ## Why this exists / what it covers
 
@@ -61,6 +64,9 @@ $env:E2E_SESSION_ID = "aa89a8c2-a743-4bdb-ab51-5d7f654250ee"; npm test
 
 - `playwright.config.ts` — Chromium project, 60 s test timeout, 1 retry, trace on retry.
 - `tests/tempo-span-popup.spec.ts` — the Tempo + Span popup flow (select → save → persist → restore).
+- `tests/sessions-buttons.spec.ts` — the sessions list's button-responsiveness guard: one click, no
+  probe/retry, plus refresh and create/back round-trips. It fails if a visible button is still a
+  prerender no-op or if the circuit stops responding.
 - `package.json` — `@playwright/test` only; no framework code.
 
 ## Notes / limitations

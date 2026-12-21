@@ -227,8 +227,8 @@ public sealed class CharacterIdentityBuildService : ICharacterIdentityBuildServi
     ///
     /// The approved image's own lineage is the evidence: walking <c>SourceImageId</c> back to the Front
     /// step's output yields the de-clothe, crop and enhance artifacts this image was built from. Each of the
-    /// three steps is then written as <c>Complete</c> — naming the artifact that operation contributed to
-    /// this chain — or as <c>Skipped</c>, meaning this image never went through it. The summary is stored on
+    /// three steps is then written as <c>Complete</c> â€” naming the artifact that operation contributed to
+    /// this chain â€” or as <c>Skipped</c>, meaning this image never went through it. The summary is stored on
     /// the image itself, and the build moves on to Angles.
     ///
     /// Nothing is inferred. An image whose origin cannot be read, or whose lineage never reaches the Front
@@ -241,6 +241,7 @@ public sealed class CharacterIdentityBuildService : ICharacterIdentityBuildServi
             throw new InvalidOperationException("An image id is required to approve a canonical front.");
 
         var (build, steps) = await LoadAsync(buildId, cancellationToken);
+        EnsureInProgress(build);
         var plan = await _plans.GetPlanAsync(build.TargetKind, cancellationToken);
         if (string.IsNullOrWhiteSpace(build.FrontContainerAssetId))
             throw new InvalidOperationException("This build has no front container yet.");
@@ -261,8 +262,37 @@ public sealed class CharacterIdentityBuildService : ICharacterIdentityBuildServi
         if (image.Status != SceneAssetStatus.Complete)
             throw new InvalidOperationException("The approved image is not complete yet.");
 
-        var chain = await ResolveLineageAsync(image, frontArtifactId, build.FrontContainerAssetId, cancellationToken);
-        var pipeline = DeriveFrontPipeline(frontArtifactId, chain);
+        // The candidate the Front step recorded may have been deleted (the operator tidies the container). Keeping the
+        // dead id makes "the front this build recorded" unreadable everywhere and puts every later path on a target
+        // that does not exist, so the approved image becomes the recorded front. This is the repair, not an
+        // inference: the operator is explicitly naming the anchor.
+        if (!string.Equals(frontArtifactId, image.Id, StringComparison.Ordinal)
+            && await _assets.GetImageAsync(frontArtifactId, cancellationToken) is null)
+        {
+            frontRow.InputArtifactId = null;
+            frontRow.OutputArtifactId = image.Id;
+            frontRow.UpdatedUtc = DateTime.UtcNow;
+            await _repository.UpsertStepAsync(frontRow, cancellationToken);
+            frontArtifactId = image.Id;
+            _logger.LogInformation(
+                "Recorded front was deleted; re-pointed the Front step at the approved image: BuildId={BuildId}, Front={FrontArtifactId}",
+                build.Id, frontArtifactId);
+        }
+
+        // Replacing an existing canonical front invalidates what was derived from it. Do this BEFORE the new
+        // pipeline is written: the three steps are re-derived below, and the angle views have no replacement.
+        if (!string.IsNullOrWhiteSpace(build.CanonicalFrontAssetId)
+            && !string.Equals(build.CanonicalFrontAssetId, image.Id, StringComparison.Ordinal))
+        {
+            await ResetDerivedAfterFrontAsync(build, steps, cancellationToken);
+        }
+
+        var lineage = await ResolveLineageAsync(image, frontArtifactId, build.FrontContainerAssetId, cancellationToken);
+        // An unverified descent contributes NO chain: a step is only recorded from a chain that reaches this build's
+        // Front artifact, so no step can be claimed from a fragment that starts somewhere else.
+        var pipeline = lineage.UnverifiedReason is null
+            ? DeriveFrontPipeline(frontArtifactId, lineage.Chain, null)
+            : DeriveFrontPipeline(frontArtifactId, [], lineage.UnverifiedReason);
 
         var now = DateTime.UtcNow;
         foreach (var pipelineStep in pipeline.Steps)
@@ -290,15 +320,91 @@ public sealed class CharacterIdentityBuildService : ICharacterIdentityBuildServi
         await _repository.UpsertBuildAsync(build, cancellationToken);
 
         _logger.LogInformation(
-            "Canonical front approved: BuildId={BuildId}, ImageId={ImageId}, DeClothe={DeClothe}, Crop={Crop}, Enhance={Enhance}, CurrentStep={Step}",
+            "Canonical front approved: BuildId={BuildId}, ImageId={ImageId}, DeClothe={DeClothe}, Crop={Crop}, Enhance={Enhance}, CurrentStep={Step}, LineageUnverified={Unverified}",
             build.Id,
             image.Id,
             pipeline.Steps[0].Outcome,
             pipeline.Steps[1].Outcome,
             pipeline.Steps[2].Outcome,
-            build.CurrentStep);
+            build.CurrentStep,
+            pipeline.LineageNote is not null);
 
         return build;
+    }
+
+    /// <summary>
+    /// Clears the canonical front and everything derived from it, so a different image can be chosen. The Front and
+    /// Validate steps are kept â€” they describe the candidate the build started from, not the canonical choice.
+    /// </summary>
+    public async Task<CharacterIdentityBuild> ClearCanonicalFrontAsync(
+        string buildId, CancellationToken cancellationToken = default)
+    {
+        var (build, steps) = await LoadAsync(buildId, cancellationToken);
+        EnsureInProgress(build);
+        var plan = await _plans.GetPlanAsync(build.TargetKind, cancellationToken);
+
+        // Idempotent: clearing an already-clear front is the state the caller asked for, not an error.
+        if (string.IsNullOrWhiteSpace(build.CanonicalFrontAssetId))
+        {
+            return build;
+        }
+
+        await ResetDerivedAfterFrontAsync(build, steps, cancellationToken);
+
+        build.CanonicalFrontAssetId = null;
+        build.CurrentStep = FirstIncomplete(plan, steps);
+        build.Status = CharacterIdentityBuildStatus.InProgress;
+        build.UpdatedUtc = DateTime.UtcNow;
+        await _repository.UpsertBuildAsync(build, cancellationToken);
+
+        _logger.LogInformation(
+            "Canonical front cleared: BuildId={BuildId}, CurrentStep={Step}", build.Id, build.CurrentStep);
+        return build;
+    }
+
+    /// <summary>
+    /// The steps that exist only because of the canonical front: the three pipeline steps derived from it, the angle
+    /// views built from it, and the two later gates. Front and Validate are deliberately absent â€” they describe the
+    /// candidate the build started from, which the canonical choice does not change.
+    /// </summary>
+    private static readonly CharacterIdentityBuildStep[] DerivedAfterFront =
+    [
+        CharacterIdentityBuildStep.GarmentRemoval,
+        CharacterIdentityBuildStep.Crop,
+        CharacterIdentityBuildStep.Enhance,
+        CharacterIdentityBuildStep.Angles,
+        CharacterIdentityBuildStep.ValidateView,
+        CharacterIdentityBuildStep.Promote
+    ];
+
+    /// <summary>
+    /// The steps and views that only exist because of the canonical front. They are returned to <c>NotStarted</c> with
+    /// their artifacts cleared and the build's angle records are deleted, so nothing downstream keeps naming an image
+    /// the build no longer stands on.
+    /// </summary>
+    private async Task ResetDerivedAfterFrontAsync(
+        CharacterIdentityBuild build,
+        IReadOnlyList<CharacterIdentityBuildStepRecord> steps,
+        CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        foreach (var step in DerivedAfterFront)
+        {
+            var row = steps.FirstOrDefault(candidate => candidate.Step == step);
+            if (row is null)
+            {
+                continue;
+            }
+
+            row.Status = CharacterIdentityBuildStepStatus.NotStarted;
+            row.InputArtifactId = null;
+            row.OutputArtifactId = null;
+            row.FailureReason = null;
+            row.UpdatedUtc = now;
+            await _repository.UpsertStepAsync(row, cancellationToken);
+        }
+
+        await _repository.DeleteAnglesAsync(build.Id, cancellationToken);
     }
 
     /// <summary>
@@ -306,19 +412,20 @@ public sealed class CharacterIdentityBuildService : ICharacterIdentityBuildServi
     /// provenance, the checksum of the exact file it was produced from; that checksum is resolved against the
     /// front container's images, so the chain survives a lost <c>SourceImageId</c> link. Where several images
     /// share that checksum (the same bytes can be produced twice), the image's own recorded
-    /// <c>SourceImageId</c> picks between them, and an unresolvable step is refused rather than guessed.
+    /// <c>SourceImageId</c> picks between them.
     ///
-    /// The result is oldest-first and excludes the Front artifact itself, so every member is an image an
-    /// operation produced.
+    /// A walk that cannot reach the Front artifact returns the part it did resolve plus the reason, rather than
+    /// throwing: the operator may choose ANY image of this build as the canonical front, and an edit whose source
+    /// has since been deleted left the picker as a dead end (report, 2026-11-11). The unresolved part is recorded
+    /// as unverified, never as work that happened.
     /// </summary>
-    private async Task<List<SceneAssetImage>> ResolveLineageAsync(
+    private async Task<FrontLineage> ResolveLineageAsync(
         SceneAssetImage image,
         string frontArtifactId,
         string frontContainerAssetId,
         CancellationToken cancellationToken)
     {
         var container = await _assets.ListImagesAsync(frontContainerAssetId, cancellationToken);
-        var byId = container.ToDictionary(candidate => candidate.Id, StringComparer.Ordinal);
         var bySha = container
             .Where(candidate => !string.IsNullOrWhiteSpace(candidate.Sha256))
             .GroupBy(candidate => candidate.Sha256, StringComparer.OrdinalIgnoreCase)
@@ -335,24 +442,47 @@ public sealed class CharacterIdentityBuildService : ICharacterIdentityBuildServi
             // step's output, which is a generated or uploaded candidate.
             if (current.Kind != SceneAssetKind.Edited)
             {
-                throw new InvalidOperationException(
-                    $"Image '{image.Id}' does not derive from the Front step's output '{frontArtifactId}', "
-                    + "so the pipeline steps it went through cannot be derived.");
+                chain.Reverse();
+                return FrontLineage.Unverified(
+                    chain,
+                    $"its line of descent starts at '{current.Id}', not at the Front step's output '{frontArtifactId}'");
             }
 
-            var operation = MediaEditProvenance.RequireOperation(current.SourceProvenanceJson, current.Id);
-            var source = ResolveSourceImage(bySha, current, operation.SourceImageSha256, frontContainerAssetId);
+            string sourceImageSha256;
+            try
+            {
+                sourceImageSha256 = MediaEditProvenance.RequireOperation(current.SourceProvenanceJson, current.Id).SourceImageSha256;
+            }
+            catch (InvalidOperationException ex)
+            {
+                chain.Reverse();
+                return FrontLineage.Unverified(chain, ex.Message);
+            }
+
+            SceneAssetImage source;
+            try
+            {
+                source = ResolveSourceImage(bySha, current, sourceImageSha256, frontContainerAssetId);
+            }
+            catch (InvalidOperationException ex)
+            {
+                chain.Reverse();
+                return FrontLineage.Unverified(chain, ex.Message);
+            }
+
             if (!visited.Add(source.Id))
             {
-                throw new InvalidOperationException(
-                    $"Image '{image.Id}' has a circular lineage at '{source.Id}'.");
+                chain.Reverse();
+                return FrontLineage.Unverified(
+                    chain, $"its line of descent is circular at '{source.Id}'");
             }
 
             current = source;
         }
 
         chain.Reverse();
-        return chain;    }
+        return new FrontLineage(chain, null);
+    }
 
     /// <summary>
     /// Resolves the image an operation consumed from its recorded checksum. Ambiguity is resolved by the
@@ -395,10 +525,10 @@ public sealed class CharacterIdentityBuildService : ICharacterIdentityBuildServi
     /// Turns a lineage into one outcome per pipeline step. Each step takes the artifact of its own operation
     /// that lies nearest the approved image (so a second crop supersedes the first), and a step whose
     /// operation is absent from the lineage is recorded as skipped. The step's input is the lineage member
-    /// just older than its artifact — or the Front artifact when its artifact is the oldest member.
+    /// just older than its artifact â€” or the Front artifact when its artifact is the oldest member.
     /// </summary>
     private static SceneAssetImagePipeline DeriveFrontPipeline(
-        string frontArtifactId, IReadOnlyList<SceneAssetImage> chain)
+        string frontArtifactId, IReadOnlyList<SceneAssetImage> chain, string? unverifiedReason)
     {
         var steps = new List<SceneAssetImagePipelineStep>(FrontPipelineOperations.Length);
         string? previousOutput = null;
@@ -421,7 +551,9 @@ public sealed class CharacterIdentityBuildService : ICharacterIdentityBuildServi
             previousOutput = artifactId;
         }
 
-        return new SceneAssetImagePipeline(frontArtifactId, steps, DateTime.UtcNow);
+        // No step is claimed for an unverified descent: the chain that would prove them was never resolved, so the
+        // record says so on the image itself instead of reading as three edits the operator chose to skip.
+        return new SceneAssetImagePipeline(frontArtifactId, steps, DateTime.UtcNow, unverifiedReason);
     }
 
     private static int LastIndexOfOperationKind(
@@ -494,4 +626,15 @@ public sealed class CharacterIdentityBuildService : ICharacterIdentityBuildServi
         => plan.Ordered.All(definition =>
             steps.FirstOrDefault(s => s.Step == definition.Step)?.Status is
                 CharacterIdentityBuildStepStatus.Complete or CharacterIdentityBuildStepStatus.Skipped);
+
+    /// <summary>
+    /// A line of descent from an approved image back to this build's Front artifact, oldest first — or the part of it
+    /// that could be read plus the reason it does not reach the artifact. The reason is what the image's pipeline
+    /// record carries; a chain without one is the only kind a pipeline step may be derived from.
+    /// </summary>
+    private sealed record FrontLineage(IReadOnlyList<SceneAssetImage> Chain, string? UnverifiedReason)
+    {
+        public static FrontLineage Unverified(IReadOnlyList<SceneAssetImage> chain, string reason)
+            => new(chain, reason);
+    }
 }

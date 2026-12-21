@@ -484,6 +484,111 @@ public sealed class ImageCompilerProfileRepository : IImageCompilerProfileReposi
         },
         new()
         {
+            // The ANIME line of the same author (HF Noctaluna/Noct-Q-Anime-Uncensored-Qwen-Image-2.1, Civitai
+            // model 2967534). Same architecture and same graph as the realism build above - stock Comfy-Org
+            // text encoder and VAE, core nodes only, ComfyUI 0.37+ - so only the DiT merge differs. It still
+            // needs its OWN row: resolution is keyed on the checkpoint, never on the family, so without a row
+            // that names this exact filename every compile and render of it is refused by name.
+            Id = "profile-qwen-image-2-1-noct-q-anime",
+            CheckpointIdentifier = "NoctQA_V1_int8_convrot.safetensors",
+            DisplayName = "Qwen-Image-2.1 Noct Q Anime V1 (Local ComfyUI)",
+            Family = SceneImageModelFamily.QwenImage21,
+            PromptDialect = SceneImagePromptDialect.NaturalLanguage,
+            // Carried from the base row for the same reason the realism build carries it: this is the same
+            // architecture and the same two prompt contracts (long-form when the prompt is the only carrier,
+            // anchored and therefore potentially short when reference plates are bound).
+            MinChars = 120,
+            MaxChars = 3400,
+            MaxTokens = 700,
+            // The opening is a MEASURED requirement of this checkpoint, not a style choice: the author's own
+            // instruction is "Start with 'An anime illustration of...' and describe the scene in full sentences.
+            // Without the word 'anime' you get a photo. No trigger word." The tag is declared here so the
+            // compiler is told the requirement exists - it is NOT yet enforced on the render path (the scene
+            // compiler is family-level and does not read a per-checkpoint opening), which is why it is marked
+            // PROVISIONAL below rather than presented as honoured.
+            RequiredComponentsJson = """["subject","action","setting","framing","lighting","anime-illustration-opening"]""",
+            ForbiddenTokensJson = """["story-name","relationship","ownership","negation","pov-character-in-frame","pony-tag"]""",
+            PoseInText = ImagePoseInText.Full,
+            // The card points at "the negative prompt from the workflow" - shipped INSIDE
+            // NoctQ_Anime_V1_workflow.json and never published as text. An empty negative is therefore the
+            // honest value here (inventing the workflow's string would be a fabricated citation), and cfg 3
+            // means the branch is live, so a researched negative would be worth capturing later. PROVISIONAL.
+            Negative = string.Empty,
+            NegativeSource = null,
+            SettingsEnvelopeJson = """{"steps":25,"cfg":3.0,"sampler":"euler","scheduler":"simple"}""",
+            ResearchSource =
+                "NoctQ Anime V1 model card (HF Noctaluna/Noct-Q-Anime-Uncensored-Qwen-Image-2.1, fetched 2026-11-15) "
+                + "and Civitai model 2967534. Card: \"25 steps, euler, simple, cfg 3 with the negative prompt from the "
+                + "workflow\"; text encoder qwen3vl_8b_int8_convrot.safetensors, VAE qwen_image_2.1_vae_bf16.safetensors; "
+                + "core nodes only, 8-12 GB cards, ComfyUI 0.37 or newer. Prompt shape: \"Start with 'An anime "
+                + "illustration of...' ... Without the word 'anime' you get a photo. No trigger word.\" The character "
+                + "budget and the token allowance are carried from the base row (same architecture, same dialect); the "
+                + "envelope is the author's. The anime opening is declared as a required component but is NOT enforced "
+                + "by the family-level scene compiler - PROVISIONAL for the compiler, verified for the envelope.",
+        },
+        new()
+        {
+            // ChatR Labs' release of 2026-11-06: a rank-128 "Omni" adapter merged into Qwen-Image-2.1 at strength
+            // 1.0 (step 90,000 of one training run) and then requantised. One adapter serves text-to-image AND
+            // natural-language editing, so this row covers both surfaces. The identifier is the real ComfyUI
+            // filename of the int8 ConvRot build - the quantised repo also ships FP8, NVFP4, BF16 and a GGUF
+            // ladder, and each of those is a DIFFERENT filename that needs its own row if it is ever downloaded.
+            Id = "profile-qwen-image-2-1-uncensored-omni",
+            CheckpointIdentifier = "qwen-image-2.1-step90000-INT8-ConvRot-comfy.safetensors",
+            DisplayName = "Qwen-Image-2.1 Uncensored Omni step90000 int8 (Local ComfyUI)",
+            Family = SceneImageModelFamily.QwenImage21,
+            PromptDialect = SceneImagePromptDialect.NaturalLanguage,
+            MinChars = 120,
+            MaxChars = 3400,
+            // A long-form budget needs a matching token allowance: 3400 characters is roughly 850 tokens, so 700 is
+            // the same allowance the base row carries and the same reason for it.
+            MaxTokens = 700,
+            // The card's own prompt advice is the long-form one: "Detailed prompts that describe composition,
+            // subject positioning, lighting, environment and visual style are recommended for more precise
+            // control." `visual-style` is declared as a component because this row's card names it explicitly and
+            // the base row's five components do not.
+            RequiredComponentsJson = """["subject","action","setting","framing","lighting","visual-style"]""",
+            ForbiddenTokensJson = """["story-name","relationship","ownership","negation","pov-character-in-frame","pony-tag"]""",
+            PoseInText = ImagePoseInText.Full,
+            // Empty, and that is an OPEN ITEM rather than a stated posture. The card asks for a SINGLE SPACE
+            // ("Negative prompt | A single space: \" \"") and warns that "an omitted or empty negative prompt
+            // disables true CFG even when true_cfg_scale is greater than 1" - a statement about their Diffusers
+            // pipeline, where true CFG is skipped outright; the ComfyUI node keeps a real (empty) conditioning
+            // tensor, so cfg 5.0 still runs. No researched negative TEXT exists for this build, and fabricating
+            // one is exactly what B-135 D10 forbids, so the value stays empty and the discrepancy is recorded.
+            Negative = string.Empty,
+            NegativeSource = null,
+            // The author's inference-grid starting values: 35 steps, true CFG 5.0, er_sde with the `simple`
+            // scheduler, ~1 MP output, KV cache on. cfg > 1 here is deliberate and is NOT the SDXL trap: this is
+            // a plain LoRA merge ("This is a regular LoRA merge; it does not provide few-step distillation"), not
+            // a cfg-1-distilled checkpoint like Krea-2 Turbo.
+            // 30 steps / cfg 3.0 / er_sde / beta - the plain row's reference envelope, NOT the author's published
+            // 35 / cfg 5.0 / er_sde / simple. Re-qualified 2026-11-16 by a same-seed A/B on this host: at cfg 5.0 the
+            // IDENTITY REFERENCES were discarded (different, younger, smoothed woman), and the negative prompt was
+            // not the cause (a single-space negative changed nothing). At cfg 3.0 the identity carried. What this
+            // app asks of the checkpoints is reference adherence, so the envelope follows that measurement.
+            SettingsEnvelopeJson = """{"steps":30,"cfg":3.0,"sampler":"er_sde","scheduler":"beta"}""",
+            ResearchSource =
+                "ChatR Labs' Qwen-Image-2.1-Uncensored-Omni-Quantized model card (chatrlabs on Hugging Face, fetched "
+                + "2026-11-15; release announced 2026-11-06). Card, quoted: rank-128 adapter merged at strength 1.0, step 90,000; "
+                + "\"Sampling steps | 35\"; \"True CFG scale | 5.0 (both text-to-image and editing)\"; \"er_sde with "
+                + "the simple scheduler (ComfyUI)\"; \"Negative prompt | A single space\"; \"768 x 1152 or 1024 x "
+                + "1024\". Companion artifacts are the base repo's: text encoder qwen3vl_8b_int8_convrot.safetensors, "
+                + "VAE qwen_image_2.1_vae_bf16.safetensors. The card's own benchmark is the reason this row exists: "
+                + "adult prompt adherence 85.1 -> 89.7 over base, general SFW prompts 79.8 -> 79.6, and anatomy "
+                + "70.3 -> 69.4 (i.e. it buys adherence, NOT anatomy). Two builder facts: the ComfyUI safetensors "
+                + "are the 265-tensor fused-MLP layout while the GGUF/BF16 files are the 297-tensor layout, and the "
+                + "BF16 path was verified on ComfyUI 0.39.0 with native TextEncodeQwenImage21 + QwenImage21Cache. "
+                + "Licence: Qwen Research License, non-commercial research use. Prompt-shape advice, not a dialect "
+                + "change: this row keeps the family's NaturalLanguage rules and its anchor-on-references contract. "
+                + "ENVELOPE DEVIATION (measured here 2026-11-16, same seed, the app's three reference plates): the "
+                + "card's 35 / cfg 5.0 / er_sde / simple DROPPED the identity references - a different, younger, "
+                + "smoothed woman - and a single-space negative did not change that, so the card's negative-prompt "
+                + "caveat was not the cause. At 30 / cfg 3.0 / er_sde / beta identity carried; 35 / cfg 3.0 / simple "
+                + "was better than 5.0 but behind it. The row therefore runs the plain row's reference envelope.",
+        },
+        new()
+        {
             Id = "profile-krea2-turbo",
             CheckpointIdentifier = "krea2_turbo_fp8_scaled.safetensors",
             DisplayName = "Krea 2 Turbo (local ComfyUI)",

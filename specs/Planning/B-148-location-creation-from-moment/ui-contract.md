@@ -46,6 +46,7 @@ Rules:
 │                                    others disabled with reason + link)     │
 ├───────────────────────────────────────────────────────────────────────────┤
 │ 3 · [ Search all image assets ]  [ Create location from this moment ]     │
+│     → chooser: use existing · add location · add sub-location             │
 │     [ Skip — text-only location ]                                         │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
@@ -94,9 +95,31 @@ Rules:
   candidate-batch link. A failed pick or bind states its reason in the modal footer / the Location
   stage instead of only in the log, and a successful bind reports in the stage — otherwise rebinding
   the image already bound is silent and the Bind button looks inert.)*
-- **Create location from this moment** calls `CreateAssetAsync` (name defaulted from the location
-  string, editable), stores the place-only seed (D4), then navigates to
-  `/locations/{asset.Id}?return=<this POV's url>`.
+- **Create location from this moment** opens a confirmation-first chooser; it **never creates a
+  container on the click**. The chooser offers the three answers the operator may need — **Use an
+  existing location**, **Add a location**, **Add a sub-location** — and only its footer button
+  writes. *(Amended 2026-11-07: the button used to create a container immediately and navigate, so
+  an operator who wanted an existing node — or a sub-location of one — had a duplicate to clean up
+  before they could begin.)*
+  - **Defaults are derived, not written.** A matched scenario location opens **Add a sub-location**
+    with the matched container as the parent and the spot suffix (when the moment carries one) as
+    the name; no match opens **Add a location** under the scenario's world container, named from the
+    scenario location or the moment's own place string. The name, parent and place description are
+    editable pre-fills, and an operator-typed name is never replaced by a later mode switch.
+  - **Use an existing location** lists the Asset Manager's location tree (name, kind, parent path,
+    searchable) and opens the chosen node at `/locations/{id}?return=<this POV's url>`. Nothing is
+    created: this moment's view is added to the place that already exists.
+  - **Add a location** creates a `Location` node; **Add a sub-location** creates a `SubSpace` node
+    under the chosen parent. Both use the operator's name and parent, store the place-only seed
+    (D4, editable) as the container's prompt, and then navigate to
+    `/locations/{asset.Id}?return=<this POV's url>`.
+  - A blank name, a blank parent or a blank description is refused with its own message — no silent
+    substitution and no automatic creation (D5). A previously mapped world container is required for
+    the *default* parent only; an existing node can be chosen when the mapping is missing, and the
+    reason the default is absent is shown in the form.
+  - The created node does **not** inherit the parent's `ScenarioLocationId`: only the scenario's own
+    location containers carry that mapping, so a production-created spot can never displace the
+    matched container in resolution.
 - **Skip — text-only location** is always available; it clears any bound backdrop for this POV —
   **and the image on this POV's link**, so a later enrichment does not restore what was just
   cleared — and leaves the composition's location as the picker's existing "Text only" option (D6).
@@ -105,6 +128,9 @@ Rules:
 
 - `LocationStudio` gains a **Back to production** link when `?return=` is present (the
   `ReviewDeck.BackUrl` / `BackLabel` pattern).
+- The handoff has two shapes and both return to the same POV stage: **Use an existing location**
+  opens the node that already exists (no write), and **Add a location / Add a sub-location** creates
+  the confirmed node first. *(Amended 2026-11-07.)*
 - The place-only seed is visible and editable in Location Studio; the operator uses the existing
   upload / generate / edit / name / approve tooling there — unchanged.
 - Returning re-opens Stage 0 with the new container's images; the newest approved image becomes the
@@ -145,6 +171,8 @@ Rules:
 | Search | "No locations yet — create one from this moment." | skeleton cards | error + `Retry` |
 | Search (no hits) | "No matches — create from this moment." | n/a | n/a |
 | Cards (unnamed/unapproved) | disabled + reason + "Finish in Location Studio" link | n/a | n/a |
+| Create chooser (existing) | "No location matches …" with the search still available | n/a | error names the failed read |
+| Create chooser (add) | name blank / parent blank → confirm disabled with that exact reason | spinner on the confirm button | error naming the exact reason; a container that was created before a later step failed says so with its id |
 | Create | n/a | spinner | error naming the exact reason, `Retry` |
 | Header backdrop | "Not set — text only" | n/a | bound reference unresolvable → explicit message |
 
@@ -154,6 +182,9 @@ Rules:
   handling; it is labelled "Location" for screen readers.
 - Cards are buttons whose accessible names include the image's operator name and container
   breadcrumb; disabled cards keep their reason readable.
+- The create chooser's mode buttons are `aria-pressed` toggles in one labelled group; the existing
+  node rows are buttons whose accessible name includes the node's name, kind and parent path; the
+  confirm button's disabled reason is readable in the footer. *(Added 2026-11-07.)*
 - The suggestion's `Use as backdrop` is a real button, never an auto-action; `Dismiss` returns focus
   to the suggestion card.
 - Bind and skip announce their result via a single stable status region (B-032 shared shell).

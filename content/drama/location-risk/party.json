@@ -1,0 +1,98 @@
+{
+  "scenarioId": "a3f6e87d-a6b0-4161-9888-efec7db35039",
+  "scenarioLabel": "The Party",
+  "note": "D-263 encounter risk for the wife + other man pair: 0 = completely explainable, 100 = unexplainable. Applied to the Asset Manager rows by 'drama-encounter-risk'.",
+  "rooms": [
+    {
+      "assetId": "a1b2c3d4e5f6478899aabbccddeeff01",
+      "dramaId": "living-room",
+      "label": "Living and Dining Room",
+      "encounterRisk": 5,
+      "riskNote": "the party is in this room; being here is what everyone is doing"
+    },
+    {
+      "assetId": "b2c3d4e5f6a7489900aabbccddeeff02",
+      "dramaId": "kitchen",
+      "label": "Kitchen",
+      "encounterRisk": 5,
+      "riskNote": "someone is always getting a drink"
+    },
+    {
+      "assetId": "7a1f3c9e5b2d4f6081a2b3c4d5e6f708",
+      "dramaId": "hallway",
+      "label": "Hallway",
+      "encounterRisk": 10,
+      "riskNote": "people pass through; standing still is the only oddity"
+    },
+    {
+      "assetId": "7f12b3288b4647619a40bb79f2f47906",
+      "dramaId": "game-room",
+      "label": "Game Room",
+      "encounterRisk": 10,
+      "riskNote": "a shared party room; the act is the risk, not the presence"
+    },
+    {
+      "assetId": "9ad981cc7450441ca0ca7ad39c6dfb08",
+      "dramaId": "garden",
+      "label": "Secluded Garden - Hot Tub Overlook",
+      "encounterRisk": 40,
+      "riskNote": "we were getting air; alone together at night is noticed but explainable"
+    },
+    {
+      "assetId": "c3d4e5f6a7b849aa11aabbccddeeff03",
+      "dramaId": "hot-tub",
+      "label": "Hot Tub Deck",
+      "encounterRisk": 35,
+      "riskNote": "we were in the tub; a shared amenity, but swimwear and steam"
+    },
+    {
+      "assetId": "0418de7f155a4544a9ac65bbbecdb14a",
+      "dramaId": "bunkies",
+      "label": "Bunkie's - Tiny Cabins on the Property",
+      "encounterRisk": 80,
+      "riskNote": "unassigned cabins away from the house; nobody has a reason to be in them"
+    },
+    {
+      "assetId": "d4e5f6a7b8c94abb22aabbccddeeff04",
+      "dramaId": "bunkie-one",
+      "label": "Bunkie One",
+      "encounterRisk": 80,
+      "riskNote": "unassigned cabins away from the house; nobody has a reason to be in them"
+    },
+    {
+      "assetId": "e5f6a7b8c9da4bcc33aabbccddeeff05",
+      "dramaId": "bunkie-two",
+      "label": "Bunkie Two",
+      "encounterRisk": 80,
+      "riskNote": "unassigned cabins away from the house; nobody has a reason to be in them"
+    },
+    {
+      "assetId": "f6a7b8c9daeb4cdd44aabbccddeeff06",
+      "dramaId": "bunkie-three",
+      "label": "Bunkie Three",
+      "encounterRisk": 80,
+      "riskNote": "unassigned cabins away from the house; nobody has a reason to be in them"
+    },
+    {
+      "assetId": "d80dd80e401c477a91dbfcab4f114c04",
+      "dramaId": "den",
+      "label": "The Den — Lower Floor",
+      "encounterRisk": 35,
+      "riskNote": "the den on the lower floor; the stairs give warning, but the party is loud above and a bang carries up through the floor"
+    },
+    {
+      "assetId": "930bde5e5c3b4674ae5ed60ba1c3e7a6",
+      "dramaId": "guest-room",
+      "label": "Guest Room",
+      "encounterRisk": 95,
+      "riskNote": "the spare room they are staying in; another man in there is the hardest thing to explain"
+    },
+    {
+      "assetId": "c4a9e2d7b1f64a8e9c3d5f7a1b2e4d6f",
+      "dramaId": "guest-room-two",
+      "label": "Guest Room - Across the Hall",
+      "encounterRisk": 90,
+      "riskNote": "another guest room across the landing from the couple's; the door is thin and the bed carries into the hall"
+    }
+  ]
+}

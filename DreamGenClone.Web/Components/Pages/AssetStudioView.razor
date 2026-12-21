@@ -9,6 +9,7 @@
 
 @inject ISceneAssetService AssetService
 @inject ILocationImageAnalysisQueue AnalysisQueue
+@inject IPoseLibraryService PoseLibrary
 @inject NavigationManager Navigation
 @inject ILogger<AssetStudioView> Logger
 
@@ -36,9 +37,11 @@
     {
         @* The container's own name, and its own end-of-life. Both live here rather than in the images list because
            they are facts about the container, not about any one image in it: a run container is named by whoever
-           starts the run and is deleted as a whole. *@
-        <div class="card mb-3">
-            <div class="card-header py-2"><span class="small fw-semibold">This container</span></div>
+           starts the run and is deleted as a whole. Every section on this page is COLLAPSED by default (operator
+           request 2026-11-17): the page opens as a list of section headers, and the operator opens the one they
+           came for — the same native details/summary pattern the other pages use. *@
+        <details class="card mb-3">
+            <summary class="card-header py-2 fw-semibold">This container</summary>
             <div class="card-body py-2">
                 <div class="row g-2 align-items-end">
                     <div class="col-sm-6 col-lg-4">
@@ -79,6 +82,45 @@
                     container and every image in it; a container that is in use (a LoRA dataset member, an approved
                     production asset, an identity pack) is refused by name instead.
                 </div>
+                @if (IsWardrobeAsset)
+                {
+                    @* B-196: the wardrobe item's RP prose and garment hints, authored here so an item can be written
+                       up from the Asset Manager without opening a character page. Same fields, same components, same
+                       narrow writer the character Wardrobe tab uses — no second editor. *@
+                    <hr class="my-2" />
+                    <div class="mb-1">
+                        <label class="form-label small mb-1" for="wardrobe-prose">RP prose — what the garment is, how it fits, when it is worn</label>
+                        <CommittedTextInput Multiline="true" id="wardrobe-prose" class="form-control form-control-sm" rows="3"
+                                  aria-label="RP prose for this garment"
+                                  placeholder="A light cotton sundress that clings when damp; her usual on hot days."
+                                  Live="@_wardrobeProseDraft"
+                                  LiveChanged="e => _wardrobeProseDraft = e ?? string.Empty" />
+                    </div>
+                    <div class="mb-2">
+                        <span class="form-label small mb-1 d-block">Garment hints</span>
+                        <div class="d-flex flex-wrap gap-1">
+                            @foreach (var hint in WardrobeGarmentHintCatalog.All)
+                            {
+                                var hintValue = hint.Hint;
+                                <button type="button" class="btn btn-sm py-0 @(_wardrobeHintsDraft.HasFlag(hintValue) ? "btn-success" : "btn-outline-secondary")"
+                                        title="@hint.Description" disabled="@_busy"
+                                        @onclick="() => ToggleWardrobeHint(hintValue)">
+                                    @hint.Label
+                                </button>
+                            }
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-sm btn-primary" type="button" disabled="@(_busy || !CanSaveWardrobeAuthoring)"
+                                @onclick="SaveWardrobeAuthoringAsync">
+                            Save garment details
+                        </button>
+                    </div>
+                    <div class="form-text">
+                        The prose is what the RP session quotes for this garment; the hints are what the stat-driven
+                        wardrobe lean matches on. Both are saved to the item itself, which stays a shared library entry.
+                    </div>
+                }
                 @if (!string.IsNullOrWhiteSpace(_containerMessage))
                 {
                     <div class="alert alert-secondary py-1 small mb-0 mt-2">@_containerMessage</div>
@@ -88,134 +130,102 @@
                     <div class="alert alert-warning py-1 small mb-0 mt-2">@_containerError</div>
                 }
             </div>
-        </div>
-        <div class="row g-3 mb-4">
-            <div class="col-xl-7">
-                <PromptAssetCreator AssetId="@_asset.Id" SubjectActor="SubjectActor()" ImagesChanged="LoadAsync" Draft="_draft"
-                                    RequestedLocationReference="_requestedLocationReference"
-                                    SeedUserInput="@(_asset.Type == SceneAssetType.Location ? _asset.Prompt : null)" />
+        </details>
+        <details class="card mb-4">
+            <summary class="card-header py-2 fw-semibold">Generate or upload images</summary>
+            <div class="card-body py-2">
+                <div class="row g-3">
+                    <div class="col-xl-7">
+                        <PromptAssetCreator AssetId="@_asset.Id" SubjectActor="SubjectActor()" ImagesChanged="LoadAsync" Draft="_draft"
+                                            RequestedLocationReference="_requestedLocationReference"
+                                            SeedUserInput="@(_asset.Type == SceneAssetType.Location ? _asset.Prompt : null)" />
+                    </div>
+                    <div class="col-xl-5">
+                        <AssetUploadCreator AssetId="@_asset.Id" ImagesChanged="LoadAsync" />
+                    </div>
+                </div>
             </div>
-            <div class="col-xl-5">
-                <AssetUploadCreator AssetId="@_asset.Id" ImagesChanged="LoadAsync" />
-            </div>
-        </div>
+        </details>
 
-        <div class="mb-4">
-            <AssetRunTray AssetId="@_asset.Id" />
-        </div>
-
-        <div class="d-flex justify-content-between align-items-center mb-2">
-            <h5 class="mb-0">Images</h5>
-            <div class="d-flex align-items-center gap-2">
-                @if (_images.Any(image => image.Status == SceneAssetStatus.Pending))
-                {
-                    <span class="small text-muted">Processing...</span>
-                }
-                @* Filtering narrows what is SHOWN; every card below is still the same card, and the counts come from the
-                   list itself so an empty view is never offered. *@
-                <ImageCardStatusFilter Options="FilterOptions"
-                                       Selected="_decisionFilter"
-                                       SelectedChanged="OnDecisionFilterChanged"
-                                       Total="_images.Count" />
+        <details class="mb-4">
+            <summary class="fw-semibold">Runs</summary>
+            <div class="mt-2">
+                <AssetRunTray AssetId="@_asset.Id" />
             </div>
-        </div>
+        </details>
+
+        <details class="mb-4">
+            <summary class="fw-semibold">Images (@_images.Count)</summary>
+            <div class="mt-2">
         @if (!string.IsNullOrWhiteSpace(_message))
         {
             <div class="alert alert-secondary py-1 small mb-2">@_message</div>
         }
-        @if (_images.Count == 0)
-        {
-            <div class="border rounded p-4 text-center text-muted">No images yet. Generate or upload the first one above.</div>
-        }
-        else
-        {
-            <div class="row g-3">
-                @foreach (var image in VisibleImages)
+        @* The ONE shared image list (B-197): the cards, the status + tag filters and the per-card actions live in
+           the component, so this page and the character Poses tab host the same list instead of two drifting
+           copies. The generator round-trip and the location analysis are this page's own and stay here. *@
+        <ImageCardList Images="_images" AssetId="@(_asset?.Id ?? string.Empty)" Busy="_busy"
+                       ShowName="true" EmptyText="No images yet. Generate or upload the first one above."
+                       MessageChanged="msg => _message = msg" ImagesChanged="LoadAsync"
+                       LoadIntoGeneratorRequested="LoadIntoGenerator"
+                       UseAsReferenceRequested="UseAsReference"
+                       CanUseAsReference="CanUseAsReference">
+            <BodyContent Context="image">
+                @if (IsLocationAsset)
                 {
-                    <div class="col-sm-6 col-xl-4 col-xxl-3">
-                        <ImageCard Model="CardModel(image)"
-                                   Busy="_busy"
-                                   ShowName="true"
-                                   NameChanged="name => RenameImageAsync(image, name)"
-                                   AcceptRequested="() => DecideImageAsync(image, SceneAssetCandidateDecision.Accepted)"
-                                   ShortlistRequested="() => DecideImageAsync(image, SceneAssetCandidateDecision.Shortlisted)"
-                                   RejectRequested="() => DecideImageAsync(image, SceneAssetCandidateDecision.Rejected)"
-                                   EditRequested="() => OpenEdit(image)"
-                                   ReviewRequested="() => OpenReview(image)"
-                                   DownloadRequested="() => OpenDownload(image)"
-                                   VideoRequested="() => OpenVideo(image)"
-                                   LoadIntoGeneratorRequested="() => LoadIntoGenerator(image)"
-                                   UseAsReferenceRequested="@(CanUseAsReference(image)
-                                       ? EventCallback.Factory.Create(this, () => UseAsReference(image))
-                                       : default(EventCallback))"
-                                   RevokeRequested="() => RevokeApprovalAsync(image)"
-                                   DeleteRequested="() => DeleteImageAsync(image)">
-                            <BodyContent>
-                                @if (image.Status == SceneAssetStatus.Complete)
-                                {
-                                    <div class="mt-2">
-                                        <ImageTags ImageId="image.Id" Target="ImageTagTarget.AssetLibrary"
-                                                   TagsJson="image.TagsJson" Editable="true" TagsChanged="LoadAsync" />
-                                    </div>
-                                }
-                                @if (IsLocationAsset)
-                                {
-                                    @* B-160: what a vision model found in this location image, and the action that
-                                       asks it to look. Shown for LOCATION containers only, because a location image is
-                                       the one whose contents the prompt has to place people against — a face or a
-                                       wardrobe reference is not a place. *@
-                                    <div class="mt-2 border rounded p-2">
-                                        <div class="d-flex justify-content-between align-items-center gap-2">
-                                            <strong class="small">Location contents</strong>
-                                            <button type="button" class="btn btn-sm btn-outline-primary"
-                                                    disabled="@_busy" @onclick="() => ReadLocationAsync(image)">
-                                                <i class="bi bi-eye me-1"></i>@(AnalysisFor(image) is null ? "Read this location" : "Read again")
-                                            </button>
-                                        </div>
-                                        @if (AnalysisFor(image) is { } analysis)
-                                        {
-                                            <div class="small mt-1">@analysis.Description</div>
-                                            @if (analysis.Anchors.Count > 0)
+                    @* B-160: what a vision model found in this location image, and the action that asks it to look.
+                       Shown for LOCATION containers only, because a location image is the one whose contents the
+                       prompt has to place people against — a face or a wardrobe reference is not a place. *@
+                    <div class="mt-2 border rounded p-2">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <strong class="small">Location contents</strong>
+                            <button type="button" class="btn btn-sm btn-outline-primary"
+                                    disabled="@_busy" @onclick="() => ReadLocationAsync(image)">
+                                <i class="bi bi-eye me-1"></i>@(AnalysisFor(image) is null ? "Read this location" : "Read again")
+                            </button>
+                        </div>
+                        @if (AnalysisFor(image) is { } analysis)
+                        {
+                            <div class="small mt-1">@analysis.Description</div>
+                            @if (analysis.Anchors.Count > 0)
+                            {
+                                <ul class="small mb-0 ps-3 mt-1">
+                                    @foreach (var anchor in analysis.Anchors)
+                                    {
+                                        <li>
+                                            <span class="fw-semibold">@anchor.Role</span>: @anchor.Name
+                                            @if (anchor.Horizontal is not null || anchor.Depth is not null)
                                             {
-                                                <ul class="small mb-0 ps-3 mt-1">
-                                                    @foreach (var anchor in analysis.Anchors)
-                                                    {
-                                                        <li>
-                                                            <span class="fw-semibold">@anchor.Role</span>: @anchor.Name
-                                                            @if (anchor.Horizontal is not null || anchor.Depth is not null)
-                                                            {
-                                                                <span class="text-muted">
-                                                                    (@string.Join(", ", new[] { anchor.Horizontal?.ToString(), anchor.Depth?.ToString() }.Where(part => part is not null)))
-                                                                </span>
-                                                            }
-                                                        </li>
-                                                    }
-                                                </ul>
+                                                <span class="text-muted">
+                                                    (@string.Join(", ", new[] { anchor.Horizontal?.ToString(), anchor.Depth?.ToString() }.Where(part => part is not null)))
+                                                </span>
                                             }
-                                            @if (!analysis.IsAbout(image.Sha256))
-                                            {
-                                                @* Staleness is stated, not hidden: the reading is about a picture
-                                                   this one has replaced, so nothing downstream may use it. *@
-                                                <div class="alert alert-warning py-1 small mt-2 mb-0">
-                                                    This reading is of an earlier version of this image. Read it again.
-                                                </div>
-                                            }
-                                        }
-                                        else
-                                        {
-                                            <div class="form-text mt-1">
-                                                Read this image to learn what is in it — then the prompt can place people
-                                                on the right structure (a deck, a doorway, the line).
-                                            </div>
-                                        }
-                                    </div>
-                                }
-                            </BodyContent>
-                        </ImageCard>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            @if (!analysis.IsAbout(image.Sha256))
+                            {
+                                @* Staleness is stated, not hidden: the reading is about a picture this one has
+                                   replaced, so nothing downstream may use it. *@
+                                <div class="alert alert-warning py-1 small mt-2 mb-0">
+                                    This reading is of an earlier version of this image. Read it again.
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <div class="form-text mt-1">
+                                Read this image to learn what is in it — then the prompt can place people on the
+                                right structure (a deck, a doorway, the line).
+                            </div>
+                        }
                     </div>
                 }
+            </BodyContent>
+        </ImageCardList>
             </div>
-        }
+        </details>
     }
 </div>
 
@@ -238,20 +248,6 @@
     private List<SceneAssetImage> _images = [];
     private bool _busy;
     private string? _message;
-    private string? _decisionFilter;
-
-    /// <summary>
-    /// The cards the filter offers, and the images the filter leaves visible. Both are derived from <see cref="_images"/>
-    /// through the ONE card model, so what the operator filters on is exactly what the card shows.
-    /// </summary>
-    private IReadOnlyList<SceneImageCardModel> CardModels => _images.Select(CardModel).ToList();
-
-    private IReadOnlyList<ImageCardFilterOption> FilterOptions => ImageCardStatus.Build(CardModels);
-
-    private IEnumerable<SceneAssetImage> VisibleImages =>
-        _images.Where(image => ImageCardStatus.Matches(CardModel(image), _decisionFilter));
-
-    private void OnDecisionFilterChanged(string? key) => _decisionFilter = key;
 
     /// <summary>The name being typed. A DRAFT, not the stored name: nothing is written until Save, so a half-typed name
     /// never reaches the row that a run report or a container link is already showing.</summary>
@@ -268,6 +264,55 @@
 
     /// <summary>Which asset the name box was seeded from, so a reload of the SAME asset leaves it alone.</summary>
     private string? _nameDraftAssetId;
+
+    /// <summary>The wardrobe prose being typed. A DRAFT, seeded once per asset like the name box, so a poll-driven
+    /// reload never deletes a half-typed sentence (B-196).</summary>
+    private string _wardrobeProseDraft = string.Empty;
+
+    /// <summary>The garment-hint mask being edited, seeded once per asset like the prose draft.</summary>
+    private WardrobeGarmentHint _wardrobeHintsDraft = WardrobeGarmentHint.None;
+
+    /// <summary>Which asset the wardrobe drafts were seeded from.</summary>
+    private string? _wardrobeDraftAssetId;
+
+    private bool IsWardrobeAsset => _asset?.Type == SceneAssetType.Wardrobe;
+
+    /// <summary>Save is offered only when the prose or the hints differ from the stored ones, so a no-op write cannot be queued.</summary>
+    private bool CanSaveWardrobeAuthoring => _asset is not null
+        && (!string.Equals(_wardrobeProseDraft.Trim(), _asset.NarrativeDescription?.Trim() ?? string.Empty, StringComparison.Ordinal)
+            || _wardrobeHintsDraft != (_asset.WardrobeHints ?? WardrobeGarmentHint.None));
+
+    private void ToggleWardrobeHint(WardrobeGarmentHint hint) =>
+        _wardrobeHintsDraft = _wardrobeHintsDraft.HasFlag(hint) ? _wardrobeHintsDraft & ~hint : _wardrobeHintsDraft | hint;
+
+    private async Task SaveWardrobeAuthoringAsync()
+    {
+        if (_asset is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _containerError = null;
+        _containerMessage = null;
+        try
+        {
+            var saved = await AssetService.SetWardrobeAuthoringAsync(
+                _asset.Id,
+                string.IsNullOrWhiteSpace(_wardrobeProseDraft) ? null : _wardrobeProseDraft,
+                _wardrobeHintsDraft == WardrobeGarmentHint.None ? null : _wardrobeHintsDraft);
+            _containerMessage = $"Saved the garment details for '{saved.Name}'.";
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            _containerError = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
 
     /// <summary>Save is offered only for a name that differs from the stored one, so a no-op write cannot be queued.</summary>
     private bool CanRename => _asset is not null
@@ -370,26 +415,47 @@
 
     /// <summary>
     /// The card's "use as reference": load everything that made this image into the generator AND bind the image itself
-    /// as the step's Location reference, so the next render is anchored to it.
+    /// as the step's reference, so the next render is anchored to it.
     ///
     /// <para>
     /// Both halves go through the page's existing load and the composer's own plan — the draft is the SAME load the
     /// "load the prompt and model" command performs, and the reference is a request the step applies, not a binding this
-    /// page authors.
+    /// page authors. The one difference: the reload DROPS the recipe's own reference for the slot the command fills, so
+    /// the selected image always wins that slot instead of fighting the reference the image was created with.
     /// </para>
     /// </summary>
     private void UseAsReference(SceneAssetImage image)
     {
-        LoadIntoGenerator(image);
+        var draft = DreamGenClone.Web.Application.RolePlay.ImageStep.ImageGenerationDraft.FromImage(image);
+        _draft = ReferenceTargetSlot is { } target
+            ? draft.WithoutSlotReferences(target)
+            : draft;
+        _autoLoadedImageId = image.Id;
         _requestedLocationReference = DreamGenClone.Web.Application.RolePlay.ImageStep.SceneImageLocationReferenceRequest
             .ForApprovedAssetImage(
                 image.AssetId,
                 image.Id,
                 image.ProductionVersion!.Value,
                 image.Sha256!,
-                image.DisplayName);
-        _message = $"Loaded image {image.Id[..Math.Min(8, image.Id.Length)]}… and added it as the Location reference.";
+                image.DisplayName,
+                targetSlotKind: ReferenceTargetSlot);
+        _message = $"Loaded image {image.Id[..Math.Min(8, image.Id.Length)]}… and added it as the {ReferenceTargetSlot?.ToString() ?? "Location"} reference.";
     }
+
+    /// <summary>
+    /// The slot this container's images belong in when the card's "use as reference" binds one: a place goes to the
+    /// Location slot, a garment to the Wardrobe slot, and a character-owned image — a pose render above all — to the
+    /// BODY slot, where it stands beside the pack builds as an image body reference (operator request 2026-11-17).
+    /// Null leaves the step's own order to decide, for the container types this page hosts that have no natural slot.
+    /// </summary>
+    private DreamGenClone.Domain.RolePlay.ImageStepSlotKind? ReferenceTargetSlot => _asset?.Type switch
+    {
+        SceneAssetType.Location => DreamGenClone.Domain.RolePlay.ImageStepSlotKind.Location,
+        SceneAssetType.Wardrobe => DreamGenClone.Domain.RolePlay.ImageStepSlotKind.Wardrobe,
+        SceneAssetType.Character or SceneAssetType.CharacterPoses or SceneAssetType.CharacterFace or SceneAssetType.CharacterBody
+            => DreamGenClone.Domain.RolePlay.ImageStepSlotKind.Body,
+        _ => null
+    };
 
     /// <summary>
     /// The image a card asked to bind as the generator's Location reference. Held as a REQUEST rather than a binding:
@@ -437,174 +503,6 @@
     /// actually recorded.
     /// </para>
     /// </summary>
-    private async Task RenameImageAsync(SceneAssetImage image, string? name)
-    {
-        _busy = true;
-        _message = null;
-        try
-        {
-            var named = await AssetService.SetImageDisplayNameAsync(image.Id, name ?? string.Empty);
-            _message = $"This image is named '{named.DisplayName}'.";
-            await LoadAsync();
-        }
-        catch (Exception ex)
-        {
-            _message = ex.Message;
-            await LoadAsync();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task DeleteImageAsync(SceneAssetImage image)
-    {
-        _busy = true;
-        _message = null;
-        try
-        {
-            await AssetService.DeleteImageAsync(image.Id);
-            _message = $"Deleted image {image.Id[..Math.Min(8, image.Id.Length)]}…";
-            await LoadAsync();
-        }
-        catch (Exception ex)
-        {
-            _message = ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    /// <summary>Records the review deck's decision (accept / shortlist / reject) against this image.</summary>
-    private async Task DecideImageAsync(SceneAssetImage image, SceneAssetCandidateDecision decision)
-    {
-        _busy = true;
-        _message = null;
-        try
-        {
-            await AssetService.SetImageCandidateDecisionAsync(image.Id, decision, null);
-            _message = $"Set {image.Id[..Math.Min(8, image.Id.Length)]}… to {decision}.";
-            await LoadAsync();
-        }
-        catch (Exception ex)
-        {
-            _message = ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private string? EditImageUrl(SceneAssetImage image)
-        => $"/assets/{_asset!.Id}/images/{image.Id}/edit?return=/asset-studio/{_asset.Id}";
-
-    private string? ReviewImageUrl(SceneAssetImage image)
-        => $"/assets/{_asset!.Id}/images/{image.Id}/review";
-
-    private string? DownloadImageUrl(SceneAssetImage image)
-        => $"/asset-studio/images/{image.Id}/download";
-
-    private string? VideoImageUrl(SceneAssetImage image)
-        => $"/roleplay/video-studio/asset/{image.Id}";
-
-    private SceneImageCardModel CardModel(SceneAssetImage image) => new()
-    {
-        Id = image.Id,
-        FileRelativePath = image.FileRelativePath,
-        StatusText = image.Status.ToString(),
-        StatusBadgeClass = image.Status switch
-        {
-            SceneAssetStatus.Complete => "text-bg-success",
-            SceneAssetStatus.Failed => "text-bg-danger",
-            _ => "text-bg-secondary"
-        },
-        IsComplete = image.Status == SceneAssetStatus.Complete,
-        ErrorMessage = image.ErrorMessage,
-        Subtitle = $"{image.Kind} · {image.CreatedUtc.ToLocalTime():g}",
-        DecisionBadgeText = image.CandidateDecision is null ? null : $"picked: {image.CandidateDecision}",
-        DecisionBadgeTitle = "This attempt was the batch's pick. It is NOT approved for production, so it cannot be used as a reference until it is approved on the review page.",
-        ApprovalBadgeText = image.ProductionApprovalStatus?.ToString(),
-        GateResults = ImageGateResults.Read(image.GateResultsJson),
-        CandidateBatchId = image.CandidateBatchId,
-        DisplayName = image.DisplayName,
-        IsProductionApproved = image.ProductionApprovalStatus == SceneAssetProductionApprovalStatus.Approved,
-        DecisionKey = DecideKey(image),
-        DecisionLabel = DecideLabel(image)
-    };
-
-    /// <summary>
-    /// The one decision this image is filed under, in the filter's shared vocabulary. Production approval wins over the
-    /// candidate verdict: an image approved for production is "Approved" whatever the batch picked, because that is the
-    /// state an operator is looking for when they filter.
-    /// </summary>
-    private static string? DecideKey(SceneAssetImage image) => image.Status switch
-    {
-        SceneAssetStatus.Pending => ImageCardStatus.Pending,
-        SceneAssetStatus.Failed => ImageCardStatus.Failed,
-        _ when image.ProductionApprovalStatus == SceneAssetProductionApprovalStatus.Approved => ImageCardStatus.Approved,
-        _ => image.CandidateDecision switch
-        {
-            SceneAssetCandidateDecision.Accepted => ImageCardStatus.Accepted,
-            SceneAssetCandidateDecision.Shortlisted => ImageCardStatus.Shortlisted,
-            SceneAssetCandidateDecision.Rejected => ImageCardStatus.Rejected,
-            SceneAssetCandidateDecision.Revoked => ImageCardStatus.Revoked,
-            _ => ImageCardStatus.Undecided
-        }
-    };
-
-    private static string? DecideLabel(SceneAssetImage image)
-        => DecideKey(image) == ImageCardStatus.Approved ? "Approved" : null;
-
-    private void OpenEdit(SceneAssetImage image) => NavigateTo(EditImageUrl(image));
-
-    private void OpenReview(SceneAssetImage image) => NavigateTo(ReviewImageUrl(image));
-
-    private void OpenDownload(SceneAssetImage image) => NavigateTo(DownloadImageUrl(image));
-
-    private void OpenVideo(SceneAssetImage image) => NavigateTo(VideoImageUrl(image));
-
-    private void NavigateTo(string? url)
-    {
-        if (!string.IsNullOrWhiteSpace(url))
-            Navigation.NavigateTo(url);
-    }
-
-    /// <summary>
-    /// Takes an approved image back out of production.
-    ///
-    /// <para>
-    /// This is the step the delete's refusal tells the operator to take, so it has to exist somewhere they can reach:
-    /// while the image is approved the pickers offer it as a reference and <c>DeleteImageAsync</c> refuses. Nothing is
-    /// destroyed here — the approval is what is withdrawn, and it can be given again from the review page.
-    /// </para>
-    /// </summary>
-    private async Task RevokeApprovalAsync(SceneAssetImage image)
-    {
-        _busy = true;
-        _message = null;
-        try
-        {
-            var revoked = await AssetService.RevokeImageApprovalAsync(image.Id);
-            var label = revoked.DisplayName is { Length: > 0 } name
-                ? name
-                : revoked.Id[..Math.Min(8, revoked.Id.Length)];
-            _message = $"Took '{label}' out of production. It is no longer offered as a reference, so it can be deleted now.";
-            await LoadAsync();
-        }
-        catch (Exception ex)
-        {
-            _message = ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
     private System.Threading.Timer? _timer;
     private readonly object _timerLock = new();
 
@@ -688,6 +586,14 @@
         {
             _nameDraftAssetId = AssetId;
             _nameDraft = _asset?.Name ?? string.Empty;
+        }
+
+        // Same rule for the wardrobe drafts (B-196): seeded once per asset, never on a poll-driven reload.
+        if (!string.Equals(_wardrobeDraftAssetId, AssetId, StringComparison.Ordinal))
+        {
+            _wardrobeDraftAssetId = AssetId;
+            _wardrobeProseDraft = _asset?.NarrativeDescription ?? string.Empty;
+            _wardrobeHintsDraft = _asset?.WardrobeHints ?? WardrobeGarmentHint.None;
         }
 
         StateHasChanged();

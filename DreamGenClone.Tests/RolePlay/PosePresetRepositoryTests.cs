@@ -195,6 +195,32 @@ public sealed class PosePresetRepositoryTests
     }
 
     [Fact]
+    public async Task Search_ByApproval_FiltersToTheRequestedState()
+    {
+        var (repo, dbPath) = CreateRepo();
+        try
+        {
+            await repo.UpsertAsync(new PosePreset { Name = "cleared", Category = "standing", KeypointsJson = "[]", ApprovedForUse = true });
+            await repo.UpsertAsync(new PosePreset { Name = "unmarked", Category = "standing", KeypointsJson = "[]" });
+
+            var approved = await repo.SearchAsync(null, null, null, approvedForUse: true);
+            Assert.Single(approved);
+            Assert.Equal("cleared", approved[0].Name);
+
+            var unapproved = await repo.SearchAsync(null, null, null, approvedForUse: false);
+            Assert.Single(unapproved);
+            Assert.Equal("unmarked", unapproved[0].Name);
+
+            // Null is "do not filter", never a default: both states come back.
+            Assert.Equal(2, (await repo.SearchAsync(null, null, null, approvedForUse: null)).Count);
+        }
+        finally
+        {
+            Cleanup(dbPath);
+        }
+    }
+
+    [Fact]
     public async Task EnsureSchema_UpgradesADatabaseThatPredatesTheLibraryModel()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"pose-presets-legacy-{Guid.NewGuid():N}.db");
@@ -232,6 +258,97 @@ public sealed class PosePresetRepositoryTests
             Assert.Equal("Legacy pose", legacy.Name);
             Assert.Equal(string.Empty, legacy.LibraryId);
             Assert.Equal(string.Empty, legacy.Keywords);
+            Assert.False(legacy.ApprovedForUse);
+        }
+        finally
+        {
+            Cleanup(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Upsert_CarriesApprovedForUse()
+    {
+        var (repo, dbPath) = CreateRepo();
+        try
+        {
+            var preset = new PosePreset { Name = "Standing A", Category = "standing", KeypointsJson = "[]", ApprovedForUse = true };
+            await repo.UpsertAsync(preset);
+
+            Assert.True((await repo.GetAsync(preset.Id))!.ApprovedForUse);
+
+            preset.ApprovedForUse = false;
+            await repo.UpsertAsync(preset);
+
+            Assert.False((await repo.GetAsync(preset.Id))!.ApprovedForUse);
+        }
+        finally
+        {
+            Cleanup(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task FaceAngle_RoundTripsThroughUpsertAndTheMetadataUpdate()
+    {
+        var (repo, dbPath) = CreateRepo();
+        try
+        {
+            var preset = new PosePreset
+            {
+                Name = "Standing A",
+                Category = "standing",
+                KeypointsJson = "[]",
+                Direction = PoseFacingDirection.Front,
+                FaceAngle = PoseFaceAngle.ThreeQuarterLeft
+            };
+            await repo.UpsertAsync(preset);
+
+            Assert.Equal(PoseFaceAngle.ThreeQuarterLeft, (await repo.GetAsync(preset.Id))!.FaceAngle);
+
+            // The metadata-only update writes it too — it is a metadata column, and the backfill and the editor
+            // both write through that path.
+            preset.FaceAngle = PoseFaceAngle.ProfileRight;
+            await repo.UpdateMetadataAsync(preset);
+
+            Assert.Equal(PoseFaceAngle.ProfileRight, (await repo.GetAsync(preset.Id))!.FaceAngle);
+        }
+        finally
+        {
+            Cleanup(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateCuration_WritesKeywordsAndApproval_AndNothingElse()
+    {
+        var (repo, dbPath) = CreateRepo();
+        try
+        {
+            var preset = new PosePreset
+            {
+                Name = "Standing A",
+                Category = "standing",
+                Keywords = "upright neutral",
+                KeypointsJson = "[]",
+                KnownGood = true
+            };
+            await repo.UpsertAsync(preset);
+
+            // The caller's copy carries changes the curation write must NOT make: its scope is the operator's own
+            // labelling, so the pose itself and the measurement flag are left exactly as stored.
+            preset.Keywords = "upright neutral favourite";
+            preset.ApprovedForUse = true;
+            preset.Name = "SHOULD NOT CHANGE";
+            preset.KnownGood = false;
+            await repo.UpdateCurationAsync(preset);
+
+            var loaded = await repo.GetAsync(preset.Id);
+            Assert.NotNull(loaded);
+            Assert.Equal("upright neutral favourite", loaded!.Keywords);
+            Assert.True(loaded.ApprovedForUse);
+            Assert.Equal("Standing A", loaded.Name);
+            Assert.True(loaded.KnownGood);
         }
         finally
         {

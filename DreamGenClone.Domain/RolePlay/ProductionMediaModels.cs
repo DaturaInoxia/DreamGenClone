@@ -202,7 +202,6 @@ public sealed class OrderedMediaReferenceBinding
     public string SceneAssetSha256 { get; set; } = string.Empty;
     public string? IdentityVersionId { get; set; }
     public string? BodyProfileVersionId { get; set; }
-    public string? WardrobeLookVersionId { get; set; }
     public string? RegionAssetId { get; set; }
     public string BindingSnapshotJson { get; set; } = string.Empty;
     public DateTime CreatedUtc { get; set; }

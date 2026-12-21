@@ -1,0 +1,22 @@
+{
+  "id": "firepit-log-alone",
+  "title": "Fire pit - feeding the fire",
+  "actors": "1M",
+  "closeup": false,
+  "userInput": "Fire pit - feeding the fire",
+  "expected": "Vivid color photograph of one adult man bending to place a split log on the fire, one hand braced on his knee. The setting is a stone fire ring with logs, pines and the trailers beyond. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level, the fire ring and pines around him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man bending to place a split log on the fire, one hand braced on his knee. The setting is a stone fire ring with logs, pines and the trailers beyond. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level, the fire ring and pines around him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man bending to place a split log on the fire, one hand braced on his knee. The setting is a stone fire ring with logs, pines and the trailers beyond. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level, the fire ring and pines around him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63016,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

@@ -32,15 +32,18 @@ public sealed class ReferenceBindingPromptRemovalTests
     };
 
     /// <summary>
-    /// A bound location removes the room's prose AND its lighting. Lighting is the one that was measured: the
-    /// pre-processor is REQUIRED to give lighting its own sentence, so before this a bound location image was always
-    /// fighting a prompt that had already decided the light (reported live 2026-10-03 — brief lighting
-    /// "Thinning blue light from the last of the day; dim inside the shed." transcribed verbatim into the prompt, and
-    /// the render landed at mean brightness 43.5 against its reference's 72.0 without reproducing the room).
+    /// A bound location removes the room's objects and the frame rationale — and nothing else.
     ///
     /// <para>
-    /// TIME OF DAY and MOOD are deliberately NOT removed: time of day is a narrative anchor ("the last of the day")
-    /// rather than a visual claim the image duplicates, and mood makes no claim about what the image owns at all.
+    /// LIGHTING was once removed too, and stopped being removed on 2026-10-25 (operator decision): the pre-processor is
+    /// REQUIRED to give lighting its own sentence, and a bound room image says where the people are, not how the light
+    /// falls. ENVIRONMENT and LIGHTING are the operator's.
+    /// </para>
+    /// <para>
+    /// The location's NAME stopped being removed on 2026-11-19. It is not the room's description — it is the fact that
+    /// says WHICH place this is, and the caption has to state it. Removing it left the compiler with no place fact while
+    /// the request still ordered it to name the setting's "kind", so it filled the slot from its own worked example's
+    /// "shed" (production group 626fae66).
     /// </para>
     /// </summary>
     [Fact]
@@ -54,10 +57,12 @@ public sealed class ReferenceBindingPromptRemovalTests
         // continuity blocks are not selected into a Still brief at all.
         Assert.Equal(
             [
-                "frozenState.location", "frozenState.objects", "moment.compositionRationale"
+                "frozenState.objects", "moment.compositionRationale"
             ],
             fields.Select(field => field.ElementKey));
         Assert.All(fields, field => Assert.True(field.Removed));
+        // The place's NAME survives: it is what the caption names the setting with.
+        Assert.DoesNotContain(fields, field => field.ElementKey == "frozenState.location");
         Assert.DoesNotContain(fields, field => field.ElementKey == "frozenState.timeOfDay");
         Assert.DoesNotContain(fields, field => field.ElementKey == "frozenState.mood");
         // ENVIRONMENT and LIGHTING are the operator's, not the reference's (operator decision 2026-10-25): a room image
@@ -136,17 +141,20 @@ public sealed class ReferenceBindingPromptRemovalTests
     }
 
     [Fact]
-    public void DeriveForCharacterLoras_RemovesTheFaceElementForEachCharacter()
+    public void DeriveForCharacterLoras_RemovesTheWholeAppearanceForEachCharacter()
     {
-        // B-166 D6: a character LoRA carries identity the way a face reference does.
+        // B-166 D6: a character LoRA carries the whole character's identity (the dataset is body-complete), so the
+        // prompt must stop stating the face AND the build — not the face alone, which left the body description
+        // competing with the LoRA (reported live 2026-11-06).
         var fields = ReferenceBindingPromptRemoval.DeriveForCharacterLoras(
         [
             new ResolvedCharacterLora("a1", "p-becky", "Becky", "becky_token", "becky.safetensors", 0.8, "sha")
         ]);
 
-        var field = Assert.Single(fields);
-        Assert.Equal("character:p-becky.appearance.face", field.ElementKey);
-        Assert.True(field.Removed);
+        Assert.Equal(
+            ["character:p-becky.appearance.face", "character:p-becky.appearance.build"],
+            fields.Select(field => field.ElementKey));
+        Assert.All(fields, field => Assert.True(field.Removed));
     }
 
     [Fact]
@@ -166,6 +174,92 @@ public sealed class ReferenceBindingPromptRemovalTests
             ]));
 
         Assert.Contains("a1", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The live id-space mismatch (2026-11-06): the artifact names its character by TEMPLATE id, while the compiled
+    /// brief freezes the scenario INSTANCE. Becky's artifact carried <c>de351eb3…</c>, her brief entry <c>f58f959a…</c>
+    /// and <c>p0</c>. Trusting the template id suppressed nothing; the render then carried the LoRA and the prompt still
+    /// wrote her appearance out. The removal key must be resolved against the brief's cast.
+    /// </summary>
+    [Fact]
+    public void DeriveForCharacterLoras_ResolvesTheTemplateIdToTheBriefsParticipantKey()
+    {
+        var fields = ReferenceBindingPromptRemoval.DeriveForCharacterLoras(
+        [
+            new ResolvedCharacterLora(
+                "a1", "de351eb3-69d3-421a-a762-79ae8ee183ed", "Becky", "becky_token", "becky.safetensors", 0.8, "sha")
+        ],
+        Brief());
+
+        Assert.Equal(
+            ["character:p0.appearance.face", "character:p0.appearance.build"],
+            fields.Select(field => field.ElementKey));
+    }
+
+    /// <summary>
+    /// The live artifact's profile row was gone, so the resolver reported the template id as the character name. The
+    /// trigger token still carries the person ("ohwx-becky"), and that is the only recorded word left to join on.
+    /// </summary>
+    [Fact]
+    public void DeriveForCharacterLoras_FallsBackToTheTriggerTokenWhenTheTemplateIdNamesNobody()
+    {
+        var fields = ReferenceBindingPromptRemoval.DeriveForCharacterLoras(
+        [
+            new ResolvedCharacterLora(
+                "a1",
+                "de351eb3-69d3-421a-a762-79ae8ee183ed",
+                "de351eb3-69d3-421a-a762-79ae8ee183ed",
+                "ohwx-becky",
+                "becky.safetensors",
+                0.8,
+                "sha")
+        ],
+        Brief());
+
+        Assert.Equal(
+            ["character:p0.appearance.face", "character:p0.appearance.build"],
+            fields.Select(field => field.ElementKey));
+    }
+
+    /// <summary>
+    /// The name anchor has to be the BRIEF's name, not the artifact's label: the live artifact's label was its template
+    /// id, so anchoring on it would leave the caption's "Becky" unanchored and refuse the prompt for naming the person
+    /// whose LoRA was applied.
+    /// </summary>
+    [Fact]
+    public void ResolvedCharacterNames_UsesTheBriefsNameAndKeyForTheLoRasCharacter()
+    {
+        var names = ReferenceBindingPromptRemoval.ResolvedCharacterNames(
+        [
+            new ResolvedCharacterLora(
+                "a1",
+                "de351eb3-69d3-421a-a762-79ae8ee183ed",
+                "de351eb3-69d3-421a-a762-79ae8ee183ed",
+                "ohwx-becky",
+                "becky.safetensors",
+                0.8,
+                "sha")
+        ],
+        Brief());
+
+        Assert.Contains("Becky", names);
+        Assert.Contains("p0", names);
+        Assert.DoesNotContain("de351eb3-69d3-421a-a762-79ae8ee183ed", names);
+    }
+
+    [Fact]
+    public void DeriveForCharacterLoras_WithACastThatDoesNotContainTheCharacter_FailsFastAndNamesTheCast()
+    {
+        var error = Assert.Throws<InvalidOperationException>(
+            () => ReferenceBindingPromptRemoval.DeriveForCharacterLoras(
+            [
+                new ResolvedCharacterLora("a1", "someone-else", "Stranger", "x_token", "x.safetensors", 0.8, "sha")
+            ],
+            Brief()));
+
+        Assert.Contains("does not contain", error.Message, StringComparison.Ordinal);
+        Assert.Contains("p0 (Becky)", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -234,4 +328,32 @@ public sealed class ReferenceBindingPromptRemovalTests
         Assert.Same(userOverrides, ReferenceBindingPromptRemoval.Merge(userOverrides, null));
         Assert.Same(userOverrides, ReferenceBindingPromptRemoval.Merge(userOverrides, []));
     }
+
+    /// <summary>
+    /// The two id spaces the live defect crossed: the character's TEMPLATE id (what the LoRA artifact names) and the
+    /// scenario INSTANCE the brief freezes, addressed as <c>p0</c>.
+    /// </summary>
+    private static CompiledMediaBrief Brief() => new(
+        Id: "brief-lora-removal",
+        MediaKind: MediaProductionKind.StillImage,
+        TargetProfileId: "canonical-still",
+        TargetProfileVersion: "3",
+        FamilyKey: "canonical",
+        CompilerKey: "deterministic",
+        CompilerVersion: "1",
+        ProviderRequestContractVersion: "canonical-request-v1",
+        Lineage: new CompiledMediaLineage("cat1", "beat1", "plan1", 1, "momset1", 1, "m1", "enr1", 1),
+        CanonicalSourceIds: ["src1"],
+        SemanticInputSnapshotJson: """
+            {"frozenState":{"characters":[
+              {"profileKey":"p0","characterId":"f58f959a-8050-4388-a219-99d2df3446a1","name":"Becky","involvement":"active","clothing":"nude"},
+              {"profileKey":"p1","characterId":"faee1ec0-1cf3-459e-97d2-ad59717c41ba","name":"Dean","involvement":"active","clothing":"nude"}]}}
+            """,
+        ProviderRequestSnapshotJson: """{"contract":"canonical-request-v1"}""",
+        RequiredIntentCoverageJson: """{"entries":[]}""",
+        Status: MediaCompilerStatus.Complete,
+        ErrorCode: null,
+        ErrorMessage: null,
+        CreatedUtc: DateTime.UtcNow.AddMinutes(-1),
+        CompletedUtc: DateTime.UtcNow);
 }

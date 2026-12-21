@@ -135,7 +135,7 @@ option). Every step below is a *suggestion* the operator confirms; none is a loc
 | **0.0** | Select the moment + POV (already done); the optional `Location` stage is offered before Composition | ✅ exists; stage added |
 | **0.1** | **Default suggestion** — prefix-match the moment's `location` against `Scenario.Location.Name`; if found, resolve its container by `ScenarioLocationId`; token-suggest the spot's named image. No match → **ad-hoc**. Operator always confirms. | ❌ new |
 | **0.2** | **Search** — all location assets as cards; approved+named images are selectable, unnamed/unapproved are shown disabled with a "finish in Location Studio" link. | ❌ new |
-| **0.3** | **Create from this moment** — opens `/locations/{id}` pre-filled with a *place* description (environment / lighting / timeOfDay / objects / physical layout; action stripped) and a default name. | ⚠️ surface exists, not seeded |
+| **0.3** | **Create from this moment** — opens a confirm-first chooser: use an existing location, add a location, or add a sub-location. Defaults are derived but editable; nothing is created until confirm. See §6.3 (amended 2026-11-07). | ⚠️ surface exists, not seeded |
 | **0.4** | **Produce + name + approve** each view inside the container — full asset-manager tooling (upload / generate / edit / name / approve) is reused unchanged. Approval is per-image; name is required first. | ✅ existing (B-145) |
 | **0.5** | **Bind** — the chosen named image auto-seeds the Composition's location reference (editable later); it also becomes that POV's backdrop. | ❌ new |
 | **1** | Compose → Identity → Finish (existing stages). | ✅ existing |
@@ -318,10 +318,29 @@ location assets, with results as a **card grid**:
 
 ### 6.3 The create-from-moment handoff
 
-- Stage 0 calls `CreateAssetAsync` directly (name defaulted from the location string, editable),
-  then navigates to `/locations/{asset.Id}?return=<this POV's url>` — the same create-then-navigate
-  shape `AssetCreate.razor` already uses for locations, and the same `?return=` convention
-  `AssetEdit` / `ReviewDeck` use.
+***Amended 2026-11-07 (operator):** the button must not create a location by itself. It opens a
+confirmation-first chooser so the operator can **use an existing location, add a location, or add a
+sub-location** before anything is written. The derived parent, name and place description are
+pre-fills the operator may change; confirmation is what creates.*
+
+- Stage 0's **Create location from this moment** opens the chooser. Its defaults come from the
+  existing resolution (D14): a matched container opens *Add a sub-location* under that container with
+  the spot suffix as the name; no match (or a match with no container yet) opens *Add a location*
+  under the scenario's world container, named from the scenario location or the moment's place
+  string. A missing world mapping removes only the default parent — the operator can still pick any
+  existing node, and the reason the default is absent is stated in the form.
+- **Use an existing location** lists the Asset Manager tree (searchable, with kind and parent path)
+  and navigates to `/locations/{selectedId}?return=<this POV's url>`. It creates nothing.
+- **Add a location** creates a `Location` node; **Add a sub-location** creates a `SubSpace` node
+  under the chosen parent. Confirm calls `CreateLocationContainerAsync` with the operator's name,
+  the editable place-only seed, `scenarioLocationId: null` (only the scenario's own containers carry
+  that mapping), and the chosen parent, then writes the node kind and navigates to
+  `/locations/{asset.Id}?return=<this POV's url>` — the same create-then-navigate shape
+  `AssetCreate.razor` already uses for locations, and the same `?return=` convention `AssetEdit` /
+  `ReviewDeck` use.
+- A blank name, blank parent or blank description is refused with its own message (D5). If the
+  container is created and the node-role write then fails, the error names the created id and its
+  `/locations/…` page rather than looking like a failed create.
 - The place-only seed (D4) is stored on the container, so it is visible and editable in Location
   Studio; the operator then uses the existing upload / generate / edit / name / approve tooling
   there — unchanged.

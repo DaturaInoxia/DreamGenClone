@@ -134,8 +134,7 @@ public static class SceneBeatProductionAssembler
         return (ambience, new JsonArray(), new JsonArray());
     }
 
-    private static JsonArray BuildTypedReferences(SceneBeatProductionSourceSnapshot snapshot, JsonArray dialogue)
-    {
+    private static JsonArray BuildTypedReferences(SceneBeatProductionSourceSnapshot snapshot, JsonArray dialogue)    {
         var references = new JsonArray();
         foreach (var participant in snapshot.Beat.Participants)
         {
@@ -150,13 +149,31 @@ public static class SceneBeatProductionAssembler
                 window = (object?)null,
                 required = true
             }));
+            // B-196 §5.2: the wardrobe reference names the character's LINKED wardrobe item when the catalogue
+            // resolved one, so the Studio's wardrobe slot starts from the garment the character is known to wear.
+            // A character with no linked item keeps assetId null — the reference stays a requirement statement.
+            // D-135 (2026-12-03): when the source snapshot carries the PER-BEAT worn wardrobe, that map wins - the
+            // reference names the garment the character is recorded wearing at this beat; a key present with null means
+            // nothing bindable is worn. Without the map (a legacy session) the turn-level binding stands.
+            string? wardrobeAssetId;
+            if (snapshot.WardrobeAssetIdByProfileKey is { } worn
+                && worn.TryGetValue(participant.ProfileKey, out var wornAssetId))
+            {
+                wardrobeAssetId = wornAssetId;
+            }
+            else
+            {
+                wardrobeAssetId = snapshot.Profiles
+                    .FirstOrDefault(profile => string.Equals(profile.Key, participant.ProfileKey, StringComparison.Ordinal))
+                    ?.WardrobeAssetId;
+            }
             references.Add(Node(new
             {
                 referenceKey = $"wardrobe-{participant.ProfileKey}",
                 role = "WardrobeContinuity",
                 mediaKind = "Wardrobe",
                 sourceRecordId = (string?)null,
-                assetId = (string?)null,
+                assetId = wardrobeAssetId,
                 subjectKey = participant.ProfileKey,
                 window = (object?)null,
                 required = true

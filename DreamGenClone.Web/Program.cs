@@ -1,3 +1,4 @@
+using DreamGenClone.Web.Application.RolePlay.Drama;
 using CoreAutoSaveCoordinator = DreamGenClone.Application.Sessions.AutoSaveCoordinator;
 using CoreAutoSaveCoordinatorContract = DreamGenClone.Application.Sessions.IAutoSaveCoordinator;
 using DreamGenClone.Components;
@@ -25,6 +26,7 @@ using DreamGenClone.Web.Application.RolePlay.Prompts;
 using DreamGenClone.Web.Application.RolePlay.Prompts.Slots;
 using DreamGenClone.Web.Application.RolePlay.Spatial;
 using DreamGenClone.Infrastructure.RolePlay.Spatial;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Seeding;
 using DreamGenClone.Web.Application.Scenarios;
 using DreamGenClone.Web.Application.Sessions;
 using DreamGenClone.Web.Application.StoryParser;
@@ -61,6 +63,20 @@ LoggingSetup.ConfigureSerilog(builder);
 
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection(LmStudioOptions.SectionName));
 builder.Services.Configure<PersistenceOptions>(builder.Configuration.GetSection(PersistenceOptions.SectionName));
+
+// SQLite's busy timeout defaults to ZERO, so any moment two of this app's own writers overlap — the request that
+// queues a body render and a durable worker lane committing — the loser fails INSTANTLY with "database is locked".
+// That surfaced as a render that was never queued while the UI showed nothing, and as worker loops faulting every
+// few minutes (logs 2026-11-12 20:44-20:49). Waiting is what SQLite expects; give every connection the window.
+builder.Services.PostConfigure<PersistenceOptions>(options =>
+{
+    var connectionString = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(options.ConnectionString);
+    if (connectionString.DefaultTimeout <= 0)
+    {
+        connectionString.DefaultTimeout = 30;
+        options.ConnectionString = connectionString.ConnectionString;
+    }
+});
 builder.Services.Configure<StoryParserOptions>(builder.Configuration.GetSection(StoryParserOptions.SectionName));
 builder.Services.Configure<StoryAnalysisOptions>(builder.Configuration.GetSection(StoryAnalysisOptions.SectionName));
 builder.Services.Configure<ScenarioAdaptationOptions>(builder.Configuration.GetSection(ScenarioAdaptationOptions.SectionName));
@@ -68,7 +84,8 @@ builder.Services.Configure<RolePlayDecisionOptions>(builder.Configuration.GetSec
 builder.Services.Configure<RolePlayFeatureFlagsOptions>(builder.Configuration.GetSection(RolePlayFeatureFlagsOptions.SectionName));
 // B-169: the image-side flag is separate so the Studio surface rolls back independently of the RP prompt.
 builder.Services.Configure<SceneImageFeatureFlagsOptions>(builder.Configuration.GetSection(SceneImageFeatureFlagsOptions.SectionName));
-builder.Services.Configure<RolePlayMemoryOptions>(builder.Configuration.GetSection(RolePlayMemoryOptions.SectionName));
+RolePlayMemoryOptionsRegistration.Add(builder.Services, builder.Configuration);
+builder.Services.AddDramaEngine(builder.Configuration);
 builder.Services.Configure<RolePlayPromptOptions>(builder.Configuration.GetSection(RolePlayPromptOptions.SectionName));
 
 // Add services to the container.
@@ -262,6 +279,9 @@ builder.Services.AddSingleton<IStructuredTextCompletionClient>(
 builder.Services.AddSingleton<ISynchronousStructuredTextCompletionClient>(
     services => services.GetRequiredService<OpenAiStructuredTextCompletionClient>());
 builder.Services.AddScoped<IImageEditorModelResolver, ImageEditorModelResolver>();
+// The identity pass's checkpoint list: identity travels as a reference image, so the only editor rows that can run a
+// face-only pass are the ones that can carry one, and the pass defaults to the checkpoint that rendered its source.
+builder.Services.AddScoped<IIdentityEditModelCatalog, IdentityEditModelCatalog>();
 builder.Services.AddScoped<IHealthCheckService, HealthCheckService>();
 builder.Services.AddScoped<ModelManagerFacade>();
 builder.Services.AddScoped<AdministrationFacade>();
@@ -294,9 +314,10 @@ builder.Services.AddScoped<IBackgroundJobHandler, SceneImageEditCompilationJobHa
 builder.Services.AddScoped<IBackgroundJobHandler, SceneImageEditDescriptionJobHandler>();
 builder.Services.AddScoped<SceneImageTurnResolver>();
 builder.Services.AddScoped<SceneImageBeatAnalysisService>();
-builder.Services.AddSingleton<SceneBeatCatalogueSnapshotBuilder>();
-builder.Services.AddSingleton<SceneBeatCatalogueContract>();
-builder.Services.AddSingleton<SceneBeatProductionSnapshotBuilder>();
+builder.Services.AddScoped<SceneBeatCatalogueSnapshotBuilder>();
+builder.Services.AddScoped<SceneBeatCatalogueContract>();
+// D-135: scoped — it resolves the session's tracked wardrobe per beat (scoped services) when it builds a snapshot.
+builder.Services.AddScoped<SceneBeatProductionSnapshotBuilder>();
 builder.Services.AddSingleton<SceneBeatProductionContract>();
 builder.Services.AddSingleton<SceneBeatProductionParser>();
 builder.Services.AddSingleton<SceneMomentDiscoverySnapshotBuilder>();
@@ -362,6 +383,7 @@ builder.Services.AddScoped<ISceneBeatPipelineService, SceneBeatPipelineService>(
 builder.Services.AddScoped<ISceneBeatProductionPipelineService, SceneBeatProductionPipelineService>();
 builder.Services.AddScoped<ISceneMomentDiscoveryPipelineService, SceneMomentDiscoveryPipelineService>();
 builder.Services.AddScoped<ISceneMomentEnrichmentPipelineService, SceneMomentEnrichmentPipelineService>();
+builder.Services.AddSingleton<ISceneBeatBatchGenerationService, SceneBeatBatchGenerationService>();
 builder.Services.AddSingleton<IMultimodalMediaCompiler>(new DeterministicMultimodalMediaCompiler(
     new(MediaProductionKind.StillImage, "canonical", "deterministic", "1",
         new HashSet<MediaCompilerCapability>
@@ -552,6 +574,11 @@ builder.Services.AddSingleton<ICharacterIdentityMeasurementRunner, ProcessCharac
 builder.Services.AddHostedService<SceneAssetPendingJobRecovery>();
 builder.Services.AddHostedService<TextAnalysisDurableWorker>();
 builder.Services.AddSingleton<ICharacterAppearanceVersionRepository, CharacterAppearanceVersionRepository>();
+builder.Services.AddSingleton<ICharacterWardrobeLinkRepository, CharacterWardrobeLinkRepository>();
+builder.Services.AddSingleton<IWardrobeLeanRuleRepository, WardrobeLeanRuleRepository>();
+builder.Services.AddScoped<ICharacterWardrobeLinkService, CharacterWardrobeLinkService>();
+builder.Services.AddScoped<IWardrobeLeanRuleService, WardrobeLeanRuleService>();
+builder.Services.AddScoped<ICharacterWardrobeReadinessResolver, CharacterWardrobeReadinessResolver>();
 builder.Services.AddSingleton<ICharacterLoraRepository, CharacterLoraRepository>();
 builder.Services.AddScoped<ICharacterLoraCoveragePlanGenerator, CharacterLoraCoveragePlanGenerator>();
 builder.Services.AddScoped<ICharacterLoraCellService, CharacterLoraCellService>();
@@ -581,6 +608,9 @@ builder.Services.AddSingleton<ISceneAssetStorageService, SceneAssetStorageServic
 builder.Services.AddScoped<ISceneAssetService, SceneAssetService>();
 // B-168: resolves the world/current location-node texts for a prompt's actor, including the per-character voyeur gate.
 builder.Services.AddScoped<ILocationNodeTextResolver, LocationNodeTextResolver>();
+// B-196: resolves each prompt character's KNOWN wardrobe (linked garments + the stat-driven lean line) for the
+// character-data slot. No links, no block; a broken link fails the build by name.
+builder.Services.AddScoped<ICharacterWardrobeTextResolver, CharacterWardrobeTextResolver>();
 // B-169: the spatial graph. The repository is the runtime store; the layout service is the authoring surface and the
 // view service is describe_view/describe_path plus the vantage render entry (both flags default false).
 builder.Services.AddSingleton<SpatialRepository>();
@@ -820,6 +850,19 @@ using (var scope = app.Services.CreateScope())
 
     var characterProfileService = scope.ServiceProvider.GetRequiredService<ICharacterProfileService>();
     await characterProfileService.EnsureDefaultsAsync();
+
+    // B-170 T-S2-15: the Drama content seeder. Idempotent; seeds the six Drama Model Manager rows (copying the
+    // RolePlayGeneration model) and every entry of the versioned content pack under content/drama/. It runs after the
+    // existing seeders so the FunctionModelDefaults rows it copies from already exist.
+    var dramaSeeder = scope.ServiceProvider.GetRequiredService<DramaContentSeeder>();
+    var dramaContentDirectory = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "content", "drama"));
+    var dramaSeedReport = await dramaSeeder.SeedAsync(dramaContentDirectory);
+    app.Logger.LogInformation(
+        "Drama Engine content seed: inserted={Inserted} upgraded={Upgraded} skippedOperatorEdited={Skipped} unchanged={Unchanged}.",
+        dramaSeedReport.Inserted.Count,
+        dramaSeedReport.Upgraded.Count,
+        dramaSeedReport.SkippedOperatorEdited.Count,
+        dramaSeedReport.Unchanged);
 }
 
 // Health checks are manual only: Model Manager → "Re-check All" or a row's "Test" button.
@@ -922,3 +965,6 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+
+// B-177 (S1): makes the entry-point type visible to the SessionHarness project's WebApplicationFactory<Program>.
+public partial class Program { }

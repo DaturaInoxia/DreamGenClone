@@ -1,0 +1,55 @@
+﻿D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-gwg2-r3hj-4w44 [D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj]
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-gwg2-r3hj-4w44
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j3p4-wp97-rph4 [D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj]
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j3p4-wp97-rph4
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j9gm-c75j-xc9q [D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj]
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j9gm-c75j-xc9q
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-jjfr-hcj7-qf5w [D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj]
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-wmxv-xphr-5c9g [D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj]
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-jjfr-hcj7-qf5w
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-v76p-62qx-wwq2
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-wmxv-xphr-5c9g
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-gwg2-r3hj-4w44
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j3p4-wp97-rph4
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j9gm-c75j-xc9q
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-jjfr-hcj7-qf5w
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-v76p-62qx-wwq2
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-wmxv-xphr-5c9g
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-gwg2-r3hj-4w44
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j3p4-wp97-rph4
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j9gm-c75j-xc9q
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-jjfr-hcj7-qf5w
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-wmxv-xphr-5c9g
+
+Build succeeded.
+
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-gwg2-r3hj-4w44 [D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj]
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-gwg2-r3hj-4w44
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j3p4-wp97-rph4 [D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj]
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j3p4-wp97-rph4
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j9gm-c75j-xc9q [D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj]
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j9gm-c75j-xc9q
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-jjfr-hcj7-qf5w [D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj]
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-wmxv-xphr-5c9g [D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj]
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-jjfr-hcj7-qf5w
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-v76p-62qx-wwq2
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-wmxv-xphr-5c9g
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-gwg2-r3hj-4w44
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j3p4-wp97-rph4
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j9gm-c75j-xc9q
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-jjfr-hcj7-qf5w
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-v76p-62qx-wwq2
+D:\src\DreamGenClone\DreamGenClone.Tests\DreamGenClone.Tests.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-wmxv-xphr-5c9g
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-gwg2-r3hj-4w44
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j3p4-wp97-rph4
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-j9gm-c75j-xc9q
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1903: Package 'SixLabors.ImageSharp' 3.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-jjfr-hcj7-qf5w
+D:\src\DreamGenClone\DreamGenClone.Web\DreamGenClone.csproj : warning NU1902: Package 'SixLabors.ImageSharp' 3.1.11 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-wmxv-xphr-5c9g
+    22 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.49
+Test run for D:\src\DreamGenClone\DreamGenClone.Tests\bin\Debug\net9.0\DreamGenClone.Tests.dll (.NETCoreApp,Version=v9.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:  1033, Skipped:     0, Total:  1033, Duration: 2 m 42 s - DreamGenClone.Tests.dll (net9.0)

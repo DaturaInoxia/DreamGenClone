@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DreamGenClone.Web.Application.RolePlay;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DreamGenClone.Tests.RolePlay;
 
@@ -25,7 +26,7 @@ public sealed class SceneBeatCatalogueContractTests
         }
         """;
 
-    private readonly SceneBeatCatalogueSnapshotBuilder _snapshotBuilder = new();
+    private readonly SceneBeatCatalogueSnapshotBuilder _snapshotBuilder = new(null, NullLogger<SceneBeatCatalogueSnapshotBuilder>.Instance);
 
     [Fact]
     public void BuildMessages_EmitsVersionedStrictBoundedSchemaAndCompactPrompt()
@@ -275,3 +276,4 @@ public sealed class SceneBeatCatalogueContractTests
                 "The Other Man's Trailer — Private Ground-Level Space"
             ]);
 }
+

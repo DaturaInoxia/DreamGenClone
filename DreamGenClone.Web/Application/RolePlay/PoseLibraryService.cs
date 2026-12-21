@@ -5,8 +5,13 @@ using Microsoft.Extensions.Options;
 
 namespace DreamGenClone.Web.Application.RolePlay;
 
-/// <summary>The one shape a pose-library search takes. A blank field means "do not filter", never "use a default".</summary>
-public sealed record PoseLibraryQuery(string? Keyword = null, string? Category = null, string? LibraryId = null);
+/// <summary>The one shape a pose-library search takes. A null field means "do not filter", never "use a default";
+/// <see cref="ApprovedForUse"/> is the tri-state approval filter (null = either state).</summary>
+public sealed record PoseLibraryQuery(
+    string? Keyword = null,
+    string? Category = null,
+    string? LibraryId = null,
+    bool? ApprovedForUse = null);
 
 /// <summary>What the authoring tool saves: a view of the rig plus where the result belongs.</summary>
 /// <param name="Head">
@@ -52,7 +57,8 @@ public sealed record PoseMetadataEdit(
     PoseFacingDirection Direction,
     PoseCameraAngle Camera,
     PoseContentRating Rating,
-    string Prompt);
+    string Prompt,
+    PoseFaceAngle FaceAngle = PoseFaceAngle.Unknown);
 
 /// <summary>
 /// Where an EXTRACTED pose came from: the image that was read, the host that read it, and the graph it ran. Recorded
@@ -93,8 +99,106 @@ public interface IPoseLibraryService
     /// </summary>
     Task<PosePreset?> GetPresetAsync(string presetId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Adds one tag to, or removes one tag from, each named pose's KEYWORDS — the pose's own tag store and the one
+    /// the keyword search matches. Exactly one of <paramref name="addTag"/>/<paramref name="removeTag"/>; the other
+    /// must be null.
+    ///
+    /// <para>
+    /// The per-pose inline edit and the bulk edit over a filtered list are this ONE operation: the list simply holds
+    /// one id or many. Each pose is read, changed and written on its own row through the curation path, so the write
+    /// lands on what is stored now rather than on a copy a page may be showing. A tag already present is not added
+    /// again; a tag absent is not removed.
+    /// </para>
+    ///
+    /// <para>
+    /// Returns every requested pose AS NOW STORED, in the order the ids were given. A pose that is gone is refused by
+    /// name rather than skipped, because a silent skip would report an edit that did not happen.
+    /// </para>
+    /// </summary>
+    Task<IReadOnlyList<PosePreset>> ApplyTagAsync(
+        IReadOnlyList<string> presetIds,
+        string? addTag,
+        string? removeTag,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sets the Approved-for-Use flag on each named pose, leaving every other column alone — the single-pose switch
+    /// and the bulk approve/unapprove over a filtered list are this one operation. Returns every requested pose AS
+    /// NOW STORED, in the order the ids were given; a pose that is gone is refused by name rather than skipped.
+    /// </summary>
+    Task<IReadOnlyList<PosePreset>> SetApprovedForUseAsync(
+        IReadOnlyList<string> presetIds,
+        bool approved,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sets declared pose METADATA — stance, direction, camera angle and/or content rating — on each named pose,
+    /// inline. Null leaves a field as stored; at least one field must be given. The single-pose selects and the
+    /// bulk set over a filtered list are this one operation.
+    ///
+    /// <para>
+    /// The edit is an OPERATOR metadata edit: it marks each written row <c>MetadataOperatorEdited</c>, so the pack
+    /// backfill and a re-import can never overwrite it, and it goes through the one metadata write path with every
+    /// other metadata column carried from the row. A row whose fields already all equal what was asked is left
+    /// untouched and unmarked — a control that was opened and closed without a change must not claim the row.
+    /// </para>
+    ///
+    /// <para>
+    /// The prompt is recomposed ONLY when the stored prompt is exactly the composed form of the row's own fields —
+    /// the mark of a prompt nobody hand-wrote. An operator's own wording is left verbatim: recomposing it would
+    /// silently discard their words.
+    /// </para>
+    ///
+    /// <para>
+    /// The review flag is deliberately left alone: it is a measurement's output about the WHOLE declaration, and an
+    /// inline edit answers one field of it. The pose editor clears it when the operator confirms the full set.
+    /// </para>
+    ///
+    /// <para>
+    /// Returns every requested pose AS NOW STORED, in the order the ids were given; a pose that is gone is refused
+    /// by name rather than skipped.
+    /// </para>
+    /// </summary>
+    Task<IReadOnlyList<PosePreset>> SetPoseMetadataAsync(
+        IReadOnlyList<string> presetIds,
+        PoseStance? stance,
+        PoseFacingDirection? direction,
+        PoseCameraAngle? camera,
+        PoseContentRating? rating,
+        PoseFaceAngle? faceAngle = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sets the prompt each named pose renders with, inline — the card's prompt box and the bulk set over a filtered
+    /// list are this one operation. The text is the operator's own and is stored verbatim.
+    ///
+    /// <para>
+    /// A row whose prompt already equals what was asked is left untouched and unmarked: a box that was focused and
+    /// blurred without a change must not claim the row, or the pack backfill would stop filling a pose nobody
+    /// actually edited. A written row is marked <c>MetadataOperatorEdited</c>, so the backfill and a re-import can
+    /// never overwrite it.
+    /// </para>
+    ///
+    /// <para>
+    /// Returns every requested pose AS NOW STORED, in the order the ids were given; a pose that is gone is refused
+    /// by name rather than skipped.
+    /// </para>
+    /// </summary>
+    Task<IReadOnlyList<PosePreset>> SetPosePromptAsync(
+        IReadOnlyList<string> presetIds,
+        string prompt,
+        CancellationToken cancellationToken = default);
+
     /// <summary>The categories actually present, for the filter, instead of a hardcoded list that can go stale.</summary>
     Task<IReadOnlyList<string>> ListCategoriesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Every tag in use across the whole library — the vocabulary the tag pickers offer. The words are the poses'
+    /// keywords as stored, deduplicated and sorted, so a picker lists what a search can actually find and never a
+    /// word no pose carries.
+    /// </summary>
+    Task<IReadOnlyList<string>> ListTagsAsync(CancellationToken cancellationToken = default);
 
     Task<PoseLibrary> CreateLibraryAsync(
         string name, string description, CancellationToken cancellationToken = default);
@@ -432,7 +536,8 @@ public sealed class PoseLibraryService : IPoseLibraryService
                 + "pose cannot be saved into it. Choose another library (the pack's poses stay searchable either way).");
         }
 
-        var inLibrary = await _presets.SearchAsync(null, null, libraryId, cancellationToken);
+        var inLibrary = await _presets.SearchAsync(
+            keyword: null, category: null, libraryId: libraryId, cancellationToken: cancellationToken);
         var clash = inLibrary.FirstOrDefault(
             preset => string.Equals(preset.Name, name, StringComparison.OrdinalIgnoreCase));
         if (clash is not null)
@@ -573,6 +678,206 @@ public sealed class PoseLibraryService : IPoseLibraryService
         return preset;
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<PosePreset>> ApplyTagAsync(
+        IReadOnlyList<string> presetIds,
+        string? addTag,
+        string? removeTag,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(presetIds);
+        var (add, remove) = TagOperation(addTag, removeTag);
+
+        var updated = new List<PosePreset>(presetIds.Count);
+        foreach (var presetId in presetIds)
+        {
+            var preset = await GetPresetAsync(presetId, cancellationToken)
+                ?? throw new InvalidOperationException(
+                    $"Pose preset '{presetId}' is not in the library, so there is nothing to tag.");
+
+            var words = PosePreset.SplitTagWords(preset.Keywords);
+            if (add is not null)
+            {
+                if (!words.Contains(add, StringComparer.Ordinal)) words.Add(add);
+            }
+            else
+            {
+                words.RemoveAll(word => string.Equals(word, remove, StringComparison.Ordinal));
+            }
+
+            preset.Keywords = string.Join(' ', words);
+            await _presets.UpdateCurationAsync(preset, cancellationToken);
+            updated.Add(preset);
+        }
+
+        return updated;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<PosePreset>> SetApprovedForUseAsync(
+        IReadOnlyList<string> presetIds,
+        bool approved,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(presetIds);
+
+        var updated = new List<PosePreset>(presetIds.Count);
+        foreach (var presetId in presetIds)
+        {
+            var preset = await GetPresetAsync(presetId, cancellationToken)
+                ?? throw new InvalidOperationException(
+                    $"Pose preset '{presetId}' is not in the library, so there is nothing to approve.");
+
+            preset.ApprovedForUse = approved;
+            await _presets.UpdateCurationAsync(preset, cancellationToken);
+            updated.Add(preset);
+        }
+
+        return updated;
+    }
+
+    /// <summary>
+    /// Exactly one of add/remove, both validated. A tag is ONE word, because the keywords are space-separated and
+    /// the search matches them one word at a time — a tag with a space inside would store as two words and then
+    /// never match the tag it was asked to remove.
+    /// </summary>
+    private static (string? Add, string? Remove) TagOperation(string? addTag, string? removeTag)
+    {
+        var add = NormalizeTag(addTag);
+        var remove = NormalizeTag(removeTag);
+
+        if (add is not null && remove is not null)
+        {
+            throw new InvalidOperationException(
+                "A tag edit either adds one tag or removes one tag, never both at once.");
+        }
+
+        if (add is null && remove is null)
+        {
+            throw new InvalidOperationException("A tag edit needs the tag to add or the tag to remove.");
+        }
+
+        return (add, remove);
+    }
+
+    private static string? NormalizeTag(string? tag)
+    {
+        if (string.IsNullOrWhiteSpace(tag)) return null;
+
+        var trimmed = tag.Trim();
+        if (trimmed.Any(char.IsWhiteSpace))
+        {
+            throw new InvalidOperationException(
+                $"A tag is one word: '{trimmed}' has spaces inside. Use '{trimmed.Replace(" ", "-")}' or add the "
+                + "words one at a time.");
+        }
+
+        return trimmed;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<PosePreset>> SetPoseMetadataAsync(
+        IReadOnlyList<string> presetIds,
+        PoseStance? stance,
+        PoseFacingDirection? direction,
+        PoseCameraAngle? camera,
+        PoseContentRating? rating,
+        PoseFaceAngle? faceAngle = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(presetIds);
+        if (stance is null && direction is null && camera is null && rating is null && faceAngle is null)
+        {
+            throw new InvalidOperationException(
+                "A metadata edit needs a stance, a direction, a camera angle, a rating or a face angle to set; "
+                + "changing nothing is not an edit.");
+        }
+
+        var updated = new List<PosePreset>(presetIds.Count);
+        foreach (var presetId in presetIds)
+        {
+            var preset = await GetPresetAsync(presetId, cancellationToken)
+                ?? throw new InvalidOperationException(
+                    $"Pose preset '{presetId}' is not in the library, so there is nothing to edit.");
+
+            // A prompt that IS the composed form of the row's own fields is the pack's (or an earlier compose's)
+            // wording, so the new fields compose a new prompt. Anything else is the operator's own words and is left
+            // verbatim — recomposing it would silently discard what they wrote. The face angle is deliberately NOT
+            // part of the composed prompt: it selects which face reference is sent, and the skeleton already carries
+            // the head's own geometry.
+            //
+            // The test is the SHARED one (PoseMetadataPrompt.IsComposedFor), because the pose editor has to answer the
+            // same question when it opens a row: two comparisons would drift and one side's wording would be lost.
+            var promptWasComposed = PoseMetadataPrompt.IsComposedFor(
+                new PoseMetadata(
+                    preset.Stance, preset.Direction, preset.CameraAngle, preset.ContentRating, preset.MetadataPrompt),
+                preset.MetadataPrompt);
+
+            var changed = false;
+            if (stance is { } newStance && newStance != preset.Stance) { preset.Stance = newStance; changed = true; }
+            if (direction is { } newDirection && newDirection != preset.Direction) { preset.Direction = newDirection; changed = true; }
+            if (camera is { } newCamera && newCamera != preset.CameraAngle) { preset.CameraAngle = newCamera; changed = true; }
+            if (rating is { } newRating && newRating != preset.ContentRating) { preset.ContentRating = newRating; changed = true; }
+            if (faceAngle is { } newFaceAngle && newFaceAngle != preset.FaceAngle) { preset.FaceAngle = newFaceAngle; changed = true; }
+
+            // A row that already holds exactly what was asked is not written and not marked: the edit did nothing,
+            // so it must not claim the row away from the pack backfill.
+            if (!changed)
+            {
+                updated.Add(preset);
+                continue;
+            }
+
+            if (promptWasComposed)
+            {
+                preset.MetadataPrompt = PoseMetadataPrompt.Compose(new PoseMetadata(
+                    preset.Stance, preset.Direction, preset.CameraAngle, preset.ContentRating, preset.MetadataPrompt));
+            }
+
+            // The operator has now declared this row's metadata by hand, so the backfill and a re-import must leave
+            // it alone from here on — the same marker the pose editor's metadata save sets.
+            preset.MetadataOperatorEdited = true;
+
+            await _presets.UpdateMetadataAsync(preset, cancellationToken);
+            updated.Add(preset);
+        }
+
+        return updated;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<PosePreset>> SetPosePromptAsync(
+        IReadOnlyList<string> presetIds,
+        string prompt,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(presetIds);
+        ArgumentNullException.ThrowIfNull(prompt);
+
+        var updated = new List<PosePreset>(presetIds.Count);
+        foreach (var presetId in presetIds)
+        {
+            var preset = await GetPresetAsync(presetId, cancellationToken)
+                ?? throw new InvalidOperationException(
+                    $"Pose preset '{presetId}' is not in the library, so there is no prompt to set.");
+
+            // An unchanged prompt is not written and not marked: a box that was focused and blurred without a change
+            // must not claim the row away from the pack backfill.
+            if (string.Equals(preset.MetadataPrompt, prompt, StringComparison.Ordinal))
+            {
+                updated.Add(preset);
+                continue;
+            }
+
+            preset.MetadataPrompt = prompt;
+            preset.MetadataOperatorEdited = true;
+            await _presets.UpdateMetadataAsync(preset, cancellationToken);
+            updated.Add(preset);
+        }
+
+        return updated;
+    }
+
     /// <summary>
     /// Writes an operator's metadata onto a preset and marks the row as operator-edited.
     ///
@@ -590,6 +895,7 @@ public sealed class PoseLibraryService : IPoseLibraryService
         preset.CameraAngle = metadata.Camera;
         preset.ContentRating = metadata.Rating;
         preset.MetadataPrompt = metadata.Prompt;
+        preset.FaceAngle = metadata.FaceAngle;
         preset.MetadataNeedsReview = false;
         preset.MetadataReviewNote = string.Empty;
         preset.MetadataOperatorEdited = true;
@@ -666,7 +972,8 @@ public sealed class PoseLibraryService : IPoseLibraryService
         PoseLibraryQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
-        return _presets.SearchAsync(query.Keyword, query.Category, query.LibraryId, cancellationToken);
+        return _presets.SearchAsync(
+            query.Keyword, query.Category, query.LibraryId, query.ApprovedForUse, cancellationToken);
     }
 
     public Task<PosePreset?> GetPresetAsync(string presetId, CancellationToken cancellationToken = default)
@@ -688,6 +995,17 @@ public sealed class PoseLibraryService : IPoseLibraryService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(category => category, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string>> ListTagsAsync(CancellationToken cancellationToken = default)
+    {
+        var all = await _presets.ListAsync(cancellationToken);
+        return all
+            .SelectMany(preset => PosePreset.SplitTagWords(preset.Keywords))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(tag => tag, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     public async Task<PoseLibrary> CreateLibraryAsync(

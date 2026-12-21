@@ -23,7 +23,7 @@ public sealed class ImageStepComposerUsageContractTests
     /// names that merely end in these words (<c>ShowPrompt</c>, <c>EditablePrompt</c>) out of scope.
     /// </summary>
     private static readonly Regex UnprefixedStringArgument = new(
-        @"(?<![\w-])(SelectedModelId|Prompt|PromptError|BindingError|SubmitBlockedReason|GeneratedForSignature)=""[^@""]",
+        @"(?<![\w-])(SelectedModelId|Prompt|PromptError|BindingError|SubmitBlockedReason|GeneratedForSignature|ImageSize)=""[^@""]",
         RegexOptions.CultureInvariant);
 
     [Fact]
@@ -66,6 +66,47 @@ public sealed class ImageStepComposerUsageContractTests
         Assert.DoesNotMatch(UnprefixedStringArgument, "<ModelPicker @bind-SelectedModelId=\"_bodyViewModelId\" />");
         Assert.DoesNotMatch(UnprefixedStringArgument, "<ImageStepComposer ShowPrompt=\"false\" />");
         Assert.DoesNotMatch(UnprefixedStringArgument, "<EditIterateWorkbench @bind-EditablePrompt=\"_editablePrompt\" />");
+        Assert.Matches(UnprefixedStringArgument, "<ImageStepComposer ImageSize=\"_imageSize\" />");
+        Assert.DoesNotMatch(UnprefixedStringArgument, "<ImageStepComposer ImageSize=\"@_imageSize\" />");
+    }
+
+    /// <summary>
+    /// The canvas control is the COMPOSER's, opted into by a menu on the blueprint (its choices) and a value the host can
+    /// store (its callback). That is what makes "this surface has no size control" impossible to reintroduce by adding a
+    /// surface: the control is rendered from one place for every host that declares the data.
+    /// </summary>
+    [Fact]
+    public void TheSizeControl_TheComposerHostsItOnce()
+    {
+        var composer = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "DreamGenClone.Web", "Components", "Shared", "ImageStepComposer.razor"));
+
+        Assert.Contains("Blueprint.ImageSizeChoices is { Count: > 0 } sizeChoices", composer, StringComparison.Ordinal);
+        Assert.Contains("ImageSizeChanged.HasDelegate", composer, StringComparison.Ordinal);
+        Assert.Contains("for=\"step-size-@_instanceId\"", composer, StringComparison.Ordinal);
+        Assert.Contains("EffectiveImageSize", composer, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Both surfaces that choose a canvas hand it to the ONE composer and keep no second select: the composition page
+    /// (which had none, because the control used to live in the asset creator's own child content) and the asset
+    /// creator (which carried its own copy of the size list).
+    /// </summary>
+    [Fact]
+    public void TheSurfacesThatChooseACanvas_BindTheComposersControl()
+    {
+        var root = FindRepositoryRoot();
+        var composition = File.ReadAllText(Path.Combine(
+            root, "DreamGenClone.Web", "Components", "Pages", "CompositionComposer.razor"));
+        var assetCreator = File.ReadAllText(Path.Combine(
+            root, "DreamGenClone.Web", "Components", "Assets", "PromptAssetCreator.razor"));
+
+        Assert.Contains("ImageSize=\"@_compositionImageSize\"", composition, StringComparison.Ordinal);
+        Assert.Contains("ImageSizeChanged=\"OnCompositionImageSizeChanged\"", composition, StringComparison.Ordinal);
+
+        Assert.Contains("ImageSize=\"@_imageSize\"", assetCreator, StringComparison.Ordinal);
+        Assert.Contains("ImageSizeChanged=\"OnImageSizeChanged\"", assetCreator, StringComparison.Ordinal);
+        Assert.DoesNotContain("generated-asset-size", assetCreator, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -195,6 +236,50 @@ public sealed class ImageStepComposerUsageContractTests
 
         // Carried through a strategy change, which rebuilds the source field by field.
         Assert.Contains("ReferenceLabel: existing.ReferenceLabel", composer, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The image search must offer the character's own pack, narrowed to the slot's axis. Without it the picker listed
+    /// only the asset library, so a pack's WARDROBE reference (and any pack reference on a slot other than one the
+    /// pack dropdown supports) could not be reached from the search at all — and a pack pick then arrived with no
+    /// reference identity, so the composer could only refuse it (reported 2026-11-12: "the wardrobe reference is not
+    /// being added by the search screen").
+    /// </summary>
+    [Fact]
+    public void TheImageSearch_OffersTheCharactersPack_NarrowedToTheSlotsAxis()
+    {
+        var composer = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "DreamGenClone.Web", "Components", "Shared", "ImageStepComposer.razor"));
+
+        Assert.Contains("CharacterTemplateId=\"@(IdentityKindFor(_appImageSearchSlot) is null ? null : _appImageSearchSlot?.ActorKey)\"",
+            composer, StringComparison.Ordinal);
+        Assert.Contains("IdentityKind=\"@IdentityKindFor(_appImageSearchSlot)\"", composer, StringComparison.Ordinal);
+
+        // The axis mapping itself: a wardrobe slot asks the pack for wardrobe references.
+        Assert.Contains("ImageStepSlotKind.Wardrobe => SceneImageReferenceAssetKind.Wardrobe", composer, StringComparison.Ordinal);
+        Assert.Contains("ImageStepSlotKind.Body => SceneImageReferenceAssetKind.FullBody", composer, StringComparison.Ordinal);
+
+        // A pack pick is BOUND through the pack channel, never converted into a scene-asset or app-image binding.
+        Assert.Contains("picked.PackReference is { } pack", composer, StringComparison.Ordinal);
+        Assert.Contains("IdentityPackId: pack.IdentityPackId", composer, StringComparison.Ordinal);
+        Assert.Contains("ReferenceAssetId: pack.ReferenceAssetId", composer, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A REFUSED bind must be visible on the step. The planner's refusal used to be swallowed, so a pick that could not
+    /// be bound left the slot empty with no trace on the surface — reported as "the Wardrobe Tab does NOT have the image
+    /// reference loaded that was selected" (2026-11-12), when what had happened was a refusal in the planner.
+    /// </summary>
+    [Fact]
+    public void ARefusedBind_IsShownOnTheStep()
+    {
+        var composer = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "DreamGenClone.Web", "Components", "Shared", "ImageStepComposer.razor"));
+
+        Assert.Contains("_bindError", composer, StringComparison.Ordinal);
+        Assert.Contains("The reference was not bound", composer, StringComparison.Ordinal);
+        Assert.Contains("catch (Exception error)", composer, StringComparison.Ordinal);
+        Assert.Contains("_bindError = $\"{slot.SlotKind}: {error.Message}\"", composer, StringComparison.Ordinal);
     }
 
     private static string FindRepositoryRoot()

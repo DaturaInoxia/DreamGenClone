@@ -77,6 +77,35 @@ public sealed class SceneImagePromptDraftJsonTests
     }
 
     /// <summary>
+    /// The edited "Prompt sent to the model" is panel state: it survives a reload, and it remembers which style it was
+    /// written for so a later model-family change cannot apply one family's final text to another.
+    /// </summary>
+    [Fact]
+    public void Serialize_ThenRead_RoundTripsTheEditedFinalPromptAndItsStyle()
+    {
+        const string final = "A final prompt with its reference and camera blocks already assembled.";
+
+        var json = SceneImagePromptDraftJson.Serialize(
+            SceneImagePromptSource.Scene, null,
+            finalPrompt: final, finalPromptStyle: SceneImagePromptStyle.PonyV6Tags);
+
+        Assert.NotNull(json);
+        var draft = SceneImagePromptDraftJson.Read(json, "group-1");
+        Assert.Equal(final, draft!.FinalPrompt);
+        Assert.Equal(SceneImagePromptStyle.PonyV6Tags, draft.FinalPromptStyle);
+    }
+
+    [Fact]
+    public void Serialize_SceneSourceWithOnlyAFinalPrompt_StillStoresTheDraft()
+    {
+        var json = SceneImagePromptDraftJson.Serialize(
+            SceneImagePromptSource.Scene, null,
+            finalPrompt: "edited", finalPromptStyle: SceneImagePromptStyle.NaturalLanguage);
+
+        Assert.NotNull(json);
+    }
+
+    /// <summary>
     /// The Prompt Input inspector edits are part of the panel. They used to live only in the page's memory, so a reload
     /// threw them away and the next Generate sent no overrides at all (reported 2026-10-22, "I think I lost the
     /// changes").

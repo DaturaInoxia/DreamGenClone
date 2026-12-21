@@ -678,11 +678,49 @@ public sealed class SceneAssetRepositoryTests
             await SeedTaggedImageAsync(repo, imageId: "img-standing");
             await repo.SetImageTagsAsync("img-standing", ["stance:standing", "character:standing-stone"]);
 
-            var kneeling = await repo.SearchImagesByTagAsync("kneel");
-            var byCharacter = await repo.SearchImagesByTagAsync("becky");
+            var kneeling = await repo.SearchImagesByTagAsync(["kneel"]);
+            var byCharacter = await repo.SearchImagesByTagAsync(["becky"]);
 
             Assert.Equal(["img-kneel"], kneeling.Select(image => image.Id));
             Assert.Equal(["img-kneel"], byCharacter.Select(image => image.Id));
+        }
+        finally
+        {
+            Cleanup(dbPath);
+        }
+    }
+
+    /// <summary>
+    /// A word that sits after a DASH inside the value — "left" in direction:profile-left — is a match, because that is
+    /// how the pose attributes are spelled ("3/4 left", "profile left") and an operator searching "left" means those.
+    /// The dash-segment match must NOT loosen the colon anchor: "lora" still cannot reach scene-lora:…, because the
+    /// segment has to be dash-delimited or value-final.
+    /// </summary>
+    [Fact]
+    public async Task SearchImagesByTag_MatchesADashSegmentOfTheValue()
+    {
+        var repo = CreateRepoAsync(out var dbPath);
+        try
+        {
+            await SeedTaggedImageAsync(repo, imageId: "img-left");
+            await repo.SetImageTagsAsync("img-left", ["direction:profile-left", "face:3-4-left"]);
+            await SeedTaggedImageAsync(repo, imageId: "img-lora");
+            await repo.SetImageTagsAsync("img-lora", ["scene-lora:krea2-nsfw-unlock"]);
+            await SeedTaggedImageAsync(repo, imageId: "img-dean");
+            await repo.SetImageTagsAsync("img-dean", ["character:ohwx-dean-lora-dataset-v1"]);
+
+            var left = await repo.SearchImagesByTagAsync(["left"]);
+            Assert.Equal(["img-left"], left.Select(image => image.Id));
+
+            var threeQuarter = await repo.SearchImagesByTagAsync(["3-4-left"]);
+            Assert.Equal(["img-left"], threeQuarter.Select(image => image.Id));
+
+            // The colon anchor's own false positive stays impossible: "lora" cannot reach the scene-lora AXIS, whose
+            // value ("krea2-nsfw-unlock") does not contain the word. It DOES match the character whose own name
+            // carries it (ohwx-dean-lora-dataset-v1) — a word-in-name match, not an axis match.
+            var lora = await repo.SearchImagesByTagAsync(["lora"]);
+            Assert.Contains(lora, image => image.Id == "img-dean");
+            Assert.DoesNotContain(lora, image => image.Id == "img-lora");
         }
         finally
         {
@@ -701,7 +739,38 @@ public sealed class SceneAssetRepositoryTests
             await SeedTaggedImageAsync(repo);
             await repo.SetImageTagsAsync("img-1", ["stance:kneeling"]);
 
-            Assert.Empty(await repo.SearchImagesByTagAsync("   "));
+            Assert.Empty(await repo.SearchImagesByTagAsync([]));
+        }
+        finally
+        {
+            Cleanup(dbPath);
+        }
+    }
+
+    /// <summary>
+    /// SEVERAL words are ANDed: an image is a hit only when EVERY word matches at least one of its tags, so
+    /// "kneeling left" narrows to the images that are both — the same rule the client-side filter applies, and the
+    /// reason a second word can never widen the answer.
+    /// </summary>
+    [Fact]
+    public async Task SearchImagesByTag_AndsMultipleWords()
+    {
+        var repo = CreateRepoAsync(out var dbPath);
+        try
+        {
+            await SeedTaggedImageAsync(repo, imageId: "img-both");
+            await repo.SetImageTagsAsync("img-both", ["stance:kneeling", "direction:profile-left"]);
+            await SeedTaggedImageAsync(repo, imageId: "img-kneeling-only");
+            await repo.SetImageTagsAsync("img-kneeling-only", ["stance:kneeling", "direction:front"]);
+            await SeedTaggedImageAsync(repo, imageId: "img-left-only");
+            await repo.SetImageTagsAsync("img-left-only", ["stance:standing", "direction:profile-left"]);
+
+            var both = await repo.SearchImagesByTagAsync(["kneeling", "left"]);
+            Assert.Equal(["img-both"], both.Select(image => image.Id));
+
+            // Word order is irrelevant: the AND is over the set of words.
+            var reversed = await repo.SearchImagesByTagAsync(["left", "kneeling"]);
+            Assert.Equal(["img-both"], reversed.Select(image => image.Id));
         }
         finally
         {
@@ -718,7 +787,7 @@ public sealed class SceneAssetRepositoryTests
         {
             await SeedTaggedImageAsync(repo, imageId: "img-untagged");
 
-            Assert.Empty(await repo.SearchImagesByTagAsync("kneeling"));
+            Assert.Empty(await repo.SearchImagesByTagAsync(["kneeling"]));
         }
         finally
         {
