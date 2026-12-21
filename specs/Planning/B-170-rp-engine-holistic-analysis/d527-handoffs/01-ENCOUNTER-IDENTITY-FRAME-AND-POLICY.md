@@ -76,6 +76,10 @@ ActiveEncounter
 Full Cartesian product of axes:
 `Setting(2) × Exposure(3) × HusbandRole(4) × Time(3) × Origin(2) × OtherManBand(2) = 288` raw tuples.
 
+**Review 2 delta correction (C3):** this section must also exclude `Private + Exposed` as impossible. The authoritative
+invariant set, counts, and policy/content reachability split are gated by
+`00-IMPLEMENTATION-ENTRY-GATE.md`; the table below is a preliminary coverage model, not yet a proved final total.
+
 1. **Structurally Impossible (156 tuples — rejected by `EncounterAxes` constructor invariant, NEVER policy keys):**
    - `Setting == Private` with `Exposure != None` (`4 × 3 × 2 × 2 × 2 = 96` tuples).
    - `Setting == Public` with `Exposure == None` (`4 × 3 × 2 × 2 = 48` tuples).

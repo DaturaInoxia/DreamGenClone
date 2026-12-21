@@ -15,7 +15,7 @@ Real Party ScenarioSetup GUIDs (`content/drama/ScenarioSetup/a3f6e87d-a6b0-4161-
 - Sam (`other`, **cast order 2**): `28d673b0-88ce-4932-a99e-65c5b4957412` (`"28d6..." < "a9e0..."`!)
 
 ### Defect A — Binding order inversion (`I-527-A` / `I-39`)
-- **Code path:** `StoryletSelector.TrySelect` (`StoryletSelector.cs:1329-1330`) sorts `agents` by ordinal `AgentId` before passing them to `Evaluate` → `ChooseBinding` (`:6131`) → `RoleBinder.Enumerate` (`RoleBinder.cs:39-46`), which builds `poolMen` from that sorted list instead of scenario cast order.
+- **Code path (mechanism corrected in the Review 2 delta):** `StoryletSelector.TrySelect` does sort its local `agents` by ordinal `AgentId` (`:1334`), but the binding path also feeds that or other ranked/ordered lists into `ChooseBinding` (`StoryletSelector.cs:6092-6131` and `RankPoolBindings`, `:6237`), and `RoleBinder.Enumerate` (`RoleBinder.cs:33-46`) builds `poolMen` from the supplied input order without asserting scenario cast order. The defect is not just "one sort in TrySelect"; the fix must give the dynamic binder explicit ordered scenario cast identity. See `00-IMPLEMENTATION-ENTRY-GATE.md` C2.
 - **Executed runtime result (read-only probe against `DreamGenClone.Domain.dll`):**
   - **A1:** Cast `[Becky, Dean (1st, living-room w/ Becky), Ken, Sam (2nd, kitchen)]` + `test.one-other` (`present(wife) and present(other) and together(wife, other)`):
     - Returned **`NULL (INELIGIBLE!)`**, `failed: preconditions, presence:wife`, `report.Bindings: other=28d673b0-... (Sam!), wife=4a3e...`. Dean (slot 1, co-located!) was skipped because Sam's GUID sorted first!

@@ -1,0 +1,38 @@
+[
+  {
+    "EntryId": "arc.affair",
+    "Version": 1,
+    "Scope": "Global",
+    "Status": "Active",
+    "Origin": "ContentPack",
+    "PackVersion": "1.6.27",
+    "Title": "The affair (wife x other man)",
+    "PayloadHash": "5ade901488e9d4658a7a01bea992db6086782a6c66238d6f0d6d21da394f9e3a",
+    "CreatedUtc": "2026-11-27T19:31:29.6612732Z",
+    "CreatedBy": "seeder:1.6.27"
+  },
+  {
+    "EntryId": "arc.discovery",
+    "Version": 1,
+    "Scope": "Global",
+    "Status": "Active",
+    "Origin": "ContentPack",
+    "PackVersion": "1.6.27",
+    "Title": "Discovery (husband x wife x other man)",
+    "PayloadHash": "2b8cd9147e22c99ddef1c7e7d443d3b19e3394657f77922fed77f8b14703f10e",
+    "CreatedUtc": "2026-11-27T19:31:29.6630274Z",
+    "CreatedBy": "seeder:1.6.27"
+  },
+  {
+    "EntryId": "arc.sanctioned",
+    "Version": 1,
+    "Scope": "Global",
+    "Status": "Active",
+    "Origin": "ContentPack",
+    "PackVersion": "1.6.27",
+    "Title": "A sanctioned arrangement (couple x other man)",
+    "PayloadHash": "1d7cdef8ec95302cc6eae69c712d1d6802ac0c45e4aa8909d3a0382daeb60164",
+    "CreatedUtc": "2026-11-27T19:31:29.6630943Z",
+    "CreatedBy": "seeder:1.6.27"
+  }
+]

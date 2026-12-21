@@ -58,6 +58,14 @@ Do not claim a "zero fallback" baseline in the architecture. The scanner log is 
 it is large/includes warnings; capture the exact remaining offenders from the test output during the next pass and
 classify them rather than adding them to the legacy debt list.
 
+## ArcRecognizer active rows (DQ-11)
+
+`active-arc-recognizers.json` contains the three active rows: `arc.affair`, `arc.discovery`, `arc.sanctioned`. They
+are `Origin = ContentPack`, `PackVersion = 1.6.27`, `Version = 1` — old content rows, not operator edits. Any
+"retire vs restore" migration should not call them duplicate operator rows. The content pack source tree has no
+`content/drama/ArcRecognizer/` folder while `DramaStepCatalog`/ArcRecognizer code and these old DB rows exist; DQ-11
+must decide whether to restore them to the pack or retire them in a backed-up migration.
+
 ## Multi-man evidence truth
 
 `group-facts.json` contains all four live group-act rows. The matching `cast-<sessionId>.json` and
