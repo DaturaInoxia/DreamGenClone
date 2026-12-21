@@ -92,8 +92,16 @@ For each `StoryletEntry`, `EncounterBinder.Enumerate` executes in strict ascendi
 
 ---
 
-## 3. Minimal Reproduction Test Specs (ready for Phase 1 & Phase 4)
+## 3. Minimal Reproduction Test Specs (Phase 0A RED proofs → Phase 0B & Phase 4 GREEN)
 
-1. **`RoleBinderRealGuidTests.PartyRealGuids_PreserveCastOrder_UntilDynamicBinderReplacesSlotIndex`** (Phase 1 fix for `I-527-A` before Phase 4 dynamic binder ships): uses `Dean = "a9e0782a-..."` (cast 1) and `Sam = "28d673b0-..."` (cast 2); asserts Dean in living-room + Sam in kitchen makes `other`-bound beat eligible for Dean, and both present binds `other = Dean, other2 = Sam`.
+1. **`RoleBinderRealGuidTests` (Phase 0A RED → Phase 0B GREEN; all 6 mandatory C2 cases from `00-IMPLEMENTATION-ENTRY-GATE.md`):**
+   Using real Party GUIDs (`Dean = "a9e0782a-..."` cast 1, `Sam = "28d673b0-..."` cast 2) through **`StoryletSelector.TrySelect`** (production path, including `ChooseBinding` + `RankPoolBindings` `:6237-6315`):
+   1. Dean alone co-located with Becky (Sam elsewhere) binds `other = Dean` (eligible, not null).
+   2. Dean and Sam both co-located bind `other = Dean`, `other2 = Sam` (never inverted by GUID sort).
+   3. Sam-only room (Dean elsewhere) binds `other = Sam` (not cast index 0).
+   4. `RankPoolBindings` never reorders a slot based on dyad strength into the wrong man when scenario/slot identity is specified.
+   5. A no-dyad-state tie fixture preserves explicit ordered scenario cast identity (no accidental ordering flip).
+   6. A two-other competition beat (`compete.chooses`) preserves slot semantics independently of dyad values.
+   *(Code note `[code: StoryletSelector.cs:6237-6315]`: in current code `RoleBinder.Enumerate` returns 1 positional result so `RankPoolBindings` returns early; once multi-candidate enumeration is enabled, `RankPoolBindings` activates and must be owned/replaced by per-`(Storylet, Binding)` evaluation in `EncounterBinder` — deleting only the `:1334` sort is insufficient!)*
 2. **`EncounterBinderTests.DynamicPool_BindsSamAlone_BothOrderedCompetitionPairs_AndSymmetricGroupDedupe`** (Phase 4): asserts with real Party GUIDs + a 3rd man GUID: (a) Sam-only room binds Sam on `display.kneel` / `act.touch.clothed` / `om.flirt`; (b) `compete.chooses` emits BOTH `(Dean, Sam)` and `(Sam, Dean)`; (c) symmetric 2-man group beat with 3 men emits exactly `3` canonical bindings (`C(3,2)`); (d) `AllCurrent` emits `1` binding; (e) `Exact(3)` fails `PayloadSchemaValidator` with `DRAMA-CFG-002`.
-3. **`AgentDirectorMultiManTests.SamBoundProposal_IsFiledToSam_WithPursueSexGoal_EqualToDean`** (Phase 1 fix for `I-527-C`): with identical dimensions for Dean & Sam, asserts Sam-bound `other` candidate files proposal to `SamId`, `other2`-initiated candidate is NOT dropped on Party `role:"other"` cast, and Sam with `role:"other2"` gets `PursueSex` and identical utility (`0.765 == 0.765`) to Dean!
+3. **`AgentDirectorMultiManTests.SamBoundProposal_IsFiledToSam_WithPursueSexGoal_EqualToDean`** (Phase 0A RED → Phase 0B GREEN for `I-527-C`): with identical dimensions for Dean & Sam, asserts Sam-bound `other` candidate files proposal to `SamId`, `other2`-initiated candidate is NOT dropped on Party `role:"other"` cast, Sam with `role:"other2"` gets `PursueSex` and identical utility (`0.765 == 0.765`) to Dean, and display debt stays per man (Phase 3)!

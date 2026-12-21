@@ -14,8 +14,9 @@ Executed read-only on `development` (`2026-12-21`):
 dotnet test DreamGenClone.Tests --nologo --filter "FullyQualifiedName~RolePlayNoFallbackGuardTests.DramaFolders_HaveNoFallbacks"
 ```
 **Result: FAIL — `190` offenders across `52` Drama files** (`106 F1`, `6 F2`, `14 F4`, `32 F5`, `32 F6`).
-**Hard rule:** NEVER move any Drama hit into legacy `rp-fallback-debt.json`! Every hit classifies into one of five
-explicit buckets:
+**Guard discipline (`00-IMPLEMENTATION-ENTRY-GATE.md` C6):**
+- NEVER move any Drama hit into legacy `rp-fallback-debt.json`.
+- Treat the 190-hit scan as an **engineering signal**, NOT a design-scoring rubric: fix genuine Bucket 1/2 behavior defaults in **Phase 0C** (separate from the encounter architecture rewrite), refine `FallbackScanner` ONLY where a syntactic rule is demonstrably wrong (Bucket 5: bool→decimal `FactArgs`, sort keys, frequency counters), and route `DirectorPanelView`/`DramaNightView` historical-row reads through an **explicit documented v1-compatibility reader** rather than a blanket "UI is exempt" rule! Every hit classifies into one of five explicit buckets:
 
 ### Bucket 1 — Genuine Runtime Behavior Fallbacks & Silent Defaults (~42 hits — MUST FIX in Phases 0–5!)
 | File & Line(s) `[code]` | Hit | Why It Violates No-Fallback & Exact Fix |

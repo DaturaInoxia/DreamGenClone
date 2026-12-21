@@ -28,7 +28,12 @@ From `evidence-d527/pack-state.json` and `evidence-d527/operator-rows.json` (`[j
 | `CharacterDefinition` / `char.becky` | `Operator` v9 (`138f007f...`, 2026-12-21) | No new required field on `CharacterDefinition` in D-527. | Verify via `PayloadSchemaValidator.Validate` against v2 schema before seed; keep untouched as Operator v9! |
 | `ScenarioSetup` / `a3f6e87d-a6b0-4161-9888-efec7db35039` (The Party) | `Operator` v25 (`658c16df...`, 2026-12-03) | Adds required `maxOtherMen` field (Phase 1/6) and optionally adds Sam (`28d673b0-...`) + pairs if operator wants their custom Party setup to run 2-man live acceptance. | 1. Back up `dreamgenclone.dev.db` to `artifacts/tmp/db-backup-d527-<ts>.db` + export raw v25 JSON + recovery SQL (matching D-525 `artifacts/d525-becky-operator-migration-20261221/` discipline!). 2. Inspect exact non-sensitive v25 fields (see Data-Needed Register). 3. Retire v25 and insert Operator v26 preserving every operator edit + setting explicit `maxOtherMen` (and Sam only if operator approves!). 4. Never overwrite Operator rows via `drama-seed` (R-5). |
 
-*(Also note from `evidence-d527/catalog-inventory.json` `[journal]`: `ArcRecognizer` still has `3` Active rows in the live dev DB even though `content/drama/` has no `ArcRecognizer/` folder. DQ-11 decides whether to formally retire those 3 rows via backed-up migration or restore `ArcRecognizer` into the pack!)*
+*(**D2 verified `[journal: evidence-d527/active-arc-recognizers.json]`:** the `3` active `ArcRecognizer` DB rows are
+`arc.affair`, `arc.discovery`, and `arc.sanctioned`, all `Origin = ContentPack`, `PackVersion = 1.6.27`, `Version = 1`
+— old pack rows, NOT operator edits! Do NOT delete them merely as "orphaned"; DQ-11 rules whether to restore
+`content/drama/ArcRecognizer/` or retire them in a backed-up migration. For **D1** (pre-Phase 6 only), export operator
+Party `ScenarioSetup` v25 structure using `evidence-d527/generator/operator-scenario-structure.sql`,
+`active-scenario-cast.sql`, and `active-scenario-pairs.sql`!)*
 
 ---
 

@@ -6,19 +6,19 @@
 
 ## Status at 2026-12-13 - read this before anything below
 
-- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team complete; NOT implementation-ready — awaiting operator rulings on DQ-1..DQ-13).**
+- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team + Review-2 Entry Gate C1–C6 reconciled; NOT yet implementation-ready — awaiting operator rulings on DQ-1..DQ-13 and Phase 0A RED proofs).**
   Demoted core architecture in [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md) backed by
-  **8 focused specialist handoffs** in [d527-handoffs/](d527-handoffs/) (`01` through `08`), aligned with
+  [00-IMPLEMENTATION-ENTRY-GATE.md](d527-handoffs/00-IMPLEMENTATION-ENTRY-GATE.md) and **8 focused specialist handoffs**
+  in [d527-handoffs/](d527-handoffs/) (`01` through `08`), aligned with
   [ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md](ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md),
-  compact DB evidence in [evidence-d527/](evidence-d527/README.md), and classified in [ISSUES.md](ISSUES.md)
-  (`I-527-A..H` + `I-39..I-54`). Second pass executed live read-only reproductions of Findings A/B/C against
-  `DreamGenClone.Domain.dll`, ran & classified all **190 `DramaFolders_HaveNoFallbacks` hits across 52 files** into 5
-  explicit buckets (zero moved to `rp-fallback-debt.json`), proved live multi-man encounters are **fixture/unit-proven
-  only** (`7/8` DB sessions cast only 1 `other` because operator Party `ScenarioSetup` v25 overrides the pack), corrected
-  the dual `ActBudget` cap finding (`ValidateActSituation:2228` `<= 6` vs `ValidateActBudgetPolicy:2148` `<= 8`), added
-  the **exhaustive 132/132 reachable-cell `EncounterPolicy` coverage matrix**, and re-ordered Phases 0–8 so durable
-  encounter identity, policy, consent & pre-pick legality land BEFORE live dynamic multi-man binding (zero half-valid
-  live participant sets). No runtime/content/DB changes made. Operator must rule on **DQ-1..DQ-13** before Phase 0 code.
+  compact DB evidence in [evidence-d527/](evidence-d527/README.md) (including D2 `active-arc-recognizers.json`:
+  `arc.affair`/`arc.discovery`/`arc.sanctioned` are `ContentPack` v1.6.27 rows, not operator edits), and classified in
+  [ISSUES.md](ISSUES.md) (`I-527-A..H` + `I-39..I-54`). Reconciled C1–C6: explicit 4-row structural invariant table
+  (`156` impossible, `132` reachable) separating **Static Policy Coverage (`132/132`)** from **Content Reachability**
+  (`Public+Exposed` has `0` legitimate exhibitionist sex acts once `I-51` fixes `group.*`), 5 `EncounterId` proof cases
+  (C4), 6-case `RoleBinderRealGuidTests` + `RankPoolBindings` mechanism (C2), C6 guard discipline, and **Phase 0 split
+  into 0A (rulings + RED proofs) / 0B (safe defect fixes) / 0C (isolated guard cleanup)** ahead of Phases 1–8. No
+  runtime/content/DB changes made. Operator must rule on **DQ-1..DQ-13** and authorize **Phase 0A** first.
 - The newest ruling is the **2026-12-11 re-stamp** at the end of `HOLISTIC-STATE-2026-11-29.md` (~450 tokens).
   D-303 to D-308 **landed**: the opening predicate is the scene position, the near-catch is of the act, `discovered` requires `what`, near-catch adjacency is a preference, the verifier sees the previous page,
   and the policy editor offers thirteen classes.

@@ -1880,14 +1880,16 @@ package [evidence-d527/](evidence-d527/README.md). `[code; journal]`
   remain in dev DB; `DisplayWitness.cs:447` confirmed omitting knowledge facts on `Thrills`/`DoesNotCare`/
   `ConfrontLater`/`ParticipateLater`.
 
-**Split architecture core & specialist handoffs.** [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md)
-demoted to a concise architecture core linking **8 specialist handoffs** in [d527-handoffs/](d527-handoffs/) (`01`
-Identity/Frame/132-cell Policy, `02` Dynamic Binding, `03` Exposure/Cover/Pre-Pick Legality, `04` Separated Consent &
-Display, `05` Shared Lifecycle/Finish/Post-Encounter, `06` Commit/Replay/190-Hit Audit, `07` Content/Editors/Operator
-Migration/Headless Parity, `08` Prompts/Memory/Speech/9-Primitive Proof Matrix), re-ordered into **Phases 0–8** so
-identity, policy, consent & legality land before live dynamic multi-man binding, with a bounded Data-Needed Register
-(§5) and **Decision Queue DQ-1..DQ-13** (§6). No runtime code until ruled in `DECISIONS.md` and Phase 0 receives an
-explicit **go**.
+**Split architecture core, Entry Gate (C1–C6 reconciled) & specialist handoffs.** [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md)
+demoted to a concise architecture core linking [00-IMPLEMENTATION-ENTRY-GATE.md](d527-handoffs/00-IMPLEMENTATION-ENTRY-GATE.md)
+and **8 specialist handoffs** in [d527-handoffs/](d527-handoffs/) (`01`–`08`). Review-2 Delta C1–C6 reconciled:
+explicit 4-row structural invariant table (`156` impossible, `132` reachable) separating static policy coverage from
+content reachability (`Public+Exposed` has `0` legitimate exhibitionist sex acts today once `I-51` fixes `group.*`),
+5 `EncounterId` proof cases (C4), 6-case `RoleBinderRealGuidTests` covering `RankPoolBindings:6237` (C2), C6 guard
+discipline, D2 verified (`active-arc-recognizers.json`: `arc.affair`/`arc.discovery`/`arc.sanctioned` are `ContentPack`
+v1.6.27 rows, not operator edits), and **Phases 0A/0B/0C → 1–8** (0A = rulings + RED proofs; 0B = safe defect fixes;
+0C = isolated guard cleanup). No runtime code until **DQ-1..DQ-13** are ruled in `DECISIONS.md` and **Phase 0A**
+receives an explicit **go**.
 
 ## D-525 addendum (2026-12-21) - the other man's husband-reference ladder restored as a fourth speech axis (§2/§4 re-stamp)
 

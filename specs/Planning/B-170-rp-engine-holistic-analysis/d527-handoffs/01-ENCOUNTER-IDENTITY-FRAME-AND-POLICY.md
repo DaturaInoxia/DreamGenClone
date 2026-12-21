@@ -57,6 +57,14 @@ ActiveEncounter
 | **Hidden observer (`ObserverContext`)** | Computed separately as `[ENGINE-ONLY]`: concealed agents at `enc.Frame.CurrentLocationId` who perceive `>= 1` participant of `enc`. Never stored inside `EncounterParticipantSet`, `Company`, or `Setting`. | Unperceived by the pair (D-317/D-526); feeds `WatcherPov` and `WatcherPass` only. |
 | **Concurrent separate encounters** | Disjoint `Active` participant sets (e.g., future cast with two couples or separated active scenes) hold completely independent `ActiveEncounter` entries, `EncounterFrame` chains, budgets, and finish lifecycles. | One agent cannot be `Active` in two open encounters simultaneously (enforced at open & join). |
 
+### Mandatory `EncounterId` Proof Cases Before Phase 2 Approval (`00-IMPLEMENTATION-ENTRY-GATE.md` C4)
+
+1. Two concurrent encounters with disjoint participant sets resolve, budget, and close independently.
+2. A world or solo-husband beat executed while an encounter is open does not mutate, relocate, or close it.
+3. A consented join appends a successor frame to the **same** `EncounterId`; a partial leave appends a successor frame ONLY if `policy.AllowPartialDepartureContinuation` permits and `>= 1` active other man remains (otherwise closes).
+4. Opening a second encounter on the **same step** is explicitly rejected as impossible (`DRAMA-CFG-003` — a single step opens at most one encounter; no silent key collision!).
+5. Every `scene-open`, `encounter-frame`, `encounter-joined`, `encounter-left`, `intimacy-step`, and `finish` reader keys by `EncounterId` (with `SceneNumber` kept for CEL/compat) and cannot collide on `SceneNumber` alone.
+
 ---
 
 ## 2. Five-Axis Derivation & Engine-Only `ObserverContext`
@@ -69,29 +77,44 @@ ActiveEncounter
 
 ---
 
-## 3. Complete Exhaustive Policy Coverage Matrix (Required Output #3 & Challenge #3)
+## 3. Complete Exhaustive Policy Coverage Matrix vs Content Reachability (Challenge #3 & Entry Gate C3)
 
-### Exact domain partitioning
+### Explicit structural invariant table (re-proved arithmetic)
 
 Full Cartesian product of axes:
 `Setting(2) × Exposure(3) × HusbandRole(4) × Time(3) × Origin(2) × OtherManBand(2) = 288` raw tuples.
 
-**Review 2 delta correction (C3):** this section must also exclude `Private + Exposed` as impossible. The authoritative
-invariant set, counts, and policy/content reachability split are gated by
-`00-IMPLEMENTATION-ENTRY-GATE.md`; the table below is a preliminary coverage model, not yet a proved final total.
+| # | Structural Invariant (enforced by `EncounterAxes` constructor — NEVER policy keys) | Excluded Tuples | Count |
+|---:|---|---|---:|
+| I1 | `Setting == Private` implies `Exposure == None` (`Private + Covered` impossible) | `1 × 1 × 4 × 3 × 2 × 2` | `48` |
+| I2 | `Setting == Private` implies `Exposure == None` (`Private + Exposed` impossible) | `1 × 1 × 4 × 3 × 2 × 2` | `48` |
+| I3 | `Setting == Public` implies `Exposure ∈ {Covered, Exposed}` (`Public + None` impossible) | `1 × 1 × 4 × 3 × 2 × 2` | `48` |
+| I4 | `Setting == Private` implies `VisibleOutsiders == 0` (`Private + None + Husband=Outsider` impossible) | `1 × 1 × 1 × 3 × 2 × 2` | `12` |
+| | **Total Structurally Impossible (disjoint partition)** | `48 + 48 + 48 + 12` | **`156`** |
 
-1. **Structurally Impossible (156 tuples — rejected by `EncounterAxes` constructor invariant, NEVER policy keys):**
-   - `Setting == Private` with `Exposure != None` (`4 × 3 × 2 × 2 × 2 = 96` tuples).
-   - `Setting == Public` with `Exposure == None` (`4 × 3 × 2 × 2 = 48` tuples).
-   - `Setting == Private` with `Exposure == None` and `HusbandRole == Outsider` (`1 × 1 × 3 × 2 × 2 = 12` tuples — by definition, a visible outsider makes `Setting == Public`!).
-   - *Invariant check:* `96 + 48 + 12 = 156` impossible tuples; **`288 - 156 = 132` structurally reachable cells!**
+**Structurally Reachable Cells (`288 - 156 = 132`, disjoint sum `36 + 48 + 48`):**
+- `Private + None` (`HusbandRole ∈ {Absent, KnownWatcher, Participant}`): `3 × 3 × 2 × 2 = 36` cells
+- `Public + Covered` (`HusbandRole ∈ {Absent, Outsider, KnownWatcher, Participant}`): `4 × 3 × 2 × 2 = 48` cells
+- `Public + Exposed` (`HusbandRole ∈ {Absent, Outsider, KnownWatcher, Participant}`): `4 × 3 × 2 × 2 = 48` cells
 
-2. **All 132 Structurally Reachable Cells — Exhaustive Authored Coverage Table:**
+### Static Policy Coverage (`132/132`) vs Current Content / Act Reachability (`[code]` verified)
+
+**Policy resolution and act availability are reported separately (Entry Gate C3):** *"policy resolves, zero eligible
+acts"* is a legitimate **no-content state**, NEVER proof of active act-playing coverage!
+
+| Slice | Cells | Static Policy Coverage (V-015) | Current Content / Act Reachability `[code: grep content/drama/Storylet]` |
+|---|---:|---|---|
+| `Private + None` (`1 OM`) | `18` | `18 / 18` (`policies #1–#3`) | **Act-reachable today** (`act.*`, `finish.*`). |
+| `Private + None` (`2..Max OM`) | `18` | `18 / 18` (`policies #4–#6`) | **Act-reachable after Phase 6** (`group.*` migrated + `act.group.shared-intimacy`). |
+| `Public + Covered` (`Husband != Participant`) | `36` | `36 / 36` (`policies #7–#8`) | **1-man reachable today** (`publicfacade.*`, covered lower-body `act.*`); **2-man requires Phase 6 `act.group.shared-touch`**. |
+| `Public + Covered` (`Husband == Participant`) | `12` | `12 / 12` (`policy #9`, DQ-13) | **Zero current authored content** (either `RouteOrBlock` forcing private, or active policy awaiting future content — DQ-13). |
+| `Public + Exposed` (all) | `48` | `48 / 48` (`policy #10`) | **`PolicyCovered_NoContentYet` (0 legitimate exhibitionist sex acts today!).** Direct grep of `content/drama/Storylet/*.md` finds 18 `"publicContact": "Open"` rows: `4` `act.show.him*`, `4` relationship/collect beats (`affair.meets-again`, `fling.first-time`, `collect.*`), and `10` `group.*` files carrying the **`I-51` exposure bug** (`group.takes-two*`, `group.between-them`, `group.directs-them*`, `group.husband-joins/waits`, `group.watches-them`). Once `I-51` fixes `group.*` in Phase 6, `Public + Exposed` resolves cleanly to policy `#10` with **0 eligible exhibitionist sex acts** until future exhibition acts are authored and validated. |
+
+### Exhaustive 132-Cell Authored Policy Table
 
 Every reachable cell MUST match **at least one** active `EncounterPolicy` entry with a **unique** highest `priority`.
-Where a combination is **intentionally unsupported** (e.g., before future exhibitionism acts are authored, or a
-contradictory company/exposure posture), it is represented by an **explicit authored `EncounterPolicy` row** carrying
-`disposition: "RouteOrBlock"` (`actBudget: 0, finishAllowed: false`) — **NOT** by omitting the row!
+Where a combination is **intentionally blocked/routed**, it is an **explicit authored `EncounterPolicy` row** carrying
+`disposition: "RouteOrBlock"` (`actBudget: 0, finishAllowed: false`) — **NOT** an omitted row!
 
 | # | Setting | Exposure | HusbandRole | Time | Origin | OM Count | Reachable Cells | Matched Policy ID (Priority) | Disposition / Budget / FinishPolicy / Route |
 |---:|---|---|---|---|---|---|---:|---|---|
