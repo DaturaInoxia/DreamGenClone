@@ -1854,15 +1854,39 @@ Session `9d5555aa` broke after step 8's taken display because `HasAccepted` igno
 
 Session `9d5555aa` step 8:1 (`display.pretends`, pack 1.9.173) emptied the room and moved Ken to the stairs; the verifier missed "The other man takes the display..." and "She displays for the other man and for the room...", reported stopOverrun and Ken's knowledgeOutsideView. The retry 8:2 committed with Priya/Dana and Ken still present. The content still targeted "the room" and had the old stop; the latest display gating makes the display the wife's offer to the other man and allows the other man's brief answer, with the husband as the witness/risk. D-515 changed the mustInclude (other man; room as deniable surface), the stop (D-449/D-502 wording), and added a mustNot for the husband leaving the room; preconditions/tags were already aligned (`present(husband)`, prior plain display, `hides-knows`/attentiveness, `display:knowledge-pretends` + `display:witness`). Pack `drama-core@1.9.175` (960 entries, hash `7c4a360778fde1a8838e815d983342f4f555b77fc0bf539b2d2ae7929cda93b5`); seed upgraded=1 (display.pretends v12); targeted display/pack **38/38**; build 0 errors. The converter still generates the old stop/mustInclude; do not run `convert` without re-applying D-515. Content only; new session on 1.9.175 is the acceptance.
 
-## D-527 addendum (2026-12-21) - proposed encounter refactor and 1–N other-man support (§2/§4 re-stamp)
+## D-527 addendum (2026-12-21, lead-architect whole-engine review) - proposed whole-engine refactor master plan (§2/§4 re-stamp)
 
-**Operator request.** The encounter must support 1–N other men, including multiple men in the same encounter at the same time, not only one-on-one/rivalry content. The answer must be feasible and persisted in the plan.
+**Status: PROPOSED — no runtime code, content, pack, DB, or publish changes.** Independent lead-architect whole-engine
+review verified against commit `30770be4` / pack `drama-core@1.9.178` (961 entries). `[code]`
 
-**Status: PROPOSED — no runtime code.** Verified `[code]`: `DramaRoles` and `RoleBinder` already support open-ended pool slots; `group.*` content writes per-man `intimacy-step` facts; `SceneBoundary.GroupFactType`/`GroupPass` and `MultiOtherMenCompleteTests` cover parts of two-man scenes. The encounter layer is still pair-shaped (`SceneSelectionContext` chooses one woman/man, `EncounterFrame` has no participant set, `AcceptedAdvanceGate`/`AdvanceResponse` are pair-scoped, display/acts/finish content binds the first `other` slot), so the feature is larger than cast/slot support.
+**Verified findings (classified in `ISSUES.md` as `I-39`–`I-54`).** Confirmed all core D-527 structural findings (4-kind
+`ActSituation` conflation, hard-wired `ActBudgetPolicyPacket.DefaultSelector` with only 2 non-zero budgets differing on
+deleted `StartRungMode`, live-vs-frozen `ActsLandedInKind`/`SceneBudget` disagreement, post-pick
+`ResolveExposureSelection` substitution bypassing `TurnScheduler`, hard-coded/dead `SituationTerms`/`SituationResolver`,
+and 2,003-line `StateCommitter` outcome inference) **and uncovered critical defects the earlier draft missed:**
+Party GUID-sort inversion (`StoryletSelector.TrySelect:1330` sorting `AgentId` before `RoleBinder.Enumerate:39`, swapping
+Sam `28d6...` before Dean `a9e0...`, masked by `"dean"`/`"sam"` test IDs); `RoomGraph.ReadFacadeForAudience:212-238`
+checking audience roles on independent zones instead of one shared `CoverZone`; live `RetryStepCoreAsync:746` semaphore
+deadlock; `AgentDirector.Decide:175` ignoring `Bindings`/dropping `other2` & `:242` broadcasting display debt across all
+other men; `AgentGoals.ForRole:21` giving `other2` `HisAgenda`; `ContactAudienceRoles:3355` ignoring uninvolved principal
+men while counting a participating/known-watcher husband as an outsider; dyad-only `ConcealmentState` & pair-only
+`VisibleAlone`/`Unobservable`/`FinishUnobservable`/`ExposureContextReader`; `SceneBoundary.GroupCloseReason:632` closing
+on any 1 departure & skipping terminal finish; `group.takes-two` bypassing exposure (`None`/`Open`); `HeadlessSimulator`
+bypassing the operator pipeline; 123 Category-A C# behavior constants + 6 silent `catch (JsonException)` swallows; and
+94 skipped legacy/arc tests. `[code]`
 
-**Master plan.** [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md), linked to [ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md](ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md), persists the review and the proposed phases: participant model → dynamic binder → participant-aware dynamic policy/frame → participant-scoped advance/consent/legality → shared lifecycle/finish → StateCommitter decomposition → content/editors/acceptance. It also records the earlier structural findings: four-kind situation conflation, `DefaultSelector` as a hard-wired policy, post-selection exposure substitution, hard-coded situation intent, and the 2,003-line `StateCommitter` carrying outcome policy. The plan recommends one shared encounter frame/budget with per-participant state/consent, pool-aware one-man content, and explicit join paths; no `other2` content duplication.
+**Master plan & companion design.** [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md)
+(substantially revised, Phases 0–9 with exact file/member maps, shared-primitive consumers, targeted `dotnet test`
+filters, non-regression list, and 14-row acceptance matrix) aligned with
+[ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md](ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md)
+(engine-only `ObserverContext` separated from `Company`, concrete `Time`/`Origin` derivations, shared-zone cover rule).
 
-**Decision queue (all open).** Maximum N (single digit; recommended 9 as configured scenario value), budget unit (recommended landed intimate-act step), finish policy for a shared encounter, multi-target advance with individual responses vs separate joining advances, shared vs multiple simultaneous pair frames, initial content scope (engine N with acceptance for 1/2/3 men, or exact N first), old-session replay/version policy, stable authored slot names vs removal, and men-touching-each-other as content rule vs hard boundary. No implementation until these are ruled and phase 1 is given an explicit go.
+**Decision queue (DQ-1..DQ-12, all OPEN in Master Plan §10).** `maxOtherMen` ceiling/scope, budget unit/matrix,
+`FinishPolicy` (`SingleFinishEnds`/`AllActiveMenMustFinish`/`MinFinishes`), joining consent rule, shared vs simultaneous
+pair frames, initial N content scope, v1 replay-only (`DRAMA-MIG-001`) & post-encounter uninvolved-man rule, semantic
+`other`/`other2` slot naming, men-touching-each-other & `CoverZone.maxCoveredParticipants`, `Private` setting rule &
+material-change successor frames, `ArcRecognizer`/D-209 cooldown fate, and D-514/D-442 scope boundaries. No runtime code
+until ruled in `DECISIONS.md` and Phase 0 receives an explicit **go**.
 
 ## D-525 addendum (2026-12-21) - the other man's husband-reference ladder restored as a fourth speech axis (§2/§4 re-stamp)
 

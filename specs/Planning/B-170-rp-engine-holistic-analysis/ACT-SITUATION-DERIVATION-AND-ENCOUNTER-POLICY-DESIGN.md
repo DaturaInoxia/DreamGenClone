@@ -105,7 +105,7 @@ The current engine also **opens on the first `intimacy-step`** (`ActRungs.OpensE
 |---|---|---|
 | **Setting** | **Private / Public** | Private = no outsider can see them / they believe they are alone; the inner circle is closed. Public = outsiders are present and mutually visible. |
 | **Exposure** | **Covered / Exposed** (Public only) | Covered = the audience can see the pair but not the act in the concealed area (Facade). Exposed = the act itself is visible (exhibitionism). |
-| **Company** | pair; husband participant; known watcher; third participant; hidden observer (separate) | Who is inside the circle (participants/known watchers). A hidden observer is unknown to the pair and is tracked separately; it is not a public/private switch. A threesome without the husband is a Company, not a different public/private setting. |
+| **Company** | Structured summary of `EncounterParticipantSet`: `OtherManCount` (`1..N`), `HusbandRole` (`Absent \| Outsider \| KnownWatcher \| Participant`), `ThirdParticipants` | Who is inside the known inner circle (participants & known watchers). A threesome or 1–N shared scene without the husband is a `Company`, not a different setting. **Hidden observers are NOT part of `Company`** — they live in a strictly separate engine-only `ObserverContext` so they can never leak into `Setting` or the pair's `ActorView` (D-317/D-526). |
 | **Time / Opportunity** | Brief / Some / Long | How much time is available. Drives the budget. Not a setting. |
 | **Origin** | Spontaneous / Planned | Spontaneous = the setting already exists. Planned = they arrange/seek a private or concealed spot. Separate from Setting/Time. |
 
@@ -126,94 +126,95 @@ The current engine also **opens on the first `intimacy-step`** (`ActRungs.OpensE
 | **Facade** | **Public + Covered**. Facade becomes an exposure/setting combination, not a separate visibility kind. |
 | **Open** | **Public + Exposed** (exhibitionism) in the model. The old `Open` 0/no-finish/contact-only policy must not define Public; it was a policy fallback, not a visibility definition. |
 
-### 5.4 Conceptual derivation
+### 5.4 Concrete derivation (aligned with D-527 reviewed master plan §5.2–§5.3)
 
-Inputs should describe the pair's **visible/known circle**, the setting, the exposure, the available time and the origin — not the husband as a visibility switch.
+Inputs describe the encounter's **visible/known inner circle**, the visible outsiders, the setting, the exposure, the
+available time, and the origin — never `HusbandPresent` as a visibility switch and never `CoverInForce`/`SlippedAway`
+as setting/time definitions. **Hidden observers are strictly separated into an engine-only `ObserverContext`** so they
+never appear inside `Company`, `Setting`, or the pair's `ActorView` (D-317/D-526).
 
 ```text
-Inner circle = participants + known watchers, from the pair's knowledge
-Outsiders     = people the pair can see / who can see the pair, outside the inner circle
-Hidden observers = engine-known observers the pair does not know about (separate)
+Inner circle     = Wife + Active/Finished OtherMen (1..MaxOtherMen) + Husband (only if Participant or KnownWatcher) + ThirdParticipants
+Visible outsiders = agents at SceneLocationId NOT in InnerCircle AND NOT Concealed (includes uninvolved principal other men!)
+ObserverContext  = [ENGINE-ONLY] concealed agents at SceneLocationId perceiving >= 1 participant (NEVER inside Company or Setting)
 
-Setting  = Private if no visible outsider; Public if there are visible outsiders
-Exposure = Covered or Exposed (for Public; from the cover/sightline and act's visibility)
-Company  = pair / +husband participant / +known watcher / +third participant (and the hidden observer separate)
-Time     = Brief / Some / Long from the available time/opportunity
-Origin   = Spontaneous / Planned from the plan/opportunity facts
+Setting  = Private if VisibleOutsiders is empty (see DQ-10 on optional privacyFloor); Public if VisibleOutsiders is non-empty
+Exposure = None (when Private); Covered (Public + single shared CoverZone hiding contact from ALL VisibleOutsiders, or active participant-set cover fact); Exposed (Public + act visible to outsiders)
+Company  = structured summary of EncounterParticipantSet: { OtherManCount: 1..N, HusbandRole: Absent|Outsider|KnownWatcher|Participant, HasAdditionalParticipants }
+Time     = Brief | Some | Long from authored EngineSettings.Encounter.TimeBandMatrix(ScenarioEnvironment.Opportunity, LocationDefinition.Opportunity) + live window facts
+Origin   = Planned iff preceded since last scene close by an engine planning/route/arrangement fact (secret-meeting, world.commit.a-private-room, brief.slip-away, offer-answered accepted, or formal accept+route); else Spontaneous
 ```
 
-This is a **proposal**; the exact facts and examples are still to be confirmed. `HusbandPresent` and “nobody else present” are the wrong setting inputs; `CoverInForce` and `SlippedAway` are not setting/time definitions. Hidden observers remain a separate risk/watcher input.
+**Critical `[code]` cover-check correction (D-527 review, `ISSUES.md` I-40 / I-43 / I-44):**
+- `RoomGraph.ReadFacadeForAudience` (`[code: RoomGraph.cs:212-238]`) currently checks each audience role independently (Zone A hiding from husband + Zone B hiding from guests falsely passes). Under `Public + Covered`, all visible outsiders MUST be occluded by **one shared `CoverZone`** (returning the worst sightline on that shared zone), and uninvolved principal other men MUST be included in visible outsiders (`[code: StoryletSelector.cs:3355]`).
+- `ConcealmentState.InForce` (`[code: Concealment.cs:111-165]`) must carry participant-set `cover` groups so two other men sharing cover with the wife do not overwrite `byAgent[wife]`.
 
 ### 5.5 Expected outcomes
 
-| Situation | Setting | Company | Exposure | Time | Origin |
-|---|---|---|---|---|---|
-| Hotel room, wife + other | Private | Pair | — | Brief/Some/Long | Spontaneous/Planned |
-| Same, husband joins | Private | + Husband participant | — | any | any |
-| Same, husband knows and watches | Private | + Known watcher | — | any | any |
-| Private room + third participant, no husband | Private | + Third participant | — | any | any |
-| Private room + hidden observer they don't know | Private (their belief) | Hidden observer | — | any | any |
-| Public table/counter, act hidden | Public | Pair/known company | **Covered** | any | any |
-| Public table/counter, act visible | Public | Pair/known company | **Exposed** | any | any |
-| Public + third participant, no husband | Public | + Third participant | Covered/Exposed | any | any |
-| Public beach, sex visible | Public | Pair/known company | **Exposed** | any | any |
+| Situation | Inner Circle | Visible Outsiders | ObserverContext (engine-only) | Setting | Company | Exposure | Time | Origin |
+|---|---|---|---|---|---|---|---|---|
+| Hotel room, wife + other | Wife, Man A | none | none | Private | `1 OM, Husband=Absent` | None | Brief/Some/Long | Spontaneous/Planned |
+| Same, husband joins | Wife, Man A, Husband | none | none | Private | `1 OM, Husband=Participant` | None | any | any |
+| Same, husband knows and watches | Wife, Man A, Husband | none | none | Private | `1 OM, Husband=KnownWatcher` | None | any | any |
+| Private room + 2 other men, no husband | Wife, Man A, Man B | none | none | Private | `2 OM, Husband=Absent` | None | any | any |
+| Private room + hidden observer they don't know | Wife, Man A | none | Husband (hidden) | Private (their belief) | `1 OM, Husband=Absent` | None | any | any |
+| Public couch/booth, 1 man + uninvolved 2nd man + husband | Wife, Man A | Husband, Guests, Man B | none | Public | `1 OM, Husband=Outsider` | **Covered** (1 shared zone) | any | any |
+| Public couch/booth, **2 other men joined**, act hidden | Wife, Man A, Man B | Husband, Guests | none | Public | `2 OM, Husband=Outsider` | **Covered** (1 shared zone) | any | any |
+| Public table/counter, act visible | Wife, Man A (+ B) | Husband, Guests | none | Public | `1..N OM` | **Exposed** | any | any |
+| Public beach, sex visible (future exhibitionism) | Wife, Man A (+ B) | Outsiders | none | Public | `1..N OM` | **Exposed** | any | any |
 
-The husband can be an audience member in any Public row; he is not a separate setting. A known watcher/participant in a Private row is inside the closed circle.
+The husband can be an outsider in any Public row; he is never a separate setting. A known watcher/participant in a Private row is inside the closed circle.
 
 ---
 
 ## 6. Encounter flow and dynamic policy
 
-The operator's requirement is still an encounter with a **budget**, **allowed acts**, and **finish**. Removing the four kinds as the policy definition must not remove that flow.
+The operator's requirement is still an encounter with a **budget**, **allowed acts**, and **finish**. Removing the four kinds and retiring `ActBudgetPolicyPacket.DefaultSelector` (`[code: ActBudgetPolicyTable.cs:148-181]`, which is hard-wired 1:1 and only varied on D-462's deleted `StartRungMode`) replaces static tables with an authored, UI-edited **`EncounterPolicy`** catalog resolved dynamically by `EncounterPolicyResolver`.
 
 ### 6.1 Flow
 
 ```text
-derive the axes (Setting / Exposure / Company / Time / Origin)
+derive EncounterAxes (Setting / Exposure / Company / Time / Origin) + EncounterParticipantSet
         ↓
-resolve the encounter policy
-  • budget
-  • allowed acts
-  • allowed finish family/families
-  • start rung / intensity ceiling
+EncounterPolicyResolver.Resolve (authored EncounterPolicy rules: axis match + optional CEL when + unique priority; 0 or tied matches -> DRAMA-CFG-002)
+  • actBudget + defaultActBudgetCost
+  • finishAllowed + finishPolicy (SingleFinishEnds | AllActiveMenMustFinish | MinFinishes)
+  • allowedContactModes (SingleMan | Sequential | Simultaneous)
+  • routePolicy (CurrentOnly | RouteIfNeeded | RouteRequired) + privacyFloor + maxExposureTier
+  • allowMidEncounterJoin + allowPartialDepartureContinuation
         ↓
-act beats → finish (if the policy/state allows) → close
+pre-pick EncounterLegalityEvaluator (exposure, shared-zone cover, route promotion BEFORE manager pick)
+        ↓
+act beats (1 landed step = budgetCost units, NEVER reset on mid-scene axis change)
+  -> finish (per FinishPolicy; per-finisher release vs encounter-end release)
+  -> resolve -> (watcher return) -> wife return -> post-encounter
 ```
 
-The derivation should output the **axes**; a separate policy resolution should compute the budget, allowed acts, finish and start rung from the axes plus state (consent/willingness, arousal, boundaries, available acts, cover capacity). The act's own content still owns its requirements (roles, exposure, cover parts, consent).
+*(Note: `StartRungMode` is omitted here because D-462 deleted `StartRungRanking` from selection `[code: StoryletSelector.cs:1456]`.)*
 
 ### 6.2 Budget
 
-- **Driven by Time/Opportunity**, not cover/husband and not a fixed Brief/Private/Facade kind.
-- Proposed: Time bands map to a budget, with Company/Exposure/risk as possible modifiers.
-- **Open question:** does “beat budget” count **intimacy acts** (the current act budget, with non-act beats free), or **all scene beats**? This must be settled before the formula.
-- **Open question:** should the budget be a pure engine formula over the axes/state, or authored time-band policy bands selected by the engine?
+- **Driven dynamically by `EncounterPolicy`** over `(Setting, Exposure, Time, Company)` — not cover/husband and not `DefaultSelector`.
+- Recommended unit (DQ-2): one **landed intimate-act step** spends `storylet.budgetCost` (authored `1` for ordinary acts), counted by `EncounterBudgetAccountant` against the encounter's `SceneNumber` across successor frames — eliminating the live-kind `ActsLandedInKind` vs frozen `frame.ActBudget` disagreement (`[code: DramaStepOrchestrator.cs:4256-4345]`).
 
 ### 6.3 Allowed acts
 
-Allowed acts should be the intersection of:
+Allowed acts are evaluated **pre-pick** by `EncounterLegalityEvaluator` as the intersection of:
 
-1. **Setting/Exposure** — Private: acts not blocked by outsiders; Public+Covered: only acts the cover can hide; Public+Exposed: acts allowed to be seen (future exhibition content; do not define Public as “no acts”). Current room-cover capacity (`HidingPartsOf`/sightline/`facadeSightline`) is the **Covered** gate, not a `Facade` kind.
-2. **Company** — who is available and what roles the act declares (pair, husband participant, known watcher, third participant; hidden observer does not become a participant).
-3. **State and act requirements** — consent/willingness, boundaries, arousal, exposure/public-contact, cover parts, cooldowns, the act's own preconditions.
-
-Public+Exposed must be permitted by the model even if no exhibition acts are authored now. The current `Open` row's 0/no-finish/contact-only policy is not the Public+Exposed definition.
+1. **Setting/Exposure** — Private: inner-circle acts passing live `ExposurePolicy` (`undressLimit`, `WalkIn`/lock, traffic, actor risk); Public+Covered: only acts whose contact family fits **one shared `CoverZone`** hiding from **all** visible outsiders; Public+Exposed: acts authored with `publicContact == Open` (future exhibition content). Un-hostable acts with a valid route promote the route producer **before** `AgentDirector` proposes (retiring post-pick `ResolveExposureSelection`, `[code: DramaStepOrchestrator.cs:7498]`).
+2. **Company & Dynamic Binding** — `EncounterBinder` binds semantic pool roles (`other`, `other2`, `AllCurrent`) over active encounter participants (`EncounterParticipantSet`) rather than cast order. Hidden observers stay in `ObserverContext` and never become participants.
+3. **State & Per-Target Consent** — `AdvanceMatrix` (independent per-target willingness via authored `EngineSettings.advanceResponse`, per-viewer `DisplayResponseMap` debt), hard boundaries, and authored CEL preconditions.
 
 ### 6.4 Finish
 
-- Finish should be an **allowed finish family under the same policy**, not a permanent per-kind `finishAllowed` boolean: setting/exposure/company/cover/consent/state and the allowed act family determine whether a finish is legal.
-- A Public+Covered encounter may have a hidden finish if the finish can be covered; Public+Exposed may have a public finish when such acts exist; Private may have its finishes.
-- The engine still promotes/reserves a legal finish at the budget/state boundary; this is the **dynamic finish** the operator is asking for.
-- **Open question:** exact finish rule and whether Public+Exposed finish is in the first model or only when the acts are authored.
+- Controlled by `EncounterPolicy.FinishAllowed` + `EncounterPolicy.FinishPolicy` (`SingleFinishEnds | AllActiveMenMustFinish | MinFinishes`) rather than a per-kind boolean.
+- `FinishMoveSelector.ForState` and `FinishSelectionPolicy.WifeHeat` read the **specific bound finishing man** (fixing the first-cast-man bug `[code: FinishMoveSelector.cs:157; FinishSelectionPolicy.cs:46]`) with UI-backed thresholds (`EngineSettings.finish`).
+- `PostCrossing.Release` splits per-finisher release (finishing man cools immediately) from encounter-end release (wife/husband full release when `FinishPolicy` closes the scene).
 
-### 6.5 Freeze or recompute
+### 6.5 Freeze and successor frames on material change
 
-The current engine freezes the encounter frame at open `[spec: D-379]`. The axes are re-derived per beat. Recommendation for discussion:
-
-- **Resolve the policy at encounter open and freeze it** for continuity; and
-- **re-resolve the remaining budget/finish/allowed acts when the situation materially changes** (Setting/Exposure/Company/Time), with the committed act count preserved.
-
-Alternative: recompute every beat; that needs a clear remaining-budget rule. This is open.
+- Resolve the policy at encounter open and freeze it onto `EncounterFrame` v2 (`schemaVersion: 2`, `MaterialChangeSeq: 0`).
+- On a material change (committed route, `encounter-joined`, `encounter-left`, or live Setting/Exposure/Time shift), append a successor `encounter-frame` (`MaterialChangeSeq + 1`) with the re-resolved remaining budget/finish policy while **preserving `EncounterId`/`SceneNumber` and committed `ActsLanded`**. (Confirmed in DQ-10.)
 
 ---
 
@@ -229,28 +230,35 @@ Alternative: recompute every beat; that needs a clear remaining-budget rule. Thi
 8. Encounters may be **Spontaneous or Planned**.
 9. Encounters still need a **budget**, **allowed acts** and **finish**; the engine should determine the budget and finish **dynamically**.
 
-## 8. Open decisions
+## 8. Open decisions (unified with D-527 Master Plan §10)
 
-1. **Budget unit:** intimacy acts (current) or all scene beats?
-2. **Budget inputs/formula:** Time/Opportunity only, or also Company/Exposure/risk/state? Pure engine formula or authored time-band policy selected by the engine?
-3. **Freeze/recompute:** freeze the policy at open, re-resolve on material change, or recompute every beat?
-4. **Finish:** finish as an allowed-family check under the policy; exact gates; whether Public+Exposed finish is in the model now.
-5. **Company/cast scope:** first model supports pair, husband participant, known watcher, third participant without husband — multiple known watchers/multiple participants now or later? The current pair+husband cast model needs extension for a third participant.
-6. **ActSituation content rows:** retire the four fixed cells (Brief/Private/Facade/Open), or keep them only as authored policy bands/inputs? If kept, what fields remain (budget, finish, privacy floor)?
-7. **Trigger/opening:** D-441's “an encounter needs a slip/conceal or offer/acceptance/plan” gate remains open and is not solved by this derivation. Does the policy-to-encounter flow start only after that gate? (Separate design.)
-8. **Naming:** do we keep the name `ActSituation`, rename it to `EncounterSetting`/`Setting`, and how do we avoid “open scene” vs `Public+Exposed` confusion?
+All open decisions are consolidated in the single Decision Queue in
+[DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md §10](./DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md#10-decision-queue-requiring-operator-rulings-all-open--design-gaps)
+so there is one authoritative list for operator rulings:
+
+- **DQ-1:** `maxOtherMen` ceiling & per-scenario scope.
+- **DQ-2:** Budget unit (landed intimate-act step × authored `budgetCost`) & initial `EncounterPolicy` matrix.
+- **DQ-3:** Shared-encounter `FinishPolicy` (`SingleFinishEnds` / `AllActiveMenMustFinish` / `MinFinishes`).
+- **DQ-4:** Mid-encounter joining consent rule (wife + joining man + optional existing-men consent flag).
+- **DQ-5:** Shared encounter frame vs simultaneous pair frames.
+- **DQ-6:** Initial multi-man content scope (engine N, acceptance validated on 1/2/3 men).
+- **DQ-7:** Old v1 sessions (replay-only + `DRAMA-MIG-001`) & uninvolved men during post-encounter window.
+- **DQ-8:** Retaining `other`/`other2` as semantic pool slot names vs renaming all 503 storylets.
+- **DQ-9:** Men-touching-each-other as content/opt-in boundary + `CoverZone.maxCoveredParticipants`.
+- **DQ-10:** `Private` setting rule (`VisibleOutsiders == 0` vs also `privacyFloor`) & successor-frame re-resolution on material change.
+- **DQ-11:** `ArcRecognizer`/`DramaState.Arcs` drift & D-209 cooldown timers.
+- **DQ-12:** D-514 `Belief.Evidence` + `watch.confront` `what` in Phase 6; keeping D-442 pre-encounter merge separate.
+
+*(Naming note: `ActSituation` is retired as runtime policy key in favor of `EncounterAxes` (`Setting`, `Exposure`, `Company`, `TimeBand`, `Origin`) + `EncounterPolicy`, avoiding all "open scene" vs `Public + Exposed` ambiguity!)*
 
 ## 9. Out of scope for this document
 
-- The D-441/D-442 offer/acceptance/plan/route gate and the pre-encounter content merge (still open/paused).
-- The combined making-out beat and 1c–1g granularity (D-442 §6/§7/§9).
-- The `displayWitness` `thrills` knowledge gap and the cover/`together` contradiction (separate open issues).
-- The watch-stance behavior (D-526 revert; baseline currently restored).
-- Any code, content, pack or session change. This is design only.
+- The D-441/D-442 offer/acceptance/plan/route gate and the combined making-out beat (1c–1g granularity, still paused in discovery; DQ-12).
+- The watch-stance behavior (D-526 revert; baseline preserved).
+- Any code, content, pack, DB, or session change. This is design only.
 
 ## 10. Next step
 
-1. Confirm the open decisions above (at minimum: budget unit, freeze/recompute, budget inputs, finish rule, company/cast scope).
-2. Write the **derivation table** — exact inputs and expected values for Setting, Exposure, Company, Time and Origin — with the examples in §5.5.
-3. Write the **policy table** — how the axes and state resolve to budget, allowed acts, finish and start rung.
-4. Only then implement in slices, with targeted tests and a new operator session as acceptance.
+1. Operator rules on the unified Decision Queue **DQ-1..DQ-12** in [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md §10](./DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md#10-decision-queue-requiring-operator-rulings-all-open--design-gaps).
+2. Append the operator's rulings to `DECISIONS.md` (append-only; never invented in advance).
+3. Request an explicit **go** for Phase 0 (`EngineSchemaVersion`, `DRAMA-MIG-001`, retry deadlock fix, strict journal JSON diagnostics), then execute Phases 1–9 sequentially with per-phase approvals and targeted tests.
