@@ -1,0 +1,30 @@
+[
+  {
+    "AgentId": "4a3e7417-119a-4a86-a1b0-2284f9032d0b",
+    "Role": "wife"
+  },
+  {
+    "AgentId": "a9e0782a-137e-4016-8e9c-d99fdc16a94e",
+    "Role": "other"
+  },
+  {
+    "AgentId": "e5043e83-e414-4ced-9f79-239623df0ab3",
+    "Role": "husband"
+  },
+  {
+    "AgentId": "guest-1",
+    "Role": "background"
+  },
+  {
+    "AgentId": "guest-2",
+    "Role": "background"
+  },
+  {
+    "AgentId": "guest-3",
+    "Role": "background"
+  },
+  {
+    "AgentId": "host",
+    "Role": "background"
+  }
+]

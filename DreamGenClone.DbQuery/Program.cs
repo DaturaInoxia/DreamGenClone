@@ -168,7 +168,12 @@ try
         "drama-garment-hints" => await DramaGarmentHints.RunAsync(connection),
         // B-170 T-S2-40: journal inspection and rebuild. drama-replay exits non-zero on DRAMA-JRN-001;
         // drama-rebuild-projections is the only read-write command of the four.
-        "drama-evidence-export" => await DramaEvidenceExport.RunAsync(
+        "drama-evidence-export" when args.Contains("--compact", StringComparer.OrdinalIgnoreCase) =>
+                    await DramaEvidenceExport.RunCompactAsync(
+                        connection,
+                        RequireArgument(args, 1, "output directory"),
+                        args.Skip(2).Where(argument => !string.Equals(argument, "--compact", StringComparison.OrdinalIgnoreCase)).ToList()),
+                "drama-evidence-export" => await DramaEvidenceExport.RunAsync(
                     connection,
                     RequireArgument(args, 1, "output directory"),
                     args.Skip(2).ToList()),

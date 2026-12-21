@@ -47,6 +47,10 @@ DreamGenClone.Web/data/*
 /%TEMP%/harness-run/working/
 **/TestResults/
 
+# D-527 reviewed, allowlisted architecture evidence (no DB files). Keep all other artifacts ignored.
+!specs/Planning/B-170-rp-engine-holistic-analysis/evidence-d527/
+!specs/Planning/B-170-rp-engine-holistic-analysis/evidence-d527/**
+
 # Python
 __pycache__/
 *.py[cod]

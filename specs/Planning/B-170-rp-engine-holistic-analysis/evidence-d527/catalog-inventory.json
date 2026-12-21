@@ -1,0 +1,106 @@
+[
+  {
+    "Kind": "ActBudgetPolicy",
+    "ActiveRows": 8
+  },
+  {
+    "Kind": "ActBudgetPolicyPacket",
+    "ActiveRows": 4
+  },
+  {
+    "Kind": "ActSituation",
+    "ActiveRows": 4
+  },
+  {
+    "Kind": "ArcRecognizer",
+    "ActiveRows": 3
+  },
+  {
+    "Kind": "BoundaryRule",
+    "ActiveRows": 2
+  },
+  {
+    "Kind": "CharacterDefinition",
+    "ActiveRows": 13
+  },
+  {
+    "Kind": "CharacterPreset",
+    "ActiveRows": 47
+  },
+  {
+    "Kind": "CompatibilityRule",
+    "ActiveRows": 6
+  },
+  {
+    "Kind": "DimensionDefinition",
+    "ActiveRows": 89
+  },
+  {
+    "Kind": "DriftRule",
+    "ActiveRows": 14
+  },
+  {
+    "Kind": "EngineSettings",
+    "ActiveRows": 1
+  },
+  {
+    "Kind": "FactType",
+    "ActiveRows": 181
+  },
+  {
+    "Kind": "GenesisRule",
+    "ActiveRows": 18
+  },
+  {
+    "Kind": "IntensityRung",
+    "ActiveRows": 5
+  },
+  {
+    "Kind": "OriginType",
+    "ActiveRows": 15
+  },
+  {
+    "Kind": "PacingBudget",
+    "ActiveRows": 3
+  },
+  {
+    "Kind": "ReasonDefinition",
+    "ActiveRows": 4
+  },
+  {
+    "Kind": "RoleDefinition",
+    "ActiveRows": 4
+  },
+  {
+    "Kind": "ScenarioSetup",
+    "ActiveRows": 2
+  },
+  {
+    "Kind": "Storylet",
+    "ActiveRows": 503
+  },
+  {
+    "Kind": "TempoBounds",
+    "ActiveRows": 4
+  },
+  {
+    "Kind": "TendencyBundle",
+    "ActiveRows": 10
+  },
+  {
+    "Kind": "TimeframeProfile",
+    "ActiveRows": 2
+  },
+  {
+    "Kind": "VerifierPolicy",
+    "ActiveRows": 1
+  },
+  {
+    "Kind": "Vocabulary",
+    "ActiveRows": 19
+  },
+  {
+    "Kind": "WritingStyle",
+    "ActiveRows": 2
+  }
+]

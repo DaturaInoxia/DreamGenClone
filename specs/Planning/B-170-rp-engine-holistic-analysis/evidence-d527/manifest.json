@@ -1,0 +1,100 @@
+{
+  "format": "d527-evidence-compact/v1",
+  "exportedUtc": "2026-12-21T20:56:45.0514051Z",
+  "sessionIds": [
+    "9d5555aa-e1b0-43c8-a5dc-d8c3c45a7cd6",
+    "703f6f21-9d08-4d6f-b2f1-865dac74e026",
+    "020dc906-5aa8-4be5-a722-7e280fb41821",
+    "882f9755-d2f4-4a8a-9537-c6263c5325cb",
+    "4f1b1890-7b28-44e4-afaa-5d261be1851d",
+    "342a2401-4079-444e-b5b3-826198faeaf7",
+    "4eec4d96-a1f8-47dd-ad76-d41a03889c2b",
+    "1077f996-82f0-49e9-ac07-cab203457b37"
+  ],
+  "redactions": [
+    "Provider, credential, scene-image and legacy RP tables are not read.",
+    "DramaLlmCalls.RequestJson, ResponseText and ParsedJson (full model payloads) are not exported.",
+    "RolePlayDebugEvents.MetadataJson is not exported.",
+    "Compact mode: no full step plans, renders, snapshots, LLM calls, debug events or state/prose payloads. Only D-527 operator/catalog/group-fact/cast/session-inventory rows."
+  ],
+  "files": [
+    {
+      "path": "pack-state.json",
+      "rows": 1,
+      "bytes": 423,
+      "sha256": "9a4578161de467d8ffb9806b9437c528bf19b7945b92f55032095029f07e3950"
+    },
+    {
+      "path": "operator-rows.json",
+      "rows": 22,
+      "bytes": 9574,
+      "sha256": "b21ce5140c8ea3e1025c443db66957c1a226d5d027e895a6cffe282cf52b533a"
+    },
+    {
+      "path": "catalog-inventory.json",
+      "rows": 26,
+      "bytes": 1637,
+      "sha256": "499b92ccfc04bb929a9d5e9c202cc16a5d124aaa9510899dd7c99cc1e169da55"
+    },
+    {
+      "path": "group-facts.json",
+      "rows": 4,
+      "bytes": 1745,
+      "sha256": "04b4c29425e6557c42f8a8695e5eb64fffe7c2ddbf7eb6a4c435b9ecc148cb0f"
+    },
+    {
+      "path": "cast-9d5555aa-e1b0-43c8-a5dc-d8c3c45a7cd6.json",
+      "rows": 7,
+      "bytes": 521,
+      "sha256": "ed6abe2d1d4b30cd965fd3a4cfaddb9e5ed8982b42335cf92ebde7a1d41d58ec"
+    },
+    {
+      "path": "cast-703f6f21-9d08-4d6f-b2f1-865dac74e026.json",
+      "rows": 7,
+      "bytes": 521,
+      "sha256": "ed6abe2d1d4b30cd965fd3a4cfaddb9e5ed8982b42335cf92ebde7a1d41d58ec"
+    },
+    {
+      "path": "cast-020dc906-5aa8-4be5-a722-7e280fb41821.json",
+      "rows": 7,
+      "bytes": 521,
+      "sha256": "ed6abe2d1d4b30cd965fd3a4cfaddb9e5ed8982b42335cf92ebde7a1d41d58ec"
+    },
+    {
+      "path": "cast-882f9755-d2f4-4a8a-9537-c6263c5325cb.json",
+      "rows": 7,
+      "bytes": 521,
+      "sha256": "ed6abe2d1d4b30cd965fd3a4cfaddb9e5ed8982b42335cf92ebde7a1d41d58ec"
+    },
+    {
+      "path": "cast-4f1b1890-7b28-44e4-afaa-5d261be1851d.json",
+      "rows": 8,
+      "bytes": 580,
+      "sha256": "1af285290c20b530d6654c58224680984e6846a1ebea3070ef257626dc06d407"
+    },
+    {
+      "path": "cast-342a2401-4079-444e-b5b3-826198faeaf7.json",
+      "rows": 7,
+      "bytes": 521,
+      "sha256": "ed6abe2d1d4b30cd965fd3a4cfaddb9e5ed8982b42335cf92ebde7a1d41d58ec"
+    },
+    {
+      "path": "cast-4eec4d96-a1f8-47dd-ad76-d41a03889c2b.json",
+      "rows": 7,
+      "bytes": 521,
+      "sha256": "ed6abe2d1d4b30cd965fd3a4cfaddb9e5ed8982b42335cf92ebde7a1d41d58ec"
+    },
+    {
+      "path": "cast-1077f996-82f0-49e9-ac07-cab203457b37.json",
+      "rows": 7,
+      "bytes": 521,
+      "sha256": "ed6abe2d1d4b30cd965fd3a4cfaddb9e5ed8982b42335cf92ebde7a1d41d58ec"
+    },
+    {
+      "path": "session-inventory.json",
+      "rows": 8,
+      "bytes": 3752,
+      "sha256": "e7abc477c2ef7684371eaf874908a80a668b71befae502f5feb5075b3941183c"
+    }
+  ]
+}

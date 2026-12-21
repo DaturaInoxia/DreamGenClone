@@ -21,6 +21,23 @@ internal static class DramaEvidenceExport
         SqliteConnection connection,
         string outputDirectory,
         IReadOnlyList<string> sessionIds)
+            => await RunCoreAsync(connection, outputDirectory, sessionIds, compact: false);
+
+        /// <summary>
+        /// The small Git-transport package: only the D-527 operator/catalog/group-fact/cast/session-inventory rows.
+        /// It never reads full journal rows, snapshots, LLM calls, prompts or prose renders.
+        /// </summary>
+        public static async Task<int> RunCompactAsync(
+            SqliteConnection connection,
+            string outputDirectory,
+            IReadOnlyList<string> sessionIds)
+            => await RunCoreAsync(connection, outputDirectory, sessionIds, compact: true);
+
+        private static async Task<int> RunCoreAsync(
+            SqliteConnection connection,
+            string outputDirectory,
+            IReadOnlyList<string> sessionIds,
+            bool compact)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
         if (sessionIds.Count == 0)
@@ -37,8 +54,10 @@ internal static class DramaEvidenceExport
         }
 
         Directory.CreateDirectory(root);
-        var catalogDir = Path.Combine(root, "catalog");
-        Directory.CreateDirectory(catalogDir);
+        if (!compact)
+                {
+                    Directory.CreateDirectory(Path.Combine(root, "catalog"));
+                }
 
         var files = new List<EvidenceFile>();
         var redactions = new List<string>
@@ -47,8 +66,117 @@ internal static class DramaEvidenceExport
             "DramaLlmCalls.RequestJson, ResponseText and ParsedJson (full model payloads) are not exported.",
             "RolePlayDebugEvents.MetadataJson is not exported.",
         };
+                if (compact)
+                {
+                    redactions.Add("Compact mode: no full step plans, renders, snapshots, LLM calls, debug events or "
+                        + "state/prose payloads. Only D-527 operator/catalog/group-fact/cast/session-inventory rows.");
+                }
+                else
+                {
+                    redactions.Add("Full mode: journal rows are included for detailed review; full LLM payloads are omitted.");
+                }
 
-        files.Add(await ExportJsonAsync(
+        var compactJson = new HashSet<string>(StringComparer.Ordinal);
+                if (compact)
+                {
+                    files.Add(await ExportJsonAsync(
+                        connection,
+                        root,
+                        "pack-state.json",
+                        """
+                        SELECT PackId, PackVersion, PackHash, AppliedUtc, ReportJson
+                        FROM DramaContentPackState ORDER BY AppliedUtc DESC LIMIT 1;
+                        """,
+                        new HashSet<string>(StringComparer.Ordinal) { "ReportJson" },
+                        CancellationToken.None));
+                    files.Add(await ExportJsonAsync(
+                        connection,
+                        root,
+                        "operator-rows.json",
+                        """
+                        SELECT Kind, EntryId, Version, Scope, Status, Origin, PackVersion, Title, PayloadHash,
+                               CreatedUtc, CreatedBy
+                        FROM DramaCatalogEntries
+                        WHERE Origin = 'Operator'
+                        ORDER BY Kind, EntryId, Version;
+                        """,
+                        compactJson,
+                        CancellationToken.None));
+                    files.Add(await ExportJsonAsync(
+                        connection,
+                        root,
+                        "catalog-inventory.json",
+                        """
+                        SELECT Kind, COUNT(*) AS ActiveRows
+                        FROM DramaCatalogEntries
+                        WHERE Status = 'Active'
+                        GROUP BY Kind ORDER BY Kind;
+                        """,
+                        compactJson,
+                        CancellationToken.None));
+                    files.Add(await ExportJsonAsync(
+                        connection,
+                        root,
+                        "group-facts.json",
+                        """
+                        SELECT SessionId, StepIndex, FactTypeId, ArgsJson, Provenance, Channel
+                        FROM DramaFacts
+                        WHERE FactTypeId IN ('group-scene', 'group-act')
+                        ORDER BY SessionId, StepIndex, FactTypeId;
+                        """,
+                        new HashSet<string>(StringComparer.Ordinal) { "ArgsJson" },
+                        CancellationToken.None));
+
+                    foreach (var sessionId in sessionIds.Distinct(StringComparer.Ordinal))
+                    {
+                        var safeId = SafeDirectoryName(sessionId);
+                        var castSql = """
+                            SELECT DISTINCT json_extract(value, '$.agentId') AS AgentId,
+                                   json_extract(value, '$.role') AS Role
+                            FROM DramaStateSnapshots,
+                                 json_each(StateJson, '$.agents') AS agents
+                            WHERE SessionId = $id
+                            ORDER BY AgentId;
+                            """;
+                        files.Add(await ExportJsonAsync(
+                            connection, root, $"cast-{safeId}.json", castSql, compactJson,
+                            CancellationToken.None, sessionId));
+                    }
+
+                    var inventoryParameters = new Dictionary<string, string>(StringComparer.Ordinal);
+                    var idList = new List<string>();
+                    var index = 0;
+                    foreach (var sessionId in sessionIds.Distinct(StringComparer.Ordinal))
+                    {
+                        var parameter = "$id" + index++;
+                        inventoryParameters[parameter] = sessionId;
+                        idList.Add(parameter);
+                    }
+
+                    files.Add(await ExportJsonAsync(
+                        connection,
+                        root,
+                        "session-inventory.json",
+                        $"""
+                        SELECT s.SessionId, s.ScenarioId, s.Status, s.SeedValue, s.HeadStepIndex,
+                               s.CreatedUtc, s.UpdatedUtc,
+                               (SELECT COUNT(*) FROM DramaSteps d WHERE d.SessionId = s.SessionId) AS StepRows,
+                               (SELECT COUNT(*) FROM DramaSteps d WHERE d.SessionId = s.SessionId AND d.Status = 'Committed') AS CommittedSteps,
+                               (SELECT COUNT(*) FROM DramaLlmCalls c WHERE c.SessionId = s.SessionId) AS LlmCalls,
+                               (SELECT COALESCE(SUM(LENGTH(c.RequestJson)), 0) FROM DramaLlmCalls c WHERE c.SessionId = s.SessionId) AS PromptBytes,
+                               (SELECT COUNT(*) FROM DramaFacts f WHERE f.SessionId = s.SessionId AND f.FactTypeId = 'group-scene') AS GroupSceneFacts,
+                               (SELECT COUNT(*) FROM DramaStateSnapshots x WHERE x.SessionId = s.SessionId) AS Snapshots
+                        FROM DramaSessions s
+                        WHERE s.SessionId IN ({string.Join(",", idList)})
+                        ORDER BY s.UpdatedUtc DESC;
+                        """,
+                        compactJson,
+                        CancellationToken.None,
+                        parameters: inventoryParameters));
+                }
+                else
+                {
+                files.Add(await ExportJsonAsync(
             connection,
             root,
             "catalog/pack.json",
@@ -81,6 +209,24 @@ internal static class DramaEvidenceExport
             """,
             new HashSet<string>(StringComparer.Ordinal),
             CancellationToken.None));
+                }
+
+                if (compact)
+                {
+                    var compactManifest = new EvidenceManifest(
+                        "d527-evidence-compact/v1",
+                        DateTime.UtcNow.ToString("o"),
+                        sessionIds.Distinct(StringComparer.Ordinal).ToList(),
+                        redactions,
+                        files);
+                    await File.WriteAllTextAsync(
+                        Path.Combine(root, "manifest.json"),
+                        JsonSerializer.Serialize(compactManifest, ManifestJson));
+                    Console.WriteLine(
+                        $"Exported compact D-527 Git evidence for {sessionIds.Count} session(s) to '{root}'. "
+                        + "No full journals, snapshots, prompts or model payloads were read.");
+                    return 0;
+                }
 
         foreach (var sessionId in sessionIds.Distinct(StringComparer.Ordinal))
         {
@@ -202,7 +348,8 @@ internal static class DramaEvidenceExport
         string sql,
         IReadOnlySet<string> jsonColumns,
         CancellationToken cancellationToken,
-        string? sessionId = null)
+                string? sessionId = null,
+                IReadOnlyDictionary<string, string>? parameters = null)
     {
         var path = Path.Combine(root, relativePath.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -213,6 +360,14 @@ internal static class DramaEvidenceExport
         {
             command.Parameters.AddWithValue("$id", sessionId);
         }
+
+                if (parameters is not null)
+                {
+                    foreach (var pair in parameters)
+                    {
+                        command.Parameters.AddWithValue(pair.Key, pair.Value);
+                    }
+                }
 
         long rows = 0;
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
