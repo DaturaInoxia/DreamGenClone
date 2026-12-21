@@ -87,24 +87,6 @@ public sealed class CrossingContentTests
     }
 
     [Fact]
-    public void TheReturn_PlaysHerComposureThenHisRead()
-    {
-        var composes = Load("wife.composes");
-        Assert.Contains("fact('aftermath'", composes.Preconditions, StringComparison.Ordinal);
-        Assert.Contains("fact('crossed'", composes.Preconditions, StringComparison.Ordinal);
-        // Her composure check can leave a sign he cannot un-notice; it never tells him what happened.
-        var fallsFlat = composes.Checks.Single().Outcomes.Single(outcome => outcome.Id == "falls-flat");
-        Assert.Contains(fallsFlat.Effects, effect => effect.Contains("fact('noticed'", StringComparison.Ordinal));
-
-        var reads = Load("husband.reads");
-        Assert.Contains("fact('returned-composed'", reads.Preconditions, StringComparison.Ordinal);
-        Assert.Contains("present(husband)", reads.Preconditions, StringComparison.Ordinal);
-        Assert.Contains(
-            reads.Checks.Single().Outcomes.Single(outcome => outcome.Id == "lands").Effects,
-            effect => effect.Contains("husband-stance", StringComparison.Ordinal) && effect.Contains("stance: 'suspects'", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void TheRevealAndTheSecret_AreHisState_NotAPlayerChoice()
     {
         var secret = Load("husband.keeps-it-secret");

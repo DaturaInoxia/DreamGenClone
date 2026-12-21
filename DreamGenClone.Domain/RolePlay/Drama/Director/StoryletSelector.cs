@@ -153,6 +153,14 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     /// </summary>
     public PostEncounterState? PostEncounter { get; init; }
 
+    /// <summary>D-517: the other man the scene loop is about, and where he is. The post-encounter world movement
+    /// window reads <see cref="OtherManLocationId"/> so a world movement beat cannot carry the wife to the man who is
+    /// supposed to be away (D-478); null for a caller that does not assemble a pair.</summary>
+    public string? OtherAgentId { get; init; }
+
+    /// <summary>D-517: the other man's location at the head, used by the post-encounter world movement filter.</summary>
+    public string? OtherManLocationId { get; init; }
+
     /// <summary>D-142: the scene kind in force, in the design's spelling (<c>facade</c>, <c>brief</c>, <c>private</c>, <c>open</c>).</summary>
     public string ActKind { get; init; } = "open";
 
@@ -173,6 +181,19 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     public string? OpenActRegister { get; init; }
 
     /// <summary>
+        /// D-508: the selected pair's display-answer state. <c>taken</c> is not accepted consent; while the other man's
+        /// own overture is owed, physical contact is withheld by the opening gate.
+        /// </summary>
+        public DisplayResponseSnapshot DisplayResponse { get; init; } = DisplayResponseSnapshot.None;
+
+    /// <summary>
+    /// D-508: whether the pair's advance state lets the other man prefer an act over a second approach. It is true
+    /// after his own display-clearing overture or another accepted advance. Before that, his phase menu must keep the
+    /// non-contact overture available rather than turning "an act exists" into a global act preference.
+    /// </summary>
+    public bool MayPreferAct { get; init; }
+
+        /// <summary>
     /// THE ENCOUNTER ENDS ON THE FINISH (2026-11-29, operator: *"the engine needs to keep the next step for the finish â€¦ it
     /// needs to include the finish"*). True when the scene's act budget is spent and NO finish has landed in it, so the beat
     /// being planned is the one that must end the encounter. While it is true the selector RESERVES the beat for the his-
@@ -366,10 +387,16 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
                                 ? EncounterPhase.PostEncounter
                                 : EncounterPhase.None;
 
-        return new SceneSelectionContext(pair.IsOpen, together, gap)
+        var displayResponse = DisplayResponseState.Read(facts, wife.AgentId, other.AgentId);
+                var mayPreferAct = AcceptedAdvanceGate.HasAccepted(facts, wife.AgentId, other.AgentId)
+                    || (displayResponse.AnswerStep is not null && displayResponse.OvertureStep is not null);
+
+                return new SceneSelectionContext(pair.IsOpen, together, gap)
         {
             Phase = phase,
             PostEncounter = postEncounter,
+            OtherAgentId = other.AgentId,
+            OtherManLocationId = other.LocationId,
             Finishes = finishes,
             FinishUnresolved = finishUnresolved,
             FinishReturnPending = finishReturnPending,
@@ -386,6 +413,8 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
             // the social window has had its beats.
             DeferredAtMinute = deferredFact is null ? 0 : AtMinuteOf(deferredFact),
             DeferredSinceStep = deferredFact?.StepIndex ?? 0,
+                        DisplayResponse = displayResponse,
+                                    MayPreferAct = mayPreferAct,
         };
     }
 
@@ -848,7 +877,14 @@ public sealed record SelectionRequest(
     /// agent-directed selection takes one seeded equal-utility tiebreak draw per agent. Null for callers that do not run
     /// the agent-director path; the agent-directed path fails loudly if it is missing.
     /// </summary>
-    long? AgentTiebreakDrawIndex = null)
+    long? AgentTiebreakDrawIndex = null,
+    /// <summary>
+    /// D-513: the persisted <c>EngineSettings.advanceResponse</c> per-band floor table used by
+    /// <see cref="AcceptedAdvanceGate"/> when a candidate act/immediate contact needs its target response evaluated
+    /// during selection. Required for that evaluation; null for callers whose candidate set has no advance that needs
+    /// it. A needed-but-missing policy is a named <c>DRAMA-CFG-002</c> at the gate, never a code default.
+    /// </summary>
+    AdvanceResponseSettings? AdvanceResponsePolicy = null)
 {
     /// <summary>The scenario's declared places, the one answer existence and adjacency come from.</summary>
     public LocationMap Places { get; } = LocationMap.From(Locations);
@@ -1058,18 +1094,13 @@ public static class StoryletSelector
     public const string SceneContinuityFailure = "scene-continuity";
 
     /// <summary>
-    /// COHESION STAGE 1: inside an open scene where the pair are together, every third beat of the scene (beats 3, 6,
-    /// 9, â€¦ measured by <see cref="SceneSelectionContext.BeatsInScene"/>) belongs to the escalation family when one of its
-    /// beats is eligible and drawable, WHILE the scene's ladder depth is below the permitted intensity ceiling: the
-    /// highest-salience one is forced and every other candidate is excluded with <see cref="EscalationReservedFailure"/>.
-    /// The cadence is three because the measured starved night was 1 rung in 32 beats â€” one reserved beat in three is the
-    /// smallest reservation that makes the ladder a spine again while leaving two beats in three to the thread and the
-    /// scene's interruptions. Stage 2 bounds it by the band: at/above the ceiling there is no reservation at all
-    /// (see <see cref="ApplyEscalationShare"/>).
+    /// D-518: retained for journal/history compatibility. No selection pass forces a beat on this cadence.
     /// </summary>
     public const int EscalationReservationEveryBeats = 3;
 
-    /// <summary>The failure carried by a candidate excluded because the escalation reservation owns this beat.</summary>
+    /// <summary>
+    /// D-518: retained for journal/history compatibility. No selection pass emits this failure any longer.
+    /// </summary>
     public const string EscalationReservedFailure = "escalation:reserved";
 
     /// <summary>
@@ -1519,15 +1550,9 @@ public static class StoryletSelector
         ApplyPostEncounterPhase(evaluations, request);
 
         // THEME-ARC (2026-11-21): the act reservation. While a theme is live, one beat slot is reserved for one of its own
-        // acts. LIVENESS (2026-11-22): the window is armed from the ignition beat and re-arms every beat, and a theme act
-        // outranks the escalation reservation â€” so the "would the ladder have claimed this beat" reading is taken BEFORE
-        // the reservation excludes anything, and the interaction is journaled on the reservation line.
-        var escalationWouldClaim = EscalationWouldClaim(evaluations, request);
+        // acts. D-518 removed the every-third-beat escalation reservation, so there is no forced ladder claim for a
+        // theme reservation to outrank; the theme's own reservation remains the live-theme rule.
         var reservation = ApplyThemeActReservation(evaluations, request, ignition.Live);
-        if (reservation is { Honoured: true } && escalationWouldClaim)
-        {
-            reservation = reservation with { Precedence = ThemeIgnition.OverEscalation };
-        }
 
         // THE BUDGET MUST BE SPENDABLE (2026-11-29, operator: "if there is only 3 beats allowed then it needs to escalate
         // quicker to higher band, handjob, oral, penetrative then there is should be able to orgasm and finish"). A warm-up
@@ -1600,16 +1625,11 @@ public static class StoryletSelector
             }
         }
 
-        // COHESION STAGE 1 (2026-11-22): the escalation reservation. Measured defect: 32 beats
-        // held one ladder rung while the new watchful families (humiliation, facilitator, frame/camera, concealment) â€”
-        // all exempt from the continuity pass because they are the scene's interruptions â€” took the draw. While the pair
-        // are together in an open scene:
-        //   - every third beat of the scene (beats 3, 6, 9, â€¦) the HIGHEST-SALIENCE eligible escalation beat is forced:
-        //     every other candidate is excluded with `escalation:reserved`;
-        //   - on every beat, while an escalation beat is eligible, every other remaining candidate has its interest
-        //     capped at 0.5 (the same kind of cap the ordinary pool gets), so the escalation family keeps a share of the
-        //     weighted draw instead of competing 1-against-9.
-        ApplyEscalationShare(evaluations, request, reservation, out var budgetPromotion);
+        // D-518 (2026-12-20, session 9dedd982): the encounter budget only. It records the authored act budget and, once
+        // spent, promotes an ALREADY ELIGIBLE his-finish. The old every-third-beat escalation reservation forced one
+        // highest-salience rung and excluded the rest of the legal menu, so touch/grind could remain the only choice
+        // even after manual/oral/penetrative acts opened. No act is forced or excluded by this pass now.
+        ApplyBudgetAllocation(evaluations, request, reservation, out var budgetPromotion);
 
         // ALTERNATION (D-048, 2026-11-26): no more than AlternationRun consecutive beats of one act kind. Measured night
         // 12caf9d3 played EIGHT consecutive ladder beats (19-26) with nothing in selection able to see the run. The cap
@@ -3518,10 +3538,12 @@ public static class StoryletSelector
             // D-284 (2026-12-09): the pair's own relocation is the escalation continuing elsewhere, so the same concurrent
             // lane rule keeps it legal under a live watch.
             if (string.Equals(live.Kind, SceneThread.Watch, StringComparison.Ordinal)
-                && (IsEscalation(evaluation.Storylet) || IsEncounterRelocation(evaluation.Storylet)))
+                            && (IsEscalation(evaluation.Storylet)
+                                || IsDisplayResponseOverture(evaluation.Storylet, request)
+                                || IsEncounterRelocation(evaluation.Storylet)))
             {
                 row.Decision = "watch-lane";
-                row.Reason = "escalation/relocation is independent of the husband's watch";
+                            row.Reason = "escalation/display-response overture/relocation is independent of the husband's watch";
                 survivors++;
                 continue;
             }
@@ -3634,42 +3656,24 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// COHESION STAGE 2 (2026-11-22): the escalation reservation, now bounded by the intensity band.
+    /// D-518 (2026-12-20, session 9dedd982): the encounter budget only. A budget record is written on every open-scene
+    /// beat; once ActsLanded >= ActBudget and the frame permits finishing, an ALREADY ELIGIBLE his-finish receives
+    /// FinishAtCeilingInterestMultiplier x BudgetFinishBonus. The terminal finish reservation then owns the beat through
+    /// ApplyFinishReservation. At/above the intensity ceiling an eligible finish keeps
+    /// FinishAtCeilingInterestMultiplier x its interest.
     /// <para>
-    /// <b>The rule.</b> Let <c>D</c> be <see cref="SceneSelectionContext.LadderDepth"/> (the deepest ladder rung that
-    /// LANDED in the open scene, i.e. the leading digit of its <c>intimacy-step</c> code) and <c>C</c> be
-    /// <see cref="IntensityWindow.Ceiling"/> (the permitted intensity ceiling the intensity executor clamps every beat's
-    /// rung to; the shipped default is 5). Inside an open scene where the pair are together and at least one escalation
-    /// beat is eligible and drawable:
+    /// The old every-third-beat escalation reservation is removed. It forced one highest-salience rung and excluded the
+    /// rest of the legal menu, which made touch/grind the only drawable act even after manual/oral/penetrative acts had
+    /// opened. No act is now excluded or forced by this method: the actor's state/place/consent gates and the manager's
+    /// pick choose from the legal menu. The last-act finishability protection remains a separate pass.
     /// </para>
-    /// <list type="bullet">
-    /// <item><b>While <c>D &lt; C</c>:</b> every <see cref="EscalationReservationEveryBeats"/>-th beat of the scene
-    /// (beats 3, 6, 9, â€¦ over <see cref="SceneSelectionContext.BeatsInScene"/>) belongs to the escalation family: exactly
-    /// ONE escalation beat remains drawable â€” the highest salience, ties broken by ordinal id â€” and every other candidate
-    /// is excluded with <see cref="EscalationReservedFailure"/>. On the two unreserved beats of each three the ordinary
-    /// weighted draw runs unchanged.</item>
-    /// <item><b>Once <c>D &gt;= C</c>:</b> <see cref="EscalationReservationCeilingReached"/> is true and NO reservation is
-    /// applied at all â€” no candidate is excluded and no beat is forced, so the finish family and every other thread take
-    /// the beat on their authored weight. The ladder has reached what the intensity window permits; spending every third
-    /// beat forcing "the same register again" is how the measured night reached 5a with zero finishes.</item>
-    /// <item><b>While <c>D &gt;= C</c> and a finish is eligible:</b> the finish keeps
-    /// <see cref="FinishAtCeilingInterestMultiplier"/>Ã— its interest. It is the only escalation the band still permits (a
-    /// deeper rung renders in the register the scene is already in), and without this the rung â€” whose interest saturates
-    /// the authored 80 cap â€” outdraws the finish that the same scene's state has already admitted. The multiplier scales
-    /// the existing interest term, exactly like the thread bias and the scene cap: it is not a sixth salience term.</item>
-    /// </list>
     /// <para>An operator pin (<see cref="SelectionRequest.PickedStoryletId"/>) never reserves: a pin is not a draw.</para>
     /// <para>
-    /// LIVENESS (2026-11-22): <b>the theme act outranks the escalation reservation.</b> When this beat's theme reservation
-    /// is <see cref="ThemeReservation.Honoured"/>, the ladder stands down explicitly and the method returns before it can
-    /// exclude anything: the live theme's eligible act wins a beat the every-third-beat cadence would otherwise have
-    /// taken. The interaction is journaled by the selector as <see cref="ThemeIgnition.OverEscalation"/> on the
-    /// reservation line (see <see cref="EscalationWouldClaim"/>). This is defence in depth, not the only mechanism â€” the
-    /// theme reservation is applied before this pass and has already excluded every non-act â€” but a precedence rule
-    /// that exists only as an ordering accident is one refactor away from being lost.
+    /// A live theme's reservation is still honoured. The theme reservation is applied before this pass and has already
+    /// excluded every non-act; D-518 means there is no forced ladder claim for it to outrank.
     /// </para>
     /// </summary>
-    private static void ApplyEscalationShare(
+    private static void ApplyBudgetAllocation(
         List<Evaluation> evaluations,
         SelectionRequest request,
         ThemeReservation? themeReservation,
@@ -3682,25 +3686,17 @@ public static class StoryletSelector
             return;
         }
 
-        // D-142 spec v2 Â§4/Â§5: THE ACT BUDGET, reported on EVERY open-scene beat (not only when spent), so the plan
-        // never carries `budget: null` while an encounter is live. Session 668beaf9 had null on all ten acts, which made
-        // the journal read as though the encounter had no budget despite the acts already landed. The spend EVENT is
-        // still emitted only when this record's Spent is true. When the budget is spent the matching finish family is
-        // promoted on this beat whether or not the ladder has reached the ceiling (Amendment 1) â€” promotion of an
-        // ALREADY ELIGIBLE finish, never an eligibility bypass â€” and it is exempt from the escalation reservation the
-        // first time in the scene (a finish closes the ladder, so a second exemption could never apply).
+        // D-142: the budget is a record on EVERY open-scene beat. D-518 (session 9dedd982): the budget only promotes an
+        // ALREADY ELIGIBLE finish once the authored acts are spent; it no longer forces one act or excludes the rest of
+        // the legal menu. The old every-third-beat "escalation share" did exactly that and produced grind-only beats.
         var budgetSpent = scene.ActBudget > 0
             && scene.ActFinishAllowed
             && scene.ActsLanded >= scene.ActBudget;
-        var exemptAvailable = budgetSpent && scene.Finishes.Count == 0;
         var promoted = false;
-        var exempted = false;
         budgetPromotion = new BudgetPromotion(
             scene.ActKind,
             scene.ActBudget,
             scene.ActsLanded,
-            // The record exists for the whole open scene, so Spend is an explicit transition rather than a null gap.
-            // `BudgetSpentEvent` is written only when this is true; the per-beat plan always carries the budget.
             Spent: budgetSpent,
             FinishAllowed: scene.ActFinishAllowed,
             FinishPromoted: false,
@@ -3711,8 +3707,7 @@ public static class StoryletSelector
             budgetPromotion = budgetPromotion with { FinishPromoted = promoted };
         }
 
-        // A theme-reserved beat still belongs to the open encounter; it must carry the same budget record. The
-        // reservation only owns the beat's selection, not the encounter's accounting.
+        // A theme-reserved beat still belongs to the open encounter; it must carry the same budget record.
         if (themeReservation is { Honoured: true })
         {
             return;
@@ -3725,67 +3720,6 @@ public static class StoryletSelector
             {
                 ApplyFinishAtCeiling(evaluations);
             }
-
-            return;
-        }
-
-        var best = -1;
-        for (var index = 0; index < evaluations.Count; index++)
-        {
-            var evaluation = evaluations[index];
-            if (!evaluation.Report.Eligible
-                || evaluation.Report.Salience <= 0m
-                || !IsEscalation(evaluation.Storylet))
-            {
-                continue;
-            }
-
-            if (best < 0
-                || evaluation.Report.Salience > evaluations[best].Report.Salience
-                || (evaluation.Report.Salience == evaluations[best].Report.Salience
-                    && string.CompareOrdinal(evaluation.Storylet.Id, evaluations[best].Storylet.Id) < 0))
-            {
-                best = index;
-            }
-        }
-
-        if (best < 0)
-        {
-            return;
-        }
-
-        var reserved = scene.BeatsInScene >= EscalationReservationEveryBeats
-            && scene.BeatsInScene % EscalationReservationEveryBeats == 0;
-        if (!reserved)
-        {
-            return;
-        }
-
-        for (var index = 0; index < evaluations.Count; index++)
-        {
-            if (index == best
-                || !evaluations[index].Report.Eligible
-                || evaluations[index].Report.Salience <= 0m)
-            {
-                continue;
-            }
-
-            // D-142 Amendment 1: a budget-spent beat's eligible FINISH is exempt from the reservation (once per scene â€”
-            // a finish closes the ladder, so after one there is nothing left to exempt). The reservation exists to force
-            // variety; the budget is the stronger state signal, and without the exemption the promotion could be excluded
-            // on exactly the beat it is supposed to own.
-            if (exemptAvailable && IsFinishFamily(evaluations[index].Storylet))
-            {
-                exempted = true;
-                continue;
-            }
-
-            Exclude(evaluations, index, EscalationReservedFailure);
-        }
-
-        if (budgetPromotion is not null)
-        {
-            budgetPromotion = budgetPromotion with { FinishExempted = exempted };
         }
     }
 
@@ -4046,6 +3980,12 @@ public static class StoryletSelector
                 continue;
             }
 
+            if (EncounterPhasePolicy.IsSoloWifeWorldMovement(evaluation.Storylet))
+            {
+                Exclude(evaluations, i, EncounterPhasePolicy.PostCounterWifeAloneFailure);
+                continue;
+            }
+
             if (!EncounterPhasePolicy.ServesInPostEncounter(evaluation.Storylet))
             {
                 Exclude(evaluations, i, EncounterPhasePolicy.PostEncounterNotServingFailure);
@@ -4055,8 +3995,15 @@ public static class StoryletSelector
             // D-466 (operator scope correction): the other man is AWAY for the return/compose (Settling) part. It is
             // an explicit phase rule, not a proposal accident. World/ambient beats (initiator null) can bring him back
             // for the world; the world/realization ends the absence for the next approach.
+            //
+            // D-517 (operator, 2026-12-20): away is not only a binding rule. A world movement beat whose resolved place
+            // is the other man's location would stage the wife with the man who is supposed to be away; exclude it by
+            // the same rule. Other-man binding is still checked for every beat.
             if (post is { OtherManAway: true }
-                && EncounterPhasePolicy.BindsTheOtherMan(evaluation.Storylet))
+                && (EncounterPhasePolicy.BindsTheOtherMan(evaluation.Storylet)
+                    || (EncounterPhasePolicy.IsWorldMovement(evaluation.Storylet)
+                        && !string.IsNullOrWhiteSpace(scene.OtherManLocationId)
+                        && string.Equals(evaluation.SceneLocationId, scene.OtherManLocationId, StringComparison.Ordinal))))
             {
                 Exclude(evaluations, i, EncounterPhasePolicy.PostCounterOtherManAwayFailure);
             }
@@ -4570,6 +4517,8 @@ public static class StoryletSelector
     /// D-446: an accepted advance that cannot become an immediate act has a plan owed. When no real act is eligible
     /// and a pair route the manager can actually propose is available, reserve that route and name every other
     /// candidate `plan:needed`; this is the plan-needed priority the 9cc8eeaa review found missing.
+        /// D-516: an old accepted advance does not count while a later taken display still owes the other man's overture
+        /// (AcceptedAdvanceGate.HasAccepted is false), so the route cannot consume the beat before that answer.
     /// </summary>
     private static void ApplyPlanNeededReservation(List<Evaluation> evaluations, SelectionRequest request)
     {
@@ -4581,8 +4530,15 @@ public static class StoryletSelector
 
         var wifeId = WifeIdOf(request);
         var otherId = OtherIdOf(request);
-        if (wifeId is null || otherId is null
-            || !AcceptedAdvanceGate.HasAccepted(request.State.AllFacts(), wifeId, otherId))
+            if (wifeId is null || otherId is null)
+            {
+                return;
+            }
+
+            var facts = request.State.AllFacts();
+                    // D-516: HasAccepted owns the display-debt check too. A prior formal accept cannot reserve the route while
+                    // the other man still owes his own overture for a later taken display.
+                    if (!AcceptedAdvanceGate.HasAccepted(facts, wifeId, otherId))
         {
             return;
         }
@@ -5224,41 +5180,9 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// LIVENESS (2026-11-22): would the escalation reservation have claimed THIS beat? â€” an open scene, the pair together,
-    /// the every-<see cref="EscalationReservationEveryBeats"/>-th beat of the scene at or past the cadence, the ladder still
-    /// below the band ceiling, and at least one escalation beat eligible and drawable. It is read BEFORE the theme
-    /// reservation excludes anything, so "the theme act won a beat the ladder would have taken" can be journaled as a fact
-    /// of the beat rather than inferred afterwards. A pin never reserves, so a pinned beat answers false.
-    /// </summary>
-    private static bool EscalationWouldClaim(List<Evaluation> evaluations, SelectionRequest request)
-    {
-        if (request.PickedStoryletId is not null
-            || request.Scene is not { IsOpen: true, PairTogether: true } scene)
-        {
-            return false;
-        }
-
-        if (scene.BeatsInScene < EscalationReservationEveryBeats
-            || scene.BeatsInScene % EscalationReservationEveryBeats != 0
-            || EscalationReservationCeilingReached(scene, request.IntensityWindow))
-        {
-            return false;
-        }
-
-        foreach (var evaluation in evaluations)
-        {
-            if (evaluation.Report.Eligible && evaluation.Report.Salience > 0m && IsEscalation(evaluation.Storylet))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// At/above the ceiling the finish family keeps <see cref="FinishAtCeilingInterestMultiplier"/>Ã— its interest: it is
-    /// the only escalation the intensity band still permits (see <see cref="ApplyEscalationShare"/>).
+    /// At/above the ceiling the finish family keeps <see cref="FinishAtCeilingInterestMultiplier"/>× its interest: it is
+    /// the only escalation the intensity band still permits (D-518: a finish-only salience adjustment, never an act
+    /// menu exclusion).
     /// </summary>
     private static void ApplyFinishAtCeiling(List<Evaluation> evaluations)
     {
@@ -6726,6 +6650,28 @@ public static class StoryletSelector
             || tags.Contains("agenda:opportunity", StringComparer.Ordinal);
     }
 
+        /// <summary>
+        /// D-516 (session 9d5555aa steps 9-10): the other man's own answer to a TAKEN display. While that debt is owed, the
+        /// required overture must stay legal under a live watch: it is the encounter's entry, not a competing household
+        /// thread. The predicate is intentionally narrow: the exact other-to-wife display debt must still be owed AND this
+        /// storylet must author the <c>advance-started</c> fact that clears it. Ordinary pursue beats are not privileged.
+        /// </summary>
+        private static bool IsDisplayResponseOverture(StoryletEntry entry, SelectionRequest request)
+        {
+                    // One source for the display debt: the same DisplayResponseState the accepted-advance gate reads.
+                    var wifeId = WifeIdOf(request);
+                    var otherId = OtherIdOf(request);
+                    if (wifeId is null || otherId is null
+                        || !DisplayResponseState.Read(request.State.AllFacts(), wifeId, otherId).Owed)
+            {
+                        return false;
+            }
+
+            // D-520: the same predicate AgentDirector uses for ordinary response selection. One definition means the
+            // watch-lane protection and the proposal path cannot disagree about which beat answers the display.
+            return DisplayResponseState.WritesAdvanceStarted(entry);
+        }
+
     /// <summary>
     /// D-284 (2026-12-09): the pair's own route out of the place the scene is in — the slip-away and the private-room
     /// commitment (the <see cref="RelocationTag"/>). It is an escalation step, not an interruption and not a competing
@@ -7039,18 +6985,20 @@ public static class StoryletSelector
             return null;
         }
 
-        // D-447 (operator, 2026-12-18): A+B's universal offer/acceptance/plan gate is replaced by the pair's accepted
-        // advance paths. A band-1 act can be the immediate advance; formal yes, an answered display, and established
-        // pairs are accepted. A plan is no longer required here - the place/route and deferred-appointment machinery
-        // own it. Established pairs (crossed / lovers-before) are exempt inside the gate.
-        if (scene.PairTogether && scene.Phase is EncounterPhase.None)
-        {
+        // D-508: the accepted-advance/contact gate is applied to the opening pre-scene and to physical contact in every
+                // phase. A non-ladder contact beat whose intimacy-step lives in a check outcome (om.touch) reaches it through
+                // the entry check below; non-contact beats keep their ordinary gates. The act's own target response remains
+                // authoritative inside the gate.
+                if (scene.PairTogether
+                    && (scene.Phase is EncounterPhase.None || PhysicalContact.IsContact(storylet)))
+                {
             var gateFailure = AcceptedAdvanceGate.Fail(
                 request.State.AllFacts(),
                 WifeIdOf(request),
                 OtherIdOf(request),
                 storylet,
-                request.State);
+                request.State,
+                request.AdvanceResponsePolicy);
             if (gateFailure is not null)
             {
                 return gateFailure;
@@ -7095,9 +7043,14 @@ public static class StoryletSelector
                 }
             }
         }
-        if (!isFinish && !isLadder)
+        // D-508: contact written by a non-ladder storylet (om.touch) must reach the opening gate when no scene is open.
+                // It is NOT made a ladder act: the monotonic rule below still belongs only to ladder/finish and storylets that
+                // write their own rung.
+                if (!isFinish && !isLadder)
         {
-            return null;
+            return PhysicalContact.IsContact(storylet) && request.Scene is not { IsOpen: true }
+                ? OpeningGate(storylet, request, isFinish: false)
+                : null;
         }
 
         // The rule is about a SCENE THAT IS OPEN: a fixture with no scene, or a context that is not open, has no encounter to be
@@ -7107,6 +7060,25 @@ public static class StoryletSelector
         if (request.Scene is not { IsOpen: true })
         {
             return OpeningGate(storylet, request, isFinish);
+        }
+
+        // D-513 (IMPLEMENTATION BUG, session 4f9d522b step 12): the open-scene ladder path used to skip
+        // AcceptedAdvanceGate, so a 7b act could be selected/rendered while its own target response was refuse. The
+        // response is an ELIGIBILITY input, not a post-selection annotation. Run the same one gate here for every
+        // ladder act; a non-accept makes the act ineligible and selection continues to another beat.
+        if (!isFinish && request.Scene is { IsOpen: true, PairTogether: true })
+        {
+            var actResponseFailure = AcceptedAdvanceGate.Fail(
+                request.State.AllFacts(),
+                WifeIdOf(request),
+                OtherIdOf(request),
+                storylet,
+                request.State,
+                request.AdvanceResponsePolicy);
+            if (actResponseFailure is not null)
+            {
+                return actResponseFailure;
+            }
         }
 
         var facts = request.State.AllFacts();

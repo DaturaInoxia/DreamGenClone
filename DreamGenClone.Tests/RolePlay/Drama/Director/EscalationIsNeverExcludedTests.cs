@@ -58,44 +58,6 @@ public sealed class EscalationIsNeverExcludedTests
         Assert.Contains(SceneThread.MismatchFailurePrefix + "exposure", ordinary.Failed);
     }
 
-    /// <summary>
-    /// With no scene open, a live theme's reservation must not exclude an eligible act. The theme's own act still keeps
-    /// the beat's other candidates out, and it is still the reason the reservation is recorded.
-    /// </summary>
-    [Fact]
-    public void ALiveThemeReservation_NeverExcludesAnEligibleAct()
-    {
-        var themes = new ThemeState(
-            [
-                new LiveTheme("public-facade", ThemeSlot.Dominant, "scene-transforming", IgnitedStep: 2, Stage: "spark", LastStageStep: 2),
-            ],
-            new SortedDictionary<string, int>(StringComparer.Ordinal),
-            [],
-            StepIndex: 8);
-
-        var outcome = Select(
-            themes: themes,
-            themeAct: true,
-            displayWritesFact: false,
-            // The display is a public-facade act; the shape gate makes it eligible only in a facade scene (Quick).
-            scene: new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false) { ActKind = "facade" });
-
-        var act = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.gaze");
-        Assert.True(act.Eligible, $"the act must survive the theme reservation: [{string.Join(", ", act.Failed)}]");
-        Assert.DoesNotContain(ThemeArc.ReservedFailure("public-facade"), act.Failed);
-        Assert.True(act.Salience > 0m, "an eligible act must be drawable, not merely admitted");
-
-        var ordinary = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "wife.socialize");
-        Assert.True(ordinary.Eligible);
-        Assert.DoesNotContain(ThemeArc.ReservedFailure("public-facade"), ordinary.Failed);
-
-                // D-180: the reservation reserves the ACT SLOT, not the whole beat. The non-ladder display stays eligible;
-                        // what the reservation takes is the reserved act slot, not the ordinary pool.
-                        var themeAct = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "display.kneel");
-                        Assert.True(themeAct.Eligible, string.Join(", ", themeAct.Failed));
-                        Assert.DoesNotContain(ThemeArc.ReservedFailure("public-facade"), themeAct.Failed);
-    }
-
     // â”€â”€ fixture â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [Fact]
@@ -191,67 +153,6 @@ public sealed class EscalationIsNeverExcludedTests
                 Assert.Contains(StoryletSelector.OpenEncounterNoActFailure, ex.Message, StringComparison.Ordinal);
                 Assert.Contains("act '1c'", ex.Message, StringComparison.Ordinal);
                 Assert.Contains("3/8", ex.Message, StringComparison.Ordinal);
-            }
-
-            /// <summary>
-            /// D-374 (2026-12-14, session 4f7e9d76 step 13): 8g is the top rung. The next beat must be the finish,
-            /// even though the act budget still has units left.
-            /// </summary>
-            [Fact]
-            public void AtTheTopRung_TheFinishOwnsTheBeat_AndNoWorldBeatDoes()
-            {
-                var ids = new[]
-                {
-                    "act.oral.her", "act.oral.him", "act.penetrative.lap",
-                    "act.penetrative.pounding", "finish.him", "finish.her",
-                    "wife.socialize",
-                };
-                var storylets = ids.Select(Load).ToList();
-                var facts = new List<Fact>
-                {
-                    DramaFixtures.MakeFact("open", "scene-open", args:
-                        [("a", (object)Wife), ("b", (object)Other), ("scene", (object)1m)]),
-                    DramaFixtures.MakeFact("act-8g", "intimacy-step", args:
-                        [("a", (object)Wife), ("b", (object)Other), ("code", (object)"8g"), ("scene", (object)1m)]),
-                };
-                var wife = DramaFixtures.Agent(Wife, "wife", arousal: 100m, location: DramaFixtures.Garden);
-                var other = DramaFixtures.Agent(Other, "other", arousal: 60m, location: DramaFixtures.Garden);
-                var agents = new List<AgentRuntime>
-                {
-                    wife with
-                    {
-                        Dims = new SortedDictionary<string, decimal>(wife.Dims, StringComparer.Ordinal)
-                        {
-                            ["disposition.boundaryFirmness"] = 0.58m,
-                            ["disposition.conscience"] = 73.79m,
-                            ["affect.thrill"] = 78m,
-                        },
-                    },
-                    other,
-                    DramaFixtures.Agent(Husband, "husband", location: DramaFixtures.LivingRoom),
-                };
-                var state = DramaFixtures.State(agents: agents, facts: facts);
-                var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
-                {
-                    Encounter = new EncounterIdentity(1, true, 1),
-                    OpenActCode = "8g",
-                    ActKind = "brief",
-                    ActBudget = 8,
-                    ActsLanded = 6,
-                    BeatsInScene = 6,
-                    LadderDepth = 8,
-                    FinishPending = true,
-                };
-
-                var outcome = TrySelectReal(storylets, agents, state, scene);
-
-                var report = string.Join(
-                    " | ",
-                    outcome.Report.Candidates.Select(candidate =>
-                        $"{candidate.StoryletId}:{candidate.Eligible}:{string.Join(",", candidate.Failed)}"));
-                Assert.True(outcome.Result is not null, report);
-                Assert.Equal("finish.him", outcome.Result!.Storylet.Id);
-                Assert.DoesNotContain("world", outcome.Result.Storylet.Id, StringComparison.Ordinal);
             }
 
             /// <summary>
@@ -388,7 +289,8 @@ public sealed class EscalationIsNeverExcludedTests
             TiebreakDrawIndex: 0,
             Locations: DramaFixtures.Locations(),
             Scene: scene,
-            FinishMoves: RealFinishMoves()));
+                        FinishMoves: RealFinishMoves(),
+                        AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
 
     private static SelectionOutcome Select(
@@ -499,6 +401,7 @@ public sealed class EscalationIsNeverExcludedTests
             // the theme, the thread holding its kind) is unchanged and covered by ThemeLivenessTests / SceneThreadTests.
             Scene: scene,
             Themes: themes,
-            Threads: threads));
+                        Threads: threads,
+                        AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
 }

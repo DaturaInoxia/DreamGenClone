@@ -120,7 +120,6 @@ public sealed class FinishResolvePreconditionTests
     [InlineData("In Mouth Swallow")]
     [InlineData("On Tits")]
     [InlineData("On Stomach")]
-    [InlineData("On Back")]
     [InlineData("On Ass")]
     [InlineData("On Pussy")]
     [InlineData("Pearl Necklace")]

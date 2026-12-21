@@ -189,6 +189,43 @@ public sealed class DisplayContentTests
         Assert.Empty(coupling.Contract.CovertActions);
     }
 
+    /// <summary>
+    /// D-515 (2026-12-20, session 9d5555aa step 8): the current display gating makes the display the wife's offer to the
+    /// OTHER man; the husband is the witness/risk, and only the three knowledge rows keep him as a premise. The old
+    /// display.pretends contract still targeted "the room" and its stop refused the other man's brief answer, so a scene
+    /// that let the party thin out (or ended on his answer) failed even when the display landed on the other man.
+    /// </summary>
+    [Fact]
+    public void ThePretendsDisplay_TargetsTheOtherMan_AndAllowsHisBriefAnswer()
+    {
+        var pretends = Storylets()["display.pretends"];
+
+        // The latest gating: the knowledge row keeps the husband as its premise and uses the witness seam, with the
+        // pretends mode as its own knowledge tag (sees / knows / pretends).
+        Assert.Contains("present(husband)", pretends.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("display:knowledge-pretends", pretends.Tags);
+        Assert.Contains("display:witness", pretends.Tags);
+
+        // The display is aimed at the other man. The room is not its target and the room's presence is not the gate; the
+        // husband's watching is the witness seam's decision (his own position), not a demand that the room stays full.
+        Assert.Contains(pretends.Contract.MustInclude, clause =>
+            clause.StartsWith("She displays for the other man;", StringComparison.Ordinal));
+        Assert.DoesNotContain(pretends.Contract.MustInclude, clause =>
+            clause.Contains("for the room", StringComparison.Ordinal));
+        Assert.Contains(pretends.Contract.MustInclude, clause =>
+            clause.Contains("anyone else in the room sees only the surface", StringComparison.Ordinal));
+
+        // The husband is the premise and the witness: the latest gating keeps a principal in the staged place, so he
+        // stays in the room to see it and gives no sign.
+        Assert.Contains("present(husband)", pretends.Preconditions, StringComparison.Ordinal);
+        Assert.Contains(pretends.Contract.MustNot, clause =>
+            clause.Contains("the husband leaving the room", StringComparison.Ordinal));
+
+        // D-449/D-502: the beat may close on the other man's brief answer; nothing further follows it.
+        Assert.Contains("the beat may close on his brief answer", pretends.Contract.StopCondition, StringComparison.Ordinal);
+        Assert.Contains("nothing further follows in this beat", pretends.Contract.StopCondition, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void EveryDisplayAct_IsPromotedByTheExhibitionismBundle_AndReadsHisState()
     {

@@ -1,4 +1,4 @@
----
+﻿---
 kind: CharacterDefinition
 entryId: char.campground-neighbor
 scope: Global
@@ -14,5 +14,5 @@ A retired seasonal neighbour: friendly, always tinkering, and glad of company.
 
 ## Payload
 ```json
-{"identity":{"source":"ScenarioCharacter","ref":"park-neighbor"},"presets":{"personality":{"options":[{"presetId":"bg.observant-friend","weight":1}]},"sexualSelf":{"options":[{"presetId":"sexself.balanced","weight":1}]},"circumstance":null},"narrow":null,"hardLimits":[],"statedFacts":[],"voice":"Easy company, a dry joke, and no hurry to be anywhere.","description":null,"physicalAttributes":null,"baseStats":null,"speechProfile":{"vocalMin":1,"vocalMax":3,"explicitMin":0,"explicitMax":1,"husband":"None"}}
+{"identity":{"source":"ScenarioCharacter","ref":"park-neighbor"},"presets":{"personality":{"options":[{"presetId":"bg.observant-friend","weight":1}]},"sexualSelf":{"options":[{"presetId":"sexself.balanced","weight":1}]},"circumstance":null},"narrow":null,"hardLimits":[],"statedFacts":[],"voice":"Easy company, a dry joke, and no hurry to be anywhere.","description":null,"physicalAttributes":null,"baseStats":null,"speechProfile":{"vocalMin":1,"vocalMax":3,"explicitMin":0,"explicitMax":1,"adoration":"None","husbandReference":"None"}}
 ```

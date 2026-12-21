@@ -16,10 +16,11 @@ It is the single entry point: where the system stands, what is in flight (and th
 backlog, the document map, the per-session validation checklist, and the plan. If a newer `HOLISTIC-STATE-*.md`
 exists, read the newest.
 
-**Then read `specs/Planning/B-170-rp-engine-holistic-analysis/DRAMA-ENGINE-INTENT.md`.** It is the north star — the
-genre, the encounter as the goal, the warm-up ladder, the manager's pick as the law, the gates-are-routes rule. It is
-**referenced by every agent prompt** (the scene and position templates carry it), so every agent call starts from it.
-Where the code, a design doc or a night disagrees with the intent page, **the page is right.**
+**Then read `specs/Planning/B-170-rp-engine-holistic-analysis/DRAMA-ENGINE-INTENT.md`.** It is the north star for the
+engine and the agents that design it — the genre, the encounter as the goal, the warm-up ladder, the manager's pick as
+the law, the gates-are-routes rule. It is **not a writer-prompt block** (D-497): the prose scene and position templates
+carry the contract, state, scene context and style, not the engine's design rationale. Where the code, a design doc or
+a night disagrees with the intent page, **the page is right.**
 
 ## The decision log
 

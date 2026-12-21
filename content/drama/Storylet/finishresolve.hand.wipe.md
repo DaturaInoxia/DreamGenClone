@@ -6,7 +6,7 @@ title: Resolve: she wipes it off her hand
 ---
 
 ## Description
-After a finish on her hand, she wipes his cum off her skin — fingers, a tissue, the edge of the bench — and the page names the cum and what she does with it.
+After the handjob brings him off, she wipes his cum off her hand — fingers, a tissue, the edge of the bench — and the page names the cum and what she does with it.
 
 ## Source
 - generated: the finish-resolve residue work (D-465, 2026-12-18, session 707bef99 step 10)

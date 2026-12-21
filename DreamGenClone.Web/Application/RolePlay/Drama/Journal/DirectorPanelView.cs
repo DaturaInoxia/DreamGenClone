@@ -66,6 +66,18 @@ public sealed record DirectorAdvanceResponseView(
     decimal Willingness,
     int? AppointmentMinute);
 
+/// <summary>
+/// D-508: the display-answer state at this beat. "taken" is his answer to her display, not accepted consent; the
+/// other man's own non-contact overture must be recorded before contact can open the encounter.
+/// </summary>
+public sealed record DirectorDisplayResponseView(
+    bool Owed,
+    string? How,
+    int? AnswerStep,
+    string? DisplayWhat,
+    int? OvertureStep,
+    string? OvertureBeat);
+
 /// <summary>One staged rendering position: the agent id and the display name the state gives it.</summary>
 public sealed record DirectorStagedView(string AgentId, string DisplayName);
 
@@ -211,7 +223,8 @@ public sealed record DirectorPanelView(
     IReadOnlyList<DirectorTruthAgentView> TruthPresence,
     DirectorAgentDirectionView? AgentDirection = null,
     DirectorThreadView? Thread = null,
-    DirectorAdvanceResponseView? Advance = null);
+    DirectorAdvanceResponseView? Advance = null,
+    DirectorDisplayResponseView? DisplayResponse = null);
 
 /// <summary>
 /// Builds the Director panel for one journaled step. It reads the same fields the engine wrote. Pure and deterministic:
@@ -416,7 +429,24 @@ public static class DirectorPanelViewBuilder
             TruthPresence(plan, facts, names),
             BuildAgentDirection(plan, names, storyletDescriptions),
             BuildThread(plan, storyletDescriptions),
-            BuildAdvance(plan, names));
+            BuildAdvance(plan, names),
+            BuildDisplayResponse(plan));
+    }
+
+    private static DirectorDisplayResponseView? BuildDisplayResponse(StepPlan? plan)
+    {
+        if (plan?.AgentDirection?.DisplayResponse is not { } state)
+        {
+            return null;
+        }
+
+        return new DirectorDisplayResponseView(
+            state.Owed,
+            state.How,
+            state.AnswerStep,
+            state.DisplayWhat,
+            state.OvertureStep,
+            state.OvertureBeat);
     }
 
     /// <summary>

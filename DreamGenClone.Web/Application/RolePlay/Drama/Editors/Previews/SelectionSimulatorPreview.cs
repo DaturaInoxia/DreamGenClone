@@ -131,7 +131,8 @@ public sealed class SelectionSimulatorPreview
             seed,
             snapshot.DrawIndex(StoryletSelector.SelectStream),
             snapshot.DrawIndex(StoryletSelector.TiebreakStream),
-            snapshot.Locations));
+            snapshot.Locations,
+            AdvanceResponsePolicy: snapshot.AdvanceResponsePolicy));
     }
 
     private static void Increment(SortedDictionary<string, int> counts, string key)

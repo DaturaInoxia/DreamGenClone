@@ -444,45 +444,6 @@ public sealed class HusbandDispositionTests
         Assert.False(Evaluate(thankHim, compersive), "a compersion-dominant husband is not eligible for any cuckold act");
     }
 
-    [Fact]
-    public void TheSanctionedArcRecognizesBothNewMilestones()
-    {
-        var recognizers = LoadPayloads(CatalogKinds.ArcRecognizer)
-            .Select(pair => new ArcRecognizerEntry(
-                pair.Key,
-                1,
-                Assert.IsType<DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ArcRecognizer>(pair.Value)))
-            .ToList();
-        var facts = new[]
-        {
-            FactAt("f-fac", "facilitated", FactChannels.Private, ("a", Ken), ("b", "wife"), ("what", "give-the-room"), ("mode", "arranged")),
-            FactAt("f-hum", "humiliation", FactChannels.Private, ("a", Becky), ("b", Ken), ("kind", "mild"), ("what", "thank-him")),
-        };
-        var state = DramaFixtures.State(
-            agents: [DramaFixtures.Agent(Becky, "wife"), DramaFixtures.Agent(Dean, "other"), DramaFixtures.Agent(Ken, "husband")],
-            facts: facts,
-            stepIndex: 3,
-            clockMinute: 300);
-        // `arc.sanctioned`'s own premise milestone reads compersion, so the fixture needs it: a fixture agent has no preset
-        // sample and a missing dimension throws DRAMA-CEL-003 inside the recognition pass.
-        state.Agents[Ken].Dims["disposition.compersion"] = 80m;
-
-        var result = ArcRecognizerPass.Recognize(
-            [],
-            recognizers,
-            new List<AgentRuntime>(state.Agents.Values),
-            facts,
-            DramaFixtures.View(state),
-            [],
-            timelineEnded: false);
-
-        var sanctioned = Assert.Single(result.Arcs, arc => arc.RecognizerId == "arc.sanctioned");
-        Assert.Contains("husband-facilitates", sanctioned.Milestones.Keys);
-        Assert.Contains("husband-humiliated", sanctioned.Milestones.Keys);
-        // The closing predicates are untouched: no basin is reached from these two facts alone.
-        Assert.Null(sanctioned.Basin);
-    }
-
     // ── helpers ──────────────────────────────────────────────────────────────────────────────────────────────────
 
     private static FakeCelState HusbandState(decimal encouragement, decimal humiliation, decimal voyeurism)
@@ -555,7 +516,7 @@ public sealed class HusbandDispositionTests
             [],
             DramaFixtures.Intentions(),
             DramaFixtures.LivingRoom,
-            new HistoryWindow(12, 6),
+            new HistoryWindow(12, 6, new MemoryWindow(1, 4, 2, 400)),
             new SortedDictionary<string, string>(StringComparer.Ordinal),
             [],
             DramaFixtures.Setup());

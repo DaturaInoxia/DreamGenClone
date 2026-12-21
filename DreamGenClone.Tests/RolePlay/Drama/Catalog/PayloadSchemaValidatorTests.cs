@@ -60,18 +60,18 @@ public sealed class PayloadSchemaValidatorTests
         };
         yield return new object[]
         {
-            // D-437 (§0 ruling 1): every rung states its explicit-dialogue ceiling; an out-of-range ceiling is a load failure.
+            // D-437 (Â§0 ruling 1): every rung states its explicit-dialogue ceiling; an out-of-range ceiling is a load failure.
             CatalogKinds.IntensityRung,
             """{"rung":2,"label":"Warm","directives":{"scene":"s","prose":"p","voice":"v","tone":"t","focus":"f","heat":"h"},"rulesOfThumb":[],"avoid":[],"imageNarrativePhase":"Explicit","speechExplicitnessCeiling":0}""",
             """{"rung":2,"label":"Warm","directives":{"scene":"s","prose":"p","voice":"v","tone":"t","focus":"f","heat":"h"},"rulesOfThumb":[],"avoid":[],"imageNarrativePhase":"Explicit","speechExplicitnessCeiling":4}""",
         };
         yield return new object[]
         {
-            // STEP 10 (TIME-AND-OCCASIONS §3.2): a timeframe also declares what one chapter of play is and how many the
+            // STEP 10 (TIME-AND-OCCASIONS Â§3.2): a timeframe also declares what one chapter of play is and how many the
             // span holds, so the valid shape carries `chapterUnit` and `days`; the invalid one keeps a zero span.
             CatalogKinds.TimeframeProfile,
-            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":240,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2},"chapterUnit":"night","days":1}""",
-            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":0,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2},"chapterUnit":"night","days":1}""",
+            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":240,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2,"memory":{"fullRecentBeats":1,"excerptOlderBeats":4,"excerptSentences":2,"excerptMaxChars":400}},"chapterUnit":"night","days":1}""",
+            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":0,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2,"memory":{"fullRecentBeats":1,"excerptOlderBeats":4,"excerptSentences":2,"excerptMaxChars":400}},"chapterUnit":"night","days":1}""",
         };
         yield return new object[]
         {
@@ -94,13 +94,13 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.EngineSettings,
-            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[{"role":"DramaRender","temperature":0.7,"topP":0.9,"maxTokens":2048,"thinking":"on"}],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true,"exposureRisk":{"wifeWillingness":{"weights":{"disposition.exhibitionism":25,"sex.libido":20,"affect.arousal":20,"affect.thrill":15,"disposition.receptivity":10,"disposition.boundaryFirmness":-10},"tierThresholds":{"freed":20,"bare":45,"undressed":70}},"stateBonus":{"maxTiers":1,"threshold":65,"weights":{"affect.arousal":40,"affect.thrill":35,"need.climax":25}},"husbandCaution":{"watchfulFloor":40,"nearWatchfulCap":2,"nearObliviousCap":3,"believedFarCap":3,"unknownCap":2},"otherMan":{"weights":{"disposition.assertiveness":15,"drive.pursuit":15,"disposition.discretion":-15},"maxTierDelta":1},"hardCeilings":{"visibleBystanderCap":0,"walkInUnlockedCap":0,"highTrafficCap":0,"nearbyPeopleCap":0}}}""",
+            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[{"role":"DramaRender","temperature":0.7,"topP":0.9,"maxTokens":2048,"thinking":"on"}],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true,"exposureRisk":{"wifeWillingness":{"weights":{"disposition.exhibitionism":25,"sex.libido":20,"affect.arousal":20,"affect.thrill":15,"disposition.receptivity":10,"disposition.boundaryFirmness":-10},"tierThresholds":{"freed":20,"bare":45,"undressed":70}},"stateBonus":{"maxTiers":1,"threshold":65,"weights":{"affect.arousal":40,"affect.thrill":35,"need.climax":25}},"husbandCaution":{"watchfulFloor":40,"nearWatchfulCap":2,"nearObliviousCap":3,"believedFarCap":3,"unknownCap":2},"otherMan":{"weights":{"disposition.assertiveness":15,"drive.pursuit":15,"disposition.discretion":-15},"maxTierDelta":1},"hardCeilings":{"visibleBystanderCap":0,"walkInUnlockedCap":0,"highTrafficCap":0,"nearbyPeopleCap":0}},"advanceResponse":{"bands":[{"band":1,"acceptFloor":0.55,"compromiseFloor":0.35,"deferFloor":0.20},{"band":2,"acceptFloor":0.65,"compromiseFloor":0.45,"deferFloor":0.30}]}}""",
             """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":1.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true,"exposureRisk":{"wifeWillingness":{"weights":{"disposition.exhibitionism":25,"sex.libido":20,"affect.arousal":20,"affect.thrill":15,"disposition.receptivity":10,"disposition.boundaryFirmness":-10},"tierThresholds":{"freed":20,"bare":45,"undressed":70}},"stateBonus":{"maxTiers":1,"threshold":65,"weights":{"affect.arousal":40,"affect.thrill":35,"need.climax":25}},"husbandCaution":{"watchfulFloor":40,"nearWatchfulCap":2,"nearObliviousCap":3,"believedFarCap":3,"unknownCap":2},"otherMan":{"weights":{"disposition.assertiveness":15,"drive.pursuit":15,"disposition.discretion":-15},"maxTierDelta":1},"hardCeilings":{"visibleBystanderCap":0,"walkInUnlockedCap":0,"highTrafficCap":0,"nearbyPeopleCap":0}}}""",
         };
         yield return new object[]
         {
             CatalogKinds.WritingStyle,
-            """{"directives":["Use vivid prose"],"perspective":"third","tense":"past","avoid":["clichés"]}""",
+            """{"directives":["Use vivid prose"],"perspective":"third","tense":"past","avoid":["clichÃ©s"]}""",
             """{"directives":["x"],"perspective":"","tense":"past","avoid":[]}""",
         };
         yield return new object[]
@@ -118,16 +118,16 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.CharacterDefinition,
-            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"husband":"Mention"}}""",
+            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"adoration":"Praise","husbandReference":"None"}}""",
             """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft"}""",
         };
         yield return new object[]
         {
-            // D-437 (§0 ruling 11): optional weighted speech options; an authored list may not be empty and every
+            // D-437 (Â§0 ruling 11): optional weighted speech options; an authored list may not be empty and every
             // option's profile and positive weight are validated.
             CatalogKinds.CharacterDefinition,
-            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"husband":"Mention"},"speechOptions":[{"profile":{"vocalMin":1,"vocalMax":4,"explicitMin":1,"explicitMax":2,"husband":"Mention"},"weight":0.5}]}""",
-            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"husband":"Mention"},"speechOptions":[{"profile":{"vocalMin":1,"vocalMax":4,"explicitMin":1,"explicitMax":2,"husband":"Mention"},"weight":0}]}""",
+            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"adoration":"Praise","husbandReference":"None"},"speechOptions":[{"profile":{"vocalMin":1,"vocalMax":4,"explicitMin":1,"explicitMax":2,"adoration":"Praise","husbandReference":"None"},"weight":0.5}]}""",
+            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"adoration":"Praise","husbandReference":"None"},"speechOptions":[{"profile":{"vocalMin":1,"vocalMax":4,"explicitMin":1,"explicitMax":2,"adoration":"Praise","husbandReference":"None"},"weight":0}]}""",
         };
         yield return new object[]
         {
@@ -338,6 +338,70 @@ public sealed class PayloadSchemaValidatorTests
 
         Assert.Contains("closeExtraction", error.Message, StringComparison.Ordinal);
     }
+    [Fact]
+    public void Timeframe_MissingHistoryWindowMemory_FailsCfg002NamingTheEntryAndField()
+    {
+        // D-501: every timeframe must author historyWindow.memory; a legacy/third-party payload without it is refused by
+        // name rather than defaulted in code.
+        const string json =
+            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":240,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2},"chapterUnit":"night","days":1}""";
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.TimeframeProfile, "timeframe.test", json));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("Kind='TimeframeProfile'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("EntryId='timeframe.test'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Field='historyWindow.memory'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Timeframe_MissingAMemoryField_FailsCfg002NamingThatField_EvenWhenZeroIsLegal()
+    {
+        // excerptOlderBeats may legally be 0, so a missing field cannot be distinguished from a valid 0 by the typed
+        // record: the raw presence check names it as a configuration failure.
+        const string json =
+            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":240,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2,"memory":{"fullRecentBeats":1,"excerptSentences":2,"excerptMaxChars":400}},"chapterUnit":"night","days":1}""";
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.TimeframeProfile, "timeframe.test", json));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("Field='historyWindow.memory.excerptOlderBeats'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Timeframe_InvalidMemoryTierValues_FailTheCatalogSchema()
+    {
+        static DramaConfigurationException Validate(string memory) => Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(
+                CatalogKinds.TimeframeProfile,
+                "timeframe.test",
+                """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":240,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2,"memory":"""
+                + memory
+                + """},"chapterUnit":"night","days":1}"""));
+
+        var fullZero = Validate("""{"fullRecentBeats":0,"excerptOlderBeats":4,"excerptSentences":2,"excerptMaxChars":400}""");
+        Assert.Equal("DRAMA-SEED-001", fullZero.Code);
+        Assert.Contains("historyWindow.memory.fullRecentBeats", fullZero.Message, StringComparison.Ordinal);
+
+        var negativeOlder = Validate("""{"fullRecentBeats":1,"excerptOlderBeats":-1,"excerptSentences":2,"excerptMaxChars":400}""");
+        Assert.Equal("DRAMA-SEED-001", negativeOlder.Code);
+        Assert.Contains("historyWindow.memory.excerptOlderBeats", negativeOlder.Message, StringComparison.Ordinal);
+
+        var sentencesZero = Validate("""{"fullRecentBeats":1,"excerptOlderBeats":4,"excerptSentences":0,"excerptMaxChars":400}""");
+        Assert.Equal("DRAMA-SEED-001", sentencesZero.Code);
+        Assert.Contains("historyWindow.memory.excerptSentences", sentencesZero.Message, StringComparison.Ordinal);
+
+        var charsZero = Validate("""{"fullRecentBeats":1,"excerptOlderBeats":4,"excerptSentences":2,"excerptMaxChars":0}""");
+        Assert.Equal("DRAMA-SEED-001", charsZero.Code);
+        Assert.Contains("historyWindow.memory.excerptMaxChars", charsZero.Message, StringComparison.Ordinal);
+
+        var tooManyFull = Validate("""{"fullRecentBeats":6,"excerptOlderBeats":4,"excerptSentences":2,"excerptMaxChars":400}""");
+        Assert.Equal("DRAMA-SEED-001", tooManyFull.Code);
+        Assert.Contains("historyWindow.memory.fullRecentBeats", tooManyFull.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [MemberData(nameof(ValidAndInvalidSamples))]
     public void ValidPayload_PassesValidation(string kind, string validJson, string _)
@@ -355,6 +419,30 @@ public sealed class PayloadSchemaValidatorTests
         Assert.Equal("DRAMA-SEED-001", ex.Code);
         Assert.Contains(kind, ex.Message);
         Assert.Contains("test-entry", ex.Message);
+    }
+
+    [Fact]
+    public void CharacterDefinition_WithoutHusbandReference_IsANamedSchemaFailure()
+    {
+        const string json = """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"adoration":"Praise"}}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.CharacterDefinition, "test-entry", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("husbandReference", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CharacterDefinition_WithAnUnknownHusbandReference_IsANamedSchemaFailure()
+    {
+        const string json = """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"adoration":"Praise","husbandReference":"Dominate"}}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.CharacterDefinition, "test-entry", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("speechProfile.husbandReference", ex.Message, StringComparison.Ordinal);
     }
 
     // W7 Option A: interest is either a constant number (every non-ladder family) or a CEL expression. Both forms

@@ -435,6 +435,29 @@ public sealed class SceneBoundaryTests
         Assert.Equal(SceneBoundary.DeclaredReason, refusedClose.Args["reason"]);
     }
 
+    /// <summary>
+    /// D-513 (session 4f9d522b step 12): when the same step lands the act, its contradictory engine refusal cannot
+    /// close the scene; without that same-step Engine rung the refusal still closes normally.
+    /// </summary>
+    [Fact]
+    public void ALandedEngineActAndARefusalInOneStep_DoNotCloseTheScene() 
+    {
+        var landed = Apply(
+            [
+                Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "7b")),
+                Fact("f2", SceneBoundary.AdvanceRefusedFactType, ("a", Other), ("b", Wife), ("beat", "advance")),
+            ]);
+
+        Assert.Contains(landed.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
+        Assert.DoesNotContain(landed.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+
+        var refusalOnly = Apply(
+            [Fact("f3", SceneBoundary.AdvanceRefusedFactType, ("a", Other), ("b", Wife), ("beat", "advance"))],
+            prior: landed.NewFacts);
+        var close = Assert.Single(refusalOnly.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(SceneBoundary.DeclaredReason, close.Args["reason"]);
+    }
+
     [Fact]
     public void ADiscovery_ClosesOnInterruption_AndADeclaredEndClosesAsDeclared()
     {        var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]);

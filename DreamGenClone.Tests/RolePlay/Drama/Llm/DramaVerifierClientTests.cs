@@ -218,6 +218,16 @@ public sealed class DramaVerifierClientTests
         Assert.Contains("is a continuation, not a restart", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("The page starts at", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("general clause, not a Continue: rewind", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        // Session 72718500 step 10 (D-503): the scene copied the previous page's closing paragraph verbatim as its
+        // opening; the rule now names that closing replay explicitly (the handoff paragraph is context, not a line).
+        Assert.Contains(
+            "scene's opening repeating, quoting or paraphrasing the previous page's closing sentence or paragraph",
+            VerifierPromptTemplate.SystemPrompt,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "the handoff paragraph is context, not a line to reproduce",
+            VerifierPromptTemplate.SystemPrompt,
+            StringComparison.Ordinal);
         Assert.DoesNotContain("REWIND: when the contract has a must-include clause beginning \"Continue:\"", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
     }
 

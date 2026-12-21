@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Headless;
 using DreamGenClone.Infrastructure.Configuration;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Persistence;
@@ -68,7 +69,10 @@ internal static class HeadlessRunner
                 recipe.Settings,
                 recipe.LocationPrivacy,
                 recipe.Locations,
-                recipe.TendencyInfluenceCap);
+                recipe.TendencyInfluenceCap,
+                catalog.Engine.AdvanceResponse ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    "Kind='EngineSettings', EntryId='engine' field 'advanceResponse': one authored verdict-floor row per act band is required; there is no code default."));
 
             return HeadlessSimulator.RunBatch(config, runs);
         }

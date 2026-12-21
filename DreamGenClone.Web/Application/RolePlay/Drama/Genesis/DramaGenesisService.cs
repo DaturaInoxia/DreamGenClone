@@ -3,6 +3,7 @@ using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.World;
@@ -203,7 +204,8 @@ public sealed class DramaGenesisService
             // the preset ids, so a speech-only override is never dropped by the unchanged check below.
             var speechChanged = selection.SpeechVocal is not null
                 || selection.SpeechExplicit is not null
-                || selection.SpeechHusband is not null;
+                || selection.SpeechAdoration is not null
+                || selection.SpeechHusbandReference is not null;
             var speechProfile = agent.SpeechProfile;
             if (speechChanged)
             {
@@ -217,6 +219,14 @@ public sealed class DramaGenesisService
                 }
 
                 speechProfile = standing;
+            }
+
+            if (speechChanged && speechProfile is not null)
+            {
+                // D-512 / D-525: the pinned effective profile must fit the role's adoration and husband-reference
+                // ladders (no silent clamp).
+                SpeechAdorationRules.Validate(agent.Role, speechProfile.Adoration, agent.AgentId);
+                SpeechHusbandReferenceRules.Validate(agent.Role, speechProfile.HusbandReference, agent.AgentId);
             }
 
             var agentPresetsChanged = !string.Equals(personality, agent.PresetRefs.Personality, StringComparison.Ordinal)
@@ -242,7 +252,10 @@ public sealed class DramaGenesisService
                 SpeechProfile = profileChanged ? speechProfile : agent.SpeechProfile,
                 SpeechVocal = speechChanged ? selection.SpeechVocal : agent.SpeechVocal,
                 SpeechExplicit = speechChanged ? selection.SpeechExplicit : agent.SpeechExplicit,
-                SpeechHusband = speechChanged ? selection.SpeechHusband : agent.SpeechHusband,
+                SpeechAdoration = speechChanged ? selection.SpeechAdoration : agent.SpeechAdoration,
+                SpeechHusbandReference = speechChanged
+                    ? selection.SpeechHusbandReference
+                    : agent.SpeechHusbandReference,
             });
             changed = true;
             presetsChanged |= agentPresetsChanged;

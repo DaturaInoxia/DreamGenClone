@@ -140,7 +140,13 @@ public static class StagingGarments
         return assertions;
     }
 
-    /// <summary>One sentence naming the declared state, or null when nothing is declared.</summary>
+    /// <summary>
+    /// D-506 (2026-12-19): the clause is a wardrobe TRANSITION from the baseline the prompt already printed
+    /// (`WHAT EVERYONE IS WEARING` in the scene, SELF in the position), not a restatement of the whole wardrobe. Every
+    /// assertion names the article and its destination state: an adjusted article is moved to the target state and is
+    /// explicitly NOT removed (D-192); a removed article comes off during this beat and the page must show it happening.
+    /// Null when nothing is declared (the trigger in <see cref="For"/> is unchanged).
+    /// </summary>
     public static string? Clause(IReadOnlyList<GarmentAssertion> assertions)
     {
         if (assertions.Count == 0)
@@ -152,14 +158,18 @@ public static class StagingGarments
         foreach (var assertion in assertions)
         {
             var article = assertion.Article;
-            var verb = Plural.Contains(article) ? " are " : " is ";
+            var plural = Plural.Contains(article);
             parts.Add(string.Equals(assertion.FactType, "garment-removed", StringComparison.Ordinal)
-                ? article + verb + "off"
-                : article + verb + assertion.Detail);
+                ? article + (plural ? " are taken off this beat - show them coming off on the page" : " is taken off this beat - show it coming off on the page")
+                : article + (plural ? " are moved to " : " is moved to ") + assertion.Detail
+                    + (plural ? " and are not removed" : " and is not removed"));
         }
 
-        return "Wardrobe this beat: " + string.Join("; ", parts) + ".";
+        return ClausePrefix + string.Join("; ", parts) + ".";
     }
+
+    /// <summary>D-506: the prefix that labels the clause as the transition, distinct from the printed baseline.</summary>
+    public const string ClausePrefix = "Wardrobe transition this beat (from the state above, not the whole wardrobe): ";
 
     /// <summary>
     /// Asserts every recorded active article in the set. A set with nothing recorded asserts nothing — D-135 rule 7:

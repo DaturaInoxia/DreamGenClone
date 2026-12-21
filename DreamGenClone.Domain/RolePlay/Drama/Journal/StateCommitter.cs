@@ -158,9 +158,37 @@ public static class StateCommitter
         // (SceneBoundary: "she refused") and the act chain stopped. The landed act is the state's truth; a
         // boundary/refusal in a landed-act step is a prose contradiction and is dropped by name. A genuine refusal is a
         // step without the act's step.
-        var actLanded = input.Storylet.Payload.Tags.Contains("ladder", StringComparer.Ordinal)
-            && input.Storylet.Payload.Effects.Any(effect => effect.Contains("intimacy-step", StringComparison.Ordinal));
-        if (actLanded)
+        //
+        // D-513: this must include ENGINE-GENERATED extra effects too, not only the extraction list. Session
+        // 4f9d522b step 12 committed its own `intimacy-step 7b` while plan.AdvanceResponse also wrote
+        // `advance-refused`; the old extraction-only filter missed it and the boundary closed the scene the act opened.
+        // The authored act is the extraction guard even when the rung was not earned (a failed step still may not
+        // admit a prose-minted rung). Suppressing the plan's ENGINE refusal is stricter: it needs the verified rung
+        // this same step actually commits, so a genuine non-act or failed-act refusal is never suppressed. A rung
+        // whose outcome is withheld is not committed either, so it does not count as landed.
+        var authoredAct = input.Storylet.Payload.Tags.Contains("ladder", StringComparer.Ordinal)
+            && (input.Storylet.Payload.Effects.Any(effect => effect.Contains("intimacy-step", StringComparison.Ordinal))
+                || input.Plan.Checks.Any(check =>
+                {
+                    var outcome = FindOutcome(input.Storylet, check);
+                    return outcome is not null && outcome.Effects.Any(effect => effect.Contains("intimacy-step", StringComparison.Ordinal));
+                }));
+        var rungCommittedByOutcome = input.Plan.Checks.Any(check =>
+        {
+            if (input.WithheldOutcomeCheckIds is { Count: > 0 }
+                && input.WithheldOutcomeCheckIds.Contains(check.CheckId))
+            {
+                return false;
+            }
+
+            var outcome = FindOutcome(input.Storylet, check);
+            return outcome is not null && outcome.Effects.Any(effect => effect.Contains("intimacy-step", StringComparison.Ordinal));
+        });
+        var rungEffectWillCommit = input.Storylet.Payload.Effects.Any(
+            effect => effect.Contains("intimacy-step", StringComparison.Ordinal))
+            || rungCommittedByOutcome;
+        var landedAct = input.Verified && rungEffectWillCommit;
+        if (authoredAct)
         {
             // THE ACT'S RUNG IS THE STORYLET'S, NOT AN EXTRACTED RIVAL. A ladder act already authors its own rung plus the
             // state changes that make the next rung possible. Prose extraction on the same beat may add texture, but it may
@@ -355,6 +383,16 @@ public static class StateCommitter
         {
             foreach (var source in extraEffects)
             {
+                // D-513: a landed act's plan must not also commit a refusal. The refusal is the contradictory record;
+                // the advance-answered verdict remains visible for audit, but the refusal cannot end the scene.
+                if (landedAct
+                    && (source.Contains("fact('advance-refused'", StringComparison.Ordinal)
+                        || source.Contains("fact('boundary-asserted'", StringComparison.Ordinal)))
+                {
+                    steps.Add(new CommitStep("effects", "engine:contradictory-refusal-suppressed"));
+                    continue;
+                }
+
                 effects.Add(CelParser.Parse(source));
                 steps.Add(new CommitStep("effects", "engine:" + source));
             }

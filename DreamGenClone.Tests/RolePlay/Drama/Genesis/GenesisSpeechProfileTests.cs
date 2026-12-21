@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -6,14 +7,14 @@ using DreamGenClone.Domain.RolePlay.Drama.State;
 namespace DreamGenClone.Tests.RolePlay.Drama.Genesis;
 
 /// <summary>
-/// D-437 (§0 ruling 11): the per-session speech draw. A definition with weighted speechOptions is drawn once per
+/// D-437 (Â§0 ruling 11): the per-session speech draw. A definition with weighted speechOptions is drawn once per
 /// session on the genesis sample stream (the personality-preset rail) and pinned on the agent seed; a definition
 /// without options pins nothing. The accepted seed is the per-session truth the step path reads.
 /// </summary>
 public sealed class GenesisSpeechProfileTests
 {
-    private static readonly SpeechProfile Quiet = new(0, 2, 0, 1, SpeechHusbandReference.Mention);
-    private static readonly SpeechProfile Bold = new(2, 5, 1, 3, SpeechHusbandReference.Compare);
+    private static readonly SpeechProfile Quiet = new(0, 2, 0, 1, SpeechAdoration.Praise, SpeechHusbandReference.None);
+    private static readonly SpeechProfile Bold = new(2, 5, 1, 3, SpeechAdoration.Compare, SpeechHusbandReference.None);
 
     private static GenesisInput InputWithOptions(long seed)
     {
@@ -79,6 +80,79 @@ public sealed class GenesisSpeechProfileTests
         var draft = GenesisDraftBuilder.Build(GenesisTestData.Input(seedValue: 42));
 
         Assert.All(draft.Seed.Agents, agent => Assert.Null(agent.SpeechProfile));
+    }
+
+    [Fact]
+    public void AManWithTheWifesCompareBand_FailsByNameAtGenesis()
+    {
+        // D-512: the profile is role-agnostic; the cast binding decides the ladder. The other man's pussy-adoration
+        // ladder stops at Adore, so a Compare band authored for a man fails by name instead of being silently lowered.
+        var characters = GenesisTestData.Characters();
+        characters["char.dean"] = characters["char.dean"] with
+        {
+            SpeechProfile = new SpeechProfile(2, 5, 1, 3, SpeechAdoration.Compare, SpeechHusbandReference.None),
+        };
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => GenesisDraftBuilder.Build(GenesisTestData.Input(seedValue: 42, characters: characters)));
+
+        Assert.Contains("pussy-adoration", error.Message, StringComparison.Ordinal);
+        Assert.Contains("stops at", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheOtherMan_MayCarryTheRestoredHusbandReferenceBand_AtGenesis()
+    {
+        // D-525: Dean is the other man, so his HusbandReference=Compare is inside his ladder and genesis accepts it.
+        var characters = GenesisTestData.Characters();
+        characters["char.dean"] = characters["char.dean"] with
+        {
+            SpeechProfile = new SpeechProfile(
+                2, 5, 1, 3, SpeechAdoration.Adore, SpeechHusbandReference.Compare),
+        };
+
+        var draft = GenesisDraftBuilder.Build(GenesisTestData.Input(seedValue: 42, characters: characters));
+
+        Assert.NotNull(draft);
+    }
+
+    [Fact]
+    public void A_WifeHusbandReferenceBand_FailsByNameAtGenesis()
+    {
+        // D-525: the wife's husband reference stays the Compare/Claim bands of her cock-adoration ladder; the separate
+        // husband-reference axis is the other man's, so a wife profile above None fails by name, never silently lowered.
+        var characters = GenesisTestData.Characters();
+        characters["char.becky"] = characters["char.becky"] with
+        {
+            SpeechProfile = new SpeechProfile(
+                0, 3, 0, 2, SpeechAdoration.Praise, SpeechHusbandReference.Compare),
+        };
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => GenesisDraftBuilder.Build(GenesisTestData.Input(seedValue: 42, characters: characters)));
+
+        Assert.Contains("husband-reference (None only)", error.Message, StringComparison.Ordinal);
+        Assert.Contains("stops at", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnOldProfileMissingTheHusbandReferenceField_DoesNotSilentlyDeserialize()
+    {
+        // D-525: a profile from before the restored axis has no husbandReference; the required property makes that an
+        // explicit deserialization failure, never a silent None.
+        const string oldProfile = """{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"adoration":"Praise"}""";
+
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SpeechProfile>(oldProfile, DramaJson.Options));
+    }
+
+    [Fact]
+    public void AnOldProfileWithTheRemovedHusbandField_DoesNotSilentlyDeserialize()
+    {
+        // D-512: a seed or content profile from before the adoration rename carries 'husband' and no 'adoration'. The
+        // required Adoration property makes that an explicit deserialization failure; it is never a silent None.
+        const string oldProfile = """{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"husband":"Mention"}""";
+
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SpeechProfile>(oldProfile, DramaJson.Options));
     }
 
     [Fact]

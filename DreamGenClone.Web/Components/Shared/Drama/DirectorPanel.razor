@@ -172,6 +172,39 @@
                         }
                     </dd>
                 }
+                @if (View.DisplayResponse is { } displayResponse)
+                {
+                    <dt class="col-sm-3">Display response</dt>
+                    <dd class="col-sm-9">
+                        @if (displayResponse.Owed)
+                        {
+                            <span class="badge text-bg-warning">overture owed</span>
+                            <span>
+                                @(displayResponse.How ?? "taken") at step @(displayResponse.AnswerStep?.ToString() ?? "?")
+                                (@(displayResponse.DisplayWhat ?? "display")); the other man must make his own
+                                non-contact overture before contact can open.
+                            </span>
+                        }
+                        else if (displayResponse.OvertureStep is { } overtureStep)
+                        {
+                            <span>
+                                Display answered by <strong>@(displayResponse.OvertureBeat ?? "?")</strong>
+                                at step @overtureStep.
+                            </span>
+                        }
+                        else if (displayResponse.AnswerStep is { } answerStep)
+                        {
+                            <span>
+                                @(displayResponse.How ?? "answered") at step @answerStep
+                                (@(displayResponse.DisplayWhat ?? "display")); no overture owed.
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">No display answer recorded for this pair.</span>
+                        }
+                    </dd>
+                }
                 @if (agentDirection.RouteReason is { } routeReason)
                 {
                     <dt class="col-sm-3">Route</dt>

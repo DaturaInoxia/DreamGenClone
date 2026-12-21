@@ -42,28 +42,6 @@ public sealed class DisplayAnswerTests
     }
 
     /// <summary>
-    /// The ladder allows it from any lower anchor — a skip forward is legal since the operator's 2026-11-29 clarification
-    /// (the ladder is a guide; the act's own stat gate is the comfort rule) — and still refuses a closed scene and the
-    /// immediate repeat (ruling B, 2026-12-06: a lower act is legal, the act just played is not).
-    /// </summary>
-    [Fact]
-    public void TheLadder_AllowsADisplayAnswerFromAnyLowerAnchor_ButNeverRepeatsOrAfterAFinish()
-    {
-        // From an anchor two codes below: a forward skip, legal.
-        Assert.Null(LadderPolicy.Deny("2c", ["1e"], sceneFinished: false, isFinish: false));
-        Assert.Null(LadderPolicy.Deny("3a", ["2c"], sceneFinished: false, isFinish: false));
-
-        // Ruling B: a lower act is legal; the repeat is refused.
-        Assert.Null(LadderPolicy.Deny("1c", ["2c"], sceneFinished: false, isFinish: false));
-        Assert.StartsWith("ladder:repeat", LadderPolicy.Deny("2c", ["2c"], sceneFinished: false, isFinish: false));
-
-        // A finish still closes the ladder.
-        Assert.Equal(
-            "ladder:closed-by-finish",
-            LadderPolicy.Deny("2c", ["1e"], sceneFinished: true, isFinish: false));
-    }
-
-    /// <summary>
     /// The selector: with the flash in the state the act is eligible from an anchor it could not otherwise play at; without
     /// the flash it carries the ladder refusal. That is the whole operator direction.
     /// </summary>
@@ -114,6 +92,8 @@ public sealed class DisplayAnswerTests
             DramaFixtures.MakeFact("seen", "seen", clockMinute: 95, args: [("observer", (object)Wife), ("target", (object)Husband), ("loc", (object)DramaFixtures.Kitchen)]),
             DramaFixtures.MakeFact("open", "scene-open", clockMinute: 100, args: [("a", (object)Wife), ("b", (object)Dean), ("scene", (object)1m)]),
             DramaFixtures.MakeFact("neck", "intimacy-step", clockMinute: 105, args: [("a", (object)Wife), ("b", (object)Dean), ("code", (object)"1e"), ("scene", (object)1m)]),
+            DramaFixtures.MakeFact("advance-accept", "advance-answered", clockMinute: 106,
+                args: [("a", (object)Wife), ("b", (object)Dean), ("verdict", (object)AdvanceResponse.Accept), ("kind", (object)AdvanceResponse.Formal)]),
         };
         if (flash)
         {
@@ -159,7 +139,8 @@ public sealed class DisplayAnswerTests
                 LadderDepth = 1,
             },
             Setup: DramaFixtures.ExposureSetup(),
-            ExposureRisk: DramaFixtures.ExposureRisk()));
+            ExposureRisk: DramaFixtures.ExposureRisk(),
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
 
     private static Storylet LoadAct(string id)

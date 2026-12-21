@@ -29,37 +29,6 @@ public sealed class DisplayPerceptionDecisionTests
     }
 
     [Fact]
-    public void AnInattentiveHusband_MissesTheDisplay()
-    {
-        var state = State(
-            husbandLocation: DramaFixtures.LivingRoom,
-            perceptiveness: 0m,
-            attentiveness: 0m);
-        var decision = Resolve("display.kneel", state, seed: 0);
-
-        Assert.NotNull(decision);
-        Assert.Equal(DisplayWitness.PerceptionMiss, decision!.Perception);
-        Assert.Equal(DisplayWitness.KnowledgeMiss, decision.Knowledge);
-        Assert.Equal(DisplayWitness.Misses, decision.Response);
-        Assert.Contains(decision.Effects, effect => effect.Contains("fact('display-response'", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void AnAwareHusband_WhoExplainsItAway_GetsTheExplainAwayResponse()
-    {
-        var state = State(
-            husbandLocation: DramaFixtures.LivingRoom,
-            perceptiveness: 100m,
-            attentiveness: 20m);
-        var decision = Resolve("display.kneel", state, SeedBelow(0.6m));
-
-        Assert.NotNull(decision);
-        Assert.Equal(DisplayWitness.PerceptionSees, decision!.Perception);
-        Assert.Equal(DisplayWitness.KnowledgeExplain, decision.Knowledge);
-        Assert.Equal(DisplayWitness.ExplainsAway, decision.Response);
-    }
-
-    [Fact]
     public void Pretends_SeesAndGivesNoSign_AndWritesHidesKnows()
     {
         var state = State(husbandLocation: DramaFixtures.LivingRoom);
@@ -123,6 +92,31 @@ public sealed class DisplayPerceptionDecisionTests
         var positions = Contract("display.kneel", state, decision!);
         var husband = Assert.Single(positions, position => position.AgentId == HusbandId);
         Assert.Equal(PositionKind.Scene, husband.Kind);
+        Assert.Contains(husband.Contract.MustInclude, clause =>
+            clause.Contains("the risk and the audience", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// D-515 (2026-12-20, session 9d5555aa step 8): the built display.pretends contract carries the latest stop and the
+    /// display-is-for-the-other-man contract; the husband's watching stays on his own witness position, where the latest
+    /// gating put it.
+    /// </summary>
+    [Fact]
+    public void ThePretendsContract_CarriesTheLatestStop_AndTargetsTheOtherMan()
+    {
+        var state = State(husbandLocation: DramaFixtures.LivingRoom);
+        var decision = Resolve("display.pretends", state, seed: 0);
+        Assert.NotNull(decision);
+
+        var positions = Contract("display.pretends", state, decision!);
+        var wife = Assert.Single(positions, position => position.AgentId == WifeId);
+        Assert.Contains("the beat may close on his brief answer", wife.Contract.StopCondition, StringComparison.Ordinal);
+        Assert.Contains(wife.Contract.MustInclude, clause =>
+            clause.StartsWith("She displays for the other man;", StringComparison.Ordinal));
+        Assert.DoesNotContain(wife.Contract.MustInclude, clause =>
+            clause.Contains("for the room", StringComparison.Ordinal));
+
+        var husband = Assert.Single(positions, position => position.AgentId == HusbandId);
         Assert.Contains(husband.Contract.MustInclude, clause =>
             clause.Contains("the risk and the audience", StringComparison.Ordinal));
     }

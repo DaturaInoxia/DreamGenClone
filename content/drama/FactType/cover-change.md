@@ -6,7 +6,7 @@ title: The pair's cover changed
 ---
 
 ## Description
-The pair got under a cover, lost it, or got it back. `a` and `b` are the pair, `to` the cover key now in force (`table` / `blanket` / `water` / `counter` / `curtain` / `dark` / `crowd` / `none`), `how` one of `taken` / `slipped` / `failed` / `recovered`, and `scene` the scene it happened in. It records WHY `dyad.concealment` moved, so a cover is an event in the transcript and not a silent number.
+The pair got under a cover, lost it, or got it back. `a` and `b` are the pair, `to` the cover key now in force (`table` / `blanket` / `water` / `counter` / `curtain` / `dark` / `crowd` / `sofa` / `none`), `how` one of `taken` / `slipped` / `failed` / `recovered`, and `scene` the scene it happened in. It records WHY `dyad.concealment` moved, so a cover is an event in the transcript and not a silent number.
 
 ## Source
 - generated: SCENE-FRAMING-DESIGN.md (E.3 cover-change)

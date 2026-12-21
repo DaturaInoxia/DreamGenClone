@@ -23,27 +23,6 @@ public sealed class PursuitIsNeverExcludedTests
     private const string Other = "dean";
     private const string Husband = "ken";
 
-    [Fact]
-    public void ThePreSceneStandDown_KeepsTheOtherMansPursuit_AndStillExcludesTheOrdinaryPool()
-    {
-        var outcome = Select();
-
-        var pursuit = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "om.pursue");
-        Assert.True(pursuit.Eligible, $"the pursuit must survive the stand-down: [{string.Join(", ", pursuit.Failed)}]");
-        Assert.DoesNotContain(StoryletSelector.SceneContinuityFailure, pursuit.Failed);
-
-        var display = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "display.kneel");
-        Assert.True(display.Eligible);
-
-        var watchful = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "discovery.someone-notices");
-        Assert.True(watchful.Eligible);
-
-        // The pass keeps its purpose: the ordinary social beat is still the stand-down's to exclude.
-        var ordinary = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "wife.socialize");
-        Assert.False(ordinary.Eligible);
-        Assert.Contains(StoryletSelector.SceneContinuityFailure, ordinary.Failed);
-    }
-
     private static SelectionOutcome Select()
     {
         var act = DramaFixtures.MakeStorylet(

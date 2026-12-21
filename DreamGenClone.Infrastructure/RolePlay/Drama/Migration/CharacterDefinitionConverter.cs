@@ -38,37 +38,41 @@ public static class CharacterDefinitionConverter
         IReadOnlyList<SpeechProfileOption>? SpeechOptions = null);
 
     /// <summary>
-    /// D-437 (§0 rulings 2-4): the migrated cast's authored speech profiles — the shared rows the per-character specs
-    /// reference, so the same legacy template carries the same range across scenarios. The cast spans the scale: the
-    /// wife starts wordless and climbs to direct wants; the charmer opens bold and may compare the men; the background
-    /// cast stays quiet and clean.
+    /// D-437 (§0 rulings 2-4) / D-512 (2026-12-20) / D-525 (2026-12-21): the migrated cast's authored speech profiles —
+    /// the shared rows the per-character specs reference, so the same legacy template carries the same range across
+    /// scenarios. The cast spans the range: the wife starts wordless and climbs to direct wants, with a brief
+    /// cock-adoration band; the charmer opens bold and adores her pussy; the background cast stays quiet and clean.
+    /// D-512 maps the old speech values mechanically: the wife's Mention → Praise; the man's Compare → Adore (his
+    /// pussy-adoration ladder stops at Adore); every old None stays None. D-525 restores the other man's husband
+    /// reference as a separate axis: the charmer's old Compare returns as HusbandReference=Compare; every other
+    /// character is None (the wife's husband reference is her cock-adoration Compare/Claim).
     /// </summary>
     private static class SpeechProfiles
     {
-        public static readonly SpeechProfile QuietWife = new(0, 3, 0, 2, SpeechHusbandReference.Mention);
-        public static readonly SpeechProfile ConfidentCharmer = new(2, 5, 1, 3, SpeechHusbandReference.Compare);
-        public static readonly SpeechProfile WarmFriend = new(1, 3, 0, 2, SpeechHusbandReference.None);
-        public static readonly SpeechProfile PersonaHusband = new(1, 4, 1, 3, SpeechHusbandReference.None);
-        public static readonly SpeechProfile QuietHusband = new(0, 2, 0, 1, SpeechHusbandReference.None);
-        public static readonly SpeechProfile SociableHost = new(1, 3, 0, 1, SpeechHusbandReference.None);
-        public static readonly SpeechProfile WatchfulHost = new(2, 4, 0, 1, SpeechHusbandReference.None);
-        public static readonly SpeechProfile PartyTalker = new(2, 4, 0, 1, SpeechHusbandReference.None);
-        public static readonly SpeechProfile DiscreetGuest = new(0, 2, 0, 1, SpeechHusbandReference.None);
-        public static readonly SpeechProfile Reveller = new(2, 5, 1, 2, SpeechHusbandReference.None);
+        public static readonly SpeechProfile QuietWife = new(0, 3, 0, 2, SpeechAdoration.Praise, SpeechHusbandReference.None);
+        public static readonly SpeechProfile ConfidentCharmer = new(2, 5, 1, 3, SpeechAdoration.Adore, SpeechHusbandReference.Compare);
+        public static readonly SpeechProfile WarmFriend = new(1, 3, 0, 2, SpeechAdoration.None, SpeechHusbandReference.None);
+        public static readonly SpeechProfile PersonaHusband = new(1, 4, 1, 3, SpeechAdoration.None, SpeechHusbandReference.None);
+        public static readonly SpeechProfile QuietHusband = new(0, 2, 0, 1, SpeechAdoration.None, SpeechHusbandReference.None);
+        public static readonly SpeechProfile SociableHost = new(1, 3, 0, 1, SpeechAdoration.None, SpeechHusbandReference.None);
+        public static readonly SpeechProfile WatchfulHost = new(2, 4, 0, 1, SpeechAdoration.None, SpeechHusbandReference.None);
+        public static readonly SpeechProfile PartyTalker = new(2, 4, 0, 1, SpeechAdoration.None, SpeechHusbandReference.None);
+        public static readonly SpeechProfile DiscreetGuest = new(0, 2, 0, 1, SpeechAdoration.None, SpeechHusbandReference.None);
+        public static readonly SpeechProfile Reveller = new(2, 5, 1, 2, SpeechAdoration.None, SpeechHusbandReference.None);
 
         // D-437 (§0 ruling 11): the principals' per-session options — the standing profile first (the draw's likely
         // landing), then a character-consistent variant. The session-creation step offers these; "(Genesis draws)"
         // keeps the weighted draw.
         public static readonly IReadOnlyList<SpeechProfileOption> QuietWifeOptions =
-            [new(QuietWife, 0.7m), new(new SpeechProfile(1, 4, 1, 3, SpeechHusbandReference.Mention), 0.3m)];
+            [new(QuietWife, 0.7m), new(new SpeechProfile(1, 4, 1, 3, SpeechAdoration.Praise, SpeechHusbandReference.None), 0.3m)];
         public static readonly IReadOnlyList<SpeechProfileOption> ConfidentCharmerOptions =
-            [new(ConfidentCharmer, 0.7m), new(new SpeechProfile(1, 3, 0, 2, SpeechHusbandReference.Compare), 0.3m)];
+            [new(ConfidentCharmer, 0.7m), new(new SpeechProfile(1, 3, 0, 2, SpeechAdoration.Adore, SpeechHusbandReference.Compare), 0.3m)];
         public static readonly IReadOnlyList<SpeechProfileOption> WarmFriendOptions =
-            [new(WarmFriend, 0.7m), new(new SpeechProfile(0, 2, 0, 1, SpeechHusbandReference.None), 0.3m)];
+            [new(WarmFriend, 0.7m), new(new SpeechProfile(0, 2, 0, 1, SpeechAdoration.None, SpeechHusbandReference.None), 0.3m)];
         public static readonly IReadOnlyList<SpeechProfileOption> PersonaHusbandOptions =
-            [new(PersonaHusband, 0.7m), new(new SpeechProfile(0, 2, 0, 1, SpeechHusbandReference.None), 0.3m)];
+            [new(PersonaHusband, 0.7m), new(new SpeechProfile(0, 2, 0, 1, SpeechAdoration.None, SpeechHusbandReference.None), 0.3m)];
         public static readonly IReadOnlyList<SpeechProfileOption> QuietHusbandOptions =
-            [new(QuietHusband, 0.7m), new(new SpeechProfile(1, 3, 0, 2, SpeechHusbandReference.None), 0.3m)];
+            [new(QuietHusband, 0.7m), new(new SpeechProfile(1, 3, 0, 2, SpeechAdoration.None, SpeechHusbandReference.None), 0.3m)];
     }
 
     /// <summary>The scenario row's shape, limited to the fields this converter carries.</summary>

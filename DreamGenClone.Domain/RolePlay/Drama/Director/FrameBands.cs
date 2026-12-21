@@ -240,6 +240,9 @@ public static class FrameBands
             // D-463: a room-graph pergola over the garden bench. The room graph says the path still sees the bench, so its
             // lift is partial (it is a real pair cover, not a full one).
             ["pergola"] = CoverLift.Partial,
+            // D-521: a room-graph sofa/couch back. The graph's cover zone hides the lap/lower body from the room side;
+            // it is a real pair cover like the pergola, not a full one.
+            ["sofa"] = CoverLift.Partial,
             ["none"] = CoverLift.None,
         };
 
@@ -466,7 +469,7 @@ public static class FrameBands
     /// <summary>The finish locations that land on bare skin the place's undress limit must permit.</summary>
     public static readonly IReadOnlyList<string> SkinFinishLocations =
     [
-        "On Pussy", "On Thighs", "On Ass", "On Stomach", "On Back", "On Tits",
+        "On Pussy", "On Thighs", "On Ass", "On Stomach", "On Tits",
     ];
 
     /// <summary>

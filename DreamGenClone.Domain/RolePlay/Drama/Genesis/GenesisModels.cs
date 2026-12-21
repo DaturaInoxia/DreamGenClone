@@ -81,15 +81,17 @@ public sealed record AgentSeed(
     /// </summary>
     SpeechProfile? SpeechProfile = null,
     /// <summary>
-    /// D-437 (§0 ruling 11, amended 2026-12-18): the operator's per-axis session pins from the creation step — the
-    /// pinned vocal/explicit values are the session's starting baselines (the engine's progression still climbs inside
-    /// the profile's range), and the pinned husband allowance is the session's allowance. Null leaves the axis to the
-    /// draw and the profile. When any pin is present the seed's <see cref="SpeechProfile"/> is the character's STANDING
-    /// profile (the operator's direct choice supersedes the option draw for that session).
+    /// D-437 (§0 ruling 11, amended 2026-12-18) / D-512 (2026-12-20) / D-525 (2026-12-21): the operator's per-axis
+    /// session pins from the creation step — the pinned vocal/explicit values are the session's starting baselines (the
+    /// engine's progression still climbs inside the profile's range), the pinned adoration allowance is the session's
+    /// adoration allowance, and the pinned husband reference is the other man's husband-reference allowance. Null leaves
+    /// the axis to the draw and the profile. When any pin is present the seed's <see cref="SpeechProfile"/> is the
+    /// character's STANDING profile (the operator's direct choice supersedes the option draw for that session).
     /// </summary>
     int? SpeechVocal = null,
     int? SpeechExplicit = null,
-    SpeechHusbandReference? SpeechHusband = null);
+    SpeechAdoration? SpeechAdoration = null,
+    SpeechHusbandReference? SpeechHusbandReference = null);
 
 /// <summary>
 /// B-193 8.4 <c>DyadSeed</c>: one ordered pair and its complete dyad vector. <see cref="OriginTypeId"/> is null for a

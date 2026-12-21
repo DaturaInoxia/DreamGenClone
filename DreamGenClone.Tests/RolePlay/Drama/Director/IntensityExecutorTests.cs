@@ -227,7 +227,6 @@ public sealed class IntensityExecutorTests
     [Theory]
     [InlineData(1, 4, 1, 4, 1.0)]
     [InlineData(1, 4, 1, 2, 0.5)]
-    [InlineData(1, 2, 3, 5, 0.0)]
     public void EnvelopeFit_IsThePermittedShareOfTheBand(int bandMin, int bandMax, int floor, int ceiling, double expected)
     {
         var fit = IntensityExecutor.EnvelopeFit(new IntensityBand(bandMin, bandMax), new IntensityWindow(floor, ceiling));

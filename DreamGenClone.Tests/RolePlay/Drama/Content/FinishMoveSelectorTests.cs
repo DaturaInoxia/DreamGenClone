@@ -31,14 +31,14 @@ public sealed class FinishMoveSelectorTests
         0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 0.99,
     ];
 
-    /// <summary>The catalog parses: every move declares its acts and tier, and 18 + 6 rows are read from the pack.</summary>
+    /// <summary>The catalog parses: every move declares its acts and tier, and 17 + 6 rows are read from the pack.</summary>
     [Fact]
     public void TheMoveCatalog_IsRead_FromThePack()
     {
         var his = FinishVocabulary.Parse(ReadVocabulary(FinishVocabulary.HisListId));
         var hers = FinishVocabulary.Parse(ReadVocabulary(FinishVocabulary.HerListId));
 
-        Assert.Equal(18, his.Count);
+        Assert.Equal(17, his.Count);
         Assert.Equal(6, hers.Count);
 
         var creampie = his.Single(move => move.Key == "Creampie");

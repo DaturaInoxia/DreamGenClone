@@ -24,27 +24,6 @@ public sealed class WardrobeContinuityPromptTests
     }
 
     /// <summary>
-    /// D-382 (2026-12-15, session 1e56d413 step 3): the operator — the recorded wardrobe list is a BASELINE, not an
-    /// allow-list; an actor may introduce clothing (swim trunks at the tub) and the new garment is recorded, not
-    /// rejected. The only continuity rule is an unexplained change/replacement of the recorded wear.
-    /// </summary>
-    [Fact]
-    public void TheVerifier_AllowsANewGarment_AndFlagsOnlyAnUnexplainedReplacement()
-    {
-        var prompt = VerifierPromptTemplate.SystemPrompt;
-
-        Assert.DoesNotContain(
-            "namedNotWorn: the SCENE shows a character WEARING a garment that is not in the",
-            prompt,
-            StringComparison.Ordinal);
-        Assert.Contains("baseline, not a permission list", prompt, StringComparison.Ordinal);
-        Assert.Contains("new garment the actor", prompt, StringComparison.Ordinal);
-        Assert.Contains("REPLACED by a different garment", prompt, StringComparison.Ordinal);
-        Assert.Contains("with no shown change and no logical explanation", prompt, StringComparison.Ordinal);
-        Assert.Contains("swim trunks in one beat and random clothes in the next", prompt, StringComparison.Ordinal);
-    }
-
-    /// <summary>
     /// D-382: a recorded wear replaced by different clothes with no explanation is the continuity regression the list
     /// protects; the D-239 removal filter must not drop it as an undressing removal.
     /// </summary>

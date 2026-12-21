@@ -26,7 +26,11 @@ public sealed record AgentTurnInput(
     /// agent-initiated beat that binds him is blocked; a world beat may bring him back for the world; the absence ends
     /// with the world/realization and is never permanent.
     /// </summary>
-    bool OtherManAway = false);
+    bool OtherManAway = false,
+    /// <summary>D-508: derived display-response state for the selected pair; null for callers that do not assemble it.</summary>
+    DisplayResponseSnapshot? DisplayResponse = null,
+    /// <summary>D-508: whether the pair's advance state permits preferring an act over another approach.</summary>
+    bool MayPreferAct = false);
 
 /// <summary>D-178: one candidate the manager filtered out before the proposal, with the condition it failed.</summary>
 public sealed record AgentBlocked(string AgentId, string StoryletId, string Condition);
@@ -38,7 +42,8 @@ public sealed record AgentTurn(
     EncounterVerdict? Verdict,
     IReadOnlyList<AgentProposal> Proposals,
     IReadOnlyList<AgentBlocked>? Blocked = null,
-    EncounterIntent? Intent = null);
+    EncounterIntent? Intent = null,
+    DisplayResponseSnapshot? Display = null);
 
 /// <summary>
 /// THE AGENT DIRECTOR (D-168, bridge slice): turns the selector's eligible candidates into per-agent proposals, runs
@@ -48,7 +53,10 @@ public sealed record AgentTurn(
 public static class AgentDirector
 {
     /// <summary>D-168: the journal record of a decision, for the step plan.</summary>
-    public static AgentTurnJournal Journal(AgentTurn turn, IReadOnlySet<string>? roundActed = null)
+    public static AgentTurnJournal Journal(
+        AgentTurn turn,
+        IReadOnlySet<string>? roundActed = null,
+        DisplayResponseSnapshot? display = null)
     {
         ArgumentNullException.ThrowIfNull(turn);
         return new AgentTurnJournal(
@@ -72,7 +80,8 @@ public static class AgentDirector
                 .ToList(),
             // D-223: the round the scheduler excluded from, so the panel can show why this agent played. An EMPTY list is
             // meaningful (the round reset); null means the caller did not supply one (a pre-D-223 caller).
-            RoundActed: roundActed?.OrderBy(id => id, StringComparer.Ordinal).ToList());
+            RoundActed: roundActed?.OrderBy(id => id, StringComparer.Ordinal).ToList(),
+            DisplayResponse: display ?? turn.Display);
     }
 
     public static AgentTurn Decide(
@@ -231,7 +240,10 @@ public static class AgentDirector
                     ManagerUrgency: state.Intent.Urgency,
                     Tiebreak: TiebreakFor(agentTiebreaks, agentId),
                     OpenActCode: input.OpenActCode,
-                    OpenActRegister: input.OpenActRegister),
+                    OpenActRegister: input.OpenActRegister,
+                    MayPreferAct: input.MayPreferAct,
+                    MayAnswerDisplayResponse: input.DisplayResponse?.Owed == true
+                        && string.Equals(agent.Role, DramaRoleNames.Other, StringComparison.Ordinal)),
                 managerBias);
             if (proposal is not null)
             {
@@ -239,12 +251,10 @@ public static class AgentDirector
             }
         }
 
-        // D-294 (operator ruling 2026-12-09): while an escalation act is eligible, the serving ACT outranks every
-        // non-act proposal - including the other man's pursuit, which stays a legal fallback but no longer outbids the
-        // act the encounter is for. This is the step-7 miss in session 6dfc7865 (her act.gaze 0.5165 lost to om.flirt
-        // 0.6458 the beat after the manager routed her to privacy). The act's own gate is the cover check: an act that
-        // needs privacy/cover is eligible only where the place affords it.
-        var next = ServingAct(proposals, acted) ?? TurnScheduler.Next(proposals, acted);
+        // D-508: one scheduler, one selection path. D-294's category precedence is retired: a serving ladder/finish act
+        // no longer overrides a display/approach proposal. Phase eligibility, the opening gate and the target's current
+        // response decide what is legal; the round + utility decide who plays.
+        var next = TurnScheduler.Next(proposals, acted);
         if (next is null && proposals.Count > 0)
         {
             // D-195 (2026-12-07, session f92d5108 step 4): every proposer has already acted this round, so the round is
@@ -256,7 +266,7 @@ public static class AgentDirector
 
         if (next is null)
         {
-            return new AgentTurn(null, null, proposals, blockedCandidates, input.Intent);
+            return new AgentTurn(null, null, proposals, blockedCandidates, input.Intent, input.DisplayResponse);
         }
 
         var verdictFinal = EncounterManager.Check(
@@ -264,7 +274,7 @@ public static class AgentDirector
             state,
             input.PlaceUndressLimit,
             input.CoLocatedAgentIds);
-        return new AgentTurn(next, verdictFinal, proposals, blockedCandidates, input.Intent);
+        return new AgentTurn(next, verdictFinal, proposals, blockedCandidates, input.Intent, input.DisplayResponse);
     }
 
     /// <summary>
@@ -288,22 +298,4 @@ public static class AgentDirector
         return draw;
     }
 
-    /// <summary>
-    /// D-294: the highest-utility serving escalation act that has not already acted this round, or null when none was
-    /// proposed. The act must be a ladder/finish storylet (the display is the encounter's entry, not its act) and the
-    /// manager must have marked it as serving. The pursuit's own proposal is untouched: it remains in
-    /// <see cref="AgentTurn.Proposals"/> and is chosen whenever no act is proposed.
-    /// </summary>
-    private static AgentProposal? ServingAct(IReadOnlyList<AgentProposal> proposals, IReadOnlySet<string> acted)
-        => proposals
-            .Where(proposal => !acted.Contains(proposal.AgentId, StringComparer.Ordinal)
-                && proposal.Candidate.ServesIntent
-                && IsEscalationAct(proposal.Candidate.Entry))
-            .OrderByDescending(proposal => proposal.Utility)
-            .ThenByDescending(proposal => proposal.Urgency)
-            .FirstOrDefault();
-
-    private static bool IsEscalationAct(StoryletEntry entry)
-        => entry.Payload.Tags.Contains("ladder", StringComparer.Ordinal)
-            || entry.Payload.Tags.Contains("finish", StringComparer.Ordinal);
-}
+    }

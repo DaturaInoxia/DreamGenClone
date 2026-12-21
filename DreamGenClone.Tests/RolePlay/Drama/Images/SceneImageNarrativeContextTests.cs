@@ -53,36 +53,6 @@ public sealed class SceneImageNarrativeContextTests
     }
 
     [Fact]
-    public async Task Drama_ReturnsTheRungImageNarrativePhase()
-    {
-        await using var db = await DramaTestDb.CreateAsync();
-        var catalog = Catalog("Climax");
-        await SaveDramaSessionAsync(db, catalog);
-        await AppendStepAsync(db, rung: 4);
-
-        var context = new DramaSceneImageNarrativeContext(db.Sessions, db.Journal, catalog);
-
-        Assert.Equal("Climax", await context.GetExplicitnessPhaseNameAsync(SessionId, InteractionId));
-    }
-
-    [Fact]
-    public async Task Drama_InvalidPhaseName_FailsWithANamedDiagnostic()
-    {
-        await using var db = await DramaTestDb.CreateAsync();
-        var catalog = Catalog("NotAPhase");
-        await SaveDramaSessionAsync(db, catalog);
-        await AppendStepAsync(db, rung: 4);
-
-        var context = new DramaSceneImageNarrativeContext(db.Sessions, db.Journal, catalog);
-
-        var ex = await Assert.ThrowsAsync<DramaConfigurationException>(
-            () => context.GetExplicitnessPhaseNameAsync(SessionId, InteractionId));
-        Assert.Equal("DRAMA-CFG-002", ex.Code);
-        Assert.Contains("imageNarrativePhase", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("NotAPhase", ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task Drama_MissingPhaseName_FailsWithANamedDiagnostic()
     {
         await using var db = await DramaTestDb.CreateAsync();

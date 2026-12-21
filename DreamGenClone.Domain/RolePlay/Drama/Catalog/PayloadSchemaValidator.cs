@@ -132,8 +132,56 @@ public static class PayloadSchemaValidator
             throw Invalid(kind, entryId, FieldFrom(ex), $"payload is not valid JSON for this schema: {ex.Message}");
         }
 
+        // D-501 (2026-12-19): historyWindow.memory and every one of its fields are REQUIRED, and a missing field must be
+        // named even when its CLR default (0) would otherwise be a legal value (excerptOlderBeats may be 0). This is a
+        // required-configuration failure, so it takes DRAMA-CFG-002 naming the timeframe entry and the missing field.
+        if (payload is TimeframeProfile)
+        {
+            RequireTimeframeMemoryPresence(entryId, payloadJson);
+        }
+
         ValidateCore(kind, entryId, payload);
         return payload;
+    }
+
+    /// <summary>
+    /// D-501: checks the raw JSON so a missing <c>historyWindow.memory</c> or any of its four fields is a named
+    /// DRAMA-CFG-002 configuration failure rather than a 0-valued default. Invalid values (negative, below the minimum,
+    /// or fullRecentBeats above historyWindow.steps) are reported by <see cref="ValidateTimeframeProfile"/>.
+    /// </summary>
+    private static void RequireTimeframeMemoryPresence(string entryId, string payloadJson)
+    {
+        using var document = JsonDocument.Parse(payloadJson);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("historyWindow", out var historyWindow)
+            || historyWindow.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        if (!historyWindow.TryGetProperty("memory", out var memory) || memory.ValueKind != JsonValueKind.Object)
+        {
+            throw MissingTimeframeMemory(entryId, null);
+        }
+
+        foreach (var field in new[] { "fullRecentBeats", "excerptOlderBeats", "excerptSentences", "excerptMaxChars" })
+        {
+            if (!memory.TryGetProperty(field, out var value) || value.ValueKind == JsonValueKind.Null)
+            {
+                throw MissingTimeframeMemory(entryId, $"historyWindow.memory.{field}");
+            }
+        }
+    }
+
+    private static DramaConfigurationException MissingTimeframeMemory(string entryId, string? field)
+    {
+        var fieldName = field ?? "historyWindow.memory";
+        return new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='{CatalogKinds.TimeframeProfile}', EntryId='{entryId}', Field='{fieldName}': is required "
+            + "(fullRecentBeats, excerptOlderBeats, excerptSentences, excerptMaxChars); a timeframe without writer-memory "
+            + "tier settings is not valid and has no code default.");
     }
 
     private static void ValidateCore(string kind, string entryId, object payload)
@@ -899,6 +947,26 @@ public static class PayloadSchemaValidator
             throw Invalid(kind, entryId, "historyWindow.steps", "must be non-negative.");
         if (p.HistoryWindow.Hours < 0)
             throw Invalid(kind, entryId, "historyWindow.hours", "must be non-negative.");
+
+        // D-501: writer-memory tiers. Every field is required and validated; there is no fallback for a missing or
+        // out-of-range value. The presence check (DRAMA-CFG-002) runs before ValidateCore; these checks name invalid
+        // values with the catalog validator's usual diagnostic.
+        if (p.HistoryWindow.Memory is null)
+            throw MissingTimeframeMemory(entryId, null);
+        if (p.HistoryWindow.Memory.FullRecentBeats < 1)
+            throw Invalid(kind, entryId, "historyWindow.memory.fullRecentBeats", "must be at least 1.");
+        if (p.HistoryWindow.Memory.ExcerptOlderBeats < 0)
+            throw Invalid(kind, entryId, "historyWindow.memory.excerptOlderBeats", "must be non-negative.");
+        if (p.HistoryWindow.Memory.ExcerptSentences < 1)
+            throw Invalid(kind, entryId, "historyWindow.memory.excerptSentences", "must be at least 1.");
+        if (p.HistoryWindow.Memory.ExcerptMaxChars < 1)
+            throw Invalid(kind, entryId, "historyWindow.memory.excerptMaxChars", "must be at least 1.");
+        if (p.HistoryWindow.Memory.FullRecentBeats > p.HistoryWindow.Steps)
+            throw Invalid(
+                kind,
+                entryId,
+                "historyWindow.memory.fullRecentBeats",
+                $"{p.HistoryWindow.Memory.FullRecentBeats} exceeds historyWindow.steps {p.HistoryWindow.Steps}.");
     }
 
     private static void RequireMinuteRange(string kind, string entryId, string field, MinuteRange range)
@@ -1023,6 +1091,20 @@ public static class PayloadSchemaValidator
         if (p.SessionDefaults.IntensityFloor > p.SessionDefaults.IntensityCeiling)
             throw Invalid(kind, entryId, "sessionDefaults.intensityFloor", $"intensityFloor {p.SessionDefaults.IntensityFloor} exceeds intensityCeiling {p.SessionDefaults.IntensityCeiling}.");
 
+        if (p.AdvanceResponse is null)
+            throw Invalid(
+                kind,
+                entryId,
+                "advanceResponse",
+                "is required: one authored verdict-floor row per act band; there is no code default.");
+        if (p.AdvanceResponse.Bands is null || p.AdvanceResponse.Bands.Count == 0)
+            throw Invalid(
+                kind,
+                entryId,
+                "advanceResponse.bands",
+                "is required: one verdict-floor row per act band; there is no calculated fallback.");
+        ValidateAdvanceResponseBands(kind, entryId, p.AdvanceResponse.Bands);
+
         if (p.ExposureRisk is null)
             throw Invalid(
                 kind,
@@ -1052,6 +1134,53 @@ public static class PayloadSchemaValidator
         RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.walkInUnlockedCap", p.ExposureRisk.HardCeilings.WalkInUnlockedCap);
         RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.highTrafficCap", p.ExposureRisk.HardCeilings.HighTrafficCap);
         RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.nearbyPeopleCap", p.ExposureRisk.HardCeilings.NearbyPeopleCap);
+    }
+
+    private static void ValidateAdvanceResponseBands(
+        string kind,
+        string entryId,
+        IReadOnlyList<AdvanceResponseBand> bands)
+    {
+        var expected = 1;
+        var previousAccept = -1m;
+        var previousCompromise = -1m;
+        var previousDefer = -1m;
+        foreach (var row in bands)
+        {
+            if (row.Band != expected)
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "advanceResponse.bands",
+                    $"must contain exactly one contiguous row per act band starting at 1; expected band {expected}, "
+                    + $"found {row.Band}. A missing or duplicate band is a configuration failure, not a default.");
+            if (row.DeferFloor < 0m
+                || row.CompromiseFloor <= row.DeferFloor
+                || row.AcceptFloor <= row.CompromiseFloor)
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    $"advanceResponse.bands[{row.Band}]",
+                    "must satisfy 0 <= deferFloor < compromiseFloor < acceptFloor.");
+            }
+
+            if (row.AcceptFloor < previousAccept
+                || row.CompromiseFloor < previousCompromise
+                || row.DeferFloor < previousDefer)
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    $"advanceResponse.bands[{row.Band}]",
+                    "must not lower a floor below the previous band: a higher band never becomes easier.");
+            }
+
+            previousAccept = row.AcceptFloor;
+            previousCompromise = row.CompromiseFloor;
+            previousDefer = row.DeferFloor;
+            expected++;
+        }
     }
 
     private static void RequireWeights(
@@ -1174,10 +1303,11 @@ public static class PayloadSchemaValidator
 
         RequireString(kind, entryId, "voice", p.Voice);
 
-        // D-437 (§0 ruling 3): every cast member carries an authored speech profile; a missing one is a named load
-        // failure, never an inferred default. The bands are bounded ranges; the husband allowance is the enum.
+        // D-437 (§0 ruling 3) / D-512 / D-525: every cast member carries an authored speech profile; a missing one is a
+        // named load failure, never an inferred default. The bands are bounded ranges; the adoration and husband-reference
+        // bands are enums (D-525: the other man's restored husband-reference ladder).
         if (p.SpeechProfile is not { } speech)
-            throw Invalid(kind, entryId, "speechProfile", "is required: every character authors a speech profile (vocal range, explicit range, husband allowance).");
+            throw Invalid(kind, entryId, "speechProfile", "is required: every character authors a speech profile (vocal range, explicit range, adoration band, husband-reference band).");
         ValidateSpeechProfile(kind, entryId, speech);
 
         // D-437 (§0 ruling 11): optional weighted options. When authored, genesis draws one per session; an empty list
@@ -1216,8 +1346,10 @@ public static class PayloadSchemaValidator
             throw Invalid(kind, entryId, "speechProfile.explicitMax", $"{p.ExplicitMax} is outside the X0-X3 bands.");
         if (p.ExplicitMin > p.ExplicitMax)
             throw Invalid(kind, entryId, "speechProfile.explicitMin", $"{p.ExplicitMin} exceeds explicitMax {p.ExplicitMax}.");
-        if (!Enum.IsDefined(p.Husband))
-            throw Invalid(kind, entryId, "speechProfile.husband", $"{p.Husband} is not a husband-reference allowance (none, mention, compare, humiliate).");
+        if (!Enum.IsDefined(p.Adoration))
+            throw Invalid(kind, entryId, "speechProfile.adoration", $"{p.Adoration} is not an adoration band (none, praise, adore, compare, claim).");
+        if (!Enum.IsDefined(p.HusbandReference))
+            throw Invalid(kind, entryId, "speechProfile.husbandReference", $"{p.HusbandReference} is not a husband-reference band (none, mention, compare, claim).");
     }
 
     private static void ValidateOriginType(string kind, string entryId, OriginType p)

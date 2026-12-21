@@ -17,7 +17,10 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// The willingness formula is the existing proposition/touch blend (libido, arousal and dyad attraction against
 /// conscience, boundary firmness, guilt and the place's openness) plus the role terms the operator ruled:
 /// the wife reads receptivity, marriage satisfaction and attention; the other man reads pursuit, trust and stakes.
-/// The verdict bands are the operator's: accept &gt;= 0.55, compromise &gt;= 0.35, defer &gt;= 0.20, else refuse.
+/// D-513: the verdict floors are one persisted <see cref="AdvanceResponseSettings"/> row per act band. The
+/// willingness is the raw, UNCAPPED score -- the old 0..1 upper clamp hid every strongly willing target behind the
+/// same 1.0, so a band-5+ accept floor above 1 was unreachable even at maximum willingness (session 4f9d522b step 12
+/// refused a 7b act at a raw 1.462995). A missing per-band row is a named configuration failure, never a substitute.
 /// </para>
 /// </summary>
 public sealed record AdvanceResponseDecision(
@@ -49,14 +52,6 @@ public static class AdvanceResponse
     public const string Compromise = "compromise";
     public const string Defer = "defer";
 
-    /// <summary>The operator-ruled verdict floors for an offer advance (band 1).</summary>
-    public const decimal AcceptFloor = 0.55m;
-    public const decimal CompromiseFloor = 0.35m;
-    public const decimal DeferFloor = 0.20m;
-
-    /// <summary>Each higher act band requires this much more willingness before it is accepted (act-level check).</summary>
-    public const decimal BandStep = 0.15m;
-
     /// <summary>The tag the formal proposition beats carry so the resolver recognises them as offers.</summary>
     public const string FormalTag = "advance:formal";
 
@@ -72,7 +67,8 @@ public static class AdvanceResponse
             return Formal;
         }
 
-        if (storylet.Effects.Any(effect => effect.Contains("fact('displayed'", StringComparison.Ordinal)))
+        if (storylet.Effects.Any(effect => effect.Contains("fact('displayed'", StringComparison.Ordinal))
+            || storylet.Tags.Contains("content:display", StringComparer.Ordinal))
         {
             return Display;
         }
@@ -105,11 +101,13 @@ public static class AdvanceResponse
     public static AdvanceResponseDecision? Resolve(
         StoryletEntry entry,
         IReadOnlyDictionary<string, string> bindings,
-        ICelState state)
+        ICelState state,
+        AdvanceResponseSettings policy)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(bindings);
         ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(policy);
 
         var kind = KindOf(entry.Payload);
         if (kind is null)
@@ -133,7 +131,7 @@ public static class AdvanceResponse
 
         var band = KindOf(entry.Payload) == Act ? BandOf(entry.Payload) : 1;
         var willingness = Willingness(state, targetId, initiatorId, targetRole, band);
-        var verdict = VerdictForScore(willingness, band);
+        var verdict = VerdictForScore(willingness, policy, band);
         var clauses = Clauses(kind, verdict, targetRole);
         var appointment = verdict == Defer ? state.ClockMinute + SecretMeeting.DeferralMinutes : (int?)null;
         var effects = EffectsOf(
@@ -173,10 +171,11 @@ public static class AdvanceResponse
         };
 
     /// <summary>
-    /// The willingness score of <paramref name="targetId"/> for an act/offer at <paramref name="band"/>. The base blend
-    /// reproduces the proposition/touch checks' own weights; the role terms are the operator-ruled additions. A missing
-    /// dyad reading is neutral (the relationship track is not seeded); a missing agent dimension or place privacy fails
-    /// loudly.
+    /// The raw, UNCAPPED willingness score of <paramref name="targetId"/> for an act/offer at <paramref name="band"/>.
+    /// The base blend reproduces the proposition/touch checks' own weights; the role terms are the operator-ruled
+    /// additions. A missing dyad reading is neutral (the relationship track is not seeded); a missing agent dimension or
+    /// place privacy fails loudly. D-513: the return is NOT clamped to 0..1 -- the persisted response policy is calibrated
+    /// on this raw scale, and a strongly willing target must remain distinguishable from one who merely crosses 1.
     /// </summary>
     public static decimal Willingness(ICelState state, string targetId, string initiatorId, string targetRole, int band = 1)
     {
@@ -199,34 +198,30 @@ public static class AdvanceResponse
             + 0.25m * (boundary / 100m)
             + 0.20m * (1m - (privacy / 100m))
             + 0.15m * (guilt / 100m);
-        var score = 0.5m + 1.15m * (positive - negative) + RoleTerm(state, targetId, initiatorId, targetRole);
-        return Clamp(score, 0m, 1m);
+        return 0.5m + 1.15m * (positive - negative) + RoleTerm(state, targetId, initiatorId, targetRole);
     }
 
     /// <summary>
-    /// The verdict band for a willingness score. Band 1 is the operator's band set; each higher act band shifts the
-    /// three floors by <see cref="BandStep"/>, so a low score refuses/defers a higher act before it can be rendered and
-    /// leaves the lower act as the counter.
+    /// The verdict for a raw willingness score and must-act band. D-513: the floors come from exactly one authored
+    /// <see cref="AdvanceResponseSettings"/> row for that band; a missing/invalid row is a configuration failure, never
+    /// a fallback. The caller supplies the raw (uncapped) willingness, so a target well above 1 can accept the higher
+    /// band the old clamped model made unreachable.
     /// </summary>
-    public static string VerdictForScore(decimal willingness, int band = 1)
+    public static string VerdictForScore(decimal willingness, AdvanceResponseSettings policy, int band = 1)
     {
-        if (band < 1)
-        {
-            throw new DramaConfigurationException("DRAMA-CFG-002", $"Advance response: act band {band} is below band 1.");
-        }
-
-        var shift = BandStep * (band - 1);
-        if (willingness >= AcceptFloor + shift)
+        ArgumentNullException.ThrowIfNull(policy);
+        var row = policy.ForBand(band);
+        if (willingness >= row.AcceptFloor)
         {
             return Accept;
         }
 
-        if (willingness >= CompromiseFloor + shift)
+        if (willingness >= row.CompromiseFloor)
         {
             return Compromise;
         }
 
-        if (willingness >= DeferFloor + shift)
+        if (willingness >= row.DeferFloor)
         {
             return Defer;
         }
@@ -234,11 +229,16 @@ public static class AdvanceResponse
         return Refuse;
     }
 
-    /// <summary>The latest verdict for the pair, or null when no advance has been answered yet.</summary>
+    /// <summary>
+    /// The latest non-display verdict for the pair, or null when no advance has been answered yet. D-508: a display
+    /// response is the other man's answer to her display, not an advance the pair accepted, so it never satisfies the
+    /// accepted-advance gate. Pass <paramref name="includeDisplay"/> only when reading the display exchange itself.
+    /// </summary>
     public static (string Verdict, int StepIndex)? LatestVerdict(
         IReadOnlyList<Fact> facts,
         string wifeId,
-        string otherId)
+        string otherId,
+        bool includeDisplay = false)
     {
         ArgumentNullException.ThrowIfNull(facts);
         (string Verdict, int StepIndex)? latest = null;
@@ -249,6 +249,13 @@ public static class AdvanceResponse
                 || !IsPair(fact, wifeId, otherId)
                 || !fact.Args.TryGetValue("verdict", out var value)
                 || value is not string verdict)
+            {
+                continue;
+            }
+
+            if (!includeDisplay
+                && fact.Args.TryGetValue("kind", out var kindValue)
+                && string.Equals(kindValue as string, Display, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -546,8 +553,8 @@ public static class AdvanceResponse
     private static bool IsEngine(Fact fact)
         => string.Equals(fact.Provenance, "Engine", StringComparison.Ordinal);
 
-    private static decimal Clamp(decimal value, decimal min, decimal max)
-        => value < min ? min : value > max ? max : value;
-
-    private static string Number(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    // D-513: the raw willingness is journaled, not rounded/clamped. 1.462995 must not become the indistinguishable 1.0.
+    // D-513: preserve the raw value in the plan and engine fact. Numeric serialization must not lose the distinction
+    // between a score that is exactly 1 and a strongly willing 1.462995.
+    private static string Number(decimal value) => value.ToString(CultureInfo.InvariantCulture);
 }

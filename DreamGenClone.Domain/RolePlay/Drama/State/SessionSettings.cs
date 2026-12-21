@@ -20,11 +20,13 @@ public sealed record IntensitySettings(int Floor, int Ceiling, int? Pin);
 /// genesis draw (the character's weighted preset options); a set field fixes the preset the genesis draft is built from,
 /// so the review screen's next step already shows the re-derived values.
 /// <para>
-/// D-437 (§0 ruling 11, amended 2026-12-18): the three SPEECH pins are per-axis — <see cref="SpeechVocal"/> and
-/// <see cref="SpeechExplicit"/> fix that axis's session baseline (the starting value; the engine's progression still
-/// climbs inside the character's authored range), and <see cref="SpeechHusband"/> fixes the session's husband-reference
-/// allowance. Null leaves the axis to the genesis draw and the character's standing profile. The intensity caps for
-/// vocal and husband are deferred (operator ruling); the explicit rung ceiling stays as ruled.
+/// D-437 (§0 ruling 11, amended 2026-12-18) / D-512 (2026-12-20) / D-525 (2026-12-21): the four SPEECH pins are
+/// per-axis — <see cref="SpeechVocal"/> and <see cref="SpeechExplicit"/> fix that axis's session baseline (the starting
+/// value; the engine's progression still climbs inside the character's authored range), <see cref="SpeechAdoration"/>
+/// fixes the session's adoration allowance (the wife's cock-adoration ladder, the man's pussy-adoration ladder), and
+/// <see cref="SpeechHusbandReference"/> fixes the other man's husband-reference allowance (None/Mention/Compare/Claim).
+/// Null leaves the axis to the genesis draw and the character's standing profile. The intensity caps for vocal and
+/// adoration are deferred (operator ruling); the explicit rung ceiling stays as ruled.
 /// </para>
 /// </summary>
 public sealed record SessionPresetOverride(
@@ -32,7 +34,8 @@ public sealed record SessionPresetOverride(
     string? SexualSelfPresetId,
     int? SpeechVocal = null,
     int? SpeechExplicit = null,
-    SpeechHusbandReference? SpeechHusband = null);
+    SpeechAdoration? SpeechAdoration = null,
+    SpeechHusbandReference? SpeechHusbandReference = null);
 
 /// <summary>
 /// B-170 DATA-MODEL section 4.4: per-session settings. Every field is required at creation and pre-filled from the

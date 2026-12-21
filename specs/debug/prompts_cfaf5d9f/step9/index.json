@@ -1,0 +1,431 @@
+[
+  {
+    "n": 0,
+    "file": "00_render_DramaRender_253a114fc7874992b27b05b5c301eccf",
+    "callId": "253a114fc7874992b27b05b5c301eccf",
+    "role": "DramaRender",
+    "purpose": "render",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:09.4967791Z",
+    "requestStrings": 2,
+    "requestChars": 51763,
+    "responseChars": 2269,
+    "requestKeys": [
+      "system",
+      "user",
+      "channelFormat",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 1,
+    "file": "01_render_DramaRender_994010f59e9b46089b9e8f39b6de80a1",
+    "callId": "994010f59e9b46089b9e8f39b6de80a1",
+    "role": "DramaRender",
+    "purpose": "render",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:10.6849560Z",
+    "requestStrings": 2,
+    "requestChars": 26214,
+    "responseChars": 415,
+    "requestKeys": [
+      "system",
+      "user",
+      "channelFormat",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 2,
+    "file": "02_render_DramaRender_c7c8bf69a1e94068a07ea742c1cef44a",
+    "callId": "c7c8bf69a1e94068a07ea742c1cef44a",
+    "role": "DramaRender",
+    "purpose": "render",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:11.7849166Z",
+    "requestStrings": 2,
+    "requestChars": 22236,
+    "responseChars": 340,
+    "requestKeys": [
+      "system",
+      "user",
+      "channelFormat",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 3,
+    "file": "03_render_DramaRender_ff9c29698b0a449dba8d621c931d9d5f",
+    "callId": "ff9c29698b0a449dba8d621c931d9d5f",
+    "role": "DramaRender",
+    "purpose": "render",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:16.5185259Z",
+    "requestStrings": 2,
+    "requestChars": 27449,
+    "responseChars": 1778,
+    "requestKeys": [
+      "system",
+      "user",
+      "channelFormat",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 4,
+    "file": "04_verifier_DramaVerifier_631cfb32d80f4f3781bdec0aefb30387",
+    "callId": "631cfb32d80f4f3781bdec0aefb30387",
+    "role": "DramaVerifier",
+    "purpose": "verifier",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:18.2958850Z",
+    "requestStrings": 2,
+    "requestChars": 133888,
+    "responseChars": 687,
+    "requestKeys": [
+      "system",
+      "user",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 5,
+    "file": "05_render_DramaRender_f445cad313f24d55befb1444d5edcbb7",
+    "callId": "f445cad313f24d55befb1444d5edcbb7",
+    "role": "DramaRender",
+    "purpose": "render",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:21.9846138Z",
+    "requestStrings": 2,
+    "requestChars": 56840,
+    "responseChars": 2316,
+    "requestKeys": [
+      "system",
+      "user",
+      "channelFormat",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 6,
+    "file": "06_render_DramaRender_89ed3c456b9946cda6d00605d64032f7",
+    "callId": "89ed3c456b9946cda6d00605d64032f7",
+    "role": "DramaRender",
+    "purpose": "render",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:24.0589293Z",
+    "requestStrings": 2,
+    "requestChars": 26242,
+    "responseChars": 371,
+    "requestKeys": [
+      "system",
+      "user",
+      "channelFormat",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 7,
+    "file": "07_render_DramaRender_d13f01a53d754694943e91ee005e031e",
+    "callId": "d13f01a53d754694943e91ee005e031e",
+    "role": "DramaRender",
+    "purpose": "render",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:25.4507080Z",
+    "requestStrings": 2,
+    "requestChars": 22264,
+    "responseChars": 342,
+    "requestKeys": [
+      "system",
+      "user",
+      "channelFormat",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 8,
+    "file": "08_render_DramaRender_4fc80bbe631f4d44a415fa422a59c067",
+    "callId": "4fc80bbe631f4d44a415fa422a59c067",
+    "role": "DramaRender",
+    "purpose": "render",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:29.2856856Z",
+    "requestStrings": 2,
+    "requestChars": 27477,
+    "responseChars": 1401,
+    "requestKeys": [
+      "system",
+      "user",
+      "channelFormat",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 9,
+    "file": "09_verifier_DramaVerifier_087bb97d3fdc4f3f8d51f01b057bbd63",
+    "callId": "087bb97d3fdc4f3f8d51f01b057bbd63",
+    "role": "DramaVerifier",
+    "purpose": "verifier",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:31.7143108Z",
+    "requestStrings": 2,
+    "requestChars": 133495,
+    "responseChars": 1130,
+    "requestKeys": [
+      "system",
+      "user",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 10,
+    "file": "10_render_DramaRender_1926db89ad054771a42403672b877556",
+    "callId": "1926db89ad054771a42403672b877556",
+    "role": "DramaRender",
+    "purpose": "render",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:36.1574185Z",
+    "requestStrings": 2,
+    "requestChars": 28286,
+    "responseChars": 1771,
+    "requestKeys": [
+      "system",
+      "user",
+      "channelFormat",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 11,
+    "file": "11_verifier_DramaVerifier_7a85dbfb97ad49a0a0c30a4caa4aa1f7",
+    "callId": "7a85dbfb97ad49a0a0c30a4caa4aa1f7",
+    "role": "DramaVerifier",
+    "purpose": "verifier",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:37.4201583Z",
+    "requestStrings": 2,
+    "requestChars": 133917,
+    "responseChars": 359,
+    "requestKeys": [
+      "system",
+      "user",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 12,
+    "file": "12_extraction_DramaExtraction_7f8e58ecd7a24059a7b2b454efdcbc96",
+    "callId": "7f8e58ecd7a24059a7b2b454efdcbc96",
+    "role": "DramaExtraction",
+    "purpose": "extraction",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:40.8962086Z",
+    "requestStrings": 2,
+    "requestChars": 66876,
+    "responseChars": 3087,
+    "requestKeys": [
+      "system",
+      "user",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 13,
+    "file": "13_extraction-adjudication_DramaExtraction_07a83491d4de4b3f87443b5ff3350582",
+    "callId": "07a83491d4de4b3f87443b5ff3350582",
+    "role": "DramaExtraction",
+    "purpose": "extraction-adjudication",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:41.4523217Z",
+    "requestStrings": 2,
+    "requestChars": 4418,
+    "responseChars": 122,
+    "requestKeys": [
+      "system",
+      "user",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 14,
+    "file": "14_extraction-adjudication_DramaExtraction_a52b5634663f4d42bbf5a7ef0a4a7166",
+    "callId": "a52b5634663f4d42bbf5a7ef0a4a7166",
+    "role": "DramaExtraction",
+    "purpose": "extraction-adjudication",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:42.0625898Z",
+    "requestStrings": 2,
+    "requestChars": 4344,
+    "responseChars": 124,
+    "requestKeys": [
+      "system",
+      "user",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 15,
+    "file": "15_extraction-adjudication_DramaExtraction_1bf8532c061f48c499b4a293f903afe9",
+    "callId": "1bf8532c061f48c499b4a293f903afe9",
+    "role": "DramaExtraction",
+    "purpose": "extraction-adjudication",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:42.6406898Z",
+    "requestStrings": 2,
+    "requestChars": 4287,
+    "responseChars": 129,
+    "requestKeys": [
+      "system",
+      "user",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 16,
+    "file": "16_extraction-adjudication_DramaExtraction_bc4f29d61c1a4f688af9e44c84a3caea",
+    "callId": "bc4f29d61c1a4f688af9e44c84a3caea",
+    "role": "DramaExtraction",
+    "purpose": "extraction-adjudication",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:43.3405293Z",
+    "requestStrings": 2,
+    "requestChars": 4308,
+    "responseChars": 123,
+    "requestKeys": [
+      "system",
+      "user",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 17,
+    "file": "17_extraction-adjudication_DramaExtraction_9d0809cf05e54c3abf1335bbf1934dbf",
+    "callId": "9d0809cf05e54c3abf1335bbf1934dbf",
+    "role": "DramaExtraction",
+    "purpose": "extraction-adjudication",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:44.1344619Z",
+    "requestStrings": 2,
+    "requestChars": 4373,
+    "responseChars": 148,
+    "requestKeys": [
+      "system",
+      "user",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 18,
+    "file": "18_extraction-adjudication_DramaExtraction_5621a15f7f924d8e909869755d566170",
+    "callId": "5621a15f7f924d8e909869755d566170",
+    "role": "DramaExtraction",
+    "purpose": "extraction-adjudication",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:44.8493247Z",
+    "requestStrings": 2,
+    "requestChars": 6140,
+    "responseChars": 114,
+    "requestKeys": [
+      "system",
+      "user",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 19,
+    "file": "19_extraction-adjudication_DramaExtraction_07423f32bb4a4041bb25a400af4362f5",
+    "callId": "07423f32bb4a4041bb25a400af4362f5",
+    "role": "DramaExtraction",
+    "purpose": "extraction-adjudication",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:45.4591876Z",
+    "requestStrings": 2,
+    "requestChars": 3607,
+    "responseChars": 129,
+    "requestKeys": [
+      "system",
+      "user",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  },
+  {
+    "n": 20,
+    "file": "20_close_DramaNarrativeClose_7438556f265d4ee88cdc6a39ee8c3360",
+    "callId": "7438556f265d4ee88cdc6a39ee8c3360",
+    "role": "DramaNarrativeClose",
+    "purpose": "close",
+    "attempt": 1,
+    "created": "2026-12-20T04:05:47.2208778Z",
+    "requestStrings": 2,
+    "requestChars": 13541,
+    "responseChars": 980,
+    "requestKeys": [
+      "system",
+      "user",
+      "temperature",
+      "topP",
+      "maxTokens",
+      "thinking"
+    ]
+  }
+]

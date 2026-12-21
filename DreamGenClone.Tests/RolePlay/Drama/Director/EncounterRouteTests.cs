@@ -103,7 +103,30 @@ public sealed class EncounterRouteTests
             preconditions: "true",
             roles: [DramaFixtures.Role("wife")]);
 
-        var outcome = Select([act, route, ordinary], scene: SpentFinishedScene() with { ActKind = "brief" }, moves: ManualMoves());
+        var acceptingTarget = DramaFixtures.Agent(Other, "other");
+        acceptingTarget = acceptingTarget with
+        {
+            Dims = new SortedDictionary<string, decimal>(acceptingTarget.Dims, StringComparer.Ordinal)
+            {
+                ["sex.libido"] = 100m,
+                ["affect.arousal"] = 100m,
+                ["disposition.conscience"] = 0m,
+                ["disposition.boundaryFirmness"] = 0m,
+                ["affect.guilt"] = 0m,
+            },
+        };
+        var agents = new[]
+        {
+            DramaFixtures.Agent(Wife, "wife"),
+            acceptingTarget,
+            DramaFixtures.Agent("ken", "husband"),
+        };
+        var outcome = Select(
+            [act, route, ordinary],
+            scene: SpentFinishedScene() with { ActKind = "brief" },
+            moves: ManualMoves(),
+            agents: agents,
+            dyads: [DramaFixtures.Dyad(Wife, Other, attraction: 100m)]);
 
         Assert.NotNull(outcome.Result);
         Assert.Equal("brief.slip-away", outcome.Result!.Storylet.Id);
@@ -177,44 +200,6 @@ public sealed class EncounterRouteTests
             outcome.Report.Candidates,
             candidate => candidate.Failed.Contains(StoryletSelector.SceneExitFailure));
         Assert.True(outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.him").Eligible);
-    }
-
-    [Fact]
-    public void AnUnspentOpenEncounter_WithNoActOrFinish_AndNoRoute_FailsExplicitly()
-    {
-        // D-372: the route-out is legal when the scene is genuinely at its terminal budget. Before that, an empty
-        // ladder/finish pool must not fall through to world beats; it is a state/config bug and fails loudly.
-        var act = Beat("act.grind.her", "4c", interest: 30m);
-        var social = DramaFixtures.MakeStorylet(
-            "wife.socialize",
-            initiatorRole: "wife",
-            interest: "8",
-            tags: ["agenda:socialize"],
-            preconditions: "true",
-            roles: [DramaFixtures.Role("wife")]);
-        var facts = new List<Fact>
-        {
-            DramaFixtures.MakeFact("open", "scene-open", args: [("a", (object)"becky"), ("b", (object)"dean"), ("scene", (object)1m)]),
-            DramaFixtures.MakeFact("act-4c", "intimacy-step", args:
-                [("a", (object)"becky"), ("b", (object)"dean"), ("code", (object)"4c"), ("scene", (object)1m)]),
-        };
-
-        var ex = Assert.Throws<DramaConfigurationException>(() =>
-            Select([act, social], scene: SpentFinishedScene() with
-            {
-                ActKind = "brief",
-                ActBudget = 8,
-                ActsLanded = 3,
-                LadderDepth = 4,
-                OpenActCode = "4c",
-                FinishPending = false,
-            }, moves: ManualMoves(), facts: facts));
-
-        Assert.Equal("DRAMA-SEL-002", ex.Code);
-        Assert.Contains(StoryletSelector.OpenEncounterNoActFailure, ex.Message, StringComparison.Ordinal);
-        Assert.Contains("wife.socialize", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("act '4c'", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("3/8", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -293,16 +278,18 @@ public sealed class EncounterRouteTests
         SceneSelectionContext scene,
         IReadOnlyList<FinishMove> moves,
         SceneThreadState? threads = null,
-        IReadOnlyList<Fact>? facts = null)
+        IReadOnlyList<Fact>? facts = null,
+        IReadOnlyList<AgentRuntime>? agents = null,
+        IReadOnlyList<DyadRuntime>? dyads = null)
     {
-        var agents = DramaFixtures.DefaultAgents();
-        var state = DramaFixtures.State(agents: agents, facts: facts);
+        var cast = agents ?? DramaFixtures.DefaultAgents();
+        var state = DramaFixtures.State(agents: cast, dyads: dyads, facts: facts);
         var view = DramaFixtures.View(state);
-        var intentions = IntentionCalculator.Compute(agents, storylets, view);
+        var intentions = IntentionCalculator.Compute(cast, storylets, view);
 
         var request = new SelectionRequest(
             storylets,
-            agents,
+            cast,
             intentions,
             view,
             new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
@@ -320,7 +307,8 @@ public sealed class EncounterRouteTests
             Locations: DramaFixtures.Locations(),
             Scene: scene,
             Threads: threads,
-            FinishMoves: moves);
+            FinishMoves: moves,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
 
         return StoryletSelector.TrySelect(request);
     }

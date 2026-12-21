@@ -1,7 +1,7 @@
 # CONTEXT AND MEMORY — analysis of porting the legacy model into the Drama engine
 
-**Status:** analysis, not implemented. One design decision needed (§7).
-**Evidence:** `PERCEIVED HISTORY` is empty in every live render prompt while the session's state holds 16 public facts (2026-11-06), and the prose repeats the same room and imagery beat after beat.
+**Status:** implemented in source and tests (D-500 + D-501, 2026-12-19); the operator session after rebuild + reseed is the acceptance (D-500). Decision A stands.
+**Evidence (historical):** `PERCEIVED HISTORY` was empty in every live render prompt while the session's state held 16 public facts (2026-11-06); that premise was fixed, and D-500 later replaced the writer's raw history/belief tables with prose MEMORY and natural BELIEFS (see §9).
 
 ## 1. What the legacy system does
 
@@ -43,7 +43,7 @@ This looks like it forbids the legacy model. **It does not.** The rule forbids t
 
 That distinction is the key to the port. **A per-character memory is legal under rule 7; a shared reader memory is not.**
 
-**Correction (verified 2026-11-06):** the legacy did NOT share one memory across characters. `RolePlayV2EncounterSummaries` is keyed by `CharacterId` and the development database holds summaries for three distinct characters, so each character accumulated their own self-knowledge. My earlier reading � that the legacy slots ran on a shared transcript � was wrong. The legacy and the Drama engine's `ActorView` are therefore built on the *same* premise: a character's context is what that character perceived.
+**Correction (verified 2026-11-06):** the legacy did NOT share one memory across characters. `RolePlayV2EncounterSummaries` is keyed by `CharacterId` and the development database holds summaries for three distinct characters, so each character accumulated their own self-knowledge. My earlier reading — that the legacy slots ran on a shared transcript — was wrong. The legacy and the Drama engine's `ActorView` are therefore built on the *same* premise: a character's context is what that character perceived.
 
 That makes the port more direct than a translation, not less. The work is not to change the premise but to restore the mechanisms the new engine dropped while keeping the one it got right: perception-scoped context, per character.
 
@@ -97,3 +97,14 @@ That makes the port more direct than a translation, not less. The work is not to
 5. Add the `MEMORY` section and the continuity anchor.
 6. Keep the reader close in the projection as the player's memory.
 7. A playability test asserting that a character's prompt contains something they perceived in the previous step.
+
+## 9. Implemented (D-500 + D-501, 2026-12-19)
+
+**Status:** implemented in source and tests; the operator app session on a rebuilt + reseeded build is the acceptance (D-500). Decision A stands.
+
+- The historical premise in the header ("`PERCEIVED HISTORY` is empty") was fixed before this pass: the view's raw perceived facts are rendered in the **verifier view reference**, not in the writer prompt. D-500 replaces the writer's raw `PERCEIVED HISTORY` / `RELEVANT BELIEFS` state-table dump with two writer-facing sections: `MEMORY` and `BELIEFS`.
+- **One canonical view, two projections.** `ActorMemoryBuilder` builds a pure `ActorMemory` (newest-first entries) from the committed `StepProse` rows and their plans. The writer projection renders that memory as prose (the last configured `fullRecentBeats` in full; older beats as deterministic sentence-boundary excerpts within `excerptMaxChars`) plus natural-language beliefs (`BeliefWriter`). The verifier projection (`DramaPromptBuilder.ViewSummary(RenderPromptRequest)`, carried on `PositionPrompt.ViewReference`) renders the complete structured permitted view: setting/time, self frame, location/present/believed presence, every raw perceived fact segment with step/channel metadata, and every raw belief (proposition key/value/confidence/level/about/pretence/source). It is never scraped from writer sections.
+- **Rule 7 stays intact.** Memory carries only the actor's own public/private/covert plus the shared scene when the actor had a non-watcher rendering position; the reader summary and other actors' private/unnoticed covert are never copied. A concealed watcher's memory is its own watch covert/private, not the pair's close-up scene. In this first slice, a non-rendered actor gets no prior-scene memory entry (perception is not inferred from current presence); natural beliefs and `LOCATION` carry those steps.
+- **No new persistence or state hash.** Memory is derived at prompt time; it is not written to `StateCommitter`, `DramaState`, replay, or a new journal table.
+- **D-501 settings.** `TimeframeProfile.historyWindow.memory = { fullRecentBeats, excerptOlderBeats, excerptSentences, excerptMaxChars }` is required and authored for both first-party timeframes (party/campground: `1/4/2/400`). Missing `historyWindow.memory` or one of its fields fails `DRAMA-CFG-002` naming `TimeframeProfile`, the entry id and the field; invalid values fail catalog validation. The editor exposes the fields with writer-effect help. Writer memory is bounded by `EngineSettings.sectionBudgets.history`; old excerpts may be omitted with an honest marker, while over-budget full recent memory fails `DRAMA-BUD-001` naming the memory section. Beliefs are bounded by `sectionBudgets.beliefs`.
+- **Belief wording.** No authored `Belief.Level` language exists in the catalog, so the writer uses the neutral "You believe that ..." / "You no longer believe that ..." wording approved with the handoff; it never prints confidence, level, pretence, source ids or proposition syntax. Presence rows (`seen`/`present`) are suppressed in writer BELIEFS because `LOCATION` owns believed presence through `BelievedPresence` (which now also omits the confidence percentage from the writer surface).

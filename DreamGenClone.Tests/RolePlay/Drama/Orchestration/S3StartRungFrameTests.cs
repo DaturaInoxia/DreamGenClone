@@ -125,10 +125,12 @@ public sealed class S3StartRungFrameTests
         return new DramaStepCatalog(
             new EngineSettings(
                 1, 1, 1, 0m, 0m, 1,
-                new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 2000),
+                new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 4000),
                 new ChannelFormat("public", "covert", "private"),
                 [], new AutoPlay(1), new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review),
-                Commitments: CommitmentFixtures.Settings, ExposureRisk: DramaFixtures.ExposureRisk()),
+                Commitments: CommitmentFixtures.Settings,
+                ExposureRisk: DramaFixtures.ExposureRisk(),
+                AdvanceResponse: DramaFixtures.AdvanceResponsePolicy()),
             setup,
             DramaFixtures.Timeframe(),
             new WritingStyle(["keep the prose tactile"], "third", "past", ["purple prose"]),
@@ -150,7 +152,7 @@ public sealed class S3StartRungFrameTests
             new Dictionary<string, string>(StringComparer.Ordinal),
             new Dictionary<string, string>(StringComparer.Ordinal),
             new Dictionary<string, string>(StringComparer.Ordinal),
-            [],
+            DramaFixtures.DimensionBands(),
             new Dictionary<string, string>(StringComparer.Ordinal),
             new Dictionary<string, string>(StringComparer.Ordinal),
             new Dictionary<string, string>(StringComparer.Ordinal),

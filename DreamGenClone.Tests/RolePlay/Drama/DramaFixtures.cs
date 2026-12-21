@@ -15,6 +15,11 @@ namespace DreamGenClone.Tests.RolePlay.Drama;
 /// <summary>Shared fixtures for the T-S2-29..33 table-driven tests: small, explicit "Party"-shaped state.</summary>
 internal static class DramaFixtures
 {
+    private static readonly Lazy<IReadOnlyList<DimensionBandWord>> DimensionBandsLazy =
+        new(() => DimensionBandLexicon.Parse(DimensionBandsVocabulary()));
+
+    /// <summary>D-506: the real authored band lexicon for position prompts that render state in words.</summary>
+    internal static IReadOnlyList<DimensionBandWord> DimensionBands() => DimensionBandsLazy.Value;
     /// <summary>The scenario setup the view and prompt tests build against: one room, described once.</summary>
     /// <summary>The authored encounter exposureRisk block from the content pack (no code default in tests).</summary>
     internal static ExposureRiskSettings ExposureRisk()
@@ -25,6 +30,21 @@ internal static class DramaFixtures
             as EngineSettings;
         return settings?.ExposureRisk
             ?? throw new InvalidOperationException("The content pack's engine settings declare no exposureRisk block.");
+    }
+
+    /// <summary>
+    /// D-513: the authored per-band advance-response table from the content pack. Tests validate the same production
+    /// payload and use its rows; they never substitute a code-authored fallback policy.
+    /// </summary>
+    internal static AdvanceResponseSettings AdvanceResponsePolicy()
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "EngineSettings", "engine.md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        var settings = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson)
+            as EngineSettings;
+        return settings?.AdvanceResponse
+            ?? throw new InvalidOperationException(
+                "The content pack's engine settings declare no advanceResponse band table.");
     }
 
     /// <summary>
@@ -433,7 +453,7 @@ internal static class DramaFixtures
             spanMinutes,
             EndBehavior.Close,
             envelope ?? [new IntensityEnvelopePoint(0m, 1m, 5)],
-            new HistoryWindow(12, 6),
+            new HistoryWindow(12, 6, new MemoryWindow(1, 4, 2, 400)),
             chapterUnit,
             // STEP 10: the fixture declares the same chapter count the payload schema requires (a 'night' unit is one).
             TimeframeProfile.DaysFor(spanMinutes));

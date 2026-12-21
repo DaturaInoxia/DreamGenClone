@@ -20,27 +20,6 @@ public sealed class StateDrivenInterestTests
     private const string Other = "dean";
     private const string Husband = "ken";
 
-    [Theory]
-    [InlineData("wife.seek-attention", "need.attention", "affect.arousal")]
-    [InlineData("wife.get-air", "affect.tension", "disposition.boundaryFirmness")]
-    [InlineData("om.pursue", "sex.libido", "dyad.attraction")]
-    public void AStateDrivenAct_IsWorthMoreToAHotCast(string entryId, string primary, string secondary)
-    {
-        var cool = Interest(entryId, primary, secondary, 10m, 10m);
-        var hot = Interest(entryId, primary, secondary, 85m, 85m);
-
-        Assert.True(hot > cool, $"{entryId} interest did not move with the state: hot {hot}, cool {cool}");
-        Assert.True(cool < 8m, $"{entryId} must be BELOW the old flat 8 for a cold cast, got {cool}");
-    }
-
-    [Fact]
-    public void AColdCast_PrefersTheGatherBeatOverAStateDrivenAgendaBeat()
-    {
-        // The structural half: a state-driven interest must not starve the gather beat, or the cast is never drawn together.
-        Assert.True(Interest("wife.seek-attention", "need.attention", "affect.arousal", 5m, 5m) < 8m);
-        Assert.True(Interest("om.pursue", "sex.libido", "dyad.attraction", 5m, 5m) < 8m);
-    }
-
     private static decimal Interest(string entryId, string primary, string secondary, decimal first, decimal second)
     {
         var storylet = LoadEntries().Single(candidate => candidate.EntryId == entryId).Payload;

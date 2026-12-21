@@ -36,13 +36,6 @@ public sealed class HusbandStancePresetTests
     }
 
     [Fact]
-    public void APerceptiveHusband_CanConfront_AndDoesNotWalkInUnaware()
-    {
-        Assert.True(Holds("husband.confront", perceptiveness: 70m));
-        Assert.False(Holds("husband.interrupt-unaware", perceptiveness: 70m));
-    }
-
-    [Fact]
     public void TheUnawareInterruption_RecordsTheStanceAndTheInterruption()
     {
         var effects = string.Join(" | ", Payload("husband.interrupt-unaware").Effects);

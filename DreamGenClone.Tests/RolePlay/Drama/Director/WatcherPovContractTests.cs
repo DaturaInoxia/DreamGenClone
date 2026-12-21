@@ -1,4 +1,4 @@
-using DreamGenClone.Domain.RolePlay.Drama;
+﻿using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -10,7 +10,7 @@ using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 
 /// <summary>
-/// D-316 W2/W3: the appended watcher POV must not change anything the pair's scene reads â€” the word band, the scene's
+/// D-316 W2/W3: the appended watcher POV must not change anything the pair's scene reads Ã¢â‚¬â€ the word band, the scene's
 /// cast, the scene contract. The operator's ruling (2026-12-11) is that an act is watcher-independent: "there should be
 /// no difference wheather there is a watcher or not".
 /// </summary>
@@ -443,12 +443,12 @@ public sealed class WatcherPovContractTests
     [Fact]
     public void AQuietBandsBeat_GivesTheWatcherTheMuffledClause()
     {
-        // D-437 (§0 ruling 6): a V0-V1 encounter's words do not carry. The watcher gets breath, pitch and the shape of a
+        // D-437 (Â§0 ruling 6): a V0-V1 encounter's words do not carry. The watcher gets breath, pitch and the shape of a
         // voice - never the words themselves - from the SAME bands the scene's audibility line is composed from.
         var bands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
         {
-            ["becky"] = new SpeechBeat(1, 0, SpeechHusbandReference.None, false),
-            ["dean"] = new SpeechBeat(1, 1, SpeechHusbandReference.None, false),
+            ["becky"] = new SpeechBeat(1, 0, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
+            ["dean"] = new SpeechBeat(1, 1, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
         };
 
         var watcher = Build(Encounter(), watcherPovAgentId: "ken", speechBands: bands)
@@ -464,8 +464,8 @@ public sealed class WatcherPovContractTests
     {
         var bands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
         {
-            ["becky"] = new SpeechBeat(4, 2, SpeechHusbandReference.Mention, true),
-            ["dean"] = new SpeechBeat(3, 1, SpeechHusbandReference.None, false),
+            ["becky"] = new SpeechBeat(4, 2, SpeechAdoration.Praise, true, SpeechHusbandReference.None, false),
+            ["dean"] = new SpeechBeat(3, 1, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
         };
 
         var watcher = Build(Encounter(), watcherPovAgentId: "ken", speechBands: bands)
@@ -479,7 +479,7 @@ public sealed class WatcherPovContractTests
     public void ABeatWithNoBands_KeepsThePreFeatureSpeechClause()
     {
         // Documented absence: no speech-mode facts for the open scene (a pre-D-437 journal, a fixture) leaves the
-        // watcher's clause exactly as D-316/D-319 wrote it — no band is invented.
+        // watcher's clause exactly as D-316/D-319 wrote it â€” no band is invented.
         var watcher = Build(Encounter(), watcherPovAgentId: "ken")
             .Positions.Single(position => position.AgentId == "ken");
 
@@ -509,8 +509,8 @@ public sealed class WatcherPovContractTests
             });
         var bands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
         {
-            ["becky"] = new SpeechBeat(4, 2, SpeechHusbandReference.None, false),
-            ["dean"] = new SpeechBeat(4, 2, SpeechHusbandReference.None, false),
+            ["becky"] = new SpeechBeat(4, 2, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
+            ["dean"] = new SpeechBeat(4, 2, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
         };
 
         var watcher = Build(noSpeech, watcherPovAgentId: "ken", speechBands: bands)
@@ -651,7 +651,7 @@ public sealed class WatcherPovContractTests
     public void TheReturnBeat_GivesTheHusbandWhoKnows_TheOrdinarySurfaceClause(string returnId)
     {
         // D-322 (operator: "the return is now different, the husband knows what she was doing he saw it"): the return is
-        // the one place his knowledge shows in the pair's scene â€” performed, never spoken. Session 0b4c33f8 step 22 used
+        // the one place his knowledge shows in the pair's scene Ã¢â‚¬â€ performed, never spoken. Session 0b4c33f8 step 22 used
         // `brief.return-composed`, so the whole return family carries it.
         var storylet = DramaFixtures.MakeStorylet(
             returnId,

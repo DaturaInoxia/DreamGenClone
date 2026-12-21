@@ -257,6 +257,24 @@ public sealed class PurposeBuiltEditorWiringTests
     }
 
     [Fact]
+    public void CharacterDefinition_OffersTheHusbandReferenceAxis_InTheSpeechProfileAndOptions()
+    {
+        var descriptor = DramaKindDescriptors.Get(CatalogKinds.CharacterDefinition);
+        var fields = descriptor.Sections.SelectMany(section => section.Fields).ToList();
+        string[] bands = ["None", "Mention", "Compare", "Claim"];
+
+        var profile = Assert.Single(fields, field => field.JsonPath == "speechProfile.husbandReference");
+        Assert.Equal(DramaFieldEditor.Enum, profile.Editor);
+        Assert.Equal(bands, profile.EnumValues);
+
+        var optionsList = Assert.Single(fields, field => field.JsonPath == "speechOptions");
+        Assert.NotNull(optionsList.Fields);
+        var option = Assert.Single(optionsList.Fields!, field => field.JsonPath == "husbandReference");
+        Assert.Equal(DramaFieldEditor.Enum, option.Editor);
+        Assert.Equal(bands, option.EnumValues);
+    }
+
+    [Fact]
     public void FactPatterns_FindTheFactTypesInsideAPattern()
     {
         Assert.Equal(

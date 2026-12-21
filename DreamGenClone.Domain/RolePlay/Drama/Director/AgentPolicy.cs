@@ -62,15 +62,28 @@ public sealed record AgentPolicyInput(
     /// </summary>
     decimal? Tiebreak = null,
     /// <summary>
-    /// D-462 (2026-12-18): the act currently open in the encounter (its intimacy-step code), or null. The agents prefer
-    /// continuing/escalating that act over switching to an unrelated one. This is a scene preference, not a ladder
-    /// rank; the act's state/place/consent gates still decide eligibility.
+    /// D-462/D-518: the act currently open in the encounter (its intimacy-step code), or null. A candidate with the
+    /// same code gets <see cref="OpenActContinuation"/>. This is not a rung-order or repeat gate: a different act stays
+    /// legal and can win on its own alignment/state, and no "next rung" is forced.
     /// </summary>
     string? OpenActCode = null,
     /// <summary>
-    /// D-476: the tone of the open act (the newest <c>act-register</c> kind), when one is recorded.
+    /// D-476/D-518: the tone of the open act (the newest <c>act-register</c> kind), when one is recorded. A candidate
+    /// with the same code AND tone gets <see cref="RegisterContinuation"/>. Other tones and the base act remain legal.
     /// </summary>
-    string? OpenActRegister = null);
+    string? OpenActRegister = null,
+    /// <summary>
+    /// D-508: whether the pair's advance state lets this agent prefer an act over another approach. False is the
+    /// pre-advance default; the opening gate, not hidden utility defaults, is what keeps contact from skipping the
+    /// other man's own overture.
+    /// </summary>
+    bool MayPreferAct = false,
+    /// <summary>
+    /// D-520: while a taken display owes the other man's response, his proposal must be one of the eligible
+    /// <c>advance-started</c> overtures. This is not category precedence or a forced act: it is the specific answer
+    /// to the display exchange, and each overture's own outcome can still be a refusal or no answer.
+    /// </summary>
+    bool MayAnswerDisplayResponse = false);
 
 /// <summary>What an agent decided: one storylet, its utility and urgency, and the goal it served.</summary>
 public sealed record AgentProposal(
@@ -84,9 +97,10 @@ public sealed record AgentProposal(
 /// THE AGENT POLICY (D-168). Pure: the agent's own goal and dimensions, the candidates it can take, and the manager's
 /// bias. It returns one proposal or null (the agent chooses to do nothing). It never sees the whole story.
 /// <para>
-/// utility = goal-alignment × urgency × feasibility × manager bias. Feasibility is a risk reading against the agent's
-/// risk tolerance for acts (a public act is harder for a cautious agent); the world's eligibility has already removed
-/// the illegal actions, so this is preference, not law.
+/// utility = goal-alignment × urgency × feasibility × manager bias × continuation preference. Feasibility is a risk
+/// reading against the agent's risk tolerance for acts (a public act is harder for a cautious agent); the world's
+/// eligibility has already removed the illegal actions, so this is preference, not law. The continuation preference
+/// keeps the open act from being re-drawn every beat; it does not rank rungs, force an act, or exclude the legal menu.
 /// </para>
 /// </summary>
 public static class AgentPolicy
@@ -94,14 +108,13 @@ public static class AgentPolicy
     /// <summary>An agent below this utility would rather do nothing than act.</summary>
     public const decimal DefaultThreshold = 0.15m;
 
-    /// <summary>D-462: the scene-aware preference for continuing the act already open (base or register).</summary>
+    /// <summary>
+    /// D-462/D-518: the open act is continuity, not a rung ladder. It prevents a re-draw of the same act every beat;
+    /// it does not make a different act ineligible or force the next act.
+    /// </summary>
     public const decimal OpenActContinuation = 1.25m;
 
-    /// <summary>
-    /// D-476 (operator, session c3bc9d81 step 6, 2026-12-19): a small preference for the same TONE as the open act. The
-    /// register variants share the act code and the utility, so without this the D-458 tiebreak swaps a hungry tone for
-    /// a hesitant one; the tone is not an escalation and the base/other registers stay legal. Preference, never exclusion.
-    /// </summary>
+    /// <summary>D-476/D-518: the open act's tone is carried with its code; a tone variant is not a new act.</summary>
     public const decimal RegisterContinuation = 1.10m;
 
     /// <summary>D-458: the RNG stream the equal-utility tiebreak draws come from; its own stream, never the selector's.</summary>
@@ -139,7 +152,16 @@ public static class AgentPolicy
 
         var urgency = Urgency(input);
         var tied = new List<(AgentCandidate Candidate, decimal Utility, decimal Urgency)>();
-        foreach (var candidate in input.Candidates)
+        var candidates = input.MayAnswerDisplayResponse
+            ? input.Candidates.Where(candidate => DisplayResponseState.WritesAdvanceStarted(candidate.Entry)).ToList()
+            : input.Candidates;
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        var priced = new List<(AgentCandidate Candidate, decimal BaseUtility, decimal EffectiveUrgency)>(candidates.Count);
+        foreach (var candidate in candidates)
         {
             // §12: the manager's goal is a floor for a candidate that SERVES the encounter, so the encounter's urgency
             // (the intent's 0.70) is not outranked by the agent's own pursuit (the other's 0.83). The scheduler's filter
@@ -147,34 +169,52 @@ public static class AgentPolicy
             var effectiveUrgency = candidate.ServesIntent && input.ManagerUrgency is { } managerUrgency
                 ? Math.Max(urgency, managerUrgency)
                 : urgency;
-            // D-462 (2026-12-18): the ladder's start-rung factor is removed. The scene preference is the open act:
-            // while an act is open, the agent prefers continuing/escalating that act (the base act or a register of it)
-            // over switching to a different action. This is a preference, never an exclusion.
-            var continuation = input.OpenActCode is { Length: > 0 } openCode
-                && string.Equals(ActRungs.CodeOf(candidate.Entry.Payload), openCode, StringComparison.Ordinal)
+            priced.Add((
+                candidate,
+                Alignment(input, candidate) * effectiveUrgency * Feasibility(input, candidate) * managerBias,
+                effectiveUrgency));
+        }
+
+        // D-522: continuation is a preference among the ACT choices, not a multiplier that overrides the actor's state
+        // in a choice between an act and a non-act. In session 703f6f21 the wife's display.pretends base (0.96178) was
+        // already above the open touch's base (0.80199); the D-519 continuation (1.25 x 1.10) lifted the touch over it
+        // and the second touch won. The state decides act vs display; the open act/register preference is applied only
+        // when the act is at least as aligned as the best non-act candidate. An act with a better base still gets the
+        // preference; a better-aligned display/approach/conceal beat is not overridden.
+        var bestNonAct = 0m;
+        foreach (var item in priced)
+        {
+            if (!IsAct(item.Candidate.Entry.Payload) && item.BaseUtility > bestNonAct)
+            {
+                bestNonAct = item.BaseUtility;
+            }
+        }
+
+        foreach (var item in priced)
+        {
+            var candidate = item.Candidate;
+            var candidateCode = ActRungs.CodeOf(candidate.Entry.Payload);
+            var mayContinue = IsAct(candidate.Entry.Payload) && item.BaseUtility >= bestNonAct;
+            var continuation = mayContinue
+                && input.OpenActCode is { Length: > 0 } openCode
+                && string.Equals(candidateCode, openCode, StringComparison.Ordinal)
                 ? OpenActContinuation
                 : 1m;
-            // D-476: carry the open act's TONE as well as its code. The register variants are equal-utility tone
-            // choices of the same act; without this the D-458 tiebreak flips hungry -> hesitant. Preference, not a gate.
-            var registerContinuation = input.OpenActRegister is { Length: > 0 } openRegister
-                && string.Equals(ActRungs.CodeOf(candidate.Entry.Payload), input.OpenActCode, StringComparison.Ordinal)
+            var registerContinuation = mayContinue
+                && input.OpenActRegister is { Length: > 0 } openRegister
+                && string.Equals(candidateCode, input.OpenActCode, StringComparison.Ordinal)
                 && string.Equals(ContractBuilder.RegisterKindOf(candidate.Entry.Payload), openRegister, StringComparison.Ordinal)
                 ? RegisterContinuation
                 : 1m;
-            var utility = Alignment(input, candidate)
-                * effectiveUrgency
-                * Feasibility(input, candidate)
-                * managerBias
-                * continuation
-                * registerContinuation;
+            var utility = item.BaseUtility * continuation * registerContinuation;
             if (tied.Count == 0 || utility > tied[0].Utility)
             {
                 tied.Clear();
-                tied.Add((candidate, utility, effectiveUrgency));
+                tied.Add((candidate, utility, item.EffectiveUrgency));
             }
             else if (utility == tied[0].Utility)
             {
-                tied.Add((candidate, utility, effectiveUrgency));
+                tied.Add((candidate, utility, item.EffectiveUrgency));
             }
         }
 
@@ -198,23 +238,30 @@ public static class AgentPolicy
     }
 
     /// <summary>
-    /// Act goal alignment. The finish is still the top; HIS acts (the ones that open his finish) stay ahead of HER acts,
-    /// and the open-act continuation preference lives in <see cref="Propose"/> rather than in a rung rank. D-462: no
-    /// act is preferred for having a higher ladder code; the higher-rung bonus is removed.
+    /// Act goal alignment. The finish is still the top; HIS acts (the ones that open his finish) stay ahead of HER acts.
+    /// D-462 removed higher-rung preference. D-518 keeps the D-462/D-476 open-act/register continuity preference (not a
+    /// rung lock) and removes only the old every-third-beat forced-act reservation.
     /// </summary>
+    private static bool IsAct(Storylet storylet)
+        => storylet.Tags.Contains("ladder", StringComparer.Ordinal)
+            || storylet.Tags.Contains("finish", StringComparer.Ordinal);
+
     private static decimal Alignment(AgentPolicyInput input, AgentCandidate candidate)
     {
         var storylet = candidate.Entry.Payload;
         var tags = storylet.Tags;
         var isFinish = tags.Contains("finish", StringComparer.Ordinal);
-        var isAct = tags.Contains("ladder", StringComparer.Ordinal) || isFinish;
+        var isAct = IsAct(storylet);
         var has = (string tag) => tags.Contains(tag, StringComparer.Ordinal);
         return input.Goal.Kind switch
         {
-            // D-443/D-467: either side pursues. When an act is legal the other man's pursuit proposes an act, not only a
-            // second approach; the finish remains above it, and the Feasibility risk discount still prices a public act.
+            // D-443/D-467/D-508: either side pursues. An available act is preferred over a SECOND approach only after an
+            // accepted advance or the display-clearing overture; before that, the non-contact overture keeps its own
+            // utility and the opening gate withholds contact. The act is never a universal pre-scene preference.
             AgentGoals.PursueSex => isFinish ? 1.0m
-                : isAct ? 1.10m
+                : isAct && input.MayPreferAct ? 1.10m
+                : isAct && !string.IsNullOrWhiteSpace(input.OpenActCode) ? 1.10m
+                : isAct ? 0.15m
                 : has("agenda:pursue") || has("agenda:opportunity") ? 0.85m
                 : 0.15m,
             AgentGoals.OwnPleasure => isAct ? 0.90m

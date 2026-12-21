@@ -70,7 +70,9 @@ public static class VerifierPromptTemplate
             is class Commitment, never Continuity, even if the prose opens by repeating the previous page's closing. When the clause exists, read the
             previous page in "previousPage": the SCENE opens in the moment that page left - its action, its position
             and its state - and moves from there. A restart is the same moment replayed - the same character re-enacting
-            the previous page's action, or the scene's opening repeating or paraphrasing the previous page's opening.
+            the previous page's action, the scene's opening repeating or paraphrasing the previous page's opening, or the
+            scene's opening repeating, quoting or paraphrasing the previous page's closing sentence or paragraph instead
+            of moving on to the next action (the handoff paragraph is context, not a line to reproduce).
             A new character's action at the same place after the previous page's end - following through the same door
             or path, the last of a sound or movement the previous page began, the next beat's own action inside the
             situation already in motion - is a continuation, not a restart. Report the missed "Continue:" clause as

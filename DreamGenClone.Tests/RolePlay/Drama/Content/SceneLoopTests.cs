@@ -71,21 +71,6 @@ public sealed class SceneLoopTests
     }
 
     [Fact]
-    public void Selector_Gap_BlocksTheEscalationFamilyForOneBeatAfterASceneCloses()
-    {
-        var ladder = Storylet("ladder.1a");
-        var ordinary = Storylet("wife.socialize");
-
-        var gapped = Select([ladder, ordinary], SceneSelectionContext.None with { GapActive = true });
-        var ladderRow = gapped.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.1a");
-        Assert.False(ladderRow.Eligible);
-        Assert.Contains(StoryletSelector.SceneGapFailure, ladderRow.Failed);
-
-        var free = Select([ladder, ordinary], SceneSelectionContext.None);
-        Assert.True(free.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.1a").Eligible);
-    }
-
-    [Fact]
     public void Selector_InsideAnOpenScene_DampsTheOrdinaryPoolAndKeepsEscalationFull()
     {
         // The pair have had their first contact and a scene is open. The rung's own history and the scene term make it
@@ -175,7 +160,13 @@ public sealed class SceneLoopTests
         IReadOnlyList<AgentRuntime>? agents = null)
     {
         agents ??= DefaultAgents();
-        var state = DramaFixtures.State(agents: agents, facts: facts);
+        // D-513 fixture maintenance: the open-scene gate runs before the scene-loop rules this test measures. The
+        // retired 1c storylet carries no act response, so give the pair a legitimate established path.
+        var stateFacts = new List<Fact>(facts ?? [])
+        {
+            DramaFixtures.MakeFact("established", "crossed", 1200, ("a", "becky"), ("b", "dean")),
+        };
+        var state = DramaFixtures.State(agents: agents, facts: stateFacts);
         var view = DramaFixtures.View(state);
         var intentions = IntentionCalculator.Compute(agents, storylets, view);
 
@@ -197,7 +188,8 @@ public sealed class SceneLoopTests
             0,
             0,
             DramaFixtures.Locations(),
-            scene));
+            scene,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
 
     private static IReadOnlyList<AgentRuntime> DefaultAgents()

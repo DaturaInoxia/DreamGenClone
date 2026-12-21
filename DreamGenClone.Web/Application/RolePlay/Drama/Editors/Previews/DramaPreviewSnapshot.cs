@@ -46,7 +46,12 @@ public sealed record DramaPreviewSnapshot(
     IReadOnlyDictionary<string, TempoBounds> Tempos,
     IReadOnlyList<DriftRuleEntry> DriftRules,
     string OpeningTempoId,
-    decimal TendencyInfluenceCap)
+    decimal TendencyInfluenceCap,
+    /// <summary>
+    /// D-513: the pinned EngineSettings advance-response table used by eligibility previews. A preview missing it
+    /// fails <c>DRAMA-CFG-002</c> when a response is evaluated; it never guesses a threshold.
+    /// </summary>
+    AdvanceResponseSettings AdvanceResponsePolicy)
 {
     /// <summary>The read adapter the selector, the checks, and the evaluator run against.</summary>
     public StateCelView View() => new(State, Settings, LocationPrivacy, Recent);

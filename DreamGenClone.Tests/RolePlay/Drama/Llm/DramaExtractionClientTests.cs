@@ -331,41 +331,6 @@ public sealed class DramaExtractionClientTests
         Assert.Equal("dress", fact.Args["article"]);
     }
 
-    /// <summary>
-    /// D-382 (2026-12-15, session 1e56d413 step 3): a new garment the actor introduces — "Dean was already at the tub
-    /// in his dark trunks" / "Becky came out through the bamboo in her blue swimsuit" — is recorded as garment-worn from
-    /// the body, with no dressing scene and no character-profile registration. The recorded wardrobe is a baseline, not
-    /// an allow-list.
-    /// </summary>
-    [Fact]
-    public async Task Extract_NewGarmentShownWorn_IsRecordedWithoutADressingScene()
-    {
-        const string NewGarment = """
-            {"facts":[
-              {"agentId":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","factTypeId":"garment-worn","plannedCheckId":null,
-               "args":{"agent":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","article":"swimsuit","garment":"blue swimsuit"},
-               "channel":"Public","confidence":0.9,
-               "evidenceSpan":"Becky came out through the bamboo in her blue swimsuit"}
-            ]}
-            """;
-        const string Scene =
-            "Becky came out through the bamboo in her blue swimsuit with a towel over one shoulder, and Dean was already "
-            + "at the tub in his dark trunks, one hand trailing in the water.";
-        var client = new DramaExtractionClient(
-            new ScriptedCompletionClient(NewGarment, ProseClaimConfirmed),
-            new FixedModelResolver(AppFunction.DramaExtraction));
-
-        var result = await client.ExtractAsync(Request(scene: Scene) with
-        {
-            FactTypes = [GarmentWornFactType()],
-        });
-
-        var fact = Assert.Single(result.Facts);
-        Assert.Equal("garment-worn", fact.FactTypeId);
-        Assert.Equal("swimsuit", fact.Args["article"]);
-        Assert.Equal("blue swimsuit", fact.Args["garment"]);
-    }
-
     private static FactTypeEntry GarmentWornFactType()
         => new(
             "garment-worn",

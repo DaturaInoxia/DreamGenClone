@@ -465,6 +465,116 @@ public sealed class PostEncounterTests
     }
 
     [Fact]
+    public void InThePostEncounterWindow_TheSoloWifeWorldMovementIsExcluded_ButTheRegularLifeBeatServes()
+    {
+        // D-517: the wife's solo air/escape movement is not a post-encounter regular-life beat. The world window keeps
+        // the ordinary regular-life beat instead; the same beat is not filtered outside the post-encounter phase.
+        var wifeAir = DramaFixtures.MakeStorylet(
+            "world.movement.wife-garden",
+            initiatorRole: null,
+            world: true,
+            tags: ["content:world"],
+            preconditions: "true",
+            interest: "100",
+            roles: [DramaFixtures.Role("wife")]);
+        var regular = DramaFixtures.MakeStorylet(
+            "world.regular",
+            initiatorRole: null,
+            world: true,
+            tags: ["content:world"],
+            preconditions: "true",
+            interest: "10",
+            roles: [DramaFixtures.Role("wife")]);
+        var facts = new List<Fact>
+        {
+            F("s-1", "crossed", 900, 9, ("a", Wife), ("b", Other)),
+            F("s-2", "hides-knows", 1100, 10, ("a", Husband), ("b", Wife)),
+            F("s-3", "aftermath", 1200, 13, ("a", Wife), ("kind", "return")),
+            F("s-4", "noticed", 1300, 14, ("a", Husband), ("b", Wife)),
+        };
+        var scene = Scene(facts, stepIndex: 15);
+        var outcome = Select([wifeAir, regular], facts, stepIndex: 15, scene: scene);
+
+        Assert.Equal("world.regular", outcome.Result!.Storylet.Id);
+        Assert.Contains(
+            EncounterPhasePolicy.PostCounterWifeAloneFailure,
+            CandidateFailure(outcome, "world.movement.wife-garden"));
+
+        // The rule is a post-encounter rule: before the return, the solo wife world beat still serves its ordinary
+        // pre-scene world role.
+        var pre = new EncounterState(EncounterPhase.None, ActAvailable: false, Intent([]));
+        Assert.True(EncounterPhasePolicy.Serves(Candidate("world.movement.wife-garden"), pre));
+    }
+
+    [Fact]
+    public void InThePostEncounterWindow_AWorldMovementAtTheOtherMansLocationIsExcluded()
+    {
+        // D-478/D-517: the other man is away through the world window; a world movement staged where he is must not
+        // carry the wife to him. A non-movement regular-life beat at the same place is left to the world window.
+        var otherPlace = DramaFixtures.MakeStorylet(
+            "world.movement.other-place",
+            initiatorRole: null,
+            world: true,
+            tags: ["content:world"],
+            preconditions: "true",
+            interest: "100",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("husband", order: 1)],
+            location: "living-room");
+        var regular = DramaFixtures.MakeStorylet(
+            "world.regular",
+            initiatorRole: null,
+            world: true,
+            tags: ["content:world"],
+            preconditions: "true",
+            interest: "10",
+            roles: [DramaFixtures.Role("wife")]);
+        var facts = new List<Fact>
+        {
+            F("s-1", "crossed", 900, 9, ("a", Wife), ("b", Other)),
+            F("s-2", "hides-knows", 1100, 10, ("a", Husband), ("b", Wife)),
+            F("s-3", "aftermath", 1200, 13, ("a", Wife), ("kind", "return")),
+            F("s-4", "noticed", 1300, 14, ("a", Husband), ("b", Wife)),
+        };
+        var scene = Scene(facts, stepIndex: 15);
+        var outcome = Select([otherPlace, regular], facts, stepIndex: 15, scene: scene);
+
+        Assert.Equal("world.regular", outcome.Result!.Storylet.Id);
+        Assert.Contains(
+            EncounterPhasePolicy.PostCounterOtherManAwayFailure,
+            CandidateFailure(outcome, "world.movement.other-place"));
+    }
+
+    [Fact]
+    public void ThePostEncounterWindow_SelectsTheWifeHusbandProbe_WhenTheOtherManIsAway()
+    {
+        // D-517: the proper replacement is the wife going to her husband and reading him, not the solo air beat.
+        var probe = Entry("world.movement.wife-husband-probe");
+        var facts = new List<Fact>
+        {
+            F("p-1", "crossed", 900, 9, ("a", Wife), ("b", Other)),
+            F("p-2", "hides-knows", 1100, 10, ("a", Husband), ("b", Wife)),
+            F("p-3", "aftermath", 1200, 13, ("a", Wife), ("kind", "return")),
+            F("p-4", "noticed", 1300, 14, ("a", Husband), ("b", Wife)),
+        };
+        // The other man is away from the wife/husband's room, as D-478 requires for the world window.
+        var agents = Agents(wifeArousal: 58.77m)
+            .Select(agent => string.Equals(agent.Role, DramaRoles.Other, StringComparison.Ordinal)
+                ? agent with { LocationId = "garden" }
+                : agent)
+            .ToList();
+        var scene = SceneSelectionContext.For(facts, agents, stepIndex: 15)
+            ?? throw new InvalidOperationException("the fixture has no wife/other pair");
+        var outcome = Select([probe], facts, stepIndex: 15, scene: scene, agents: agents);
+
+        Assert.Equal("world.movement.wife-husband-probe", outcome.Result!.Storylet.Id);
+        Assert.True(CandidateEligible(outcome, "world.movement.wife-husband-probe"));
+
+        // The post-encounter allow-list itself refuses the solo wife movement and admits the couple probe.
+        Assert.False(EncounterPhasePolicy.ServesInPostEncounter(Entry("world.movement.wife-garden")));
+        Assert.True(EncounterPhasePolicy.ServesInPostEncounter(probe));
+    }
+
+    [Fact]
     public void TheAgentDirector_BlocksAgentBeatsThatBindTheOtherMan_WhileHeIsAway()
     {
         var wifeComposes = DramaFixtures.MakeStorylet(
@@ -587,6 +697,7 @@ public sealed class PostEncounterTests
                     ["disposition.boundaryFirmness"] = 5.71m,
                     ["need.sexual"] = 50m,
                     ["need.attention"] = 53.53m,
+                    ["need.validation"] = 50m,
                     ["betrayalGravity"] = 40m,
                 };
                 agents[i] = agent with { Dims = dims };
@@ -616,9 +727,10 @@ public sealed class PostEncounterTests
         IReadOnlyList<Fact> facts,
         int stepIndex,
         SceneSelectionContext? scene = null,
-        SceneThreadState? threads = null)
+        SceneThreadState? threads = null,
+        IReadOnlyList<AgentRuntime>? agents = null)
     {
-        var agents = Agents(wifeArousal: 58.77m);
+        agents ??= Agents(wifeArousal: 58.77m);
         var state = DramaFixtures.State(agents: agents, facts: facts, stepIndex: stepIndex);
         var view = DramaFixtures.View(state);
         var intentions = IntentionCalculator.Compute(agents, storylets, view);

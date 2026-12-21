@@ -73,4 +73,22 @@ public static class GenesisPresetNotes
         var marker = noteLine.IndexOf("): ", StringComparison.Ordinal);
         return marker < 0 ? null : noteLine[(marker + 3)..].Trim();
     }
+
+    /// <summary>
+    /// The structural layer label of one note line (<c>Personality</c>, <c>Sexual self</c>, <c>Circumstance</c>), never
+    /// the mutable preset id. The scene prompt prints every selected layer's description under its layer label
+    /// (D-496) so the writer sees the full cast voice, not only the personality.
+    /// </summary>
+    public static string? LabelOf(string noteLine)
+    {
+        ArgumentNullException.ThrowIfNull(noteLine);
+        var marker = noteLine.IndexOf(" (", StringComparison.Ordinal);
+        if (marker <= 0)
+        {
+            return null;
+        }
+
+        var label = noteLine[..marker].Trim();
+        return label.Length == 0 ? null : label;
+    }
 }

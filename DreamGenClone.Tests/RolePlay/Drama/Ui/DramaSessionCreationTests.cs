@@ -505,9 +505,10 @@ public sealed class DramaSessionCreationTests
     [Fact]
     public async Task LoadOptions_OffersTheCastMembersSpeechAxes_AndPinsThemPerAxis()
     {
-        // D-437 (§0 ruling 11, amended 2026-12-18): the creation step offers the standing profile's axes — the vocal
-        // and explicit ranges and the husband allowance — and each pin is validated against its axis.
-        var standing = new SpeechProfile(0, 3, 0, 2, SpeechHusbandReference.Compare);
+        // D-437 (Â§0 ruling 11, amended 2026-12-18) / D-512 (2026-12-20): the creation step offers the standing
+        // profile's axes â€” the vocal and explicit ranges and the role-relative adoration allowance â€” and each pin is
+        // validated against its axis.
+        var standing = new SpeechProfile(0, 3, 0, 2, SpeechAdoration.Compare, SpeechHusbandReference.None);
         var store = SeedStoreWithPresets();
         store.AddCurrent(
             CatalogKinds.CharacterDefinition,
@@ -534,11 +535,11 @@ public sealed class DramaSessionCreationTests
         Assert.NotNull(becky.SpeechAxes);
         Assert.Equal(standing, becky.SpeechAxes);
 
-        // Each axis pins independently: the vocal and explicit values inside the standing range, the husband allowance
-        // at or below the authored ladder.
+        // Each axis pins independently: the vocal and explicit values inside the standing range, the adoration
+        // allowance at or below the authored ladder.
         var overrides = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal)
         {
-            [GenesisTestData.Becky] = new SessionPresetOverride(null, null, 2, 2, SpeechHusbandReference.Mention),
+            [GenesisTestData.Becky] = new SessionPresetOverride(null, null, 2, 2, SpeechAdoration.Praise),
         };
         var settings = DramaSessionCreation.BuildSettings(
             options,
@@ -559,7 +560,7 @@ public sealed class DramaSessionCreationTests
         var pinned = settings.PresetOverrides![GenesisTestData.Becky];
         Assert.Equal(2, pinned.SpeechVocal);
         Assert.Equal(2, pinned.SpeechExplicit);
-        Assert.Equal(SpeechHusbandReference.Mention, pinned.SpeechHusband);
+        Assert.Equal(SpeechAdoration.Praise, pinned.SpeechAdoration);
         Assert.Null(pinned.PersonalityPresetId);
 
         // A value outside an axis's range is a named rejection, never a silent clamp.
@@ -584,6 +585,104 @@ public sealed class DramaSessionCreationTests
 
         Assert.Equal("DRAMA-CFG-002", ex.Code);
         Assert.Contains("speechVocal", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LoadOptions_OffersTheOtherMansHusbandReference_AndRejectsAPinAboveTheAllowance()
+    {
+        // D-525: the other man's fourth axis reaches the creation step and the per-axis pin validation. Compare is
+        // within his ladder and at the authored allowance, so pinning Compare is allowed; a pin above the authored
+        // allowance is a named rejection.
+        var standing = new SpeechProfile(2, 5, 1, 3, SpeechAdoration.Adore, SpeechHusbandReference.Compare);
+        var store = SeedStoreWithPresets();
+        store.AddCurrent(
+            CatalogKinds.CharacterDefinition,
+            "char.dean",
+            "Global",
+            Payload(new CharacterDefinition(
+                new CharacterIdentity(CharacterIdentitySource.ScenarioCharacter, null),
+                new CharacterPresets(
+                    new PresetOptions([new PresetOption("wife.devoted", 1m)]),
+                    new PresetOptions([new PresetOption("sexself.balanced", 1m)]),
+                    null),
+                null,
+                [],
+                [],
+                "voice",
+                null,
+                null,
+                null,
+                standing)));
+
+        var options = await DramaSessionCreation.LoadOptionsAsync(store, Scenario());
+        var dean = options.CastPresets.Single(character => character.AgentId == GenesisTestData.Dean);
+        Assert.NotNull(dean.SpeechAxes);
+        Assert.Equal(SpeechHusbandReference.Compare, dean.SpeechAxes!.HusbandReference);
+
+        var accepted = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal)
+        {
+            [GenesisTestData.Dean] = new SessionPresetOverride(
+                null, null, null, null, null, SpeechHusbandReference.Compare),
+        };
+        var settings = DramaSessionCreation.BuildSettings(
+            options,
+            tendencyInfluence: 0.5m,
+            crossingPropensityScale: 1m,
+            intensityFloor: 2,
+            intensityCeiling: 5,
+            intensityPin: null,
+            tendencies: options.Tendencies,
+            castControl: options.AgentControl,
+            personaAgentId: GenesisTestData.Ken,
+            arrangement: "none",
+            genesisMode: GenesisMode.Review,
+            autoPlay: false,
+            presetOverrides: accepted);
+        Assert.Equal(
+            SpeechHusbandReference.Compare,
+            settings.PresetOverrides![GenesisTestData.Dean].SpeechHusbandReference);
+
+        var lowerStanding = standing with { HusbandReference = SpeechHusbandReference.Mention };
+        store.AddCurrent(
+            CatalogKinds.CharacterDefinition,
+            "char.dean",
+            "Global",
+            Payload(new CharacterDefinition(
+                new CharacterIdentity(CharacterIdentitySource.ScenarioCharacter, null),
+                new CharacterPresets(
+                    new PresetOptions([new PresetOption("wife.devoted", 1m)]),
+                    new PresetOptions([new PresetOption("sexself.balanced", 1m)]),
+                    null),
+                null,
+                [],
+                [],
+                "voice",
+                null,
+                null,
+                null,
+                lowerStanding)));
+        var limited = await DramaSessionCreation.LoadOptionsAsync(store, Scenario());
+        var outside = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal)
+        {
+            [GenesisTestData.Dean] = new SessionPresetOverride(
+                null, null, null, null, null, SpeechHusbandReference.Compare),
+        };
+        var ex = Assert.Throws<DramaConfigurationException>(() => DramaSessionCreation.BuildSettings(
+            limited,
+            tendencyInfluence: 0.5m,
+            crossingPropensityScale: 1m,
+            intensityFloor: 2,
+            intensityCeiling: 5,
+            intensityPin: null,
+            tendencies: limited.Tendencies,
+            castControl: limited.AgentControl,
+            personaAgentId: GenesisTestData.Ken,
+            arrangement: "none",
+            genesisMode: GenesisMode.Review,
+            autoPlay: false,
+            presetOverrides: outside));
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("speechHusbandReference", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -636,6 +735,9 @@ public sealed class DramaSessionCreationTests
         Assert.Contains("OnPersonalityPresetChanged", source, StringComparison.Ordinal);
         Assert.Contains("OnSexualSelfPresetChanged", source, StringComparison.Ordinal);
         Assert.Contains("(Genesis draws)", source, StringComparison.Ordinal);
+        Assert.Contains("Husband reference", source, StringComparison.Ordinal);
+        Assert.Contains("_speechHusbandReference", source, StringComparison.Ordinal);
+        Assert.Contains("OnSpeechHusbandReferenceChanged", source, StringComparison.Ordinal);
         Assert.Contains("BuildPresetOverrides()", source, StringComparison.Ordinal);
     }
 

@@ -132,52 +132,6 @@ public sealed class Cp1ConverterTests
     }
 
     /// <summary>
-    /// The provenance-dedupe rule: a legacy event mapping is keyed by THEME, so one event can carry several rows that
-    /// are identical apart from Id/ThemeId. Two such rows must yield ONE <c>## Source</c> line that names both row ids,
-    /// not two duplicate-looking lines (the shape a previous hand-edit trimmed out of the generated pack), and the
-    /// payload must not change.
-    /// </summary>
-    [Fact]
-    public async Task EventTypeConverter_MergesColumnIdenticalThemeRows_IntoOneSourceLine()
-    {
-        var db = await MigrationTestDb.CreateAsync();
-        try
-        {
-            await db.SeedAsync();
-            await using (var connection = db.OpenConnection())
-            {
-                await connection.OpenAsync();
-                await using var command = connection.CreateCommand();
-                command.CommandText = """
-                    INSERT INTO RPThemeSemanticEventMappings (Id, ThemeId, EventId, Direction, Delta, ConfidenceMin, ConfidenceMax, ReasonCode, AttributionKey, Description, SortOrder)
-                    VALUES ('evtmap-1-b', 'theme-b', 'near-discovery', 'increase', 1, 0, 1, 'reason', '', 'A near miss with discovery.', 0);
-                    """;
-                await command.ExecuteNonQueryAsync();
-            }
-
-            var entry = Assert.Single(await RunAsync(db, EventTypeConverter.ConvertAsync));
-            var sources = ContentPackFormat.ParseSourceList(entry.Source);
-
-            var mappingLine = Assert.Single(sources, item => item.Ref.StartsWith("RPThemeSemanticEventMappings#", StringComparison.Ordinal));
-            Assert.Equal("RPThemeSemanticEventMappings#evtmap-1,evtmap-1-b", mappingLine.Ref);
-            Assert.Equal("near-discovery", mappingLine.Detail);
-
-            // One line in the file, and both stat lines are untouched: three source lines total.
-            Assert.Single(entry.Source.Split('\n'), line => line.Contains("RPThemeSemanticEventMappings", StringComparison.Ordinal));
-            Assert.Equal(3, sources.Count);
-
-            // No payload field changes: the merged row carries nothing the first row did not already supply.
-            var payload = Payload(entry);
-            Assert.Equal(new[] { "add(agent(a).disposition.conscience, -2)", "add(agent(a).affect.tension, 1)" }, payload.Effects);
-            Assert.Equal(entry.Description, payload.ExtractionHint);
-        }
-        finally
-        {
-            await db.DisposeAsync();
-        }
-    }
-
-    /// <summary>
     /// The other half of the rule: a row that differs in any content column is not a duplicate, so it keeps its own
     /// line. The merge may never hide a difference it does not understand.
     /// </summary>

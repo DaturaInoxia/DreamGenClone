@@ -206,6 +206,7 @@ public static class RoomGraph
                     vantage.Label,
                     zone.Id,
                     zone.Label,
+                    zone.Kind,
                     sightline.State,
                     sightline.Reveals);
             }
@@ -478,6 +479,7 @@ public sealed record RoomSightline(
     string VantageLabel,
     string ZoneId,
     string ZoneLabel,
+    string ZoneKind,
     string State,
     string Reveals);
 

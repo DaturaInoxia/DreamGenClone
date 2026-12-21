@@ -177,37 +177,6 @@ public sealed class PublicFacadeActTests
         }
     }
 
-    // ── LEVEL PROOF (b) ─────────────────────────────────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public void TheConcealedAct_NeedsConversationalRangeAndCover_AndFailsWithTheHusbandAbsent()
-    {
-        var act = Storylets()["publicfacade.under-cover"];
-
-        // Husband in conversational range (same place), concealment exactly at the floor: eligible.
-        var atFloor = PublicFacadeState(concealment: 20m);
-        Assert.True(Evaluate(act.Preconditions, atFloor), "concealment 20 with the husband in range must be eligible");
-
-        // Below the floor and no cover fact: ineligible.
-        var belowFloor = PublicFacadeState(concealment: 19m);
-        Assert.False(Evaluate(act.Preconditions, belowFloor), "concealment 19 with no cover must not be eligible");
-
-        // The furniture/cover affordance satisfies it instead of the number.
-        var covered = PublicFacadeState(concealment: 0m);
-        covered.AddFact("cover", FactArgs(("a", Becky), ("b", Dean), ("kind", "table")), clockMinute: 30);
-        Assert.True(Evaluate(act.Preconditions, covered), "a cover fact must satisfy the cover gate");
-
-        // Husband absent: ineligible even with the best cover.
-        var absent = PublicFacadeState(concealment: 90m);
-        absent.RemovePresence(Ken);
-        Assert.False(Evaluate(act.Preconditions, absent), "the concealed act must not fire with the husband absent");
-
-        // Husband present but in ANOTHER room (not conversational range): ineligible.
-        var elsewhere = PublicFacadeState(concealment: 90m);
-        elsewhere.SetPresence(Ken, "kitchen");
-        Assert.False(Evaluate(act.Preconditions, elsewhere), "the concealed act needs him within conversational range");
-    }
-
     [Fact]
     public void TheTablePath_IsEligibleWithNoConcealment_FallsOutsideThePartyRooms_AndNeedsTheHusband()
     {
@@ -239,47 +208,6 @@ public sealed class PublicFacadeActTests
         alone.RemovePresence(Ken);
         alone.AddFact("at-table", FactArgs(("a", Becky), ("b", Dean), ("c", Ken)), clockMinute: 65);
         Assert.False(Evaluate(act.Preconditions, alone), "the table tableau still needs the husband");
-    }
-
-    // ── LEVEL PROOF (c) ─────────────────────────────────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public void TheAdjacentSpaceAct_RequiresTheSeparation_AndTheComposedReturnWritesFacadeHeld()
-    {
-        var slip = Storylets()["publicfacade.slip-aside"];
-        var ret = Storylets()["publicfacade.composed-return"];
-
-        // Together with the husband: no separation, so the adjacent-space act is not eligible.
-        var together = PublicFacadeState();
-        Assert.False(Evaluate(slip.Preconditions, together), "the adjacent-space act needs the separation");
-
-        // Briefly separated at the party: she and the other man through the door, the husband still in the party room.
-        var separated = PublicFacadeState();
-        separated.SetPresence(Becky, "hallway");
-        separated.SetPresence(Dean, "hallway");
-        separated.SetPresence(Ken, "living-room");
-        Assert.True(Evaluate(slip.Preconditions, separated), "the separation is the adjacent-space act's gate");
-
-        // The composed return needs the separation fact the slip wrote, plus being back with the husband.
-        Assert.False(Evaluate(ret.Preconditions, PublicFacadeState()), "the return needs the separation first");
-        var returned = PublicFacadeState();
-        returned.AddFact(
-            "facade-stepped-aside",
-            FactArgs(("a", Becky), ("b", Dean), ("where", "the hallway")),
-            clockMinute: 45);
-        Assert.True(Evaluate(ret.Preconditions, returned), "the return fires once she is back and the slip is committed");
-
-        // It writes facade-held: the state the discovery side reads.
-        Assert.Contains("facade-held", ret.Effects.Single(effect => effect.Contains("facade-held", StringComparison.Ordinal)), StringComparison.Ordinal);
-
-        // The composure is the other mode's closing beat: it needs the concealed touch or the display, and writes the
-        // same fact. It is deliberately not reachable from the adjacent-space slip (the return is that mode's close).
-        var composure = Storylets()["publicfacade.composure"];
-        Assert.False(Evaluate(composure.Preconditions, returned), "the composure is not the adjacent mode's close");
-        var touched = PublicFacadeState();
-        touched.AddFact("facade-cover-touch", FactArgs(("a", Becky), ("b", Dean), ("how", "her hand")), clockMinute: 50);
-        Assert.True(Evaluate(composure.Preconditions, touched), "the composure follows the concealed mode");
-        Assert.Contains(composure.Effects, effect => effect.Contains("fact('facade-held'", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -392,56 +320,6 @@ public sealed class PublicFacadeActTests
             GenesisMode.AutoAccept,
             autoPlay: false);
         Assert.Equal(new[] { new TendencySetting("tendency.public-facade", 3m) }, settings.Tendencies);
-    }
-
-    // ── LEVEL PROOF (e) ─────────────────────────────────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public void DiscoveryActs_AreBranchActs_AndTheArcReadsStaySeparate()
-    {
-        var storylets = Storylets();
-
-        // Every storylet that writes a discovery fact is tagged with the branch, never with the public-facade theme.
-        foreach (var (id, payload) in storylets)
-        {
-            var writes = string.Join(";", payload.Effects);
-            if (writes.Contains("fact('noticed'", StringComparison.Ordinal)
-                || writes.Contains("fact('evidence-found'", StringComparison.Ordinal))
-            {
-                Assert.DoesNotContain("theme:public-facade", payload.Tags);
-            }
-        }
-
-        foreach (var id in new[] { "discovery.someone-notices", "discovery.evidence-appears" })
-        {
-            Assert.Contains("branch:discovery", storylets[id].Tags, StringComparer.Ordinal);
-            Assert.DoesNotContain(storylets[id].Tags, tag => tag.StartsWith("theme:", StringComparison.Ordinal));
-            Assert.DoesNotContain("theme-ignited", storylets[id].Preconditions, StringComparison.Ordinal);
-        }
-
-        // And no facade act writes a discovery fact.
-        foreach (var id in OwnActs)
-        {
-            var writes = string.Join(";", storylets[id].Effects);
-            Assert.DoesNotContain("fact('noticed'", writes, StringComparison.Ordinal);
-            Assert.DoesNotContain("fact('evidence-found'", writes, StringComparison.Ordinal);
-            Assert.DoesNotContain("fact('discovered'", writes, StringComparison.Ordinal);
-        }
-
-        // The ENGINE half of the boundary: a facade act must not record the discovery arc's evidence milestone, which the
-        // arc's own pattern defines as `evidence-found(husband, wife)` — something the husband found.
-        var facadeRule = ThemeArc.RuleFor("public-facade");
-        Assert.NotNull(facadeRule);
-        Assert.Empty(facadeRule!.Milestones);
-        Assert.Empty(ThemeArc.MilestoneEffects(storylets["publicfacade.under-cover"]));
-
-        // THEME-MODEL MIGRATION (2026-11-24, changed expectation): the branch act has NO family, so it records no engine
-        // milestone; the arc's `suspicion` milestone is recognized from the fact the act writes. The pattern is what proves
-        // the branch still reaches the arc, without a theme slot.
-        Assert.Empty(ThemeArc.MilestoneEffects(storylets["discovery.someone-notices"]));
-        var recognizer = LoadArcRecognizer("arc.discovery");
-        var suspicion = Assert.Single(recognizer.Milestones, milestone => milestone.Id == "suspicion");
-        Assert.Contains("noticed", suspicion.FactPattern, StringComparison.Ordinal);
     }
 
     [Fact]

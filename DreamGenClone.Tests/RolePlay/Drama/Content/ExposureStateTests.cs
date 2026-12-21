@@ -576,7 +576,8 @@ public sealed class ExposureStateTests
             locations,
             Scene: scene,
             Setup: setup ?? DramaFixtures.ExposureSetup(),
-            ExposureRisk: risk ?? DramaFixtures.ExposureRisk()));
+            ExposureRisk: risk ?? DramaFixtures.ExposureRisk(),
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
 
     /// <summary>

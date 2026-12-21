@@ -109,6 +109,11 @@ public sealed record HeadlessRunConfig(
     IReadOnlyList<LocationDefinition> Locations,
     decimal TendencyInfluenceCap,
     /// <summary>
+    /// D-513: the engine's per-band advance-response policy. The headless run uses the same table as the live
+    /// selection path; a missing block fails <c>DRAMA-CFG-002</c> rather than selecting on a different rule.
+    /// </summary>
+    AdvanceResponseSettings AdvanceResponsePolicy,
+    /// <summary>
     /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the scenario's activity schedule, or null for a scenario that
     /// declares none. The run then reads the same live arenas the real orchestrator reads — the bias, the per-step
     /// journal and the commit's room pass are all the same code — so a headless night is not a different schedule.
@@ -382,6 +387,7 @@ public static class HeadlessSimulator
                 ThemeIgnition.Read(state.Facts, stepIndex, []) with { Counters = themeCounters },
                 threadState,
                 liveArenas,
+                AdvanceResponsePolicy: config.AdvanceResponsePolicy,
                 WatcherTrailPending: WatcherTrailCue.Pending(state.Facts, agents, stepIndex)));
 
             if (selection.Result is null)

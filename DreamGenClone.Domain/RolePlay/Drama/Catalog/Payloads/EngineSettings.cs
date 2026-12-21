@@ -87,13 +87,108 @@ public sealed record EngineSettings(
     /// arousal thresholds and the climb steps ARE the within-encounter progression, so the pack states them and no C#
     /// literal stands in for one.
     /// </summary>
-    SpeechSettings? Speech = null);
+    SpeechSettings? Speech = null,
+    /// <summary>
+    /// D-513: the target-response verdict policy. Required for every advance response: one authored row per act band,
+    /// read against the raw, UNCAPPED willingness. A non-act offer reads band 1's row. There is no code default or
+    /// calculated fallback: a band with no row fails <c>DRAMA-CFG-002</c> by name.
+    /// </summary>
+    AdvanceResponseSettings? AdvanceResponse = null);
+
+/// <summary>
+/// D-513: the authored per-band advance-response table. Each row names one act band's accept/compromise/defer floors on
+/// the raw willingness scale. A non-act advance uses <c>band: 1</c>. The validator and the runtime both require unique,
+/// contiguous bands starting at 1, ordered floors in each row, and monotonic floors across bands. No stage, counter or
+/// turn count is read; a missing row is a configuration failure, never a substitute threshold.
+/// </summary>
+public sealed record AdvanceResponseSettings(IReadOnlyList<AdvanceResponseBand> Bands)
+{
+    /// <summary>
+    /// The one row for <paramref name="band"/>. D-513: a missing/duplicate row or a non-positive band is an explicit
+    /// configuration failure -- never silently use the band-1 row or a generated floor.
+    /// </summary>
+    public AdvanceResponseBand ForBand(int band)
+    {
+        if (band < 1)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"EngineSettings.advanceResponse: band {band} is below band 1.");
+        }
+
+        if (Bands is null || Bands.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.advanceResponse.bands is required and must contain rows for every act band.");
+        }
+
+        AdvanceResponseBand? found = null;
+        var previous = 0;
+        var previousAccept = -1m;
+        var previousCompromise = -1m;
+        var previousDefer = -1m;
+        foreach (var row in Bands)
+        {
+            if (row.Band != previous + 1)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"EngineSettings.advanceResponse.bands: expected contiguous band {previous + 1}, "
+                    + $"found band {row.Band}. A missing band is not a default.");
+            }
+
+            if (row.DeferFloor < 0m
+                || row.CompromiseFloor <= row.DeferFloor
+                || row.AcceptFloor <= row.CompromiseFloor)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"EngineSettings.advanceResponse.bands[{row.Band}]: must satisfy 0 <= deferFloor "
+                    + "< compromiseFloor < acceptFloor.");
+            }
+
+            if (row.AcceptFloor < previousAccept
+                || row.CompromiseFloor < previousCompromise
+                || row.DeferFloor < previousDefer)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"EngineSettings.advanceResponse.bands[{row.Band}]: a higher band must not lower a floor "
+                    + "below the previous band.");
+            }
+
+            if (row.Band == band)
+            {
+                found = row;
+            }
+
+            previousAccept = row.AcceptFloor;
+            previousCompromise = row.CompromiseFloor;
+            previousDefer = row.DeferFloor;
+            previous = row.Band;
+        }
+
+        return found ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"EngineSettings.advanceResponse.bands has no row for band {band}; the response policy has no "
+            + "calculated fallback.");
+    }
+}
+
+/// <summary>
+/// D-513: one act band's persisted response floors on the raw willingness scale. Floors are monotonic non-decreasing
+/// across increasing bands, so a higher band may demand more but never less. The band is the act's authored rung band
+/// (1 for a non-act advance); no stage or turn counter is involved.
+/// </summary>
+public sealed record AdvanceResponseBand(int Band, decimal AcceptFloor, decimal CompromiseFloor, decimal DeferFloor);
 
 /// <summary>
 /// D-437: how a character's dialogue bands move inside an encounter. The baseline is the journaled per-actor draw; the
 /// per-beat band adds the authored climb by arousal, the register's pull and the finish's climb, clamped to the
-/// character's profile. The husband-reference allowance activates from <see cref="HusbandArousalFloor"/> arousal
-/// upward. No stage, counter or beat number is an input (I-18): committed state only.
+/// character's profile. The role-relative adoration allowance (D-512) activates from
+/// <see cref="AdorationArousalFloor"/> arousal upward. No stage, counter or beat number is an input (I-18): committed
+/// state only.
 /// </summary>
 public sealed record SpeechSettings(
     /// <summary>At or below this arousal a beat climbs nothing; the baseline speaks.</summary>
@@ -108,8 +203,8 @@ public sealed record SpeechSettings(
     int HesitantPull,
     /// <summary>Extra climb on a finish beat, so the finish may reach the top of the range.</summary>
     int FinishClimb,
-    /// <summary>The arousal from which the husband-reference allowance may activate (0-100).</summary>
-    decimal HusbandArousalFloor);
+    /// <summary>The arousal from which the role-relative adoration allowance may activate (0-100).</summary>
+    decimal AdorationArousalFloor);
 
 /// <summary>
 /// D-161 §6 B6: how an open commitment becomes due and how many may reach one beat. Every field is authored data (I-02);

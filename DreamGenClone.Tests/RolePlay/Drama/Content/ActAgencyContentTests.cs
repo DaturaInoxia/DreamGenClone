@@ -42,7 +42,8 @@ public sealed class ActAgencyContentTests
         Assert.Equal("other", payload.Initiator.Role);
         Assert.Contains("ladder", payload.Tags, StringComparer.Ordinal);
         Assert.Equal("1f", ActRungs.CodeOf(payload));
-        Assert.Contains("Hands on each other", payload.Contract.MustInclude[0], StringComparison.Ordinal);
+        Assert.Contains("His hands on her", payload.Contract.MustInclude[0], StringComparison.Ordinal);
+        Assert.Contains("her hand does not take him in hand", payload.Contract.MustInclude[0], StringComparison.Ordinal);
         Assert.Equal(AdvanceResponse.Act, AdvanceResponse.KindOf(payload));
         Assert.Equal(1, AdvanceResponse.BandOf(payload));
     }

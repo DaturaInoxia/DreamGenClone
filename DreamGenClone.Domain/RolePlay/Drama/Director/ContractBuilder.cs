@@ -249,7 +249,14 @@ public sealed record ContractRequest(
     /// D-446: the engine-side response to an advance beat. Its clauses are added to the initiator's and target's
     /// positions so the writer renders the answer (accept/refuse/compromise/defer) on the page. Null everywhere else.
     /// </summary>
-    AdvanceResponseDecision? AdvanceResponse = null);
+    AdvanceResponseDecision? AdvanceResponse = null,
+    /// <summary>
+    /// D-505 (session cfaf5d9f step 5): the previous committed page's staging position key. When an act is already open
+    /// and that staging equals the staging this beat selects, the pair are already in it: the contract continues in the
+    /// staging instead of asking for the move that reaches it (the move clause otherwise fights the Continue: clause
+    /// and the writer replays the previous page).
+    /// </summary>
+    string? PreviousStagingPosition = null);
 
 /// <summary>The positions of one step, ordered by the storylet's role order.</summary>
 public sealed record ContractSet(
@@ -295,6 +302,14 @@ public static class ContractBuilder
         var storylet = request.Storylet.Payload;
         var roles = new List<StoryletRole>(storylet.Roles);
         roles.Sort(CompareRoles);
+
+        // D-506 (2026-12-19, session cfaf5d9f step 9:2): an OPEN ACT is one consistent stop instruction, not the
+        // authored base stop ("the act is on the page and finished") beside a mechanics stopHint that says "not
+        // finished" and a clause that says "still in progress". The selected act happens on the page, continues while
+        // it is in progress, stops before his orgasm/finish, and never repeats or advances. Finish beats keep their own
+        // stop semantics.
+        var openActBeat = request.Finish is null && IsActBeat(request.Storylet);
+        var stopCondition = openActBeat ? OpenActStopClause : storylet.Contract.StopCondition;
 
         // GROUP SCENES (2026-11-23, THEME-MODEL Â§2 "Group is not a theme â€” it is a scene shape"). A three-principal beat
         // declares its participants (in the room, wife first). The three clause groups are computed ONCE per beat and
@@ -554,6 +569,25 @@ public static class ContractBuilder
                 {
                     AddDistinct(mustInclude, $"The finish: she comes {HerLandingPhrase(where)}.");
                 }
+                else if (string.Equals(where, "On Hand", StringComparison.Ordinal))
+                {
+                    // D-504/D-510 (operator, session 72718500 step 11; session cfaf5d9f step 10): the hand finish is the
+                    // handjob's release, not a landing spot and not a target. She keeps using her hand and he lets go in
+                    // her grip; she may ask him to let go or talk dirty, but she never names her hand as where he should
+                    // finish or asks where to put it. The cum in her hand is only the consequence.
+                    var handFinish = HandFinishClauseLead
+                        + " - the handjob is what finishes him; there is no landing to ask for: her hand is already on "
+                        + "him, she keeps stroking, and he lets go in her grip. She may ask him to let go or not hold back, "
+                        + "and she may talk dirty, but she never names her hand as where he should finish or asks where it "
+                        + "goes; the cum ends up in her hand as a consequence of her strokes, not an aim.";
+                    AddDistinct(
+                        mustInclude,
+                        finish.Overridden
+                            ? handFinish + " He does not ask - he takes it, all of it, and she yields; the page does not "
+                              + "pretend she wanted it."
+                            : handFinish);
+                    AddDistinct(mustNot, HandFinishTargetMustNot);
+                }
                 else
                 {
                     AddDistinct(
@@ -569,8 +603,10 @@ public static class ContractBuilder
                 {
                     AddDistinct(
                         mustInclude,
-                        "Who asks for it: SHE does. She is the one who wants this finish and she says so â€” she asks him for "
-                        + "it, and he gives it to her. The page must not read as if he took it.");
+                        string.Equals(where, "On Hand", StringComparison.Ordinal)
+                            ? "Who asks for it: SHE does. She wants this finish and says so - she asks him to let go or not hold back, and he gives it to her. She does not ask where he will finish or name her hand as a target; the page must not read as if he took it."
+                            : "Who asks for it: SHE does. She is the one who wants this finish and she says so â€” she asks him for "
+                              + "it, and he gives it to her. The page must not read as if he took it.");
                 }
 
                 // D-220 (2026-12-07): the man's control and her register are what distinguish one landing from another, not
@@ -579,7 +615,11 @@ public static class ContractBuilder
                 // took it at. Without this the page only knew willing-vs-overridden.
                 if (request.FinishControlDetail is { Length: > 0 } controlDetail)
                 {
-                    AddDistinct(mustInclude, $"His control at the finish ({finish.Control}): {controlDetail}");
+                    AddDistinct(
+                        mustInclude,
+                        string.Equals(where, "On Hand", StringComparison.Ordinal)
+                            ? HandFinishControlClause(finish.Control)
+                            : $"His control at the finish ({finish.Control}): {controlDetail}");
                 }
 
                 if (request.FinishReceptivityDetail is { Length: > 0 } receptivityDetail)
@@ -609,7 +649,7 @@ public static class ContractBuilder
 
                 AddDistinct(
                     mustNot,
-                    "a different landing than the one the ending names, or her reaction contradicting the register given");
+                    "a different outcome than the one the ending names, or her reaction contradicting the register given");
 
                 // D-413 (session beb2e274 step 11): an inside finish is still the open act. The writer had no position to
                 // continue, so it silently reset from the legs-up act to the lap position the finish writer defaulted to.
@@ -894,7 +934,8 @@ public static class ContractBuilder
                     storylet,
                     storylet.Mechanics,
                     WardrobeOf(request, DramaRoles.Wife),
-                    WardrobeOf(request, DramaRoles.Other) ?? WardrobeOf(request, DramaRoles.Husband));
+                    WardrobeOf(request, DramaRoles.Other) ?? WardrobeOf(request, DramaRoles.Husband),
+                    includeStopLine: !openActBeat);
                 if (!mustInclude.Contains(physical, StringComparer.Ordinal))
                 {
                     mustInclude.Insert(0, physical);
@@ -918,7 +959,12 @@ public static class ContractBuilder
                         request.Storylet.Id) is { } staging)
                 {
                     beatStaging ??= staging;
-                    foreach (var clause in ActStaging.Clauses(staging))
+                    // D-505 (session cfaf5d9f step 5): an open act already in this staging continues in it. The move
+                    // clause would otherwise contradict the Continue: clause and make the writer replay the previous page.
+                    var continuesInStaging = request.ActInProgress is not null
+                        && request.PreviousStagingPosition is { Length: > 0 } previousStaging
+                        && string.Equals(previousStaging, staging.Position, StringComparison.Ordinal);
+                    foreach (var clause in ActStaging.Clauses(staging, continuesInStaging))
                     {
                         AddDistinct(mustInclude, clause);
                     }
@@ -1170,6 +1216,15 @@ public static class ContractBuilder
             // D-344 (2026-12-13, operator: "WHY WOULD there be a slip away and NOT NAME where it goes - it makes no sense"):
             // content names WHERE the beat goes with the {place} placeholder, and the engine fills the resolved label. A
             // clause that asks for the place on a beat with no label is a configuration error, never a silent omission.
+            if (openActBeat)
+            {
+                // D-506: the authored one-act sentence is a second stop instruction ("stop at its completion"). The
+                // unified open-act stop clause is now the one stop instruction; the content is left untouched (the
+                // converter/content source is outside D-506's approved scope). Remove it BEFORE ResolvePlace, which
+                // returns a new list when a {place} placeholder is present.
+                mustInclude.RemoveAll(IsLegacyActStopClause);
+            }
+
             var resolvedMustInclude = ResolvePlace(mustInclude, request);
             var resolvedMustNot = ResolvePlace(mustNot, request);
 
@@ -1247,11 +1302,12 @@ public static class ContractBuilder
 
             var isReturnPrivate = privateDirectives.Count > 0 && IsReturnBeat(request.Storylet);
             var isReturnHusband = isReturnPrivate && IsHusbandPosition(request, agentId);
+
             var contract = new BeatContract(
                 agentId,
                 resolvedMustInclude,
                 resolvedMustNot,
-                storylet.Contract.StopCondition,
+                stopCondition,
                 request.TempoId,
                 request.Rung,
                 request.Tempo.WordTarget,
@@ -1302,7 +1358,7 @@ public static class ContractBuilder
                 displayWitness.HusbandAgentId,
                 witnessMustInclude,
                 witnessMustNot,
-                storylet.Contract.StopCondition,
+                stopCondition,
                 request.TempoId,
                 request.Rung,
                 request.Tempo.WordTarget,
@@ -2128,6 +2184,51 @@ public static class ContractBuilder
     private static bool IsActBeat(StoryletEntry entry)
         => entry.Payload.Tags.Contains("ladder", StringComparer.Ordinal);
 
+    /// <summary>
+    /// D-506: the authored one-act sentences that carried their own stop wording. The live pack's clause starts
+    /// "This beat covers this act only:"; the migration converter's older base says "The beat ends on this act...". Both
+    /// are removed from an open-act beat's built contract and replaced by <see cref="OpenActStopClause"/>; the content
+    /// itself is not edited here (the converter/content is outside D-506's approved scope).
+    /// </summary>
+    private static bool IsLegacyActStopClause(string clause)
+    {
+        var trimmed = clause.Trim();
+        return trimmed.StartsWith("This beat covers this act only:", StringComparison.Ordinal)
+            || string.Equals(
+                trimmed,
+                "The beat ends on this act, not on the next one: one act per beat.",
+                StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-510 (operator, 2026-12-20, session cfaf5d9f step 10): the hand finish is the handjob's release, not a landing or
+    /// a target to ask for. The finish clause leads with this phrase so the verifier can recognise the hand finish from
+    /// the contract (the plan records no finish-choice key).
+    /// </summary>
+    public const string HandFinishClauseLead = "The finish: she keeps using her hand and brings him off";
+
+    /// <summary>The must-not that keeps her hand out of the landing menu; a consequence on her hand is allowed.</summary>
+    public const string HandFinishTargetMustNot =
+        "her hand treated as a target or a landing, or a line asking him to finish on or in her hand - the handjob is "
+        + "what brings him off, and the cum ending up in her hand is only the consequence.";
+
+    /// <summary>
+    /// D-510: the generic finish-control examples are written for a landing ("Tell me where you want it"). A hand finish
+    /// has no landing to name; the control level still shapes how he speaks, but never asks where.
+    /// </summary>
+    private static string HandFinishControlClause(string control) => control switch
+    {
+        "Asks" => "His control at the finish (Asks): he checks with her before he lets go - whether she wants it, not "
+            + "where it goes; her hand is already on him and the handjob brings him off in her grip.",
+        "Leads" => "His control at the finish (Leads): he sets the pace with her - faster, slower, not stopping - and "
+            + "she keeps her hand on him; the handjob brings him off, with no position or target to name.",
+        "Commands" => "His control at the finish (Commands): he tells her not to stop and how to stroke him, and she "
+            + "obeys; her hand is already on him and the handjob brings him off, with no position or target to name.",
+        _ => throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"The finish-control value '{control}' has no authored hand-finish clause (expected Asks, Leads or Commands)."),
+    };
+
     /// <summary>The natural-language landing for a finish place key (the move catalog's own keys).</summary>
     private static string LandingPhrase(string where) => where switch
     {
@@ -2143,7 +2244,9 @@ public static class ContractBuilder
         "In Ass" => "deep inside her arse",
         "On Face" => "across her face",
         // D-465: the manual hand/ground landings.
-        "On Hand" => "on her hand",
+        // D-504: On Hand is the handjob's release, not a landing; the hand-finish clause is added before this map is
+        // reached, and the fallback avoids the old landing phrasing if a future caller reads it.
+        "On Hand" => "in her hand",
         "On Ground" => "on the ground",
         _ => where,
     };
@@ -2228,7 +2331,8 @@ public static class ContractBuilder
         Storylet storylet,
         StoryletMechanics? mechanics,
         CharacterWardrobe? her = null,
-        CharacterWardrobe? him = null)
+        CharacterWardrobe? him = null,
+        bool includeStopLine = true)
     {
         var parts = new List<string>();
         // D-179/D-379 S3: every authored mechanics field may name a garment ("her skirt up", "her top pushed up", "his
@@ -2275,7 +2379,9 @@ public static class ContractBuilder
         var stopLine = !string.IsNullOrWhiteSpace(mechanics?.StopHint)
             ? GarmentClauses.Neutralise(mechanics!.StopHint, her, him)
             : FinishStopLine(storylet) ?? storylet.Contract.StopCondition;
-        if (!string.IsNullOrWhiteSpace(stopLine))
+        // D-506: an open-act beat's ONE stop instruction is the contract's unified StopCondition; the authored
+        // mechanics StopHint (which can say "not finished") is not printed as a second, competing Stop at line.
+        if (includeStopLine && !string.IsNullOrWhiteSpace(stopLine))
         {
             clause.Append(" Stop at: ").Append(stopLine.Trim().TrimEnd('.').Trim()).Append('.');
         }
@@ -3339,6 +3445,17 @@ public static class ContractBuilder
         "This beat stages this act and no other: do not start a second act in it. The encounter is NOT over â€” this beat does "
         + "not end it, and it does not include his orgasm. The act continues past this beat; his finish is a separate beat.";
 
+    /// <summary>
+    /// D-506 (2026-12-19, session cfaf5d9f step 9:2): THE one open-act stop instruction used by the scene and every
+    /// position. It replaces the authored base stop ("the act is on the page and finished") and the mechanics StopHint as
+    /// a single clause: the act happens on the page, continues while in progress, stops before his orgasm/finish, and
+    /// never repeats the act or advances to another one. It deliberately does not say "finished", which read as the act
+    /// or the encounter being resolved while the same contract said "still in progress". Finish beats never receive it.
+    /// </summary>
+    public const string OpenActStopClause =
+        "the act is on the page and continues while it is in progress; stop the beat before his orgasm or finish, and "
+        + "do not repeat the act or advance to another act";
+
     /// <summary>The phrases the deterministic verifier matches when a non-ending beat stages his orgasm (2026-11-30).</summary>
     public static readonly IReadOnlyList<string> FinishingPhrases =
     [
@@ -3404,7 +3521,8 @@ public static class ContractBuilder
     public const string FinishWithdrawalClause =
         "This is the encounter's finish: the open act above is the act the finish belongs to. Where the ending's landing "
         + "is not inside (a Facial), he withdraws to it by the same hand the mechanics name - that withdrawal is the "
-        + "finish's staging, not a new act, and it does not reset the encounter to before or after the open act.";
+        + "finish's staging, not a new act, and it does not reset the encounter to before or after the open act. A finish "
+        + "in her hand is not a withdrawal: her hand is already on him and the handjob is what brings him off.";
 
     public static string OpenActFinishClause(OpenAct open)
         => OpenActAroundClause(open) + " " + FinishWithdrawalClause;

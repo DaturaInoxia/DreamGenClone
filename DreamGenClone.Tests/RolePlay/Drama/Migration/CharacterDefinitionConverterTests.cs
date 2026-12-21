@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -155,12 +155,12 @@ public sealed class CharacterDefinitionConverterTests
             Assert.Equal(0, becky.SpeechProfile!.VocalMin);
             Assert.Equal(3, becky.SpeechProfile.VocalMax);
             Assert.Equal(2, becky.SpeechProfile.ExplicitMax);
-            Assert.Equal(SpeechHusbandReference.Mention, becky.SpeechProfile.Husband);
+            Assert.Equal(SpeechAdoration.Praise, becky.SpeechProfile.Adoration);
 
             Assert.NotNull(dean.SpeechProfile);
             Assert.Equal(5, dean.SpeechProfile!.VocalMax);
             Assert.Equal(3, dean.SpeechProfile.ExplicitMax);
-            Assert.Equal(SpeechHusbandReference.Compare, dean.SpeechProfile.Husband);
+            Assert.Equal(SpeechAdoration.Adore, dean.SpeechProfile.Adoration);
         }
         finally
         {

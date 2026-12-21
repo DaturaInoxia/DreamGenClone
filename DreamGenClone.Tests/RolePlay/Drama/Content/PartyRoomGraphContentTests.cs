@@ -93,6 +93,21 @@ public sealed class PartyRoomGraphContentTests
     }
 
     /// <summary>
+    /// D-521: the living-room couch back is the cover the facade sightline reads; the reading must carry the authored
+    /// cover kind so the opening facade act can record it as state (not a lost boolean).
+    /// </summary>
+    [Fact]
+    public void TheLivingRoomCouchBack_CarriesItsSofaCoverKind()
+    {
+        var living = Assert.Single(Probes(), place => place.Id == "living-room");
+        var reading = RoomGraph.ReadFacadeForAudience(living, ["husband", "guests"], "warm-up");
+
+        Assert.NotNull(reading);
+        Assert.Equal("living-room.couch-back-hearth", reading!.ZoneId);
+        Assert.Equal("sofa", reading.ZoneKind);
+    }
+
+    /// <summary>
     /// D-239: exactly the three public party rooms offer a facade spot — a cover zone whose sightline from a vantage the
     /// husband occupies is partial/blocked for a contact act. The hallway is deliberately none; every private room is
     /// none. This is the data answer the engine's <c>ReadFacade</c> uses.

@@ -353,7 +353,7 @@ public sealed class PresenceBeliefTests
         // It says "your belief, not the truth" and never states the actual room.
         Assert.Contains("Where you believe everyone else is (your belief, not the truth):", prompt.Text, StringComparison.Ordinal);
         Assert.Contains(
-            "You believe ken is at Kitchen; you have not seen them for 4 beats (confidence 40%).",
+            "You believe ken is at Kitchen; you have not seen them for 4 beats.",
             prompt.Text,
             StringComparison.Ordinal);
 
@@ -880,7 +880,7 @@ public sealed class PresenceBeliefTests
             [],
             new IntentionsSnapshot([]),
             LivingRoom,
-            new HistoryWindow(10, 6),
+            new HistoryWindow(10, 6, new MemoryWindow(1, 4, 2, 400)),
             new SortedDictionary<string, string>(StringComparer.Ordinal),
             [],
             DramaFixtures.Setup(),
@@ -898,12 +898,13 @@ public sealed class PresenceBeliefTests
                 0.5m,
                 0.1m,
                 2,
-                new SectionBudgets(8000, 8000, 8000, 12000, 8000, 8000, 8000, 8000, 8000, 8000, 2000),
+                new SectionBudgets(8000, 8000, 8000, 12000, 8000, 8000, 8000, 8000, 8000, 8000, 4000),
                 new ChannelFormat("public", "covert", "private"),
                 [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
                 new AutoPlay(10),
                 new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review),
-                ExposureRisk: DramaFixtures.ExposureRisk()),
+                ExposureRisk: DramaFixtures.ExposureRisk(),
+                AdvanceResponse: DramaFixtures.AdvanceResponsePolicy()),
             new WritingStyle(["plain"], "third limited", "past", ["purple"]),
             new IntensityRung(
                 3,
@@ -915,5 +916,7 @@ public sealed class PresenceBeliefTests
             "her voice",
             false,
             DramaFixtures.Timeframe(),
-            300);
+            300,
+            ActorMemory.Empty(view.AgentId),
+            DimensionBands: DramaFixtures.DimensionBands());
 }

@@ -1,8 +1,11 @@
 # The Drama Engine — the intent (the north star)
 
-**Status: canonical, operator-ruled 2026-12-05.** This is the one statement of what the engine is for. Every design,
-every fix, every prompt, every agent call is measured against it. Where the code, a design doc or a night disagrees with
-this page, **the page is right and the code/docs are wrong.** It is added to every agent's context on every call.
+**Status: canonical, operator-ruled 2026-12-05; D-497 (2026-12-19) clarified the audience.** This is the one statement of
+what the engine is for. Every design, every fix, every prompt, every agent call is measured against it. Where the code, a
+design doc or a night disagrees with this page, **the page is right and the code/docs are wrong.** It is the north star
+for the engine and the agents that design it; the prose writer templates do **not** carry it as a prompt block (D-497)
+— the writer gets the contract, the scene context, the state and the style. The engine's rationale is for the agents
+that build and run the engine, not a substitute for writer instructions.
 
 ---
 
@@ -52,6 +55,21 @@ the band is partly, not hidden. The concealed watcher's cover names the residue 
 it is his cum on her cheek, lip, under-eye and chin, gathered by her fingers and tongue, tasted and swallowed — not the
 facial feed's cock, and not "it"/"the wet"/"the mess".
 
+## - The display is a **seduction, not an encounter act**. It never enters the encounter exposure policy or route, and it
+  never authorizes contact. `display-answered: taken` is the other man's answer to her display and **nothing more**: it
+  leaves him owing his own non-contact overture (`om.flirt`, `om.leading-question`, or `om.proposition`), recorded by
+  `advance-started`. A plan, a yes, and the act's own earlier acceptance are not blanket consent.
+- `advance-started` records **his initiative only**. The act that follows must still receive its own target-state
+  accept (`advance-answered`, band-adjusted) before it renders. `PhysicalContact` is the one contact classifier: the
+  ladder tag or any top-level/check-outcome `intimacy-step`, so `om.touch` cannot bypass the gate through its outcome.
+- Selection has exactly one scheduler: phase/opening/contact eligibility first, then the one-reaction round, then
+  `TurnScheduler` utility. **D-294 `ServingAct` is removed.** A ladder/finish act does not outrank a display or
+  approach by category; contact legality comes from the opening gate, not an act-priority override. A display answer is
+  never an accepted advance: `AcceptedAdvanceGate.HasAccepted` has no display path and `AdvanceResponse.LatestVerdict`
+  excludes `kind: display` by default.
+- `om.touch` is a later physical-contact beat gated by `advance-started`; it does not own `display-answered`. The
+  display-response exchange owns that fact.
+
 ## The writer gets wants, not the selector's table
 
 The storylet-level `AgentIntention` list (storylet id + agenda tag + strength) is the selector's internal scoring input.
@@ -71,9 +89,12 @@ raises her desire and lowers her resistance; more becomes possible.** Oral follo
   the state/place/consent gates are the mechanism that opens them;
 - a low-drive wife gives the handjob **unenthusiastically** — the register carries the reluctance, never a refusal;
 - **the state must be able to move**: a cold wife can be warmed across the night to a participating encounter;
-- the same act can repeat, vary or escalate (her hand on him, his stronger touch); the agent continues the open act
-  when it can. The rung codes that remain are act identity/history for finish/staging/visibility until their removal;
-  they do not order the choice.
+- the same act can repeat, vary or escalate (her hand on him, his stronger touch); the agent may continue the open act,
+  but **D-518 (2026-12-20, session `9dedd982`) removes any direct utility preference for the exact open act code or
+  its register**. There is no forced every-third-beat rung either: `ApplyBudgetAllocation` only records the authored
+  budget and promotes an already-eligible finish. The actor's state/place/consent gates and the manager's pick choose
+  from the whole legal menu. The rung codes that remain are act identity/history for finish/staging/visibility until
+  their removal; they do not order the choice.
 
 ## The manager decides; the pick is the law
 
@@ -92,7 +113,10 @@ space" or "no acts qualify". It routes.
 
 The acts available are a function of the pair's intimacy history, the arousal, the privacy, the place, the affect, the
 permissions. An encounter may stop at any act; the next starts from the pair's history. **There is no mandatory ladder
-order; the act ladder as a choice model was removed (D-462).**
+order; the act ladder as a choice model was removed (D-462), and D-518 removed the hidden exact-act/register and
+every-third-beat preferences that kept rebuilding one.** The budget still ends the encounter on the man's finish:
+on the last allowed act beat, a legal finishable act is required when one exists; once `FinishPending` is true the
+terminal `finish-him` is reserved (`finish:reserved-for-the-encounter`), then resolve/return/post-encounter continue.
 
 ## The encounter is the goal
 
@@ -129,3 +153,27 @@ verifier, boundary or relocation check — and a failed or timed-out summary doe
 The operator's intent: after an encounter the evening continues. The wife returns and composes, the regular life and the scenario's world/timetable beats play (Dean absent for a while), she realises she got away with it, and the initiator/accept/reject cycle resumes toward the next approach/encounter. The realization is an EXIT, not another aftermath loop; the next stage is chosen by the derived state/intents and the scenario's world, never forced to a card table/game room.
 
 Implement this pass (D-466; D-478/D-482 scope corrections): other man explicitly away for the return/compose and the world/regular-life beats (D-478), temporary, returns after the realization; **each finished encounter gets its own post-encounter window (D-482)** — the next return opens the next compose -> world -> realization, and the earlier got-away is not a permanent exit; realization generic/stat-dependent (the four example thoughts are examples, not hard-coded branches; the model writes the thought from stats/state); stance + minimal derived next intents for wife, husband, other man and guests/world (schema/open questions still for operator discussion); generic world/ambient events only, no Party-specific engine. Wife-reawakening is an end-game state OUT of this pass: do not arm/re-arm/lower; the 1.23 arousal shortfall at 707bef99 step 19 is an observation only. The first-slice difference uses existing non-mode stats, PostCrossing, exhibitionism/stag, display/flash and direct/invitation content. Compose and regular-life are preserved. Full situation/configuration model (wife-knows/pretends, threesome/cuckold, open-watch) later.
+
+### D-513 (2026-12-20) - raw willingness and authored per-band response floors
+
+The target's response is a current-state refusal route, not a post-selection annotation. The `0..1` willingness cap is
+gone: a strongly willing target keeps her raw score, and the act's response floor comes from the authored
+`EngineSettings.advanceResponse.bands` row for its band (band 1 for a non-act offer). There is no linear code shift,
+no default row, and no substitute threshold; a missing/invalid band fails `DRAMA-CFG-002`. Selection must pass the
+act's own target response before it can render; a non-accept beat is not picked and then explained away. A
+`display-answered: taken` still means the other man owes his own overture under D-508 and is not consent to contact.
+A verified landed act cannot have its scene closed by the same plan's contradictory engine refusal; a genuine
+refusal, an unverified act, a withheld-outcome rung, and a prose-extracted rung retain the old close/refusal behavior.
+Pack `drama-core@1.9.173`; targeted **252/253** with one existing skip. `[code; content; test]`
+
+### D-516 (2026-12-20) - the display's answer and the man's overture are different beats
+
+A taken display is the other man's answer to her offer, not the pair's accepted advance. Until he makes his own
+non-contact overture, the system must not let an old formal accept or a pre-existing relationship close the account:
+the slip is not owed, the watch must not shut him out of answering, and an act must not be preferred over that answer.
+`AcceptedAdvanceGate.HasAccepted` is the one shared predicate and reads the live display debt; the route reservation
+and the manager's `MayPreferAct` use it. Only the storylet that writes the clearing `advance-started` is protected
+under a live watch, and only while the debt exists. The rule is the D-508 gate, not a new path: `taken` -> overture
+-> his own answer -> contact, with the husband's watch concurrent rather than a replacement for either beat.
+Targeted **269/269** plus pack 960 validates the scheduling/fixture work; a new operator session is the acceptance.
+`[code; test; journal: 9d5555aa]`

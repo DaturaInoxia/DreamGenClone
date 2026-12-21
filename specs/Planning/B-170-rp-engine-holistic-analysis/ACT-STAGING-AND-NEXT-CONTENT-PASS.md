@@ -52,6 +52,12 @@ act's own identity.**
   `Staged:` to the hard `Staging` class; when the whole staging was one clause, a model that found only the body naming
   missing quoted the `Staged:` clause and refused an act that had staged its position (session `a68df937` step 16).
   `ActStaging.Clauses` is the one composer; `ActStaging.Clause` is their joined form for a caller that prints one line.
+  The way-in clause has two forms (D-505, session `cfaf5d9f` step 5): `StagingEntryClause` ("Get them into it from where
+  the previous page left them: show the small move that takes them there ... do not open already in this staging") when
+  the previous page was not already there, and `StagingContinuationClause` ("They are already in this staging from the
+  previous page: continue in it and do not replay the move that took them there.") when an act is already open and the
+  previous committed page's `stagingPosition` equals this beat's position. The entry clause otherwise contradicted the
+  `Continue:` clause and made the writer replay the previous page.
 
 **Evidence (2026-12-05, session `abb4649d` step 25):** the pinned plan for the lap act carried *"Staged: on her back
 beneath him"*, *"Wardrobe this beat: … dress is off"*, and *"He is outside it and kept there"* while its only positions
@@ -66,10 +72,27 @@ staging line that explicitly says a garment stays on can make a removal a regres
 reverted now.
 
 **The one-act instruction may never read as the climax.** The old must-include "The beat ends on this act" was read as
-*the sexual act ends here* and the writer wrote the orgasm in an intermediate act's beat. The act's clause is now:
-*"This beat covers this act only: show the act, then stop at its completion. Do not write the climax or the finish here
-— the encounter continues, and the finish is its own beat."* The structural one-act rule lives in the beat model, not
-in the content's must-include.
+*the sexual act ends here* and the writer wrote the orgasm in an intermediate act's beat. The authored act rows still
+carry the older sentence ("This beat covers this act only: show the act, then stop at its completion..."), but
+**D-506 (2026-12-20)** removes that sentence from an open-act beat's built contract and replaces the authored base stop
+condition and mechanics `StopHint` with ONE clause, **`ContractBuilder.OpenActStopClause`**:
+*"the act is on the page and continues while it is in progress; stop the beat before his orgasm or finish, and do not
+repeat the act or advance to another act"*. It is the scene's and every position's only open-act stop instruction; it
+never says `finished` while the same contract says `still in progress`. Finish beats keep their own stop semantics. The
+structural one-act rule lives in the beat model, not in the content's must-include; the migration converter's old
+`BaseStopCondition` is left untouched (its source is outside D-506's approved scope). [code: `ContractBuilder.OpenActStopClause`,
+`IsLegacyActStopClause`; tests: `ContractBuilderTests.OpenAct_ContractHasOneConsistentStopInstruction_AndNeverSaysFinished`,
+`FinishContract_NeverContainsTheOpenActStopInstruction`]
+
+**The wardrobe clause is a transition, not a state.** `WHAT EVERYONE IS WEARING` (scene) and SELF (position) are the
+baseline. `StagingGarments.Clause` now labels its lines **`Wardrobe transition this beat (from the state above, not the
+whole wardrobe):`** and says, per assertion, that an adjusted article *is moved to the target state and is not removed*
+(`open`, `pulled aside`, `pushed down`) or that a removed article *is taken off this beat - show it coming off on the
+page*. The trigger is unchanged: nothing is asserted when the baseline already meets the exposure or no garment is
+recorded. The configurable D-507 instruction is not implemented (not approved); the wording is fixed C#. [code:
+`StagingGarments.Clause`; tests: `ActStagingTests.TheBareGrind_DeclaresTheExposureCap_NotAStrippingOrder`,
+`ARemovedGarmentClause_SaysItComesOffAndMustBeShownOnThePage`,
+`TheWardrobeClause_IsIndependentOfTheBaselineAndHasNoClauseAtTheTargetState`]
 
 **Why this is recorded here:** the staging-vs-act contradiction and the "ends = orgasm" misreading both produced
 `DRAMA-VER-001` failures that could only be "fixed" by rewriting the contract; this section is the authority that

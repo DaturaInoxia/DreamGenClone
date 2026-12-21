@@ -309,10 +309,10 @@
                                 </div>
                                 @if (character.SpeechAxes is { } axes)
                                 {
-                                    // D-437 (§0 ruling 11, amended 2026-12-18): the session's speech axes, pinned
-                                    // individually. "(Character's setting)" leaves the axis to the genesis draw inside
-                                    // the character's authored range; a chosen value is the session's baseline for that
-                                    // axis, applied when the genesis draft is built.
+                                    // D-437 (§0 ruling 11, amended 2026-12-18) / D-512 / D-525: the session's speech
+                                    // axes, pinned individually. "(Character's setting)" leaves the axis to the genesis
+                                    // draw inside the character's authored range; a chosen value is the session's
+                                    // baseline/allowance for that axis, applied when the genesis draft is built.
                                     <div class="col-12 col-md-4">
                                         <label class="form-label small mb-0">Vocal (@axes.VocalMin-@axes.VocalMax)</label>
                                         <select class="form-select form-select-sm"
@@ -338,17 +338,35 @@
                                         </select>
                                     </div>
                                     <div class="col-12 col-md-4">
-                                        <label class="form-label small mb-0">Husband allowance</label>
+                                        <label class="form-label small mb-0">@AdorationLabel(character.Role)</label>
                                         <select class="form-select form-select-sm"
-                                                value="@PresetValue(_speechHusband, character.AgentId)"
-                                                @onchange="@(args => OnSpeechHusbandChanged(character, args))">
+                                                value="@PresetValue(_speechAdoration, character.AgentId)"
+                                                @onchange="@(args => OnSpeechAdorationChanged(character, args))">
                                             <option value="">(Character's setting)</option>
-                                            @foreach (var (value, label) in HusbandChoices(axes.Husband))
+                                            @foreach (var (value, label) in AdorationChoices(axes.Adoration, character.Role))
                                             {
                                                 <option value="@value">@label</option>
                                             }
                                         </select>
                                     </div>
+                                    @if (DramaRoles.IsOtherMan(character.Role))
+                                    {
+                                        // D-525: the other man's independent husband-reference allowance; the wife's
+                                        // husband reference is her cock-adoration Compare/Claim, and the other roles
+                                        // have no husband-reference ladder.
+                                        <div class="col-12 col-md-4">
+                                            <label class="form-label small mb-0">Husband reference</label>
+                                            <select class="form-select form-select-sm"
+                                                    value="@PresetValue(_speechHusbandReference, character.AgentId)"
+                                                    @onchange="@(args => OnSpeechHusbandReferenceChanged(character, args))">
+                                                <option value="">(Character's setting)</option>
+                                                @foreach (var (value, label) in HusbandReferenceChoices(axes.HusbandReference))
+                                                {
+                                                    <option value="@value">@label</option>
+                                                }
+                                            </select>
+                                        </div>
+                                    }
                                 }
                             </div>
                         </div>
@@ -438,7 +456,8 @@
     private readonly Dictionary<string, string> _sexualSelfPreset = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _speechVocal = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _speechExplicit = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _speechHusband = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _speechAdoration = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _speechHusbandReference = new(StringComparer.Ordinal);
     private string? _personaAgentId;
     private decimal _tendencyInfluence;
     private DramaOptionSource _tendencyInfluenceSource = DramaOptionSource.Default;
@@ -695,27 +714,71 @@
     private void OnSpeechExplicitChanged(DramaCastPresetOptions character, ChangeEventArgs args)
         => SetPreset(_speechExplicit, character.AgentId, args.Value?.ToString());
 
-    private void OnSpeechHusbandChanged(DramaCastPresetOptions character, ChangeEventArgs args)
-        => SetPreset(_speechHusband, character.AgentId, args.Value?.ToString());
+    private void OnSpeechAdorationChanged(DramaCastPresetOptions character, ChangeEventArgs args)
+        => SetPreset(_speechAdoration, character.AgentId, args.Value?.ToString());
 
-    /// <summary>The husband ladder up to the character's authored allowance (the allowance is a ceiling).</summary>
-    private static IReadOnlyList<(string Value, string Label)> HusbandChoices(SpeechHusbandReference allowance)
+    private void OnSpeechHusbandReferenceChanged(DramaCastPresetOptions character, ChangeEventArgs args)
+        => SetPreset(_speechHusbandReference, character.AgentId, args.Value?.ToString());
+
+    private static string AdorationLabel(string role) => DramaRoles.SexOf(role) switch
+    {
+        false => "Cock adoration",
+        true => "Pussy adoration",
+        _ => "Adoration",
+    };
+
+    /// <summary>The role-relative adoration ladder up to the character's authored allowance (the allowance is a ceiling).</summary>
+    private static IReadOnlyList<(string Value, string Label)> AdorationChoices(SpeechAdoration allowance, string role)
+    {
+        var sex = DramaRoles.SexOf(role);
+        var body = sex switch
+        {
+            false => "his cock",
+            true => "her pussy",
+            _ => "the partner's body",
+        };
+        var choices = new List<(string, string)>
+        {
+            (nameof(SpeechAdoration.None), $"none — no {body} adoration"),
+        };
+        if (allowance >= SpeechAdoration.Praise)
+        {
+            choices.Add((nameof(SpeechAdoration.Praise), $"praise — a brief positive remark about {body}"));
+        }
+        if (allowance >= SpeechAdoration.Adore)
+        {
+            choices.Add((nameof(SpeechAdoration.Adore), $"adore — sustained verbal adoration of {body}"));
+        }
+        if (sex == false && allowance >= SpeechAdoration.Compare)
+        {
+            choices.Add((nameof(SpeechAdoration.Compare), "compare — adores it and compares it to her husband, naming him"));
+        }
+        if (sex == false && allowance >= SpeechAdoration.Claim)
+        {
+            choices.Add((nameof(SpeechAdoration.Claim), "claim — uses the comparison against her husband"));
+        }
+
+        return choices;
+    }
+
+    /// <summary>D-525: the other man's husband-reference ladder up to the character's authored allowance.</summary>
+    private static IReadOnlyList<(string Value, string Label)> HusbandReferenceChoices(SpeechHusbandReference allowance)
     {
         var choices = new List<(string, string)>
         {
-            (nameof(SpeechHusbandReference.None), "none — the husband stays out of the words"),
+            (nameof(SpeechHusbandReference.None), "none — no mention of her husband"),
         };
         if (allowance >= SpeechHusbandReference.Mention)
         {
-            choices.Add((nameof(SpeechHusbandReference.Mention), "mention — she may bring him up, without comparison"));
+            choices.Add((nameof(SpeechHusbandReference.Mention), "mention — may mention her husband only as a passing fact"));
         }
         if (allowance >= SpeechHusbandReference.Compare)
         {
-            choices.Add((nameof(SpeechHusbandReference.Compare), "compare — she may compare the two men"));
+            choices.Add((nameof(SpeechHusbandReference.Compare), "compare — compares himself to her husband on a concrete axis, naming him"));
         }
-        if (allowance >= SpeechHusbandReference.Humiliate)
+        if (allowance >= SpeechHusbandReference.Claim)
         {
-            choices.Add((nameof(SpeechHusbandReference.Humiliate), "humiliate — she may claim against him"));
+            choices.Add((nameof(SpeechHusbandReference.Claim), "claim — uses the comparison against her husband"));
         }
 
         return choices;
@@ -738,9 +801,10 @@
     /// <summary>
     /// B-193 8.2: the creation step's preset choices, keyed by agent. Only an explicitly chosen layer is recorded; an
     /// agent left on "Genesis draws" is absent, so the seed keeps drawing its preset as before.
-    /// D-437 (§0 ruling 11, amended 2026-12-18): the three speech axes ride the same rail — each chosen axis is the
-    /// session's baseline (the vocal/explicit value inside the character's range, or the husband allowance), applied
-    /// when the genesis draft is built; an axis left on "(Character's setting)" stays with the draw.
+    /// D-437 (§0 ruling 11, amended 2026-12-18) / D-512 (2026-12-20) / D-525 (2026-12-21): the four speech axes ride
+    /// the same rail — each chosen axis is the session's baseline or allowance (vocal/explicit inside the character's
+    /// range, the role-relative adoration allowance, the other man's husband-reference allowance), applied when the
+    /// genesis draft is built; an axis left on "(Character's setting)" stays with the draw.
     /// </summary>
     private IReadOnlyDictionary<string, SessionPresetOverride>? BuildPresetOverrides()
     {
@@ -756,9 +820,11 @@
             _sexualSelfPreset.TryGetValue(character.AgentId, out var sexualSelf);
             _speechVocal.TryGetValue(character.AgentId, out var vocal);
             _speechExplicit.TryGetValue(character.AgentId, out var explicitBand);
-            _speechHusband.TryGetValue(character.AgentId, out var husband);
+            _speechAdoration.TryGetValue(character.AgentId, out var adoration);
+            _speechHusbandReference.TryGetValue(character.AgentId, out var husbandReference);
             if (string.IsNullOrEmpty(personality) && string.IsNullOrEmpty(sexualSelf)
-                && string.IsNullOrEmpty(vocal) && string.IsNullOrEmpty(explicitBand) && string.IsNullOrEmpty(husband))
+                && string.IsNullOrEmpty(vocal) && string.IsNullOrEmpty(explicitBand) && string.IsNullOrEmpty(adoration)
+                && string.IsNullOrEmpty(husbandReference))
             {
                 continue;
             }
@@ -768,7 +834,8 @@
                 string.IsNullOrEmpty(sexualSelf) ? null : sexualSelf,
                 int.TryParse(vocal, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var vocalBand) ? vocalBand : null,
                 int.TryParse(explicitBand, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var explicitValue) ? explicitValue : null,
-                string.IsNullOrEmpty(husband) ? null : Enum.Parse<SpeechHusbandReference>(husband));
+                string.IsNullOrEmpty(adoration) ? null : Enum.Parse<SpeechAdoration>(adoration),
+                string.IsNullOrEmpty(husbandReference) ? null : Enum.Parse<SpeechHusbandReference>(husbandReference));
         }
 
         return result.Count == 0 ? null : result;

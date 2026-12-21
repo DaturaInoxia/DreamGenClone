@@ -21,7 +21,7 @@ public sealed class FinishSystemS1Tests
     /// <summary>The nine finish vocabularies and their expected entry counts (§C.1).</summary>
     public static TheoryData<string, int> FinishVocabularies => new()
     {
-        { "finish-locations", 18 },
+        { "finish-locations", 17 },
         { "finish-her-locations", 6 },
         { "finish-her-registers", 8 },
         { "finish-positions", 25 },
@@ -43,7 +43,7 @@ public sealed class FinishSystemS1Tests
     }
 
     /// <summary>
-    /// Every one of the 49 options (25 positions + 18 his locations + 6 her locations) carries the SAME six metadata
+    /// Every one of the 48 options (25 positions + 17 his locations + 6 her locations) carries the SAME six metadata
     /// fields (§A.8.1). The check reads the committed description, so the vocabulary — not a code comment — is the record
     /// the writer and the editor see.
     /// </summary>
@@ -67,7 +67,7 @@ public sealed class FinishSystemS1Tests
             }
         }
 
-        Assert.Equal(49, total);
+        Assert.Equal(48, total);
     }
 
     /// <summary>
@@ -80,10 +80,10 @@ public sealed class FinishSystemS1Tests
         var his = ReadVocabulary("finish-locations").Entries.Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
         var hers = ReadVocabulary("finish-her-locations").Entries.Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
 
-        Assert.Equal(18, his.Count);
+        Assert.Equal(17, his.Count);
         Assert.Equal(6, hers.Count);
         Assert.Empty(his.Intersect(hers, StringComparer.Ordinal));
-        Assert.Equal(24, his.Count + hers.Count);
+        Assert.Equal(23, his.Count + hers.Count);
     }
 
     /// <summary>
@@ -161,6 +161,47 @@ public sealed class FinishSystemS1Tests
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// D-504 (operator, 2026-12-19, session 72718500 step 11): On Hand is the handjob's release, not a landing spot.
+    /// The hand is already on him and the handjob brings him off; she may ask for it and talk dirty, but not as a target.
+    /// </summary>
+    [Fact]
+    public void TheHandFinish_IsTheHandjobsRelease_NotALandingSpot()
+    {
+        var hand = ReadVocabulary("finish-locations").Entries.Single(entry => entry.Key == "On Hand");
+        Assert.DoesNotContain("Finishes on her hand", hand.Description, StringComparison.Ordinal);
+        Assert.Contains("She brings him off with her hand", hand.Description, StringComparison.Ordinal);
+        Assert.Contains("not a landing", hand.Description, StringComparison.Ordinal);
+        Assert.Contains("Acts: manual", hand.Description, StringComparison.Ordinal);
+
+        var finish = ReadStorylet("finish.him");
+        Assert.Contains(
+            finish.Contract.MustInclude,
+            clause => clause.Contains("A finish on her hand is not a landing", StringComparison.Ordinal));
+        Assert.Contains(
+            finish.Contract.MustInclude,
+            clause => clause.Contains("she never asks him to finish on or in her hand", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            finish.Contract.MustInclude,
+            clause => clause.Contains("a Facial, her hand, the ground", StringComparison.Ordinal));
+        Assert.Contains(
+            finish.Contract.MustNot,
+            clause => clause.Contains("a different outcome than the one the ending names", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// D-511 (operator, 2026-12-20): the back landing is retired - a finish on her back is not offered; the ass landing
+    /// is the rear-body finish.
+    /// </summary>
+    [Fact]
+    public void TheBackFinish_IsRetired_AndTheAssFinishIsTheRearBodyTarget()
+    {
+        var his = ReadVocabulary("finish-locations").Entries.Select(entry => entry.Key).ToList();
+
+        Assert.DoesNotContain("On Back", his);
+        Assert.Contains("On Ass", his);
     }
 
     private static string Noun(string key) => key switch

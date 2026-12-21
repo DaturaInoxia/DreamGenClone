@@ -381,7 +381,7 @@ public sealed class D142ActSituationTests
     /// <summary>
     /// D-379 S2 / D-382 (session c4d1f1fe steps 10-18): a spent budget with an OPEN ACT must still let the promoted
     /// finish own the beat. <c>IsLadderBeat</c> includes finishes, so the open-act pass used to zero the finish before
-    /// <c>ApplyFinishReservation</c> and <c>ApplyEscalationShare</c> could promote it; the lateral rung acts stayed
+    /// <c>ApplyFinishReservation</c>/<c>ApplyBudgetAllocation</c> could promote it; the lateral rung acts stayed
     /// drawable and the encounter repeated <c>act.penetrative.lap</c>/<c>act.penetrative.legs-up</c> forever.
     /// </summary>
     [Fact]
@@ -429,35 +429,49 @@ public sealed class D142ActSituationTests
     }
 
     /// <summary>
-    /// §10.8 <c>BudgetFinishExemption_IsOncePerScene</c>: the first budget-spent beat exempts the eligible finish from the
-    /// escalation reservation; a scene that has already finished has nothing to exempt, and the ladder gate refuses a
-    /// second finish anyway (`ladder:closed-by-finish`). Both halves are asserted.
+    /// D-518: budget-spent promotion does not reserve the beat for one act or exclude the legal acts. The man's finish
+    /// still owns the terminal beat, but through the finish reservation, not by forcing/excluding the act menu.
     /// </summary>
     [Fact]
-    public void BudgetFinishExemption_IsOncePerScene()
+    public void BudgetSpent_PromotesTheFinish_WithoutExcludingTheActMenu()
     {
-        // The first budget-spent beat of the scene, on a reservation beat (3 of 3): the finish is NOT excluded.
-        // The rung outdraws the finish BEFORE the bonus (interest 1000 vs 10), so this beat is exactly the case the exemption
-        // exists for: the reservation would exclude the finish, and the budget-spent exemption is what keeps it.
-        var first = SelectBrief(spent: true, finishEligible: true, beatsInScene: 3, finishesInScene: [], actInterest: "1000");
-        Assert.NotNull(first.Result!.Budget);
-        Assert.True(first.Result!.Budget!.FinishExempted, "the budget-spent finish must be exempt from the reservation");
+        var first = SelectBrief(
+            spent: true,
+            finishEligible: true,
+            beatsInScene: 3,
+            actInterest: "1000",
+            openActCode: "3b",
+            finishTags: ["finish", "finish-him", "finish-renderer", "agenda:intimacy"]);
         var firstFinish = first.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.manual.her");
+        var firstAct = first.Report.Candidates.Single(candidate => candidate.StoryletId == "act.manual.her");
+        Assert.NotNull(first.Result!.Budget);
+        Assert.True(first.Result!.Budget!.Spent);
         Assert.True(firstFinish.Eligible);
+        Assert.False(firstAct.Eligible);
         Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, firstFinish.Failed);
+        Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, firstAct.Failed);
+        // The man's finish owns the terminal beat. That is the encounter's designed ending, not a forced act menu.
+        Assert.Contains("finish:reserved-for-the-encounter", firstAct.Failed);
+        Assert.Equal(0m, firstAct.Salience);
+        Assert.True(firstFinish.Salience > firstAct.Salience);
+        Assert.Equal("finish.manual.her", first.Result.Storylet.Id);
 
-        // A scene that has ALREADY finished (the context's committed finishes list is not empty): the exemption is spent.
-        // The same rung outdraws the same finish, and this time nothing keeps it — it is excluded with the reservation.
+        // Even after a committed finish no bogus escalation-reservation exclusion is invented for the legal act.
         var second = SelectBrief(
             spent: true,
             finishEligible: true,
             beatsInScene: 6,
             finishesInScene: [new SceneFinish(Other, Wife, "On Thighs")],
-            actInterest: "1000");
-        Assert.NotNull(second.Result!.Budget);
-        Assert.False(second.Result!.Budget!.FinishExempted);
+            actInterest: "1000",
+            openActCode: "3b",
+            finishTags: ["finish", "finish-him", "finish-renderer", "agenda:intimacy"]);
         var secondFinish = second.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.manual.her");
-        Assert.Contains(StoryletSelector.EscalationReservedFailure, secondFinish.Failed);
+        var secondAct = second.Report.Candidates.Single(candidate => candidate.StoryletId == "act.manual.her");
+        Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, secondFinish.Failed);
+        Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, secondAct.Failed);
+        Assert.True(secondFinish.Eligible);
+        Assert.False(secondAct.Eligible);
+        Assert.Contains("finish:reserved-for-the-encounter", secondAct.Failed);
     }
 
     /// <summary>
@@ -713,13 +727,28 @@ public sealed class D142ActSituationTests
             DramaFixtures.MakeFact("step", "intimacy-step", clockMinute: 110, args: [("a", (object)Wife), ("b", (object)Other), ("code", (object)"3b"), ("scene", (object)1m)]),
         };
 
+        var acceptingTarget = DramaFixtures.Agent(Other, "other");
+        acceptingTarget = acceptingTarget with
+        {
+            Dims = new SortedDictionary<string, decimal>(acceptingTarget.Dims, StringComparer.Ordinal)
+            {
+                ["sex.libido"] = 100m,
+                ["affect.arousal"] = 100m,
+                ["disposition.conscience"] = 0m,
+                ["disposition.boundaryFirmness"] = 0m,
+                ["affect.guilt"] = 0m,
+            },
+        };
         var agents = new List<AgentRuntime>
         {
             WithWillingness(DramaFixtures.Agent(Wife, "wife", arousal: 70m), 40m),
-            DramaFixtures.Agent(Other, "other"),
+            acceptingTarget,
             DramaFixtures.Agent(Husband, "husband"),
         };
-        var state = DramaFixtures.State(agents: agents, facts: facts);
+        var state = DramaFixtures.State(
+            agents: agents,
+            dyads: [DramaFixtures.Dyad(Wife, Other, attraction: 100m)],
+            facts: facts);
         var view = DramaFixtures.View(state);
         var storylets = new List<StoryletEntry> { act, finish };
 
@@ -755,7 +784,8 @@ public sealed class D142ActSituationTests
             0,
             0,
             DramaFixtures.Locations(),
-            scene));
+            scene,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
 
     private static AgentRuntime WithWillingness(AgentRuntime agent, decimal boundaryAndConscience)

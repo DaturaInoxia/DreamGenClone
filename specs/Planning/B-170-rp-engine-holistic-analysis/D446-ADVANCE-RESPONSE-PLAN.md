@@ -613,3 +613,76 @@ The operator rejected the step-5 kiss in plain sight of the husband and the othe
 ## 20. D-468 update (2026-12-19)
 
 The full actor-owned ladder landed. Every ladder act (the original wife-action and other-action bases, the new other-man counterparts, and their registers) is an `AdvanceResponse.Act` and gets the target response at its own band from the target's active stats; the D-467 F1/F2 and gate behavior are unchanged. No D-446 code change was needed. The rendered band-1 response beat and the headless extension remain open; the D-443 ladder is complete under the actor-owned model.
+
+## 21. D-508 update (2026-12-20)
+
+`display-answered: taken` does not complete the advance. It is the other man's answer to the display and leaves him
+owing his own non-contact overture. D-508 supersedes the D-447 display-acceptance path:
+
+- `DisplayResponseState` reads the display answer and, only after `taken`, requires a later engine
+  `advance-started {a: other, b: wife, kind: overture|formal, beat}` (his `om.flirt`, `om.leading-question`, or
+  `om.proposition`). Missing/invalid data fails `DRAMA-CFG-002`.
+- Contact is classified once by `PhysicalContact`: ladder tag or any top-level/check-outcome `intimacy-step`. This
+  includes `om.touch`, which now requires `advance-started` and no longer writes `display-answered`.
+- `AcceptedAdvanceGate` returns `opening:display-response-owed` for all contact while the debt is owed, before the
+  established-pair shortcut and formal/immediate paths. `HasAccepted` has no display path;
+  `AdvanceResponse.LatestVerdict` excludes `kind: display` by default. The act still gets its own target-state response.
+- D-294 `ServingAct` is removed. The round and `TurnScheduler` are the only cross-agent scheduler path; a
+  higher-utility approach beats a lower-utility act. Contact legality belongs to the opening gate, not a category
+  override. `AgentPolicy.MayPreferAct` scopes D-467's act-over-second-approach preference to the state after an
+  accepted advance/display-clearing overture; open-act continuation is independent.
+- Inspect/journal carries `DisplayResponse` (owed, answer step/how/what, overture step/beat). Tests: isolated D-508
+  union **160/160**, `PackValidityTests` **5/5**, inspector **14/14**, accepted-advance **12/12**, om-touch **4/4**,
+  display-answer-chain **3/3**, overture-content **3/3**. Real app acceptance is still owed.
+
+## 22. D-513 update (2026-12-20) - raw, uncapped willingness and an authored per-band response table
+
+The D-446 stage notes still describe the old linear `0.15`/band floors and a clamped score; that is superseded.
+The operator's decision (D-513 is recorded with a would-be D-514 belief-evidence plan, so D-513 remains this response
+policy item) is raw, UNCAPPED willingness plus one authored row per act band in
+`EngineSettings.advanceResponse.bands`, not a linear formula. The starting rows are:
+
+| band | accept | compromise | defer |
+|---|---|---|---|
+| 1 | 0.55 | 0.35 | 0.20 |
+| 2 | 0.65 | 0.45 | 0.30 |
+| 3 | 0.75 | 0.55 | 0.40 |
+| 4 | 0.85 | 0.65 | 0.50 |
+| 5 | 0.95 | 0.75 | 0.60 |
+| 6 | 1.05 | 0.85 | 0.70 |
+| 7 | 1.15 | 0.95 | 0.80 |
+| 8 | 1.25 | 1.05 | 0.90 |
+
+`AdvanceResponseSettings.ForBand` and `PayloadSchemaValidator` require contiguous bands from 1, ordered floors and
+monotonic non-decreasing floors; missing/duplicate/invalid -> `DRAMA-CFG-002`, no fallback. Non-act advances use band
+1. `AdvanceResponse.Willingness` preserves the raw value, including >1, in the plan and `advance-answered`. The
+step-11 state of session `4f9d522b` computes 1.462995, not the earlier estimate 1.485995; both accept band 8. The
+open-scene ladder path now calls `AcceptedAdvanceGate`, so the act's target response is evaluated at selection. The
+same persisted policy is required by the orchestrator, headless and preview paths. `StateCommitter` suppresses the
+same plan's engine refusal only when the rung actually lands (verified, authored top-level or a non-withheld
+outcome); `SceneBoundary` ignores that refusal only with a same-step Engine `intimacy-step` for the pair. D-508
+`display-answered: taken` remains "not pair acceptance" and the overture debt is separate. Pack
+`drama-core@1.9.173` (960, hash `029114e5abcef0d4ba3c29e1b02c73eee71a0a6fcff5a16e9d6a1f1a096c8a9d`); targeted
+**252 passed / 1 pre-existing skipped**; build 0 errors; `drama-seed --check` 960. Rebuild + reseed + one new
+operator session is the acceptance.
+
+## 23. D-516 update (2026-12-20) - display debt blocks the route and the act preference
+
+D-513's "D-508 debt is unchanged" still holds, but the D-508 consumer was incomplete in two places:
+`AcceptedAdvanceGate.HasAccepted` did not read the display debt, so an old formal accept kept `MayPreferAct` true
+and `ApplyPlanNeededReservation` reserved the route while the other man still owed his overture. `ApplyThread`
+also omitted that overture from the watch concurrent lane. On session `9d5555aa` step 9 this produced
+`brief.slip-away.hungry` with `plan:needed` on `om.flirt`/`om.leading-question`/`om.proposition`; step 10 took
+`conceal.watcher.trail`, then the watch thread excluded the overtures as `thread:watch` and contact failed
+`opening:display-response-owed`. The wife had already acted that round, so the manager had no overture proposal.
+
+D-516 makes `HasAccepted` the one shared acceptance predicate and display-debt aware: a taken display returns it
+to false until the later `advance-started` from the other man to the wife clears the debt, even for an established
+pair or an older accept/compromise. `ApplyPlanNeededReservation` consumes that predicate and does not reserve the
+route while the debt is unpaid. `ApplyThread` protects only the exact debt-clearing overture (top-level or outcome
+`advance-started {a: other, b: wife}`) under a live watch; an ordinary `agenda:pursue` beat is not privileged, and
+once cleared the ordinary thread rules return. `ApplyWatcherTrailReservation` is unchanged; the removed premature
+slip is what prevents the trail state. Pack/content unchanged (shared tree 1.9.175). Targeted union **269/269**;
+`drama-seed --check` 960. Acceptance is rebuild + reseed current pack + one new operator session: with an old formal
+accept and the wife already having acted, the other man's overture is drawable and proposed; no `plan:needed`
+slip; the watch does not exclude the required overture; after `advance-started`, contact/route resumes.

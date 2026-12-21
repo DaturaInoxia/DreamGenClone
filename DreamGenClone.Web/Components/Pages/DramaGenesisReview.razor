@@ -257,10 +257,10 @@
                                 <div class="small mt-2">
                                     <span class="fw-semibold">Speech profile for this session:</span>
                                     <span class="badge text-bg-secondary">@ProvenanceSource("agent." + agent.AgentId + ".speechProfile")</span>
-                                    <span>vocal @speech.VocalMin-@speech.VocalMax, words @speech.ExplicitMin-@speech.ExplicitMax, husband @speech.Husband.ToString().ToLowerInvariant()</span>
-                                    @if (agent.SpeechVocal.HasValue || agent.SpeechExplicit.HasValue || agent.SpeechHusband.HasValue)
+                                    <span>vocal @speech.VocalMin-@speech.VocalMax, words @speech.ExplicitMin-@speech.ExplicitMax, @AdorationLabel(agent.Role).ToLowerInvariant() @speech.Adoration.ToString().ToLowerInvariant()@(DramaRoles.IsOtherMan(agent.Role) ? ", husband reference " + speech.HusbandReference.ToString().ToLowerInvariant() : string.Empty)</span>
+                                    @if (agent.SpeechVocal.HasValue || agent.SpeechExplicit.HasValue || agent.SpeechAdoration.HasValue || agent.SpeechHusbandReference.HasValue)
                                     {
-                                        var pinned = new List<string>(3);
+                                        var pinned = new List<string>(4);
                                         if (agent.SpeechVocal.HasValue)
                                         {
                                             pinned.Add("vocal V" + agent.SpeechVocal.Value);
@@ -269,9 +269,13 @@
                                         {
                                             pinned.Add("explicit X" + agent.SpeechExplicit.Value);
                                         }
-                                        if (agent.SpeechHusband.HasValue)
+                                        if (agent.SpeechAdoration.HasValue)
                                         {
-                                            pinned.Add("husband " + agent.SpeechHusband.Value.ToString().ToLowerInvariant());
+                                            pinned.Add(AdorationLabel(agent.Role).ToLowerInvariant() + " " + agent.SpeechAdoration.Value.ToString().ToLowerInvariant());
+                                        }
+                                        if (agent.SpeechHusbandReference.HasValue)
+                                        {
+                                            pinned.Add("husband reference " + agent.SpeechHusbandReference.Value.ToString().ToLowerInvariant());
                                         }
                                         <div class="text-muted">Pinned for this session: @string.Join("; ", pinned)</div>
                                     }
@@ -1380,6 +1384,13 @@
     /// actually holds is kept. The operator can type any number (the input's step is "any") and the up/down stepper
     /// moves by 1, so the field is both typeable and steppable.
     /// </summary>
+    private static string AdorationLabel(string role) => DramaRoles.SexOf(role) switch
+    {
+        false => "Cock adoration",
+        true => "Pussy adoration",
+        _ => "Adoration",
+    };
+
     private static string NumberText(decimal value)
         => value.ToString("0.############################", CultureInfo.InvariantCulture);
 

@@ -31,6 +31,7 @@ public sealed class FacadeSightlineTests
             "the chair at the card table",
             "game-room.card-table",
             "the card table",
+            "table",
             "partial",
             "faces and hands above the table; the lap hidden");
 

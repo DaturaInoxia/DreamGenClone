@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Components.Pages;
 using DreamGenClone.Components.Shared.Drama;
@@ -248,6 +249,45 @@ public sealed class DramaSessionInspectorDirectorPanelTests
         Assert.Equal("Dean", advance.TargetDisplayName);
         Assert.Equal("defer", advance.Verdict);
         Assert.Equal(360, advance.AppointmentMinute);
+    }
+
+    [Fact]
+    public void Builder_ProjectsTheDisplayResponseDebt()
+    {
+        var step = StepWithIds() with
+        {
+            PlanJson = """
+            {"stepId":"step-1","stepIndex":4,"clockStart":0,"clockEnd":19,"storyletId":"om.flirt",
+             "storyletVersion":1,"sceneLocationId":"living-room","arrivedAgentIds":[],"roleBindings":{},
+             "checks":[],"positions":[],"rung":1,"tempoId":"tempo.steady","draws":[],
+             "agentDirection":{
+               "proposals":[],
+               "chosenAgentId":"dean","chosenStoryletId":"om.flirt","managerAllowed":true,
+               "displayResponse":{"owed":true,"answerStep":3,"how":"taken","displayWhat":"kneel",
+                                  "overtureStep":null,"overtureBeat":null}
+             }}
+            """,
+        };
+
+        var view = DirectorPanelViewBuilder.Build(step);
+        var display = Assert.IsType<DirectorDisplayResponseView>(view.DisplayResponse);
+        Assert.True(display.Owed);
+        Assert.Equal("taken", display.How);
+        Assert.Equal(3, display.AnswerStep);
+        Assert.Equal("kneel", display.DisplayWhat);
+        Assert.Null(display.OvertureStep);
+
+        var clearedPlan = JsonSerializer.Deserialize<JsonObject>(step.PlanJson)!;
+        var displayed = clearedPlan["agentDirection"]!["displayResponse"]!;
+        displayed["owed"] = false;
+        displayed["overtureStep"] = 4;
+        displayed["overtureBeat"] = "om.flirt";
+        var cleared = StepWithIds() with { PlanJson = clearedPlan.ToJsonString() };
+        var clearedView = Assert.IsType<DirectorDisplayResponseView>(
+            DirectorPanelViewBuilder.Build(cleared).DisplayResponse);
+        Assert.False(clearedView.Owed);
+        Assert.Equal(4, clearedView.OvertureStep);
+        Assert.Equal("om.flirt", clearedView.OvertureBeat);
     }
 
     [Fact]

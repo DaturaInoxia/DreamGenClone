@@ -1,7 +1,10 @@
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
 using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
@@ -920,6 +923,96 @@ public sealed class ContractBuilderTests
             clause => clause.Contains("Ken is the watcher", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// D-505 (session cfaf5d9f step 5): an open act already in the same staging continues in it. The move-into-staging
+    /// clause ("show the small move ... do not open already in this staging") contradicted the Continue: clause and made
+    /// the writer replay the previous page.
+    /// </summary>
+    /// <summary>
+    /// D-506 (session cfaf5d9f step 9:2): an open act carries ONE consistent stop instruction on the scene and every
+    /// position, never the authored base stop ("the act is on the page and finished"), never the mechanics "not finished"
+    /// Stop at line, and never the authored one-act sentence as a second stop instruction.
+    /// </summary>
+    [Fact]
+    public void OpenAct_ContractHasOneConsistentStopInstruction_AndNeverSaysFinished()
+    {
+        var storylet = LoadStorylet("act.manual.him");
+
+        var positions = Build(storylet).Positions;
+        Assert.NotEmpty(positions);
+        foreach (var position in positions)
+        {
+            Assert.Equal(ContractBuilder.OpenActStopClause, position.Contract.StopCondition);
+            var rendered = ContractBuilder.Render(position.Contract);
+            Assert.DoesNotContain("the act is on the page and finished", rendered, StringComparison.Ordinal);
+            Assert.DoesNotContain("Stop at:", rendered, StringComparison.Ordinal);
+            Assert.DoesNotContain("This beat covers this act only", rendered, StringComparison.Ordinal);
+            Assert.DoesNotContain("finished", rendered, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("still in progress", rendered, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(1, rendered.Split("Stop when:", StringSplitOptions.None).Length - 1);
+        }
+
+        var scene = ContractBuilder.Render(positions[0].Contract);
+        Assert.Contains("Stop when: " + ContractBuilder.OpenActStopClause, scene, StringComparison.Ordinal);
+        Assert.Contains("continues while it is in progress", scene, StringComparison.Ordinal);
+        Assert.Contains("stop the beat before his orgasm or finish", scene, StringComparison.Ordinal);
+        Assert.Contains("do not repeat the act or advance to another act", scene, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FinishContract_NeverContainsTheOpenActStopInstruction()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "finish.him",
+            tags: ["finish", "agenda:intimacy"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            contract: new StoryletContract(
+                ["It ends inside her, and the encounter is over."],
+                [],
+                "the finish lands and ends the encounter",
+                []));
+
+        var contract = Build(storylet).Positions[0].Contract;
+        var rendered = ContractBuilder.Render(contract);
+
+        Assert.Equal("the finish lands and ends the encounter", contract.StopCondition);
+        Assert.DoesNotContain(ContractBuilder.OpenActStopClause, rendered, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_AContinuingActInTheSameStaging_ContinuesInIt_InsteadOfAskingForTheMove()
+    {
+        var storylet = LoadStorylet("act.grind.through-cloth");
+        var brief = FacadeBrief();
+        var open = new OpenAct("wife", "other", "1g", "grinding against him clothed", 4, 1);
+
+        var first = Build(storylet, brief: brief, actInProgress: open);
+        Assert.NotNull(first.Staging);
+        var position = first.Staging!.Position;
+
+        var continuing = Build(storylet, brief: brief, actInProgress: open, previousStagingPosition: position);
+        var continuingClauses = string.Join(" | ", continuing.Positions[0].Contract.MustInclude);
+        Assert.Contains(ActStaging.StagingContinuationClause, continuingClauses, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "Get them into it from where the previous page left them",
+            continuingClauses,
+            StringComparison.Ordinal);
+
+        var moving = Build(storylet, brief: brief, actInProgress: open, previousStagingPosition: "Some other position");
+        var movingClauses = string.Join(" | ", moving.Positions[0].Contract.MustInclude);
+        Assert.Contains(ActStaging.StagingEntryClause, movingClauses, StringComparison.Ordinal);
+    }
+
+    private static StoryletEntry LoadStorylet(string entryId)
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", entryId + ".md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        return new StoryletEntry(
+            entry.EntryId,
+            1,
+            Assert.IsType<Storylet>(PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson)));
+    }
+
     private static ContractSet Build(
         StoryletEntry storylet,
         IReadOnlyList<ResolvedCheck>? checks = null,
@@ -929,7 +1022,9 @@ public sealed class ContractBuilderTests
         IReadOnlyDictionary<string, string>? agentNames = null,
         IReadOnlyList<string>? arrived = null,
         IReadOnlyCollection<string>? alreadyInTheHouse = null,
-        SceneBrief? brief = null)
+        SceneBrief? brief = null,
+        string? previousStagingPosition = null,
+        OpenAct? actInProgress = null)
         => ContractBuilder.Build(new ContractRequest(
             storylet,
             Bindings,
@@ -944,5 +1039,7 @@ public sealed class ContractBuilderTests
             null,
             arrived,
             AlreadyInTheHouseAgentIds: alreadyInTheHouse,
-            Brief: brief));
+            Brief: brief,
+            ActInProgress: actInProgress,
+            PreviousStagingPosition: previousStagingPosition));
 }

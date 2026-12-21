@@ -152,12 +152,13 @@ public sealed class FallsFlatAttemptContractTests
                 0.5m,
                 0.1m,
                 2,
-                new SectionBudgets(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 2000),
+                new SectionBudgets(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 4000),
                 new SettingsChannelFormat("public", "covert", "private"),
                 [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
                 new AutoPlay(10),
                 new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review), null, CommitmentFixtures.Settings,
-                ExposureRisk: DramaFixtures.ExposureRisk());
+                ExposureRisk: DramaFixtures.ExposureRisk(),
+                AdvanceResponse: DramaFixtures.AdvanceResponsePolicy());
 
         internal static IntensityRung Rung()
             => new(

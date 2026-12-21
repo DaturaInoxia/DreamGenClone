@@ -19,16 +19,20 @@ internal static class PartySetupFixture
     /// <summary>Sam's agent id, the Party's second other man (a proper scenario character).</summary>
     internal const string SamAgent = "28d673b0-88ce-4932-a99e-65c5b4957412";
 
-    /// <summary>The Party's places, with realistic privacy and one private room so a relocation can resolve.</summary>
-    internal static readonly (string Id, string Label, string Owner, decimal Privacy)[] Places =
+    /// <summary>
+    /// The Party's places, with realistic privacy and one private room so a relocation can resolve. The
+    /// <c>encounterRisk</c> values and the guest-room note are the authored readings the venue-fit data already carries
+    /// for these places (D-263); the validator requires them for every place at or above the private edge (privacy >= 67).
+    /// </summary>
+    internal static readonly (string Id, string Label, string Owner, decimal Privacy, decimal EncounterRisk, string? RiskNote)[] Places =
     [
-        ("hallway", "Hallway", "shared", 10m),
-        ("living-room", "Living room", "shared", 30m),
-        ("kitchen", "Kitchen", "shared", 15m),
-        ("garden", "Garden", "shared", 80m),
-        ("game-room", "Game room", "shared", 40m),
-        ("hot-tub", "Hot tub", "shared", 85m),
-        ("guest-room", "Guest room", "other", 70m),
+        ("hallway", "Hallway", "shared", 10m, 10m, "people pass through"),
+        ("living-room", "Living room", "shared", 30m, 5m, null),
+        ("kitchen", "Kitchen", "shared", 15m, 5m, null),
+        ("garden", "Garden", "shared", 80m, 40m, null),
+        ("game-room", "Game room", "shared", 40m, 10m, null),
+        ("hot-tub", "Hot tub", "shared", 85m, 35m, null),
+        ("guest-room", "Guest room", "other", 70m, 20m, "his own room; she could be talking to him"),
     ];
 
     /// <summary>The places as <see cref="LocationDefinition"/>s, for fixtures that assemble a selector request.</summary>
@@ -48,7 +52,9 @@ internal static class PartySetupFixture
             Sound: "muffled",
             Opportunity: "open",
             WalkIn: true,
-            OwnerRole: place.Owner)).ToList();
+            OwnerRole: place.Owner,
+            EncounterRisk: place.EncounterRisk,
+            RiskNote: place.RiskNote)).ToList();
 
     /// <summary>
     /// The setup payload the session should resolve, built from the pack's current setup: our places, and — when

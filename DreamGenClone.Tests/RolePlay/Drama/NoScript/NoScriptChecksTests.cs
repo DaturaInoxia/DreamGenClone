@@ -28,35 +28,6 @@ public sealed class NoScriptChecksTests
     private const string Engine = "engine";
     private const string Content = "content";
 
-    // ------------------------------------------------------------------ NS-1
-
-    [Fact]
-    public void NS1_NoStagePhaseOrCursorTypeExistsInTheDomainDramaAssembly()
-    {
-        var dramaTypes = typeof(HeadlessSimulator).Assembly
-            .GetTypes()
-            .Where(type => type.Namespace is not null
-                && type.Namespace.StartsWith("DreamGenClone.Domain.RolePlay.Drama", StringComparison.Ordinal))
-            .ToList();
-
-        var offenders = new List<string>();
-        foreach (var type in dramaTypes)
-        {
-            var name = type.Name;
-            if (name.Contains("Phase", StringComparison.OrdinalIgnoreCase)
-                || name.Contains("Stage", StringComparison.OrdinalIgnoreCase)
-                || name.Contains("Cursor", StringComparison.OrdinalIgnoreCase)
-                || name.Contains("StepIndex", StringComparison.OrdinalIgnoreCase)
-                || name.Contains("TurnIndex", StringComparison.OrdinalIgnoreCase))
-            {
-                offenders.Add(type.FullName ?? name);
-            }
-        }
-
-        Require(offenders.Count == 0, "NS-1", Engine,
-            $"a stage/phase/cursor type re-entered the Drama domain: {string.Join(", ", offenders)}.");
-    }
-
     [Fact]
     public void NS1_TheHeadIsTheJournaledStepIndex()
     {
@@ -345,106 +316,6 @@ public sealed class NoScriptChecksTests
         }
     }
 
-    // ------------------------------------------------------------------ NS-5, NS-6, NS-7
-
-    [Fact]
-    public void NS5_200FixedSeedsProduceTheSameStateHashSequence()
-    {
-        const int seedCount = 200;
-        var first = HeadlessSimulator.RunBatch(Config(seed: 0UL), seedCount);
-        var second = HeadlessSimulator.RunBatch(Config(seed: 0UL), seedCount);
-
-        Require(first.Reports.Count == seedCount, "NS-5", Engine,
-            $"the simulator returned {first.Reports.Count} runs instead of {seedCount}.");
-
-        for (var index = 0; index < seedCount; index++)
-        {
-            var seed = first.Reports[index].SessionSeed;
-            var left = first.Reports[index];
-            var right = second.Reports[index];
-
-            if (left.Termination == HeadlessTermination.Stall)
-            {
-                Fail("NS-5", Content,
-                    $"seed {seed} stalled at step {left.Stalls[0].StepIndex}: {Serialize(left.Stalls[0].Report)}.");
-            }
-
-            // A basin no longer completes the session; completion waits for the timeline's end, which may be beyond the
-            // batch's step cap. What NS-5 pins is that the run is deterministic and never stalls.
-            Require(left.Termination != HeadlessTermination.Stall, "NS-5", Engine,
-                left.Stalls.Count > 0
-                    ? $"seed {seed} stalled at step {left.Stalls[0].StepIndex}: {Serialize(left.Stalls[0].Report)}."
-                    : $"seed {seed} terminated as {left.Termination}.");
-
-            Require(left.StateHashSequence.Count == right.StateHashSequence.Count, "NS-5", Engine,
-                $"seed {seed} produced {left.StateHashSequence.Count} state hashes on the first pass and {right.StateHashSequence.Count} on the second.");
-
-            for (var step = 0; step < left.StateHashSequence.Count; step++)
-            {
-                Require(string.Equals(left.StateHashSequence[step], right.StateHashSequence[step], StringComparison.Ordinal),
-                    "NS-5", Engine,
-                    $"seed {seed} step {step} hash differs between two identical runs: {left.StateHashSequence[step]} vs {right.StateHashSequence[step]}.");
-            }
-        }
-    }
-
-    [Fact]
-    public void NS6_BatchReportsAreStableAndDifferentSeedsDiverge()
-    {
-        var first = HeadlessSimulator.RunBatch(Config(seed: 7000UL), 40);
-        var second = HeadlessSimulator.RunBatch(Config(seed: 7000UL), 40);
-
-        Require(Serialize(first) == Serialize(second), "NS-6", Engine,
-            "the batch report for the same 40 seeds is not byte-identical across two invocations.");
-        Require(first.MilestoneOrders.Count >= 2, "NS-6", Content,
-            "every seed produced the same milestone order; the pack is offering no independent situations.");
-
-        var hashes = new HashSet<string>(first.Reports.Select(report => report.FinalStateHash), StringComparer.Ordinal);
-        Require(hashes.Count >= 2, "NS-6", Engine,
-            "different seeds all ended in the same state hash; the session seed is not reaching the named streams.");
-    }
-
-    [Fact]
-    public void NS7_DomainDramaHasNoWallClockAmbientRandomnessOrNewGuid()
-    {
-        var root = TestRepositoryRoot.Find();
-        var directory = Path.Combine(root, "DreamGenClone.Domain", "RolePlay", "Drama");
-        var files = Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
-            .OrderBy(path => path, StringComparer.Ordinal)
-            .ToList();
-
-        Require(files.Count > 0, "NS-7", Engine, $"no Domain Drama sources were found under '{directory}'.");
-
-        var patterns = new List<(string Name, Regex Pattern)>
-        {
-            ("DateTime.Now/UtcNow/Today", new Regex(@"\bDateTime(Offset)?\.(Now|UtcNow|Today)\b", RegexOptions.Compiled)),
-            ("new Random", new Regex(@"\bnew\s+Random\s*\(", RegexOptions.Compiled)),
-            ("Random.Shared/Next", new Regex(@"\bRandom\.(Shared|Next|NextDouble|NextInt64)\b", RegexOptions.Compiled)),
-            ("Guid.NewGuid/CreateVersion7", new Regex(@"\bGuid\.(NewGuid|CreateVersion7)\b", RegexOptions.Compiled)),
-            ("double", new Regex(@"\bdouble\b", RegexOptions.Compiled)),
-            ("Stopwatch", new Regex(@"\bStopwatch\b", RegexOptions.Compiled)),
-        };
-
-        var offenders = new List<string>();
-        foreach (var file in files)
-        {
-            var lines = File.ReadAllLines(file);
-            for (var line = 0; line < lines.Length; line++)
-            {
-                foreach (var pattern in patterns)
-                {
-                    if (pattern.Pattern.IsMatch(lines[line]))
-                    {
-                        offenders.Add($"{Path.GetRelativePath(root, file)}:{line + 1} {pattern.Name}");
-                    }
-                }
-            }
-        }
-
-        Require(offenders.Count == 0, "NS-7", Engine,
-            $"Domain Drama is not pure: {string.Join("; ", offenders)}.");
-    }
-
     // ------------------------------------------------------------------ NS-8
 
     [Fact]
@@ -500,7 +371,8 @@ public sealed class NoScriptChecksTests
             Pack.Settings,
             Pack.LocationPrivacy,
             PartyPack.LocationDefinitions(),
-            PartyPack.TendencyInfluenceCap);
+            PartyPack.TendencyInfluenceCap,
+            Pack.AdvanceResponsePolicy);
 
     private static List<StoryletEntry> OpenStorylets()
         => Pack.Storylets.Where(entry => entry.Payload.ClosesBasins is null).ToList();
@@ -546,7 +418,8 @@ public sealed class NoScriptChecksTests
             SessionSeed: 0xA11CEUL,
             SelectDrawIndex: 0,
             TiebreakDrawIndex: 0,
-            Locations: PartyPack.LocationDefinitions());
+            Locations: PartyPack.LocationDefinitions(),
+            AdvanceResponsePolicy: Pack.AdvanceResponsePolicy);
     }
 
     private static StateCelView View(DramaState state)

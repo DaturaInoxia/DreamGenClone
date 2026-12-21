@@ -49,7 +49,8 @@ internal static class PreviewFixtures
             },
             Array.Empty<DriftRuleEntry>(),
             PartyPack.TempoId,
-            PartyPack.TendencyInfluenceCap);
+            PartyPack.TendencyInfluenceCap,
+            pack.AdvanceResponsePolicy);
     }
 
     /// <summary>The pack's seeded entries projected as preview entries, with a title other than the id.</summary>

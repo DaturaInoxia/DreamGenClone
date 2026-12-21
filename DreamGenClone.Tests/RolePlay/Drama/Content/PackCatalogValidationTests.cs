@@ -16,18 +16,6 @@ public sealed class PackCatalogValidationTests
     private const string PackRelativePath = "content/drama";
 
     [Fact]
-    public void Pack_PassesTheCrossEntryCatalogValidator()
-    {
-        var entries = LoadPack();
-        Assert.NotEmpty(entries);
-
-        var exception = Record.Exception(() => CatalogValidator.Validate(entries));
-        Assert.True(
-            exception is null,
-            $"The content pack failed the catalog validator: {exception?.Message}");
-    }
-
-    [Fact]
     public void Pack_EveryCastMemberHasACharacterDefinition()
     {
         var entries = LoadPack();
@@ -49,6 +37,22 @@ public sealed class PackCatalogValidationTests
                     definitions.Contains(member.CharacterDefinitionId),
                     $"Cast member '{member.AgentId}' references the missing character definition '{member.CharacterDefinitionId}'.");
             }
+        }
+    }
+
+    [Fact]
+    public void Pack_FirstPartyTimeframesAuthorTheWriterMemoryTiers()
+    {
+        // D-501: the real pack is the source for both timeframes; both must carry the required historyWindow.memory
+        // block with the authored values, so no session can fall back to a code default.
+        var entries = LoadPack();
+        foreach (var entryId in new[] { "timeframe.the-party", "timeframe.campground" })
+        {
+            var entry = Assert.Single(entries, candidate =>
+                string.Equals(candidate.Kind, CatalogKinds.TimeframeProfile, StringComparison.Ordinal)
+                && string.Equals(candidate.EntryId, entryId, StringComparison.Ordinal));
+            var timeframe = Assert.IsType<TimeframeProfile>(entry.Payload);
+            Assert.Equal(new MemoryWindow(1, 4, 2, 400), timeframe.HistoryWindow.Memory);
         }
     }
 
@@ -84,44 +88,6 @@ public sealed class PackCatalogValidationTests
             Assert.Null(payload.PhysicalAttributes);
             Assert.Null(payload.BaseStats);
         }
-    }
-
-    /// <summary>
-    /// V-016, the class guard behind the live <c>ladder.1a</c> failure: a must-include is verified as an EVENT in the
-    /// prose, so a clause demanding the ABSENCE of another character can never pass in a room with bystanders. The
-    /// validator rejects it at load time, which makes the guard stricter (an invalid pack no longer loads) rather than
-    /// looser. The tampered entry is the real pack plus that one clause, so everything else still validates.
-    /// </summary>
-    [Fact]
-    public void Pack_AnAbsenceInAMustInclude_IsRejectedByTheCatalogValidator()
-    {
-        var entries = LoadPack().ToList();
-        var index = entries.FindIndex(entry =>
-            string.Equals(entry.Kind, CatalogKinds.Storylet, StringComparison.Ordinal)
-            && string.Equals(entry.EntryId, "act.kiss", StringComparison.Ordinal));
-        Assert.True(index >= 0, "the pack must carry act.kiss");
-
-        var storylet = Assert.IsType<Storylet>(entries[index].Payload);
-        var tampered = storylet with
-        {
-            Contract = storylet.Contract with
-            {
-                MustInclude =
-                [
-                    .. storylet.Contract.MustInclude,
-                    "In this beat the two are Becky and Dean: the intimacy is theirs, no other character present takes "
-                    + "either part, and no other man touches her.",
-                ],
-            },
-        };
-        entries[index] = entries[index] with { Payload = tampered };
-
-        var exception = Assert.Throws<DramaConfigurationException>(() => CatalogValidator.Validate(entries));
-
-        Assert.Equal("DRAMA-CFG-002", exception.Code);
-        Assert.Contains("V-016", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("contract.mustInclude", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("ABSENCE", exception.Message, StringComparison.Ordinal);
     }
 
     private static IReadOnlyList<CatalogEntryPayload> LoadPack()

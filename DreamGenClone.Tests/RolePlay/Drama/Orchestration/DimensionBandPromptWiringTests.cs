@@ -32,8 +32,8 @@ public sealed class DimensionBandPromptWiringTests
 
         // The fixture wife's authored state: need.climax 50 (mid) and boundaryFirmness 30 (low - the trait's unguarded
         // band, not the upright reading). A dimension she does not carry (need.sexual) is skipped, never defaulted.
-        Assert.Contains("becky: need.climax=urgent", section, StringComparison.Ordinal);
-        Assert.Contains("disposition.boundaryFirmness=no boundary left", section, StringComparison.Ordinal);
+        Assert.Contains("- Need to come - urgent:", section, StringComparison.Ordinal);
+        Assert.Contains("- Boundary firmness (low means almost no boundary) - no boundary left:", section, StringComparison.Ordinal);
         Assert.DoesNotContain("need.sexual", section, StringComparison.Ordinal);
         Assert.DoesNotContain(section, character => char.IsDigit(character));
     }

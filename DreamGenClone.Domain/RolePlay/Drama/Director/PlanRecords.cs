@@ -393,7 +393,12 @@ public sealed record AgentTurnJournal(
     /// D-223 (2026-12-07): the agents who had ALREADY acted in the current round when the scheduler chose this beat (the
     /// set it excluded). Journaled so the inspector can answer "why did the same agent play again?" from the record.
     /// </summary>
-    IReadOnlyList<string>? RoundActed = null);
+    IReadOnlyList<string>? RoundActed = null,
+    /// <summary>
+    /// D-508: the selected pair's display-answer state at this beat. Persisted so an inspector can read why contact was
+    /// withheld without re-running selection against the current pack/state.
+    /// </summary>
+    DisplayResponseSnapshot? DisplayResponse = null);
 
 /// <summary>
 /// B-170 DATA-MODEL section 8 <c>EligibilityReport.candidates</c>: one gathered candidate with every salience term and

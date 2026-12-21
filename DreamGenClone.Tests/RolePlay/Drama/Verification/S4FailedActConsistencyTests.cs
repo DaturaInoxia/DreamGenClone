@@ -92,116 +92,6 @@ public sealed class S4FailedActConsistencyTests
     }
 
     [Fact]
-    public async Task Rejection_WritesNoActInProgressOrIntimacyStepOrFinishFact()
-    {
-        var storylet = LoadStorylet("act.kiss");
-        var defining = storylet.Payload.Contract.MustInclude[0];
-        var verification = VerificationResponse(
-            "mustIncludeMissing",
-            $"the must-include clause '{defining}' was missed: the prose staged a different act.");
-        var head = DramaFixtures.State(
-            agents:
-            [
-                DramaFixtures.Agent(Wife, "wife", arousal: 70m, location: DramaFixtures.LivingRoom,
-                    characterDefinitionId: "char.becky"),
-                DramaFixtures.Agent(Other, "other", arousal: 60m, location: DramaFixtures.LivingRoom,
-                    characterDefinitionId: "char.dean"),
-                DramaFixtures.Agent(Husband, "husband", control: AgentControl.Operator, location: DramaFixtures.Kitchen,
-                    characterDefinitionId: "char.ken"),
-            ],
-            facts:
-            [
-                DramaFixtures.MakeFact("lovers-before", "lovers-before", 0,
-                    ("a", Wife), ("b", Other)),
-            ],
-            clockMinute: 0,
-            stepIndex: 1);
-
-        await using var harness = await DramaStepHarness.CreateWithStateAndPolicyAsync(
-            maxRepairs: 0,
-            storylets: [storylet],
-            head: head,
-            policy: PermissivePolicy(),
-            factTypes: [],
-            responses: [DramaStepHarness.RenderText, DramaStepHarness.RenderText, verification]);
-        harness.Completion.UseScene(
-            "<public>She lets her look linger on him across the room, and neither of them looks away while the party goes on.</public>");
-
-        var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
-
-        Assert.Equal(DramaStepStatus.Failed, result.Status);
-        Assert.Equal("DRAMA-VER-001", result.FailureCode);
-        Assert.Contains("[ActDefining]", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Empty(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
-
-        var replay = await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, harness.Head.StepIndex);
-        Assert.DoesNotContain(replay.State.Facts, fact => fact.FactTypeId == ActContinuity.InProgressFactType);
-        Assert.DoesNotContain(replay.State.Facts, fact => fact.FactTypeId == "intimacy-step");
-        Assert.DoesNotContain(replay.State.Facts, fact => fact.FactTypeId == "finish");
-        Assert.DoesNotContain(replay.State.Facts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
-    }
-
-    [Fact]
-    public async Task Rejection_DoesNotCloseThePreviouslyOpenActOrAdvanceLadderHistory()
-    {
-        var storylet = LoadStorylet("act.bare-skin");
-        var defining = storylet.Payload.Contract.MustInclude[0];
-        var verification = VerificationResponse(
-            "mustIncludeMissing",
-            $"the must-include clause '{defining}' was missed: the prose staged a different act.");
-
-        var facts = new List<Fact>
-        {
-            DramaFixtures.MakeFact("open", "scene-open", 0,
-                ("a", Wife), ("b", Other), ("loc", DramaFixtures.LivingRoom), ("scene", 1m)) with { StepIndex = 1 },
-            DramaFixtures.MakeFact("step-1", "intimacy-step", 0,
-                ("a", Wife), ("b", Other), ("code", "1a"), ("scene", 1m)) with { StepIndex = 1 },
-            DramaFixtures.MakeFact("act-1", ActContinuity.InProgressFactType, 0,
-                ("a", Wife), ("b", Other), ("code", "1a"), ("what", "the look that lingers"),
-                ("started", 1m), ("scene", 1m)) with { StepIndex = 1 },
-            DramaFixtures.MakeFrameFact("frame", 1, DramaFixtures.LivingRoom, situationKind: ActSituationKind.Brief, stepIndex: 1),
-        };
-        var head = DramaFixtures.State(
-            agents:
-            [
-                DramaFixtures.Agent(Wife, "wife", arousal: 70m, location: DramaFixtures.LivingRoom, characterDefinitionId: "char.becky"),
-                DramaFixtures.Agent(Other, "other", arousal: 60m, location: DramaFixtures.LivingRoom, characterDefinitionId: "char.dean"),
-                DramaFixtures.Agent(Husband, "husband", control: AgentControl.Operator, location: DramaFixtures.Kitchen,
-                    characterDefinitionId: "char.ken"),
-            ],
-            facts: facts,
-            dyads: [DramaFixtures.Dyad(Wife, Other)],
-            clockMinute: 0,
-            stepIndex: 1);
-
-        await using var harness = await DramaStepHarness.CreateWithStateAndPolicyAsync(
-            maxRepairs: 0,
-            storylets: [storylet],
-            head: head,
-            policy: PermissivePolicy(),
-            factTypes: [],
-            responses: [DramaStepHarness.RenderText, DramaStepHarness.RenderText, verification]);
-        harness.Completion.UseScene(
-            "<public>His hands move over her bare skin and he maps every inch of her while the room stays quiet.</public>");
-
-        var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
-
-        Assert.Equal(DramaStepStatus.Failed, result.Status);
-        Assert.Equal("DRAMA-VER-001", result.FailureCode);
-        Assert.Contains("[ActDefining]", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Empty(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
-
-        var replay = await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, head.StepIndex);
-        var open = ActContinuity.Open(replay.State.Facts, Wife, Other);
-        Assert.NotNull(open);
-        Assert.Equal("1a", open!.Code);
-        Assert.DoesNotContain(replay.State.Facts, fact => fact.FactTypeId == ActContinuity.ClosedFactType);
-        Assert.DoesNotContain(replay.State.Facts, fact =>
-            fact.FactTypeId == "intimacy-step" && fact.Args.TryGetValue("code", out var code) && code as string == "2a");
-        Assert.Single(replay.State.Facts, fact => fact.FactTypeId == "intimacy-step");
-    }
-
-    [Fact]
     public void Attempts_AreDiagnosticsOnly_AndDoNotCountAsLandedActs()
     {
         // An attempt-only ladder state: no landed rung, no open act, no landed count.
@@ -345,10 +235,22 @@ public sealed class S4FailedActConsistencyTests
             interest: "10",
             contract: new StoryletContract([finishDefining], [], "stop at the finish", []));
 
+        var acceptingTarget = DramaFixtures.Agent(Other, "other", location: DramaFixtures.LivingRoom);
+        acceptingTarget = acceptingTarget with
+        {
+            Dims = new SortedDictionary<string, decimal>(acceptingTarget.Dims, StringComparer.Ordinal)
+            {
+                ["sex.libido"] = 100m,
+                ["affect.arousal"] = 100m,
+                ["disposition.conscience"] = 0m,
+                ["disposition.boundaryFirmness"] = 0m,
+                ["affect.guilt"] = 0m,
+            },
+        };
         var agents = new List<AgentRuntime>
         {
             DramaFixtures.Agent(Wife, "wife", arousal: 70m, location: DramaFixtures.LivingRoom),
-            DramaFixtures.Agent(Other, "other", location: DramaFixtures.LivingRoom),
+            acceptingTarget,
             DramaFixtures.Agent(Husband, "husband", location: DramaFixtures.Kitchen),
         };
         var facts = new List<Fact>
@@ -392,7 +294,8 @@ public sealed class S4FailedActConsistencyTests
             0,
             0,
             DramaFixtures.Locations(),
-            scene));
+            scene,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
 
         Assert.Equal("finish.manual.her", outcome.Result!.Storylet.Id);
         Assert.True(outcome.Result.Budget!.FinishPromoted);

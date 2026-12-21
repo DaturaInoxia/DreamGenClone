@@ -389,7 +389,10 @@ TimeframeProfile {
   spanMinutes: int
   endBehavior: Close | OfferExtend
   intensityEnvelope: { fromMinute: int, toMinute: int, maxRung: int }[]          // permits, never commands (A-41)
-  historyWindow: { steps: int, hours: int }
+  historyWindow: {
+    steps: int, hours: int,
+    memory: { fullRecentBeats: int, excerptOlderBeats: int, excerptSentences: int, excerptMaxChars: int }  // D-501; required, no default
+  }
 }
 
 TempoBounds {
@@ -769,6 +772,13 @@ Public text first, then each covert segment as its own paragraph, then the priva
 `*...*`. The Drama workspace renders channels from the journal (styled); the legacy text exists for the image
 pipeline, export, and debug tools.
 
+**D-500 character memory is not journaled (2026-12-19).** A character's writer-facing `MEMORY` is a pure derived
+projection of already-committed `StepProse` rows plus their plans (own public/private/covert and the shared scene when the
+character had a non-watcher rendering position; the reader summary and other actors' private/unnoticed covert are never
+copied). It adds no journal column, no new table, no `StateCommitter` stage, and no state-hash/replay input. The verifier
+keeps the complete structured view reference (raw perceived facts and raw beliefs) separately; the writer's condensed
+memory never replaces it.
+
 ### 9.3 Image explicitness
 
 The scene-image prompt builders take the legacy `NarrativePhase` from `AdaptiveState.CurrentPhase` as their
@@ -856,6 +866,10 @@ fenced `json` block under `## Payload`. `SourceJson` = the source list as struct
 | `DRAMA-SEED-001` | Content pack entry invalid |
 | `DRAMA-SEED-002` | `RolePlayGeneration` has no Model Manager row to copy |
 | `GEN-001` .. `GEN-011`, `GEN-W01`, `GEN-W02` | Genesis (B-193 DESIGN-SPEC section 8.3) |
+
+**D-501 (2026-12-19):** `TimeframeProfile.historyWindow.memory` and its four fields are required. A missing block or field
+is `DRAMA-CFG-002` naming `TimeframeProfile`, the entry id and the field; an invalid value (negative, below its minimum,
+or `fullRecentBeats` above `historyWindow.steps`) is the usual catalog validation diagnostic (`DRAMA-SEED-001`).
 
 ## 13. Debug events [S2]
 

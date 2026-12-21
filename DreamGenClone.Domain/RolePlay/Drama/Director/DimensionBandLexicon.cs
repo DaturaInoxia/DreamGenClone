@@ -14,7 +14,19 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// the UNGUARDED band, so the authored low word says so.
 /// </para>
 /// </summary>
-public sealed record DimensionBandWord(string Path, string StatePath, string Low, string Mid, string High)
+public sealed record DimensionBandWord(
+    string Path,
+    string StatePath,
+    string Label,
+    string Low,
+    string Mid,
+    string High,
+    /// <summary>
+    /// D-496 (operator, 2026-12-19): the writer guide for this dimension - what the trait is and how it should affect
+    /// the prose of the current beat. Authored beside the three band words in the vocabulary; printed with the band word
+    /// and the human label so the writer is not handed a raw internal key.
+    /// </summary>
+    string Use)
 {
     /// <summary>The word for <paramref name="value"/> on the engine's partition (the trait's own meaning, not its sign).</summary>
     public string WordFor(decimal value)
@@ -74,8 +86,17 @@ public static class DimensionBandLexicon
                     + "dimension is required.");
             }
 
-            var (low, mid, high) = ParseBands(entry);
-            result.Add(new DimensionBandWord(entry.Key, statePath, low, mid, high));
+            var label = entry.Label?.Trim();
+            if (string.IsNullOrWhiteSpace(label))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-001",
+                    $"Kind='Vocabulary' EntryId='{VocabularyId}' entry '{entry.Key}' has no label; the writer's band "
+                    + "lexicon must name the trait in human words.");
+            }
+
+            var (low, mid, high, use) = ParseBands(entry);
+            result.Add(new DimensionBandWord(entry.Key, statePath, label, low, mid, high, use));
         }
 
         if (result.Count == 0)
@@ -89,22 +110,44 @@ public static class DimensionBandLexicon
         return result;
     }
 
-    /// <summary>One agent's line (<c>"Ken: need.climax=about to break; ..."</c>), or null when it carries none of the dimensions.</summary>
+    /// <summary>
+    /// One agent's block: the display name, then one line per carried dimension in the writer-ready form
+    /// <c>"- Need to come - about to break: the pressure for her own release; ..."</c>. D-496 replaced the raw
+    /// <c>need.climax=about to break</c> list with the human label and the authored use guide, so the writer has context
+    /// and a behavior to write to. A dimension the agent does not carry is skipped, never defaulted.
+    /// </summary>
     public static string? Line(AgentRuntime agent, IReadOnlyList<DimensionBandWord> lexicon)
     {
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(lexicon);
 
+        var lines = Lines(agent.Dims, lexicon);
+        return lines is null ? null : agent.DisplayName + ":" + Environment.NewLine + lines;
+    }
+
+    /// <summary>
+    /// D-506 (2026-12-19): the same writer-ready band lines for a plain dimension map, so the position prompt's SELF
+    /// section renders the writer's state-in-words through this one lexicon instead of printing raw
+    /// <c>affect.arousal=65.48</c> keys. A dimension the agent does not carry (or the lexicon does not author) is
+    /// skipped, never defaulted; null when no carried dimension has a band word.
+    /// </summary>
+    public static string? Lines(
+        IReadOnlyDictionary<string, decimal> dims,
+        IReadOnlyList<DimensionBandWord> lexicon)
+    {
+        ArgumentNullException.ThrowIfNull(dims);
+        ArgumentNullException.ThrowIfNull(lexicon);
+
         var parts = new List<string>(lexicon.Count);
         foreach (var band in lexicon)
         {
-            if (agent.Dims.TryGetValue(band.StatePath, out var value))
+            if (dims.TryGetValue(band.StatePath, out var value))
             {
-                parts.Add(band.StatePath + "=" + band.WordFor(value));
+                parts.Add($"- {band.Label} - {band.WordFor(value)}: {band.Use}");
             }
         }
 
-        return parts.Count == 0 ? null : agent.DisplayName + ": " + string.Join("; ", parts);
+        return parts.Count == 0 ? null : string.Join(Environment.NewLine, parts);
     }
 
     /// <summary>
@@ -171,9 +214,9 @@ public static class DimensionBandLexicon
     }
 
     /// <summary>Parses one entry's three words; every malformed shape fails with <c>DRAMA-CFG-001</c> naming the entry.</summary>
-    private static (string Low, string Mid, string High) ParseBands(VocabularyEntry entry)
+    private static (string Low, string Mid, string High, string Use) ParseBands(VocabularyEntry entry)
     {
-        var bands = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var parts = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var part in entry.Description.Split(
             '|',
             StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
@@ -186,9 +229,9 @@ public static class DimensionBandLexicon
 
             var band = part[..colon].Trim();
             var word = part[(colon + 1)..].Trim();
-            if (band is not ("low" or "mid" or "high"))
+            if (band is not ("low" or "mid" or "high" or "use"))
             {
-                throw Malformed(entry, $"'{band}' is not one of low/mid/high");
+                throw Malformed(entry, $"'{band}' is not one of low/mid/high/use");
             }
 
             if (word.Length == 0)
@@ -196,21 +239,21 @@ public static class DimensionBandLexicon
                 throw Malformed(entry, $"band '{band}' has no words");
             }
 
-            if (!bands.TryAdd(band, word))
+            if (!parts.TryAdd(band, word))
             {
                 throw Malformed(entry, $"band '{band}' is stated twice");
             }
         }
 
-        foreach (var required in new[] { "low", "mid", "high" })
+        foreach (var required in new[] { "low", "mid", "high", "use" })
         {
-            if (!bands.ContainsKey(required))
+            if (!parts.ContainsKey(required))
             {
                 throw Malformed(entry, $"band '{required}' is missing");
             }
         }
 
-        return (bands["low"], bands["mid"], bands["high"]);
+        return (parts["low"], parts["mid"], parts["high"], parts["use"]);
     }
 
     private static DramaConfigurationException Malformed(VocabularyEntry entry, string reason)

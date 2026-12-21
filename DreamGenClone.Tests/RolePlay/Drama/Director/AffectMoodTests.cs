@@ -3,16 +3,21 @@ using DreamGenClone.Domain.RolePlay.Drama.Director;
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 
 /// <summary>
-/// D-064 part 5: the writer gets words, not numbers. Arousal 63 is not something a novelist can use; "already aroused and it is
-/// not hiding" is. These proofs pin the band edges and the one property that matters most: no digits ever reach the prompt.
+/// D-064 part 5: the writer gets words, not numbers. Arousal 63 is not something a novelist can use; "warm and getting
+/// warmer" is. D-498 aligned the main 34/67 boundaries with DimensionBandLexicon, so the two state blocks cannot
+/// contradict each other at the band edge. These proofs pin the edges and the one property that matters most: no digits
+/// ever reach the prompt.
 /// </summary>
 public sealed class AffectMoodTests
 {
     /// <summary>The wife's bands (D-137 made the voice a parameter; these pin the feminine form).</summary>
     [Theory]
     [InlineData(80, "turned on past hiding it")]
-    [InlineData(63, "already aroused and it is not hiding")]
+    [InlineData(67, "turned on past hiding it")]
+    [InlineData(66, "warm and getting warmer")]
     [InlineData(45, "warm and getting warmer")]
+    [InlineData(34, "warm and getting warmer")]
+    [InlineData(33, "not aroused yet; the night still has to work for it")]
     [InlineData(22, "not aroused yet; the night still has to work for it")]
     [InlineData(5, "Nothing has started in her body")]
     public void TheArousalBand_ReadsAsAState(decimal arousal, string expected)

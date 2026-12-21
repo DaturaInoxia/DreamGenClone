@@ -201,7 +201,9 @@ public sealed class SettingAndTimePromptTests
             "warm, guarded, dry",
             isPrologue,
             DramaFixtures.Timeframe(),
-            22);
+            22,
+            ActorMemory.Empty("becky"),
+            DimensionBands: DramaFixtures.DimensionBands());
 
     private static ScenePromptRequest SceneRequest()
         => new(

@@ -130,7 +130,7 @@ public sealed class ViewBuilderTests
 
         var state = DramaFixtures.State(facts: facts, stepIndex: 10, clockMinute: 600);
 
-        var view = Assert.Single(Build(state, [Position("becky")], [], window: new HistoryWindow(3, 100)));
+        var view = Assert.Single(Build(state, [Position("becky")], [], window: new HistoryWindow(3, 100, new MemoryWindow(1, 4, 2, 400))));
 
         var perceived = view.PerceivedHistory.OfType<ViewFactSegment>().Select(segment => segment.Fact.FactId).ToList();
         Assert.Equal(new[] { "f8", "f9", "f10" }, perceived);
@@ -150,7 +150,7 @@ public sealed class ViewBuilderTests
             stepIndex: 10,
             clockMinute: 600);
 
-        var view = Assert.Single(Build(state, [Position("becky")], [], window: new HistoryWindow(100, 2)));
+        var view = Assert.Single(Build(state, [Position("becky")], [], window: new HistoryWindow(100, 2, new MemoryWindow(1, 4, 2, 400))));
 
         var perceived = view.PerceivedHistory.OfType<ViewFactSegment>().Select(segment => segment.Fact.FactId).ToList();
         Assert.Equal(new[] { "f480", "f590" }, perceived);
@@ -169,7 +169,7 @@ public sealed class ViewBuilderTests
             stepIndex: 10,
             clockMinute: 600);
 
-        var view = Assert.Single(Build(state, [Position("becky")], [], window: new HistoryWindow(2, 2)));
+        var view = Assert.Single(Build(state, [Position("becky")], [], window: new HistoryWindow(2, 2, new MemoryWindow(1, 4, 2, 400))));
 
         var perceived = view.PerceivedHistory.OfType<ViewFactSegment>().Select(segment => segment.Fact.FactId).ToList();
         Assert.Equal(new[] { "f-inside" }, perceived);
@@ -232,7 +232,7 @@ public sealed class ViewBuilderTests
             [],
             intentions,
             DramaFixtures.LivingRoom,
-            new HistoryWindow(12, 6),
+            new HistoryWindow(12, 6, new MemoryWindow(1, 4, 2, 400)),
             new SortedDictionary<string, string>(StringComparer.Ordinal), [],
             DramaFixtures.Setup());
 
@@ -434,7 +434,7 @@ public sealed class ViewBuilderTests
             covertActions ?? [],
             DramaFixtures.Intentions(),
             DramaFixtures.LivingRoom,
-            window ?? new HistoryWindow(12, 6),
+            window ?? new HistoryWindow(12, 6, new MemoryWindow(1, 4, 2, 400)),
             voices ?? new SortedDictionary<string, string>(StringComparer.Ordinal),
             [],
             DramaFixtures.Setup(),

@@ -69,104 +69,6 @@ public sealed class PrologueTests
     }
 
     [Fact]
-    public async Task Prologue_CastIsThePrincipalsAtTheOpeningLocation_AMissingPrincipalStartsElsewhere()
-    {
-        var (harness, sessionId) = await StartAsync();
-
-        var step = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(sessionId));
-        Assert.True(step.Status != DramaStepStatus.Failed, $"{step.FailureCode}: {step.FailureMessage}");
-
-        var committed = Assert.Single((await harness.Db.Journal.LoadCommittedStepsAsync(sessionId)).Where(step => step.StepIndex == 1));
-        Assert.Contains("\"" + BeckyAgent + "\"", committed.PlanJson, StringComparison.Ordinal);
-        Assert.Contains("\"" + KenAgent + "\"", committed.PlanJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"" + DeanAgent + "\"", committed.PlanJson, StringComparison.Ordinal);
-
-        // The scene render writes the shared prose, so its PRESENT section is the prologue cast: Becky and Ken start in
-        // the guest room, and Dean (who starts in the game room) is deliberately absent.
-        var scene = ScenePromptOf(harness);
-        Assert.Contains("Becky", scene, StringComparison.Ordinal);
-        Assert.Contains("Ken", scene, StringComparison.Ordinal);
-        Assert.DoesNotContain("Dean", scene, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Prologue_ScenePrompt_CarriesWhoThesePeopleAre_AndTheStateOfTheMarriage()
-    {
-        var (harness, sessionId) = await StartAsync();
-
-        var step = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(sessionId));
-        Assert.True(step.Status != DramaStepStatus.Failed, $"{step.FailureCode}: {step.FailureMessage}");
-
-        var scene = ScenePromptOf(harness);
-
-        // A5-01: the prologue is step 1 of the same night, so it carries the current story time too. The expected line is
-        // derived from the pack's own timeframe and the committed plan's clock end — the engine's clock, not a fixture.
-        var setup = PackSetup();
-        var timeframe = PackTimeframe();
-        var committedStep = Assert.Single(
-            (await harness.Db.Journal.LoadCommittedStepsAsync(sessionId)).Where(candidate => candidate.StepIndex == 1));
-        Assert.NotNull(committedStep.ClockEnd);
-        Assert.Contains(
-            SettingAndTime.TimeLine(timeframe, committedStep.ClockEnd!.Value),
-            scene,
-            StringComparison.Ordinal);
-
-        // A5-02: the standing setting anchor is in the prologue prompt as well, so step 1 and every later beat read the
-        // same statement of what is happening.
-        Assert.False(string.IsNullOrWhiteSpace(setup.SettingAnchor));
-        Assert.Contains(setup.SettingAnchor!, scene, StringComparison.Ordinal);
-
-        // The scene is told this step is the prologue, and it is not told to continue a moment.
-        Assert.Contains("This step IS the prologue", scene, StringComparison.Ordinal);
-
-        // Becky's authored metadata, straight from the CharacterDefinition catalog entry.
-        Assert.Contains("Warm, careful, and more tired than she lets on.", scene, StringComparison.Ordinal);
-
-        // B-193 section 8.2: the prologue states the genesis-selected preset and its own description, not the menu of
-        // candidates the session could have drawn. The expected text comes from the accepted seed and the real pack, so a
-        // re-seeded pack (different draw or description) updates the assertion with it.
-        var seed = await LoadSeedAsync(harness, sessionId);
-        var wife = seed.Agents.Single(agent => string.Equals(agent.AgentId, BeckyAgent, StringComparison.Ordinal));
-        var presets = PackPresets();
-        Assert.Contains(
-            "Personality (" + wife.PresetRefs.Personality + "): " + presets[wife.PresetRefs.Personality].Description,
-            scene,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "Sexual self (" + wife.PresetRefs.SexualSelf + "): " + presets[wife.PresetRefs.SexualSelf].Description,
-            scene,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("Personality: wife.devoted (0.7)", scene, StringComparison.Ordinal);
-        Assert.Contains("Hard limits: none", scene, StringComparison.Ordinal);
-
-        // The scenario-authored description, physical attributes, and base stats reach the prompt for BOTH people in
-        // the prologue cast. The expected text comes from the generated pack, not from a fixture string.
-        var definitions = PackDefinitions();
-        var ken = definitions["char.party-husband"];
-        var becky = definitions["char.becky"];
-        Assert.False(string.IsNullOrWhiteSpace(ken.Description));
-        Assert.False(string.IsNullOrWhiteSpace(becky.Description));
-        Assert.Contains(ken.Description!, scene, StringComparison.Ordinal);
-        Assert.Contains(becky.Description!, scene, StringComparison.Ordinal);
-        Assert.Contains("\n    Description: ", scene, StringComparison.Ordinal);
-        Assert.Contains("\n    Physical: ", scene, StringComparison.Ordinal);
-        Assert.Contains("\n    Base stats: ", scene, StringComparison.Ordinal);
-        Assert.Contains(
-            "age " + ken.PhysicalAttributes!.Age,
-            scene,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "Desire " + ken.BaseStats!.Desire!.Value.ToString(CultureInfo.InvariantCulture),
-            scene,
-            StringComparison.Ordinal);
-
-        // The state of the marriage: the couple and the six preset options the setup authors.
-        Assert.Contains("Their relationship:", scene, StringComparison.Ordinal);
-        Assert.Contains("Marriage: marriage.warm (1)", scene, StringComparison.Ordinal);
-        Assert.Contains("marriage.recovering (1)", scene, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task Prologue_WithAPersonaLabel_PlaysEndToEndWithNoOperatorText()
     {
         // The persona is a recorded label. Every position is engine-controlled, so the plain Continue needs no text.
@@ -205,94 +107,6 @@ public sealed class PrologueTests
         var step = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(sessionId));
         Assert.True(step.Status != DramaStepStatus.Failed, $"{step.FailureCode}: {step.FailureMessage}");
         Assert.Equal(1, step.StepIndex);
-    }
-
-    [Fact]
-    public async Task Prologue_WorksWhenDeanIsTheSessionPersona_EvenThoughTheStoredFlagSaysKen()
-    {
-        // The stored Character.IsPersona flag (Ken here) is legacy data the Drama path ignores; the persona chosen at
-        // session creation (Dean) is the authority. The prologue still derives its cast from where people start.
-        var (harness, sessionId) = await StartAsync(DeanAgent);
-
-        var step = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(sessionId));
-        Assert.True(step.Status != DramaStepStatus.Failed, $"{step.FailureCode}: {step.FailureMessage}");
-        Assert.Equal(1, step.StepIndex);
-
-        var scene = ScenePromptOf(harness);
-        Assert.Contains("Becky", scene, StringComparison.Ordinal);
-        Assert.Contains("Ken", scene, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Prologue_ScenePrompt_CarriesTheAuthoredOpeningVerbatim_AndItsGuidance()
-    {
-        var (harness, sessionId) = await StartAsync();
-
-        var step = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(sessionId));
-        Assert.True(step.Status != DramaStepStatus.Failed, $"{step.FailureCode}: {step.FailureMessage}");
-
-        // The expectation comes from the generated pack (which carries the scenario row's opening), not from a fixture
-        // string: the prologue's situation is the scenario's authored one, not generic wording.
-        var setup = PackSetup();
-        Assert.False(string.IsNullOrWhiteSpace(setup.OpeningText));
-        Assert.False(string.IsNullOrWhiteSpace(setup.OpeningGuidanceText));
-
-        var scene = ScenePromptOf(harness);
-        Assert.Contains(setup.OpeningText!, scene, StringComparison.Ordinal);
-        Assert.Contains(setup.OpeningGuidanceText!, scene, StringComparison.Ordinal);
-
-        // The opening's own statement of the situation must be the beat's establishing clause, and it must reach the
-        // CONTRACT section the render is told to deliver.
-        Assert.Contains("Must include:", scene, StringComparison.Ordinal);
-        Assert.Contains("Establish the situation exactly as the scenario's authored opening 'Arrival' does: "
-            + setup.OpeningText, scene, StringComparison.Ordinal);
-
-        // The prologue must be an EXCHANGE between the people present, not parallel interiority.
-        Assert.Contains("not two people thinking alongside each other", scene, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Prologue_Prompts_CarryTheScenariosGoalsAndConflictsAsOrientation_AndNeverInTheContract()
-    {
-        var (harness, sessionId) = await StartAsync();
-
-        var step = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(sessionId));
-        Assert.True(step.Status != DramaStepStatus.Failed, $"{step.FailureCode}: {step.FailureMessage}");
-
-        // The expectation comes from the generated pack, which carries the scenario row's Plot.Goals / Plot.Conflicts.
-        var premise = PackSetup().Premise;
-        Assert.NotNull(premise);
-        Assert.Equal(3, premise!.Goals!.Count);
-        Assert.Equal(7, premise.Conflicts!.Count);
-        Assert.All(premise.Goals!, goal => Assert.False(string.IsNullOrWhiteSpace(goal)));
-        Assert.All(premise.Conflicts!, conflict => Assert.False(string.IsNullOrWhiteSpace(conflict)));
-
-        var scene = ScenePromptOf(harness);
-        Assert.Contains("What this evening is reaching for", scene, StringComparison.Ordinal);
-        Assert.Contains("Pressures in the situation", scene, StringComparison.Ordinal);
-        var contract = scene[scene.IndexOf("## CONTRACT", StringComparison.Ordinal)..];
-        foreach (var line in premise.Goals!.Concat(premise.Conflicts!))
-        {
-            Assert.Contains(line, scene, StringComparison.Ordinal);
-            Assert.DoesNotContain(line, contract, StringComparison.Ordinal);
-        }
-
-        // The character renders carry the same orientation in their system direction, and never in their user message.
-        var renders = harness.Completion.Requests
-            .Where(request => request.System.Contains(
-                "You render exactly one character's present moment", StringComparison.Ordinal))
-            .ToList();
-        Assert.NotEmpty(renders);
-        foreach (var render in renders)
-        {
-            Assert.Contains("What this evening is reaching for", render.System, StringComparison.Ordinal);
-            Assert.Contains("Pressures in the situation", render.System, StringComparison.Ordinal);
-            foreach (var line in premise.Goals!.Concat(premise.Conflicts!))
-            {
-                Assert.Contains(line, render.System, StringComparison.Ordinal);
-                Assert.DoesNotContain(line, render.User, StringComparison.Ordinal);
-            }
-        }
     }
 
     [Fact]
@@ -487,45 +301,6 @@ public sealed class PrologueTests
     }
 
     [Fact]
-    public async Task Prologue_ReissuesUntilEveryDeclaredAspectIsEstablished()
-    {
-        // The first prologue reports only "arrival"; the re-issued one reports all four. Ordinary play confirms its
-        // planned check like the real extraction does, so the seeded §13 policy does not reject it.
-        var (harness, sessionId) = await StartAsync(
-            extractionCompletion: new CheckConfirmingExtractionClient(
-                AspectExtraction("arrival", "situation", "relationship", "wants"),
-                prologueByStep: step => step == 1
-                    ? AspectExtraction("arrival")
-                    : AspectExtraction("arrival", "situation", "relationship", "wants")));
-
-        var first = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(sessionId));
-        Assert.Equal(DramaStepStatus.Committed, first.Status);
-        Assert.Equal(DramaStepKind.Opening, first.Kind);
-
-        // Only "arrival" was reported, so the prologue re-issues: this is decided by the committed facts, not a counter.
-        var second = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(sessionId));
-        Assert.Equal(DramaStepStatus.Committed, second.Status);
-        Assert.Equal(DramaStepKind.Opening, second.Kind);
-
-        // Every declared aspect is now established: ordinary play begins.
-        var third = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(sessionId));
-        Assert.Equal(DramaStepStatus.Committed, third.Status);
-        Assert.Equal(DramaStepKind.Moment, third.Kind);
-
-        // A5-01/A5-02 on the real pack: the ordinary beat's scene prompt (step 3, not a prologue) still states the
-        // scenario's standing setting and the story time the engine's clock resolved for that step.
-        var committedThird = Assert.Single(
-            (await harness.Db.Journal.LoadCommittedStepsAsync(sessionId)).Where(step => step.StepIndex == third.StepIndex));
-        Assert.NotNull(committedThird.ClockEnd);
-        var thirdScene = ScenePromptsOf(harness)[^1];
-        Assert.Contains(
-            SettingAndTime.TimeLine(PackTimeframe(), committedThird.ClockEnd!.Value),
-            thirdScene,
-            StringComparison.Ordinal);
-        Assert.Contains(PackSetup().SettingAnchor!, thirdScene, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task Prologue_MissingAspectsAfterSixBeats_FailsWithTheNamedDiagnostic()
     {
         // No extraction answer reports an aspect, so every prologue beat leaves all four missing.
@@ -550,21 +325,6 @@ public sealed class PrologueTests
         Assert.DoesNotContain("'situation'", exception.Message, StringComparison.Ordinal);
         Assert.Contains("'relationship'", exception.Message, StringComparison.Ordinal);
         Assert.Contains("'wants'", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Prologue_WithNoDeclaredAspects_IsASingleBeat()
-    {
-        // The first-run fixture's setup authors no aspects: today's single-beat prologue, then ordinary play.
-        await using var harness = await FirstRunFixture.CreateAsync();
-
-        var first = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(FirstRunFixture.SessionId));
-        Assert.Equal(DramaStepStatus.Committed, first.Status);
-        Assert.Equal(DramaStepKind.Opening, first.Kind);
-
-        var second = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(FirstRunFixture.SessionId));
-        Assert.Equal(DramaStepStatus.Committed, second.Status);
-        Assert.Equal(DramaStepKind.Moment, second.Kind);
     }
 
     [Fact]

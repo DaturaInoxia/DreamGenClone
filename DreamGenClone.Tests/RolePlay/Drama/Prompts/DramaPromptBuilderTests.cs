@@ -28,8 +28,8 @@ public sealed class DramaPromptBuilderTests
         "SETTING AND TIME",
         "SELF",
         "LOCATION AND PRESENT AGENTS",
-        "PERCEIVED HISTORY",
-        "RELEVANT BELIEFS",
+        "MEMORY",
+        "BELIEFS",
         "STYLE",
         "OUTPUT FORMAT",
     ];
@@ -51,9 +51,9 @@ public sealed class DramaPromptBuilderTests
     /// one of them is something the character can do; without both, nobody ever leaves the room they started in.
     /// </summary>
     /// <summary>
-    /// A long or busy session used to abort the whole step with DRAMA-BUD-001 when its perceived history exceeded the
-    /// section budget. The history must trim instead: the newest entries are kept, the oldest are summarised away, and
-    /// the prompt still builds. Verified with a window far larger than the budget allows.
+    /// D-500 (2026-12-19): a long or busy session's PERCEIVED HISTORY is a verifier-only reference now; the writer's
+    /// MEMORY is prose, so 400 perceived facts no longer flood the position prompt with extraction hints and step markers.
+    /// The prompt still builds within budget and keeps the standing setting and clock.
     /// </summary>
     /// <summary>
     /// D-172 (2026-12-04): the character knows their own body, so the own appearance renders in SELF ("You look like:"),
@@ -72,20 +72,23 @@ public sealed class DramaPromptBuilderTests
     }
 
     [Fact]
-    public void Build_OverlongHistory_TrimsTheOldestAndStillBuilds()
+    public void Build_OverlongRawHistory_NoLongerLeaksIntoTheWriterPrompt_AndStillBuilds()
     {
-        var facts = new List<Fact>();
-        for (var i = 0; i < 200; i++)
-        {
-            facts.Add(FactAt("f" + i, "greeting", "Public", 230 + i, 2, ("a", "becky")));
-        }
+        var prompt = DramaPromptBuilder.Build(Request(
+            View("becky", historyFacts: 400),
+            Contract("becky"),
+            memory: new ActorMemory(
+                "becky",
+                [new MemoryEntry(1, 240, "She remembers the party across the table.", null, [], "I am still here.", [])])));
 
-        var prompt = DramaPromptBuilder.Build(Request(View("becky", historyFacts: 400), Contract("becky")));
+        Assert.Contains("## MEMORY", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("## PERCEIVED HISTORY", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("earlier entries are not shown", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("greeting", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("(step ", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("She remembers the party across the table.", prompt.Text, StringComparison.Ordinal);
 
-        Assert.Contains("## PERCEIVED HISTORY", prompt.Text, StringComparison.Ordinal);
-        Assert.Contains("earlier entries are not shown", prompt.Text, StringComparison.Ordinal);
-
-        // The long-prompt fixture still carries the bounded SETTING AND TIME section: trimming the history must not cost
+        // The long-prompt fixture still carries the bounded SETTING AND TIME section: the writer memory must not cost
         // the standing setting or the clock, and the step must not fail with DRAMA-BUD-001 (A5-01/A5-02/A-18).
         Assert.Contains("## " + SettingAndTime.Heading, prompt.Text, StringComparison.Ordinal);
         Assert.Contains("A small party of friends and co-workers; the evening is just beginning.", prompt.Text, StringComparison.Ordinal);
@@ -147,7 +150,19 @@ public sealed class DramaPromptBuilderTests
         Assert.DoesNotContain("agenda:pursue", self, StringComparison.Ordinal);
         Assert.DoesNotContain("strength 24.67", self, StringComparison.Ordinal);
         Assert.Contains("Desires", self, StringComparison.Ordinal);
-        Assert.Contains("State:", self, StringComparison.Ordinal);
+        Assert.Contains("State in words:", self, StringComparison.Ordinal);
+        Assert.DoesNotContain("affect.arousal=", self, StringComparison.Ordinal);
+        Assert.DoesNotContain("need.attention=", self, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Rung3PositionStyle_StatesTheActTermsPrecedence()
+    {
+        var prompt = DramaPromptBuilder.Build(Request(View("becky"), Contract("becky")));
+        var style = prompt.Sections.Single(section => section.Section == DramaPromptSection.Style).Body;
+
+        Assert.Contains(DramaPromptBuilder.ActTermsStylePrecedence, style, StringComparison.Ordinal);
+        Assert.Contains("no gratuitous graphic anatomy beyond the contract's explicit act terms", style, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -179,40 +194,28 @@ public sealed class DramaPromptBuilderTests
         "Say yes once more than usual.",
     ];
 
+    /// <summary>
+    /// D-499 (operator): the scenario's authored goals and conflicts are designer notes, not writer instruction. The
+    /// position prompt carries the standing situation (Where you are in the story / The place / The span) and never the
+    /// orientation blocks — not the system direction, not the CONTRACT, not the user message.
+    /// </summary>
     [Fact]
-    public void Build_CarriesTheScenariosGoalsAndConflictsAsOrientation_NotAsAContractClause()
+    public void Build_DoesNotCarryTheScenariosGoalsOrConflicts_AsOrientationOrContract()
     {
         const string conflict = "The evening is already slipping away from them.";
         var prompt = DramaPromptBuilder.Build(Request(View("becky", setup: SetupWith(Goals, [conflict])), Contract("becky")));
 
-        Assert.Contains("What this evening is reaching for", prompt.SystemText, StringComparison.Ordinal);
-        Assert.Contains("Pressures in the situation", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("Where you are in the story: ", prompt.SystemText, StringComparison.Ordinal);
+        Assert.DoesNotContain("What this evening is reaching for", prompt.SystemText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pressures in the situation", prompt.SystemText, StringComparison.Ordinal);
         foreach (var goal in Goals)
         {
-            Assert.Contains(goal, prompt.SystemText, StringComparison.Ordinal);
-        }
-
-        Assert.Contains(conflict, prompt.SystemText, StringComparison.Ordinal);
-
-        // Orientation is disposition, never a deliverable: it is not in the CONTRACT the verifier grades, and the user
-        // message does not carry it at all.
-        var contract = prompt.Sections.Single(section => section.Section == DramaPromptSection.Contract).Body;
-        foreach (var goal in Goals)
-        {
-            Assert.DoesNotContain(goal, contract, StringComparison.Ordinal);
+            Assert.DoesNotContain(goal, prompt.SystemText, StringComparison.Ordinal);
             Assert.DoesNotContain(goal, prompt.Text, StringComparison.Ordinal);
         }
 
-        Assert.DoesNotContain(conflict, contract, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Build_WhenConflictsAreEmpty_OmitsThePressuresBlock()
-    {
-        var prompt = DramaPromptBuilder.Build(Request(View("becky", setup: SetupWith(Goals, [])), Contract("becky")));
-
-        Assert.Contains("What this evening is reaching for", prompt.SystemText, StringComparison.Ordinal);
-        Assert.DoesNotContain("Pressures in the situation", prompt.SystemText, StringComparison.Ordinal);
+        Assert.DoesNotContain(conflict, prompt.SystemText, StringComparison.Ordinal);
+        Assert.DoesNotContain(conflict, prompt.Text, StringComparison.Ordinal);
     }
 
     /// <summary>The shared fixture with the authored plot orientation the scenario row carries.</summary>
@@ -276,7 +279,7 @@ public sealed class DramaPromptBuilderTests
     [Fact]
     public void Build_ThrowsDramaBud001NamingTheSectionWhenASectionExceedsItsBudget()
     {
-        var budgets = new SectionBudgets(8000, 5, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 2000);
+        var budgets = new SectionBudgets(8000, 5, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 4000);
         var request = Request(View("becky"), Contract("becky"), budgets: budgets);
 
         var exception = Assert.Throws<DramaConfigurationException>(() => DramaPromptBuilder.Build(request));
@@ -478,13 +481,18 @@ public sealed class DramaPromptBuilderTests
             [new CovertAction("knee", "other", "a hand on a knee", [])],
             DramaFixtures.Intentions(),
             DramaFixtures.LivingRoom,
-            new HistoryWindow(12, 6),
+            new HistoryWindow(12, 6, new MemoryWindow(1, 4, 2, 400)),
             new SortedDictionary<string, string>(StringComparer.Ordinal), [], DramaFixtures.Setup())).Single(candidate => candidate.AgentId == "becky");
         Assert.Equal("becky", view.AgentId);
         Assert.DoesNotContain(view.PerceivedHistory, segment => segment is ViewFactSegment fact && fact.Fact.FactId == "f-dean-private");
         Assert.DoesNotContain(view.PerceivedHistory, segment => segment is ViewFactSegment fact && fact.Fact.FactId == "f-dean-covert");
 
-        var prompt = DramaPromptBuilder.Build(Request(view, Contract("becky")));
+        var prompt = DramaPromptBuilder.Build(Request(
+            view,
+            Contract("becky"),
+            memory: new ActorMemory(
+                "becky",
+                [new MemoryEntry(2, 280, "needle", null, [], null, [])])));
 
         Assert.Contains("needle", prompt.Text);
         Assert.DoesNotContain("SECRET-DEAN", prompt.Text);
@@ -497,7 +505,7 @@ public sealed class DramaPromptBuilderTests
     /// LIVE DEFECT 2026-11-19 (session <c>0ebe1b6b</c>, step 3): Dean's prompt presented the guest-room as his PRESENT
     /// ("Location: guest-room / Present: no one else") while the beat committed him beside Becky in the living-room. The
     /// prompt is built from the view, and the view must be built for the scene the beat commits in, after the declared
-    /// arrival. A private fact from the room he left is memory, and reads only under PERCEIVED HISTORY.
+    /// arrival. A private fact from the room he left is memory, and reads only under MEMORY (D-500: prose memory from the committed StepProse, never the raw fact table).
     /// </summary>
     [Fact]
     public void Build_AnArrivingCharacterSeesTheDestination_AndTheOriginIsOnlyMemory()
@@ -534,13 +542,18 @@ public sealed class DramaPromptBuilderTests
             [],
             DramaFixtures.Intentions(),
             DramaFixtures.LivingRoom,
-            new HistoryWindow(12, 6),
+            new HistoryWindow(12, 6, new MemoryWindow(1, 4, 2, 400)),
             new SortedDictionary<string, string>(StringComparer.Ordinal),
             [],
             DramaFixtures.Setup(),
             ["dean"])).Single(candidate => candidate.AgentId == "dean");
 
-        var prompt = DramaPromptBuilder.Build(Request(view, Contract("dean")));
+        var prompt = DramaPromptBuilder.Build(Request(
+            view,
+            Contract("dean"),
+            memory: new ActorMemory(
+                "dean",
+                [new MemoryEntry(1, 20, null, null, [], "I came up here for a minute of quiet", [])])));
 
         // The PRESENT section is the destination and the people there, never the room he left.
         Assert.Contains("Location: living-room", prompt.Text, StringComparison.Ordinal);
@@ -549,11 +562,12 @@ public sealed class DramaPromptBuilderTests
         Assert.Contains("host", prompt.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("Present: no one else", prompt.Text, StringComparison.Ordinal);
 
-        // The old thought is still memory: it appears after the history heading, never as location context.
-        var history = prompt.Text.IndexOf("## PERCEIVED HISTORY", StringComparison.Ordinal);
+        // The old thought is still memory: it appears after the MEMORY heading, never as location context. D-500: the
+        // writer memory is prose from the committed StepProse, not the raw fact table (the raw fact stays verifier-only).
+        var memory = prompt.Text.IndexOf("## MEMORY", StringComparison.Ordinal);
         var origin = prompt.Text.IndexOf("I came up here for a minute of quiet", StringComparison.Ordinal);
-        Assert.True(history >= 0, "the prompt must carry a perceived-history section");
-        Assert.True(origin > history, "an origin-room memory must read under PERCEIVED HISTORY, not as the present location");
+        Assert.True(memory >= 0, "the prompt must carry a MEMORY section");
+        Assert.True(origin > memory, "an origin-room memory must read under MEMORY, not as the present location");
     }
 
     [Fact]
@@ -662,6 +676,9 @@ public sealed class DramaPromptBuilderTests
         Assert.Contains("Hidden vantage OF THIS ROOM", prompt.Text, StringComparison.Ordinal);
         Assert.Contains("From the closet", prompt.Text, StringComparison.Ordinal);
         Assert.Contains("part of this beat", prompt.Text, StringComparison.Ordinal);
+        // D-500: the verifier's structured view reference keeps the hidden-vantage material, so RepairLoop's
+        // HasHiddenVantage check over RenderRequest.ViewSummary still detects it after the writer/verifier split.
+        Assert.Contains("Hidden vantage OF THIS ROOM", prompt.ViewReference, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -926,7 +943,9 @@ public sealed class DramaPromptBuilderTests
         SectionBudgets? budgets = null,
         ChannelFormat? format = null,
         IntensityRung? rung = null,
-        bool isPrologue = false)
+        bool isPrologue = false,
+        ActorMemory? memory = null,
+        TimeframeProfile? timeframe = null)
         => new(
             view,
             contract,
@@ -935,8 +954,10 @@ public sealed class DramaPromptBuilderTests
             rung ?? Rung(),
             "warm, guarded, dry",
             isPrologue,
-            DramaFixtures.Timeframe(),
-            300);
+            timeframe ?? DramaFixtures.Timeframe(),
+            300,
+            memory ?? ActorMemory.Empty(view.AgentId),
+            DimensionBands: DramaFixtures.DimensionBands());
 
     private static EngineSettings Engine(SectionBudgets budgets, ChannelFormat format)
         => new(
@@ -1011,7 +1032,12 @@ public sealed class DramaPromptBuilderTests
             history.Add(new ViewFactSegment(FactAt("hf" + i, "greeting", "Public", 241 + i, 1, ("a", "becky"))));
         }
 
-        var names = new SortedDictionary<string, string>(StringComparer.Ordinal) { ["becky"] = "Becky" };
+        var names = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["becky"] = "Becky",
+            ["dean"] = "Dean",
+            ["ken"] = "Ken",
+        };
         var hints = new SortedDictionary<string, string>(StringComparer.Ordinal) { ["greeting"] = "Someone greets someone." };
 
         return new ActorView(
@@ -1021,7 +1047,7 @@ public sealed class DramaPromptBuilderTests
             DramaFixtures.LivingRoom,
             [new PresentAgent("ken", "Ken", "husband")],
             history,
-            [new BeliefView("affair", true, 0.6m, 2, "dean", string.Empty, "f0")],
+            [new BeliefView("told(a=dean,b=becky)", true, 0.6m, 2, "dean", string.Empty, "f0")],
             names,
             hints,
             setup ?? DramaFixtures.Setup(),
@@ -1092,5 +1118,30 @@ public sealed class DramaPromptBuilderTests
         var bodies = text.IndexOf("BODIES IN THIS SCENE", StringComparison.Ordinal);
         Assert.True(text.IndexOf("LOCATION AND PRESENT AGENTS", StringComparison.Ordinal) < bodies);
         Assert.True(text.IndexOf("\nCONTRACT", StringComparison.Ordinal) > bodies);
+    }
+
+    [Fact]
+    public void KnownCharacters_IsRenderedForTheWifesPrompt_AfterSelfBeforeLocation()
+    {
+        // D-494: the wife's position prompt carries both men's known bodies (full after the crossing; the orchestrator
+        // builds the block). D-500 moves it directly after SELF, before LOCATION/BODIES/MEMORY/BELIEFS; it is her
+        // knowledge, so the verifier's view-reference includes it.
+        var prompt = DramaPromptBuilder.Build(Request(View("becky", setup: DramaFixtures.Setup()), Contract("becky")) with
+        {
+            KnownCharacters = "Dean (other): a long, thick cock\nKen (husband): endowment length Below average length",
+        });
+        var text = string.Join("\n", prompt.Sections.Select(section => section.Heading + "\n" + section.Body));
+
+        Assert.Contains("WHAT YOU KNOW OF THE TWO MEN", text, StringComparison.Ordinal);
+        Assert.Contains("Dean (other): a long, thick cock", text, StringComparison.Ordinal);
+        Assert.Contains("Ken (husband): endowment length Below average length", text, StringComparison.Ordinal);
+        // Use the section list (the System body also names these headings in its priority legend).
+        var selfIndex = prompt.Sections.ToList().FindIndex(section => section.Heading == "SELF");
+        var knownIndex = prompt.Sections.ToList().FindIndex(section => section.Heading == "WHAT YOU KNOW OF THE TWO MEN");
+        var locationIndex = prompt.Sections.ToList().FindIndex(section => section.Heading == "LOCATION AND PRESENT AGENTS");
+        Assert.True(selfIndex >= 0);
+        Assert.True(knownIndex > selfIndex);
+        Assert.True(locationIndex > knownIndex);
+        Assert.Contains("Dean (other): a long, thick cock", prompt.ViewReference, StringComparison.Ordinal);
     }
 }

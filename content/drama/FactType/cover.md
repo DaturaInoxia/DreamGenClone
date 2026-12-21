@@ -6,7 +6,7 @@ title: A pair under cover
 ---
 
 ## Description
-A dyad hidden together: under the table, under the blanket, in the water, behind the counter. `a` and `b` are the pair, `kind` the short label (table / blanket / water / counter / none); `none` releases it. Both are concealed from everyone outside the pair while it is in force, so neither is sighted and their own acts are not automatically visible to a third party in the room; they still see each other.
+A dyad hidden together: under the table, under the blanket, in the water, behind the counter, behind a sofa. `a` and `b` are the pair, `kind` the short label (table / blanket / water / counter / sofa / none); `none` releases it. Both are concealed from everyone outside the pair while it is in force, so neither is sighted and their own acts are not automatically visible to a third party in the room; they still see each other.
 
 ## Source
 - generated: AWARENESS-PROFILES-FIT.md (cover)

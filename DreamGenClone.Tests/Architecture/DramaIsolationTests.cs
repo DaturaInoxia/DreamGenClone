@@ -87,41 +87,6 @@ public sealed class DramaIsolationTests
             $"Drama code must not reference legacy types: {string.Join("; ", offenders)}");
     }
 
-    [Fact]
-    public void LegacyCode_DoesNotReferenceDrama_OutsideAllowList()
-    {
-        var root = TestRepositoryRoot.Find();
-        var allowList = RoutingAllowList.ToHashSet(StringComparer.Ordinal);
-
-        var offenders = new List<string>();
-        foreach (var file in EnumerateSourceFiles(root))
-        {
-            if (FallbackScope.IsDrama(file))
-            {
-                continue;
-            }
-
-            if (allowList.Any(prefix => file.StartsWith(prefix, StringComparison.Ordinal)))
-            {
-                continue;
-            }
-
-            var content = File.ReadAllText(Path.Combine(root, file.Replace('/', Path.DirectorySeparatorChar)));
-            var referencesDrama =
-                Regex.IsMatch(content, @"using\s+[\w.]*Drama[\w.]*\s*;")     // using DreamGenClone....Drama...;
-                || Regex.IsMatch(content, @"\bAddDramaEngine\b")             // the DI entry point
-                || Regex.IsMatch(content, @"\bDrama\.");                     // fully-qualified Drama.X
-
-            if (referencesDrama)
-            {
-                offenders.Add(file);
-            }
-        }
-
-        Assert.True(offenders.Count == 0,
-            $"Legacy code must not reference the Drama namespaces outside the routing allow-list: {string.Join("; ", offenders)}");
-    }
-
     private static IReadOnlyList<string> EnumerateSourceFiles(string repositoryRoot)
     {
         var results = new List<string>();

@@ -13,8 +13,10 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// fact id and the argument — no default is ever substituted, and a retry re-reads the committed fact instead of
 /// redrawing.
 /// <para>
-/// The mode records the encounter's STARTING vocal and explicitness targets and the husband-reference allowance for the
-/// encounter; the per-beat band is computed from it by <see cref="DialoguePlanner.Beat"/> and is never stored.
+/// The mode records the encounter's STARTING vocal and explicitness targets, the role-relative adoration allowance
+/// (D-512: the wife's cock-adoration ladder, the man's pussy-adoration ladder) and (D-525) the other man's
+/// husband-reference allowance for the encounter; the per-beat band is computed from it by
+/// <see cref="DialoguePlanner.Beat"/> and is never stored.
 /// </para>
 /// </summary>
 public sealed record SpeechMode(
@@ -22,7 +24,8 @@ public sealed record SpeechMode(
     string AgentId,
     int VocalBaseline,
     int ExplicitBaseline,
-    SpeechHusbandReference Husband,
+    SpeechAdoration Adoration,
+    SpeechHusbandReference HusbandReference,
     decimal VocalDraw,
     decimal ExplicitDraw)
 {
@@ -35,7 +38,8 @@ public sealed record SpeechMode(
         public const string Agent = "agent";
         public const string Vocal = "vocal";
         public const string Explicit = "explicit";
-        public const string Husband = "husband";
+        public const string Adoration = "adoration";
+        public const string HusbandReference = "husbandReference";
         public const string VocalDraw = "vocalDraw";
         public const string ExplicitDraw = "explicitDraw";
     }
@@ -55,7 +59,8 @@ public sealed record SpeechMode(
             [Args.Agent] = mode.AgentId,
             [Args.Vocal] = (decimal)mode.VocalBaseline,
             [Args.Explicit] = (decimal)mode.ExplicitBaseline,
-            [Args.Husband] = mode.Husband.ToString(),
+            [Args.Adoration] = mode.Adoration.ToString(),
+            [Args.HusbandReference] = mode.HusbandReference.ToString(),
             [Args.VocalDraw] = mode.VocalDraw,
             [Args.ExplicitDraw] = mode.ExplicitDraw,
         };
@@ -96,7 +101,8 @@ public sealed record SpeechMode(
             Text(Args.Agent),
             Number(Args.Vocal),
             Number(Args.Explicit),
-            Parse<SpeechHusbandReference>(Text(Args.Husband), fact, Args.Husband),
+            Parse<SpeechAdoration>(Text(Args.Adoration), fact, Args.Adoration),
+            Parse<SpeechHusbandReference>(Text(Args.HusbandReference), fact, Args.HusbandReference),
             Decimal(Args.VocalDraw),
             Decimal(Args.ExplicitDraw));
     }

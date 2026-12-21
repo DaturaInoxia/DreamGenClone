@@ -6,15 +6,18 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
 /// <summary>
 /// One beat's speech band for one actor: the vocal-presence band (V0-V5), the explicitness band (X0-X3, already capped
-/// by the rung's <c>SpeechExplicitnessCeiling</c>), the encounter's husband-reference allowance and whether it may
-/// activate this beat. Computed by <see cref="DialoguePlanner.Beat"/> from the journaled baseline and committed state;
-/// never stored.
+/// by the rung's <c>SpeechExplicitnessCeiling</c>), the encounter's role-relative adoration allowance (D-512: the wife's
+/// cock-adoration ladder, the man's pussy-adoration ladder), the other man's husband-reference allowance (D-525) and
+/// whether each content allowance may activate this beat. Computed by <see cref="DialoguePlanner.Beat"/> from the
+/// journaled baseline and committed state; never stored.
 /// </summary>
 public sealed record SpeechBeat(
     int Vocal,
     int Explicit,
-    SpeechHusbandReference HusbandAllowance,
-    bool HusbandPermitted);
+    SpeechAdoration AdorationAllowance,
+    bool AdorationPermitted,
+    SpeechHusbandReference HusbandReferenceAllowance,
+    bool HusbandReferencePermitted);
 
 /// <summary>
 /// D-437: the ONE pure planner behind the actors' spoken dialogue. It draws each actor's per-encounter baseline once
@@ -22,6 +25,9 @@ public sealed record SpeechBeat(
 /// computes each beat's band from committed state only — arousal, the act register and the rung's authored ceiling.
 /// There is no stage, counter, beat number or arc input (invariant I-18), no C# literal threshold (the climb lives in
 /// the pack's <c>SpeechSettings</c>), and no fallback: a missing profile, setting or rung ceiling fails by name.
+/// D-512: the adoration band is a mode/allowance, not a climb — it activates from the authored arousal floor, exactly as
+/// the prior husband-reference allowance did; only the two range axes climb. D-525: the other man's husband-reference
+/// allowance (None/Mention/Compare/Claim) is a second independent mode that shares the same authored content floor.
 /// <para>
 /// An agent the state gives no arousal to gets no band (<c>null</c>) — a documented absence, never a guessed value, the
 /// same rule the dimension-band lexicon follows.
@@ -58,7 +64,8 @@ public static class DialoguePlanner
             AgentId: agent.AgentId,
             VocalBaseline: Band(profile.VocalMin, profile.VocalMax, vocalDraw),
             ExplicitBaseline: Band(profile.ExplicitMin, profile.ExplicitMax, explicitDraw),
-            Husband: profile.Husband,
+            Adoration: profile.Adoration,
+            HusbandReference: profile.HusbandReference,
             VocalDraw: vocalDraw,
             ExplicitDraw: explicitDraw);
     }
@@ -124,10 +131,21 @@ public static class DialoguePlanner
         var vocal = Math.Clamp(mode.VocalBaseline + climb, profile.VocalMin, profile.VocalMax);
         var explicitBand = Math.Clamp(mode.ExplicitBaseline + climb, profile.ExplicitMin, profile.ExplicitMax);
         explicitBand = Math.Min(explicitBand, ceiling);
-        var husbandPermitted = mode.Husband != SpeechHusbandReference.None
-            && arousal >= settings.HusbandArousalFloor;
+        var contentPermitted = arousal >= settings.AdorationArousalFloor;
+        var adorationPermitted = mode.Adoration != SpeechAdoration.None
+            && contentPermitted;
+        // D-525: the other man's husband-reference allowance uses the same authored content floor as the adoration
+        // allowance; it is a mode, not a climb, and is independent of it.
+        var husbandReferencePermitted = mode.HusbandReference != SpeechHusbandReference.None
+            && contentPermitted;
 
-        return new SpeechBeat(vocal, explicitBand, mode.Husband, husbandPermitted);
+        return new SpeechBeat(
+            vocal,
+            explicitBand,
+            mode.Adoration,
+            adorationPermitted,
+            mode.HusbandReference,
+            husbandReferencePermitted);
     }
 
     /// <summary>
@@ -187,8 +205,8 @@ public static class DialoguePlanner
             throw Invalid("speech.hesitantPull", $"{settings.HesitantPull} is positive; the hesitant register only holds a band down.");
         if (settings.FinishClimb < 0)
             throw Invalid("speech.finishClimb", $"{settings.FinishClimb} is negative; a finish never lowers a band.");
-        if (settings.HusbandArousalFloor < 0m || settings.HusbandArousalFloor > 100m)
-            throw Invalid("speech.husbandArousalFloor", $"{settings.HusbandArousalFloor} is outside 0-100.");
+        if (settings.AdorationArousalFloor < 0m || settings.AdorationArousalFloor > 100m)
+            throw Invalid("speech.adorationArousalFloor", $"{settings.AdorationArousalFloor} is outside 0-100.");
     }
 
     private static DramaConfigurationException Invalid(string setting, string problem)

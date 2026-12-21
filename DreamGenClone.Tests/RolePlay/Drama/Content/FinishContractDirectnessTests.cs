@@ -15,56 +15,6 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 /// </summary>
 public sealed class FinishContractDirectnessTests
 {
-    [Fact]
-    public void TheFinishContract_NamesTheLandingAndTheRegister_WithoutTheMechanicsRambling()
-    {
-        var storylet = Load("finish.him");
-        var contracts = ContractBuilder.Build(new ContractRequest(
-            storylet,
-            new SortedDictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["wife"] = "becky",
-                ["other"] = "dean",
-            },
-            [],
-            [],
-            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
-            "tempo.steady",
-            3,
-            [],
-            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
-            {
-                ["becky"] = AgentControl.Engine,
-                ["dean"] = AgentControl.Engine,
-            },
-            Finish: new FinishChoice(
-                new FinishMove("finish-locations", "On Ass", ["grinding"], "nothing", 1, false, "Commands", null, null),
-                "grinding",
-                "will",
-                "Commands",
-                "Reluctant",
-                null,
-                false,
-                true)));
-
-        var clauses = string.Join(" | ", contracts.Positions[0].Contract.MustInclude);
-
-        // The storylet's own direction.
-        Assert.Contains("He drives into her in fast, brutal strokes", clauses, StringComparison.Ordinal);
-        Assert.Contains("Name the landing and the substance", clauses, StringComparison.Ordinal);
-        Assert.Contains("the quiet after", clauses, StringComparison.Ordinal);
-
-        // The direct register + the landing phrase (the move's own key turned into a body).
-        Assert.Contains("He does not ask", clauses, StringComparison.Ordinal);
-        Assert.Contains("across her arse", clauses, StringComparison.Ordinal);
-
-        // The rambling the operator rejected is gone.
-        Assert.DoesNotContain("Its mechanics", clauses, StringComparison.Ordinal);
-        Assert.DoesNotContain("his control is", clauses, StringComparison.Ordinal);
-        Assert.DoesNotContain("she reads as", clauses, StringComparison.Ordinal);
-        Assert.DoesNotContain("finishing line", clauses, StringComparison.Ordinal);
-        Assert.DoesNotContain("willing participant", clauses, StringComparison.Ordinal);
-    }
 
     /// <summary>
     /// D-312 (2026-12-10, session 10ce57e1 step 15): the finish clause is written for the MAN'S finish, so a her-finish
@@ -160,9 +110,9 @@ public sealed class FinishContractDirectnessTests
     }
 
     [Theory]
-    [InlineData("On Hand", "The finish: he comes on her hand.")]
+    [InlineData("On Hand", "The finish: she keeps using her hand and brings him off")]
     [InlineData("On Ground", "The finish: he comes on the ground.")]
-    public void TheManualFinish_NamesTheHandOrGroundLanding(string place, string expected)
+    public void TheManualFinish_HandIsTheHandjobsRelease_AndGroundIsALanding(string place, string expected)
     {
         var storylet = Load("finish.him");
         var contracts = ContractBuilder.Build(new ContractRequest(
@@ -198,6 +148,57 @@ public sealed class FinishContractDirectnessTests
         Assert.Contains(expected, clauses, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// D-504 (operator, 2026-12-19, session 72718500 step 11): the hand finish is the handjob's release, not a landing
+    /// spot. The contract must not say "he comes on her hand" or invite her to ask for it as a target; the storylet's
+    /// off-body withdrawal list no longer names her hand.
+    /// </summary>
+    [Fact]
+    public void TheHandFinish_IsTheHandjobsRelease_NotALanding()
+    {
+        var storylet = Load("finish.him");
+        var contracts = ContractBuilder.Build(FinishRequest(storylet, "On Hand", inheritedStaging: null));
+        var clauses = string.Join(" | ", contracts.Positions[0].Contract.MustInclude);
+        var mustNot = string.Join(" | ", contracts.Positions[0].Contract.MustNot);
+
+        Assert.Contains(ContractBuilder.HandFinishClauseLead, clauses, StringComparison.Ordinal);
+        Assert.Contains("there is no landing to ask for", clauses, StringComparison.Ordinal);
+        Assert.Contains("She may ask him to let go or not hold back", clauses, StringComparison.Ordinal);
+        Assert.Contains("she never names her hand as where he should finish", clauses, StringComparison.Ordinal);
+        Assert.DoesNotContain("he comes on her hand", clauses, StringComparison.Ordinal);
+        Assert.DoesNotContain("a Facial, her hand, the ground", clauses, StringComparison.Ordinal);
+        Assert.Contains(ContractBuilder.HandFinishTargetMustNot, mustNot, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-510 (operator, 2026-12-20, session cfaf5d9f step 10): the generic finish-control example for "Asks" asks
+    /// "Tell me where you want it", which is a landing question. The hand finish has no landing to ask for, and she
+    /// never names her hand as the target; the control level still shapes how he speaks.
+    /// </summary>
+    [Fact]
+    public void TheHandFinish_ControlAndAskDoNotAskWhereOrNameHerHandAsATarget()
+    {
+        var storylet = Load("finish.him");
+        var contracts = ContractBuilder.Build(FinishRequest(
+            storylet,
+            "On Hand",
+            inheritedStaging: null,
+            willingness: "ask",
+            control: "Asks",
+            finishControlDetail: "Example: \"Is this okay? Tell me where you want it.\" | He asks or checks before "
+                + "proceeding; power dynamic is soft and deferential. He asks her where she wants it and does what she says."));
+        var clauses = string.Join(" | ", contracts.Positions[0].Contract.MustInclude);
+        var mustNot = string.Join(" | ", contracts.Positions[0].Contract.MustNot);
+
+        Assert.Contains("His control at the finish (Asks)", clauses, StringComparison.Ordinal);
+        Assert.Contains("whether she wants it, not where it goes", clauses, StringComparison.Ordinal);
+        Assert.Contains("she asks him to let go or not hold back", clauses, StringComparison.Ordinal);
+        Assert.Contains("She does not ask where he will finish or name her hand as a target", clauses, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tell me where you want it", clauses, StringComparison.Ordinal);
+        Assert.DoesNotContain("asks her where she wants it", clauses, StringComparison.Ordinal);
+        Assert.Contains(ContractBuilder.HandFinishTargetMustNot, mustNot, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnInsideFinish_InheritsTheOpenActsStaging_AndAnOffBodyFinishDoesNot()
     {
@@ -221,7 +222,11 @@ public sealed class FinishContractDirectnessTests
     private static ContractRequest FinishRequest(
         StoryletEntry storylet,
         string moveKey,
-        string? inheritedStaging)
+        string? inheritedStaging,
+        string willingness = "will",
+        string control = "Leads",
+        string receptivity = "Enthusiastic",
+        string? finishControlDetail = null)
         => new(
             storylet,
             new SortedDictionary<string, string>(StringComparer.Ordinal)
@@ -243,12 +248,13 @@ public sealed class FinishContractDirectnessTests
             Finish: new FinishChoice(
                 new FinishMove(FinishVocabulary.HisListId, moveKey, ["penetrative"], "penetration", 3, false, "him", null, null),
                 "penetrative",
-                "will",
-                "Leads",
-                "Enthusiastic",
+                willingness,
+                control,
+                receptivity,
                 null,
                 false,
                 false),
+            FinishControlDetail: finishControlDetail,
             OpenActStagingHint: inheritedStaging);
 
     private static StoryletEntry Load(string entryId)

@@ -34,7 +34,7 @@ internal static class GenesisTestData
             0.5m,
             clickSpread,
             1,
-            new SectionBudgets(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2000),
+            new SectionBudgets(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4000),
             new ChannelFormat("[public]", "[covert]", "[private]"),
             [new ModelSeed("DramaGenesis", 0.4m, 0.9m, 2000, "none")],
             new AutoPlay(10),
@@ -81,7 +81,8 @@ internal static class GenesisTestData
                     VisibleBystanderCap: 0,
                     WalkInUnlockedCap: 0,
                     HighTrafficCap: 3,
-                    NearbyPeopleCap: 3)));
+                    NearbyPeopleCap: 3)),
+            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy());
 
     public static SessionSettings Settings(GenesisMode mode = GenesisMode.Review)
         => new(
@@ -289,7 +290,7 @@ internal static class GenesisTestData
             480,
             EndBehavior.Close,
             [],
-            new HistoryWindow(10, 6),
+            new HistoryWindow(10, 6, new MemoryWindow(1, 4, 2, 400)),
             TimeframeProfile.ChapterUnitNight,
             1);
 

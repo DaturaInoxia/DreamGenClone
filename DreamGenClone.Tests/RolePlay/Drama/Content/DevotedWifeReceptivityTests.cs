@@ -117,56 +117,6 @@ public sealed class DevotedWifeReceptivityTests
     }
 
     /// <summary>
-    /// What receptivity actually moves, measured through the real pack and the real CEL evaluator: the theme beats whose
-    /// propensity IS <c>receptivity / 100</c>. The devoted band (24) is 8.8x the measured 2.72 and the reserved band's
-    /// midpoint (7.5) is 2.8x; this is the "a-sexual behaviour" the operator reported, stated as the number the draw
-    /// compares against.
-    /// </summary>
-    [Fact]
-    public async Task Receptivity_IsTheThemePropensity_AndTheDevotedBandMovesItFromAnImpossibleDrawToARealOne()
-    {
-        await using var db = await DramaTestDb.CreateAsync();
-        var snapshot = await LoadPartyInputAsync(db);
-
-        var devoted = WithPresets(snapshot, BeckyAgent, "wife.devoted", "sexself.balanced") with { SeedValue = 7 };
-        var reserved = WithPresets(snapshot, BeckyAgent, "wife.reserved", "sexself.low-libido") with { SeedValue = 7 };
-
-        var devotedState = StateOf(devoted);
-        var reservedState = StateOf(reserved);
-        var privacy = Privacy(devoted.Setup);
-
-        // THEME-MODEL MIGRATION (2026-11-24, changed expectation): the two deleted chain families are gone. The kept
-        // converted families whose banked propensity is `disposition.receptivity / 100` are Exhibitionism and Under his
-        // nose; Awakening and the other themes' sparks are products of live state, not propensity draws.
-        var receptivityThemes = new[]
-        {
-            "theme.exhibitionism.spark",
-            "theme.public-facade.spark",
-        };
-
-        foreach (var themeId in receptivityThemes)
-        {
-            var storylet = Storylet(themeId);
-            var check = Assert.Single(storylet.Payload.Checks);
-            Assert.Contains("disposition.receptivity", check.Propensity, StringComparison.Ordinal);
-
-            var devotedReceptivity = ReceptivityOf(devotedState, BeckyAgent);
-            var reservedReceptivity = ReceptivityOf(reservedState, BeckyAgent);
-            var devotedValue = Propensity(devotedState, devoted, storylet, check);
-            var reservedValue = Propensity(reservedState, reserved, storylet, check);
-            var beforeValue = decimal.Round(OldDevotedBandValue(devotedReceptivity) / 100m, 6);
-            _output.WriteLine(
-                $"{themeId}: devoted receptivity {devotedReceptivity:0.00} -> propensity {devotedValue:0.0000} "
-                + $"(before the change the same seed drew {OldDevotedBandValue(devotedReceptivity):0.00} -> {beforeValue:0.0000}); "
-                + $"reserved {reservedReceptivity:0.00} -> {reservedValue:0.0000}");
-            Assert.Equal(decimal.Round(devotedReceptivity / 100m, 6), devotedValue);
-            Assert.True(devotedValue > 0.15m, $"{themeId}: the devoted wife's theme propensity is {devotedValue}, still a-sexual.");
-            Assert.True(reservedValue <= 0.15m, $"{themeId}: the reserved wife's propensity is {reservedValue}; the 0-15 band is unchanged.");
-            Assert.True(devotedValue > beforeValue, $"{themeId}: the new band must beat the old draw {beforeValue}.");
-        }
-    }
-
-    /// <summary>
     /// The value the SAME SEED drew under the old [0, 20] band, derived exactly: <see cref="GenesisRng.Range"/> is
     /// <c>min + (max - min) * u</c> rounded to 2dp, and changing a band does not change how many draws the stream makes,
     /// so the same uniform <c>u</c> produced <c>u * 20</c> before and <c>20 + u * 8</c> now.

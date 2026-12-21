@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.ModelManager;
@@ -97,7 +97,7 @@ internal sealed class DramaStepHarness : IAsyncDisposable
 
     /// <summary>
     /// BOUNDARY-PROSE (2026-11-22): the global rules are in the catalog but the scenario's <c>boundaryRuleIds</c> is
-    /// EMPTY — the measured session <c>196885ea</c> shape. A Global rule must still be in force (and carry its clause into
+    /// EMPTY â€” the measured session <c>196885ea</c> shape. A Global rule must still be in force (and carry its clause into
     /// the contract), because the operator's standing limit is not the scenario's to remove.
     /// </summary>
     internal static Task<DramaStepHarness> CreateWithUndeclaredBoundariesAsync(
@@ -379,7 +379,7 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         }
 
         // D-379/D-379B: the budget policy's cells and the per-kind packets. The catalog load requires all four
-        // packets, and the opening beat's frame resolver reads the selected cell — no code fallback.
+        // packets, and the opening beat's frame resolver reads the selected cell â€” no code fallback.
         foreach (var (id, payload) in DramaFixtures.BudgetPolicies())
         {
             catalog.AddPayload(CatalogKinds.ActBudgetPolicy, id, "Global", payload);
@@ -403,7 +403,7 @@ internal sealed class DramaStepHarness : IAsyncDisposable
                     ["keep it grounded"],
                     ["purple prose"],
                     "Committed",
-                    // D-437 (§0 ruling 1): the rung's authored explicit-dialogue ceiling — the ruled map 1=X0, 2=X1,
+                    // D-437 (Â§0 ruling 1): the rung's authored explicit-dialogue ceiling â€” the ruled map 1=X0, 2=X1,
                     // 3=X1, 4=X2, 5=X3, required by the validator, never inferred.
                     SpeechExplicitnessCeiling: rung switch
                     {
@@ -557,13 +557,14 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             TendencyInfluenceCap: 0.5m,
             GenesisClickSpread: 5m,
             MaxRepairsGenesis: 1,
-            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 2000),
+            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 4000),
             ChannelFormat: new ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(5),
             SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review),
             CloseExtraction: closeExtraction, Commitments: CommitmentFixtures.Settings,
-            ExposureRisk: DramaFixtures.ExposureRisk());
+            ExposureRisk: DramaFixtures.ExposureRisk(),
+            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy());
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(
@@ -665,9 +666,9 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             Description: null,
             PhysicalAttributes: null,
             BaseStats: null,
-            // D-437 (§0 ruling 3): the catalog validator requires every cast member's authored speech profile — a
+            // D-437 (Â§0 ruling 3): the catalog validator requires every cast member's authored speech profile â€” a
             // fixture character authors one real profile within the bands, never a default the loader infers.
-            SpeechProfile: new SpeechProfile(2, 5, 1, 3, SpeechHusbandReference.Mention));
+            SpeechProfile: new SpeechProfile(2, 5, 1, 3, SpeechAdoration.Praise, SpeechHusbandReference.None));
 
     private static PresetOptions BuildPreset()
         => new([new PresetOption("preset.default", 1m)]);

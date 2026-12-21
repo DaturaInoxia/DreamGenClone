@@ -1,0 +1,120 @@
+===== REQUEST .system (509 chars) =====
+You write the omniscient SUMMARY of one storylet beat of a live ensemble drama.
+You are omniscient: you know every position's public, covert, and private text.
+Return exactly one short paragraph that summarises the storylet that was just played: what happened, with whom, and where.
+This is a RECAP, not prose: do not continue the scene, do not advance the moment, do not write the next beat, and do not re-tell the scene line by line.
+Use only the cast present and the place given. Do not address the reader.
+
+===== REQUEST .user (13032 chars) =====
+## STYLE
+Perspective: third | Tense: past
+Directives: Favor atmosphere, tension, and sensory detail over speed. Let desire accumulate before anything explicit happens. | Stay inside this character's perceptions, thoughts, feelings, and physical sensations. Show, don't tell. | Advance the scene forward. Move between locations, escalate the dynamic — drive the story toward its next beat.
+
+## INTENSITY
+Rung 3 (Sensual): scene=Emphasize sensory details and the progression of physical intimacy. Describe touch, taste, scent, and the rhythm of interaction. Focus on build-up, anticipation, and responsive reactions. Include passionate kissing, caressing, and sensual exploration—avoid graphic anatomical descriptions. Convey tension and release through visible physical responsiveness.; tone=Warm and intimate. The heat of a touch, the weight of a look.; focus=The progression of physical intimacy. From tension to touch to the edge of surrender.; heat=Sensual intimacy. Passionate kissing, caressing, exploration. Describe physical sensation and responsiveness. Avoid graphic anatomical detail.
+
+## STOP
+Step 9 at tempo tempo.steady
+Stop condition: the act is on the page and finished
+
+## SCENE
+He turned her, one hand at her shoulder, and guided her down onto the cedar boards at the tub's edge, on her back, her head tipped toward the rim, the wet boards warm under her shoulders. Dean came down over her, one knee at her hip, and the steam hung thick above them both.
+
+"Now," Becky said, and her voice carried out into the dark past the bamboo, loud and certain. "Now, and no more waiting."
+
+Her hand found him already bare, the trousers he had stepped out of lying where he had dropped them on the boards, and she took him out of the steam and the dark and wrapped her fingers round his shaft, firm. The wet of the tub water and her own heat made the slide easy. She drew her thumb over the head on the upstroke, wrist turning as she went, and his breath caught, a small noise at the back of his throat.
+
+"There," Dean said, quiet, and his hips moved to meet her hand. "That's what I wanted."
+
+"You're thick," Becky said, and she said it plainly, without a hint of shyness. "Thicker than Ken's ever been, and I've had him in my hand for years. You feel like a man who knows what he's doing, and I'm not going to pretend I haven't noticed." Her grip tightened and she drew him slow, her other hand braced flat on his thigh, her weight tipped onto one hip.
+
+"Careful," Dean said, and his hand came down to her shoulder and stayed there. "You'll have me before I'm ready to be had."
+
+"Then don't be ready," Becky said, and she worked him steady, slow to start, faster only when his hips asked for it. The wet slide of her fist carried over the jets, and somewhere behind the bamboo a door opened and shut, a laugh went up and died away, and the party went on like weather in another county.
+
+He thickened in her hand, and his breath came short and uneven, and his fingers curled into her shoulder. "There it is," Dean said, low. "Keep that. Just like that."
+
+"I'm not stopping," Becky said, and her wrist turned and her thumb found the head again, and she drew him up with the same firm, wet grip. "You said you had all night. I'm making sure you spend some of it." Her breath was quick too, her chest rising against the boards, her eyes on his face in the low light.
+
+Dean's hips pushed into her hand, and he let them, and his jaw worked, and the steam rose between them and took the sound.
+
+## PLACE
+Location: hot-tub
+Place: Hot Tub
+A cedar deck six feet beyond the bamboo, with a four-seat hot tub, steam rising and the jets running. The bamboo reads as a solid green wall from here, and the deck is private from the house. A single low light warms the water.
+
+## PRESENT
+- Becky (wife)
+- Dean (other)
+- Ken (husband)
+
+## MOMENT
+POSITION 4a3e7417-119a-4a86-a1b0-2284f9032d0b
+PUBLIC: He turned her, one hand at her shoulder, and guided her down onto the cedar boards at the tub's edge, on her back, her head tipped toward the rim, the wet boards warm under her shoulders. Dean came down over her, one knee at her hip, and the steam hung thick above them both.
+
+"Now," Becky said, and her voice carried out into the dark past the bamboo, loud and certain. "Now, and no more waiting."
+
+Her hand found him already bare, the trousers he had stepped out of lying where he had dropped them on the boards, and she took him out of the steam and the dark and wrapped her fingers round his shaft, firm. The wet of the tub water and her own heat made the slide easy. She drew her thumb over the head on the upstroke, wrist turning as she went, and his breath caught, a small noise at the back of his throat.
+
+"There," Dean said, quiet, and his hips moved to meet her hand. "That's what I wanted."
+
+"You're thick," Becky said, and she said it plainly, without a hint of shyness. "Thicker than Ken's ever been, and I've had him in my hand for years. You feel like a man who knows what he's doing, and I'm not going to pretend I haven't noticed." Her grip tightened and she drew him slow, her other hand braced flat on his thigh, her weight tipped onto one hip.
+
+"Careful," Dean said, and his hand came down to her shoulder and stayed there. "You'll have me before I'm ready to be had."
+
+"Then don't be ready," Becky said, and she worked him steady, slow to start, faster only when his hips asked for it. The wet slide of her fist carried over the jets, and somewhere behind the bamboo a door opened and shut, a laugh went up and died away, and the party went on like weather in another county.
+
+He thickened in her hand, and his breath came short and uneven, and his fingers curled into her shoulder. "There it is," Dean said, low. "Keep that. Just like that."
+
+"I'm not stopping," Becky said, and her wrist turned and her thumb found the head again, and she drew him up with the same firm, wet grip. "You said you had all night. I'm making sure you spend some of it." Her breath was quick too, her chest rising against the boards, her eyes on his face in the low light.
+
+Dean's hips pushed into her hand, and he let them, and his jaw worked, and the steam rose between them and took the sound.
+PRIVATE: I do not know this body yet, only the heat of it and how my own breath keeps breaking loose — and somewhere behind the bamboo Ken is laughing, and I cannot make that thought let go of me.
+POSITION a9e0782a-137e-4016-8e9c-d99fdc16a94e
+PUBLIC: He turned her, one hand at her shoulder, and guided her down onto the cedar boards at the tub's edge, on her back, her head tipped toward the rim, the wet boards warm under her shoulders. Dean came down over her, one knee at her hip, and the steam hung thick above them both.
+
+"Now," Becky said, and her voice carried out into the dark past the bamboo, loud and certain. "Now, and no more waiting."
+
+Her hand found him already bare, the trousers he had stepped out of lying where he had dropped them on the boards, and she took him out of the steam and the dark and wrapped her fingers round his shaft, firm. The wet of the tub water and her own heat made the slide easy. She drew her thumb over the head on the upstroke, wrist turning as she went, and his breath caught, a small noise at the back of his throat.
+
+"There," Dean said, quiet, and his hips moved to meet her hand. "That's what I wanted."
+
+"You're thick," Becky said, and she said it plainly, without a hint of shyness. "Thicker than Ken's ever been, and I've had him in my hand for years. You feel like a man who knows what he's doing, and I'm not going to pretend I haven't noticed." Her grip tightened and she drew him slow, her other hand braced flat on his thigh, her weight tipped onto one hip.
+
+"Careful," Dean said, and his hand came down to her shoulder and stayed there. "You'll have me before I'm ready to be had."
+
+"Then don't be ready," Becky said, and she worked him steady, slow to start, faster only when his hips asked for it. The wet slide of her fist carried over the jets, and somewhere behind the bamboo a door opened and shut, a laugh went up and died away, and the party went on like weather in another county.
+
+He thickened in her hand, and his breath came short and uneven, and his fingers curled into her shoulder. "There it is," Dean said, low. "Keep that. Just like that."
+
+"I'm not stopping," Becky said, and her wrist turned and her thumb found the head again, and she drew him up with the same firm, wet grip. "You said you had all night. I'm making sure you spend some of it." Her breath was quick too, her chest rising against the boards, her eyes on his face in the low light.
+
+Dean's hips pushed into her hand, and he let them, and his jaw worked, and the steam rose between them and took the sound.
+PRIVATE: I could let her finish me right here, quick and easy, but that's not the game I want to play. I want her to feel how patient I can be, and then I want to show her what patient hands can do when they finally move.
+POSITION e5043e83-e414-4ced-9f79-239623df0ab3
+PUBLIC: He turned her, one hand at her shoulder, and guided her down onto the cedar boards at the tub's edge, on her back, her head tipped toward the rim, the wet boards warm under her shoulders. Dean came down over her, one knee at her hip, and the steam hung thick above them both.
+
+"Now," Becky said, and her voice carried out into the dark past the bamboo, loud and certain. "Now, and no more waiting."
+
+Her hand found him already bare, the trousers he had stepped out of lying where he had dropped them on the boards, and she took him out of the steam and the dark and wrapped her fingers round his shaft, firm. The wet of the tub water and her own heat made the slide easy. She drew her thumb over the head on the upstroke, wrist turning as she went, and his breath caught, a small noise at the back of his throat.
+
+"There," Dean said, quiet, and his hips moved to meet her hand. "That's what I wanted."
+
+"You're thick," Becky said, and she said it plainly, without a hint of shyness. "Thicker than Ken's ever been, and I've had him in my hand for years. You feel like a man who knows what he's doing, and I'm not going to pretend I haven't noticed." Her grip tightened and she drew him slow, her other hand braced flat on his thigh, her weight tipped onto one hip.
+
+"Careful," Dean said, and his hand came down to her shoulder and stayed there. "You'll have me before I'm ready to be had."
+
+"Then don't be ready," Becky said, and she worked him steady, slow to start, faster only when his hips asked for it. The wet slide of her fist carried over the jets, and somewhere behind the bamboo a door opened and shut, a laugh went up and died away, and the party went on like weather in another county.
+
+He thickened in her hand, and his breath came short and uneven, and his fingers curled into her shoulder. "There it is," Dean said, low. "Keep that. Just like that."
+
+"I'm not stopping," Becky said, and her wrist turned and her thumb found the head again, and she drew him up with the same firm, wet grip. "You said you had all night. I'm making sure you spend some of it." Her breath was quick too, her chest rising against the boards, her eyes on his face in the low light.
+
+Dean's hips pushed into her hand, and he let them, and his jaw worked, and the steam rose between them and took the sound.
+COVERT [watch]: She's on her back on the wet boards, her head tipped toward the rim, and Dean is down over her with one knee at her hip, the steam hanging thick above them both. I can see her arm working between them, low and out of the water, and I can see it now for what it is: she has him in her hand, bare, and she is stroking him — slow at first, then steady, her wrist turning, the wet sound of it carrying over the jets. I can hear him too, the small catch of his breath at the back of his throat, the low words that reach me across the water — there it is, keep that, just like that. Her voice comes clear and loud past the stalks, and I catch it whole: that he's thick, thicker than I've ever been, that she's had me in her hand for years and knows the difference. The bamboo hides the rest — the exact grip, the way his hips answer her hand, the small movements of her fingers — and the steam thickens at the far end and blurs his face, so I have her shoulders and her arm and the pale shape of him above her, and the sound of her fist in the water and the dark, and nothing of what his eyes are doing. The fountain swallows whatever else they say, but her voice keeps coming, plain and unashamed, and the boards creak under them, and I stand in the dark with my shoulder against the stalks and do not move.
+PRIVATE: I keep waiting for the anger to come and take this away from me, but it isn't coming — what's here is a hot, sick ache in my chest and a shameful stirring lower down that I can't name. She's saying out loud, to another man, what she's never once said to me, and I'm still standing here in the dark, not breathing, not looking away.
+
+Write the summary of this storylet now.
+
+===== RESPONSE (980 chars) =====
+On the cedar deck beyond the bamboo, with the hot tub's jets running and steam hanging thick, Dean guided Becky down onto the wet boards at the tub's edge and came over her, and Becky—loud and unashamed, her voice carrying out past the stalks—told him there would be no more waiting and took him bare in her hand, working him slow and then steady while he urged her on. She told him plainly he was thicker than Ken had ever been, that she had held her husband for years and knew the difference. Behind the bamboo the party went on like weather in another county, and Ken stood motionless in the dark with his shoulder against the stalks, watching what the steam and shadows left visible and listening to his wife's words, waiting for an anger that never came—only a hot, sick ache and a shameful stirring he could not name. Dean, for his part, held himself patient, letting her think she was spending his night, while Becky's own breath came quick and her eyes stayed on his face.

@@ -1,4 +1,4 @@
-﻿using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -64,7 +64,8 @@ internal sealed class PartyPack
         TempoBounds tempo,
         SessionSettings settings,
         DramaState initialState,
-        IReadOnlyDictionary<string, decimal> locationPrivacy)
+    IReadOnlyDictionary<string, decimal> locationPrivacy,
+    AdvanceResponseSettings advanceResponsePolicy)
     {
         Storylets = storylets;
         Recognizers = recognizers;
@@ -79,6 +80,7 @@ internal sealed class PartyPack
         Settings = settings;
         InitialState = initialState;
         LocationPrivacy = locationPrivacy;
+    AdvanceResponsePolicy = advanceResponsePolicy;
     }
 
     internal IReadOnlyList<StoryletEntry> Storylets { get; }
@@ -107,6 +109,9 @@ internal sealed class PartyPack
 
     internal IReadOnlyDictionary<string, decimal> LocationPrivacy { get; }
 
+    /// <summary>D-513: the headless fixture's authored per-band response policy (the pack's rows).</summary>
+    internal AdvanceResponseSettings AdvanceResponsePolicy { get; }
+
     internal static PartyPack Build()
     {
         var storylets = BuildStorylets();
@@ -132,7 +137,7 @@ internal sealed class PartyPack
             240,
             EndBehavior.Close,
             [new IntensityEnvelopePoint(0m, 1m, 5)],
-            new HistoryWindow(4, 2),
+            new HistoryWindow(4, 2, new MemoryWindow(1, 4, 2, 400)),
             TimeframeProfile.ChapterUnitNight,
             1);
         var tempo = new TempoBounds(TempoMode.Scene, new WordRange(200, 400));
@@ -179,7 +184,8 @@ internal sealed class PartyPack
             tempo,
             settings,
             initialState,
-            locationPrivacy);
+            locationPrivacy,
+            DramaFixtures.AdvanceResponsePolicy());
     }
 
     private static void AddSeeds(

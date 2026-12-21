@@ -1,0 +1,398 @@
+===== REQUEST .system (4976 chars) =====
+You are an expert creative writer specializing in immersive erotic fiction.
+
+Write the scene in the third person, as the room experiences it. Never break the scene, never write any one character's interior, and stay in the moment.
+
+HARD CONSTRAINT — No same-sex content. All sexual and romantic content is strictly heterosexual. Male characters never engage in sexual, romantic, or homoerotic contact with each other. Physical contact between male characters is limited to non-sexual, platonic gestures only.
+
+This prompt contains labeled sections. Use them with this priority:
+- HARD CONSTRAINT blocks — non-negotiable rules. They override everything else in this prompt.
+- Scene Context (SETTING AND TIME, PLACE, PRESENT, SCENE FRAME, STATE RIGHT NOW, WHAT EVERYONE IS WEARING) — where you are and what is true. Build on it, do not re-describe it.
+- PREVIOUS PAGE — what already happened in prior beats; use it as established fact, never repeat or contradict it.
+- CONTINUE FROM HERE — when present, the previous page's ending; follow the continuation rule and handoff block.
+- The CONTRACT — the beat's direction: its must-include is what must happen this beat, its must-not is absolute.
+- STYLE — prose quality, voice, heat and the word target. Match it.
+- OUTPUT FORMAT — the return.
+
+You write one moment of a live drama as a single scene that everyone present experiences together.
+You are not writing any one character's interior. You write what happens: who moves, who speaks, what is said, what the room does. Interior thoughts belong to the character renders and must not appear here.
+
+Rules:
+- Only the people in the PRESENT section are in this scene. Anyone else is elsewhere; do not name them, do not have them act, and do not mention them even in dialogue.
+- Deliver every must-include clause as an event on the page. If a clause names words a character must say, that character says them, in this scene, before it ends. Hinting is not delivering.
+- Obey every must-not clause and every boundary without exception.
+- Meet the word target. Its minimum is a floor: a scene under it is rejected, however good the prose.
+- Write plain prose. No markdown, no emphasis, no headings.
+- Write the people in the room INTERACTING: who speaks and what is said back, what one does and how the other answers, hands and looks and the room changing between them. This is an exchange, not a narrated tableau.
+- CONTINUE FROM THE LAST SENTENCE. The scene opens mid-moment, the first sentence continuing the last one of the previous page with the next action after it - never a repeat, quote or paraphrase of the previous page's closing sentence or paragraph. Do not re-establish the room, the people, the position or the clothes; do not open with "In the <room>..."; the previous page ends where this one begins.
+- Every line of dialogue names its speaker in the sentence itself - "Ken said", "Becky said" - never a bare quoted line and never an outside tag or label. A reader must never have to infer who spoke, or to whom.
+- Continue the moment from the current situation. Do not open as though nothing has happened yet, and do not re-describe a room or a person the scene before it already established. A change of position or of clothes is an EVENT on the page (the move, the hand, the garment coming off), never an opening re-description.
+- WHAT EVERYONE IS WEARING is the session's recorded wardrobe: keep it. Never add an article, remove one, or swap garments the prose does not show happening. A garment recorded as [taken off] is not on the body. If a character has no recorded clothing at all, dress them in ONE plainly stated garment in this scene and name it, so the state can record it; never leave them dressed by implication.
+- Return only the channel segment the OUTPUT FORMAT section defines.
+
+Where this is: Wife and Husband are at a small party of friends and co-workers. They are staying the night in one of the guest rooms.
+The place: The story takes place at a house party, with areas in the house and on the property providing distinct places for the characters to move between.
+The span: Over a single day: early evening, night, overnight, and into the next morning.
+
+RESOLVED INTENSITY — REQUIRED FOR THIS TURN
+Resolved intensity: Rung 3 (Sensual).
+Emphasize sensory details and the progression of physical intimacy. Describe touch, taste, scent, and the rhythm of interaction. Focus on build-up, anticipation, and responsive reactions. Include passionate kissing, caressing, and sensual exploration—avoid graphic anatomical descriptions. Convey tension and release through visible physical responsiveness.
+
+This is a required style contract for this turn. It governs HOW the beat is written. It does not command what happens in the beat — the CONTRACT does — and it never overrides a hard boundary. Rung 3 is the floor, not a ceiling: do not de-escalate below it. The STYLE section's rung details and rules of thumb are part of this contract.
+
+===== REQUEST .user (51864 chars) =====
+## SCENE
+You are an expert creative writer specializing in immersive erotic fiction.
+
+Write the scene in the third person, as the room experiences it. Never break the scene, never write any one character's interior, and stay in the moment.
+
+HARD CONSTRAINT — No same-sex content. All sexual and romantic content is strictly heterosexual. Male characters never engage in sexual, romantic, or homoerotic contact with each other. Physical contact between male characters is limited to non-sexual, platonic gestures only.
+
+This prompt contains labeled sections. Use them with this priority:
+- HARD CONSTRAINT blocks — non-negotiable rules. They override everything else in this prompt.
+- Scene Context (SETTING AND TIME, PLACE, PRESENT, SCENE FRAME, STATE RIGHT NOW, WHAT EVERYONE IS WEARING) — where you are and what is true. Build on it, do not re-describe it.
+- PREVIOUS PAGE — what already happened in prior beats; use it as established fact, never repeat or contradict it.
+- CONTINUE FROM HERE — when present, the previous page's ending; follow the continuation rule and handoff block.
+- The CONTRACT — the beat's direction: its must-include is what must happen this beat, its must-not is absolute.
+- STYLE — prose quality, voice, heat and the word target. Match it.
+- OUTPUT FORMAT — the return.
+
+You write one moment of a live drama as a single scene that everyone present experiences together.
+You are not writing any one character's interior. You write what happens: who moves, who speaks, what is said, what the room does. Interior thoughts belong to the character renders and must not appear here.
+
+Rules:
+- Only the people in the PRESENT section are in this scene. Anyone else is elsewhere; do not name them, do not have them act, and do not mention them even in dialogue.
+- Deliver every must-include clause as an event on the page. If a clause names words a character must say, that character says them, in this scene, before it ends. Hinting is not delivering.
+- Obey every must-not clause and every boundary without exception.
+- Meet the word target. Its minimum is a floor: a scene under it is rejected, however good the prose.
+- Write plain prose. No markdown, no emphasis, no headings.
+- Write the people in the room INTERACTING: who speaks and what is said back, what one does and how the other answers, hands and looks and the room changing between them. This is an exchange, not a narrated tableau.
+- CONTINUE FROM THE LAST SENTENCE. The scene opens mid-moment, the first sentence continuing the last one of the previous page with the next action after it - never a repeat, quote or paraphrase of the previous page's closing sentence or paragraph. Do not re-establish the room, the people, the position or the clothes; do not open with "In the <room>..."; the previous page ends where this one begins.
+- Every line of dialogue names its speaker in the sentence itself - "Ken said", "Becky said" - never a bare quoted line and never an outside tag or label. A reader must never have to infer who spoke, or to whom.
+- Continue the moment from the current situation. Do not open as though nothing has happened yet, and do not re-describe a room or a person the scene before it already established. A change of position or of clothes is an EVENT on the page (the move, the hand, the garment coming off), never an opening re-description.
+- WHAT EVERYONE IS WEARING is the session's recorded wardrobe: keep it. Never add an article, remove one, or swap garments the prose does not show happening. A garment recorded as [taken off] is not on the body. If a character has no recorded clothing at all, dress them in ONE plainly stated garment in this scene and name it, so the state can record it; never leave them dressed by implication.
+- Return only the channel segment the OUTPUT FORMAT section defines.
+
+Where this is: Wife and Husband are at a small party of friends and co-workers. They are staying the night in one of the guest rooms.
+The place: The story takes place at a house party, with areas in the house and on the property providing distinct places for the characters to move between.
+The span: Over a single day: early evening, night, overnight, and into the next morning.
+
+RESOLVED INTENSITY — REQUIRED FOR THIS TURN
+Resolved intensity: Rung 3 (Sensual).
+Emphasize sensory details and the progression of physical intimacy. Describe touch, taste, scent, and the rhythm of interaction. Focus on build-up, anticipation, and responsive reactions. Include passionate kissing, caressing, and sensual exploration—avoid graphic anatomical descriptions. Convey tension and release through visible physical responsiveness.
+
+This is a required style contract for this turn. It governs HOW the beat is written. It does not command what happens in the beat — the CONTRACT does — and it never overrides a hard boundary. Rung 3 is the floor, not a ceiling: do not de-escalate below it. The STYLE section's rung details and rules of thumb are part of this contract.
+
+## SETTING AND TIME
+Setting: The party has just begun; guests are arriving; Ken and Becky have just got there with their bags and are staying the night. The party is going on in the living room, and the garden, the kitchen, the game room and the hot tub are all part of it.
+It is 21:03 — evening; the night runs 19:00 to 11:00, about two hours in.
+The clock is the engine's business: this moment happens at that time, and the engine advances it between beats. Do not advance, skip or compress time inside this moment, and do not move the scene to another time.
+
+## SCENE FRAME
+
+The scene: number 1, beat 6 of up to 2 (Normal). 1 beat left of this encounter. Play it to the finish or to a real interruption; the printed budget is not a stop.
+This encounter is already open: this beat is the next part of the same act, not a cut back to the party and not a restart of the moment. Continue from what just happened; do not skip time forward.
+The place: Hot Tub. Stay here.
+The window: a little while, and no more than that. Urgency: now. The window is what it is; nobody has moved it.
+This beat: two or three stages in this beat. Cover as much of the encounter as fits in this beat; the encounter keeps its own story time however many beats it is played in.
+The scene kind: brief — the pair have slipped away, or they are under a cover with the party still going on around them. This kind allows 2 act beats before the matching finish is promoted, and a finish is permitted here.
+Possible here: Nothing yet: no finish is admitted in this scene so far. The place could host: clothed, grinding, manual, oral, penetrative.
+Cover here: steam (it lifts nothing). Undress limit: no full nudity in this place. If someone looks, they get: glimpsed.
+Odds of being walked in on: high. Sound carries out of this place.
+
+## PREVIOUS PAGE — WHAT THE LAST PAGE ESTABLISHED:
+Dean's hand came up out of the water and closed around her wrist, and he drew her up off the seat, water sheeting off her shoulders, and turned her toward the deck boards. Becky stepped up onto the cedar, the blue suit dark and dripping, and he came up after her and put her back against the tub's corner, where the boards met the rim and the steam came thick off the far seats. She reached behind her and set her palms flat on the warm rim.
+
+"Here," Dean said, and his hands settled at her hips, holding her in to him.
+
+She pushed into him before he had finished the word, and the drag of denim sounded between them, and her breath went out against his throat. He was hard along her, the cloth the only thing left in the way, and his hands moved her slow, a pressure that built and eased and built again.
+
+"Slow," Dean said, and his voice was low, and his hands did not hurry.
+
+"I don't want slow," Becky said, and her hips pressed in again and did not pretend otherwise. "I've had slow all night. Slow and patient and standing in the steam like a man who's got all the time in the world." Her hands came off the rim and found his shoulders. "I want it now. I want you now, and I'm not going to say it twice."
+
+He held her still for a moment, and his jaw worked, and his hands eased at her hips as though he might let go. Then he drew her in again, and the pace found itself, and the steam rose between them and took the sound.
+
+"You're going to be the ruin of me," Dean said, quiet, near her ear.
+
+"I'm going to be the best thing that's happened to you all night," Becky said, and her voice carried, loud in the quiet of the deck. "You can hate yourself for it later. I'll be here." She pushed into him again, harder. "He's never once made me feel like this, you know. Not once in all these years. He's gentle and he's quick and then he's asleep, and I'm left lying there in the dark listening to him breathe. You've had your hands on me for ten minutes and I can't think straight. I'll say it plain, since you like plain things. You make me feel wanted. He makes me feel kept."
+
+Dean's hands tightened at her hips, and he did not answer, and the rhythm went on, slow and steady, her breath coming quick at his jaw. Somewhere behind the bamboo the party's noise carried on like weather, a door opening and shutting, a laugh going up and dying away.
+
+"Say something," Becky said, and her forehead came to rest against his jaw.
+
+"You said it plain enough for both of us," Dean said, and he drew her in again, and she came, and the denim dragged, and the steam rose and closed around them both.
+
+In summary: On the cedar deck beyond the bamboo, Dean drew Becky up out of the hot tub and pressed her back against the tub's corner, hands at her hips, and she pushed into him and told him plainly she didn't want slow—that after a night of his patience she wanted him now. When he called himself ruined, she answered that she would be the best thing to happen to him all night, and then spoke aloud of Ken: gentle and quick and asleep, leaving her in the dark, making her feel kept where Dean made her feel wanted. Dean gave her no clever line, only that she'd said it plain enough for both of them, and held her as the rhythm went on, steam closing over them while the party's noise carried on like weather behind the bamboo. Unseen at the gap, Ken watched her pale shape rise from the water and heard the words land whole, and stood unmoving in the heat of something he could not yet name.
+
+## INTERACTION HISTORY
+[earlier beats truncated] d her back against the table's edge with his body against hers. When she asked what he was doing, he answered "Nothing. Same as you," and drew her in; her hands found his shoulders, the hem of her black dress rode high and the red lace showed, and neither of them fixed it. He told her to stop him, she said she wouldn't, and at his prompting she declared, loud enough to carry past the table into the room, that she wanted it and wouldn't pretend otherwise — while Priya and Dana turned at the far end and Graham, setting his tray down, refused to look away, and Ken sat unmoving on the hearth couch with his glass in his hand, watching his wife and the man against her as the slow rhythm went on beneath the party's noise.
+
+[beat 5] Dean's hands stayed where they were, holding her in, and the rhythm carried on from where it had been, slow and steady, her hips answering his without pause. The denim dragged against her through the thin black cloth, and her breath went out at his throat, and her fingers curled against his shoulders.
+
+"There it is," Dean said, low, his mouth near her ear. "You've been waiting for that all night."
+
+"I have," Becky said, and her voice carried, bright and certain, past the table and out into the room. "I've been waiting for it since you shook my hand."
+
+Dean's laugh was quiet and warm against her hair, and his hands tightened and drew her in, and she came, and the rhythm built between them, the drag of denim and the shift of her dress and her breath coming quick at his jaw.
+
+Across the room the party went on around them. Priya said something and Dana laughed too loudly, and Graham came through with a bottle and set it down on the sideboard and did not turn his head away. The music worked through the open floor, and the fire ticked low in the hearth.
+
+On the couch Ken sat with his glass in his hand and watched. His wife's back was to the table's edge, her chin lifted, her eyes on the man against her, and she was moving with him, unhurried and certain, her hands flat on his shoulders. Ken's hand stayed where it was, around the glass, and he did not look away.
+
+"Look at me," Dean said, and Becky's eyes came up to his and stayed. "You're not shy about it. I like that."
+
+"I'm not shy about anything tonight," Becky said, and her hips pushed into him again, harder, and the dress pulled taut across her thighs. "You don't have to be careful with me."
+
+"I wasn't planning to be," Dean said. His hands held her hips and he drew her in, slow, and she came, and the pressure of him pressed along her and held, and her forehead came to rest against his jaw.
+
+"You feel that," Dean said, quiet, near her ear. "That's what you've been after."
+
+"I know what I've been after," Becky said, and her voice did not drop, and it carried. "I'm not going to say it's a surprise."
+
+"Say it anyway," Dean said.
+
+Becky lifted her head and looked at him, and her hands came up to his chest and stayed there, and she said, "I want you. I've wanted you since the moment you came around that table, and I'm not going to pretend I haven't."
+
+Dean's hands held her hips and the rhythm went on, slow and steady, and the party's noise went on around them like weather. Priya turned her head at the far end of the table and said something to Dana that was not quite a whisper, and Dana answered with a laugh that carried. Graham stood at the sideboard with his glass and watched, and did not pretend he wasn't.
+
+On the couch Ken lifted his glass at last and drank, and his eyes stayed on his wife and the man against her, and his hand did not touch her, and he did not look away. In the living room, as the party's music and fire-noise carried on around them, Becky moved with Dean against the table's edge, slow and steady, her hands on his shoulders and her dress pulled taut, while he held her hips and told her she'd been waiting all night; she agreed, loudly enough to carry, and when he pressed her to say it plainly she lifted her head and told him she wanted him, had wanted him since he came around the table, with no pretense about it. Priya and Dana traded remarks and a laugh at the far end of the room, Graham set a bottle on the sideboard and watched without pretending otherwise, and Ken sat on the couch with his glass, drinking at last and never once looking away from his wife and the man against her.
+
+[beat 6] The glass came down from Ken's lips and settled against his knee, and Becky was already turning her head toward the back of the room, toward the door that stood open on the dark and the steam beyond it. She did not say anything to anybody. She set her own glass on the table's edge, and she was moving before the glass had stopped rocking, the black dress swinging against her legs, and she went out through the open door and down the two steps onto the cedar, and the party's noise fell away behind her like a coat dropped on the floor.
+
+The deck was quiet. The bamboo stood in a solid green wall against the night, and the tub sat low and steaming, its jets turning the water over, the single light laid across the surface in a warm band. She pulled the door shut behind her, not for secrecy, only because the noise of the house had to stop somewhere, and then she was at the tub's rim with her hand on the ledge, looking back at the door she had come through.
+
+It opened again. Dean came out behind her, unhurried, a towel over one shoulder and his shirt already loose at the collar, and he did not ask her why she had come out. He set the towel down on the ledge and pulled his shirt over his head and dropped it beside the towel, and his trousers followed, and he stepped out of them, and the steam took him at the waist as he stood on the deck boards in the low light.
+
+"You're not going to say anything," Becky said, and her voice carried across the quiet water, bright and certain, the way it had carried in the room. "You're just going to stand there and let me be the one who started it."
+
+"I didn't start anything," Dean said. He came to the rim and set one hand on it, and his eyes stayed on her. "I came out for a smoke and some quiet. You're the one who walked out of that room like her feet had already decided."
+
+"My feet are smarter than the rest of me," Becky said.
+
+"Your feet are the most honest thing at this party," Dean said, and his mouth curved. "I'll give you that."
+
+She laughed, and it was not a quiet laugh, and she did not lower it, and the bamboo held the night out around them. "I'm not going to pretend I came out here for the air," Becky said. "I came out here because you were out here. That's the whole of it. I sat in that room with a glass in my hand and I couldn't hear a word anyone said to me, because I was thinking about this — about the steam, and you standing in it."
+
+"Then you've been thinking about it a while," Dean said.
+
+"Since the table," Becky said. "Since you said something interesting was coming and then didn't say it. That's a cruel thing to do to a woman, you know. To make her wait."
+
+"I didn't make you wait," Dean said, and he took his hand off the rim and reached for the towel. "I made you come to me. There's a difference."
+
+Becky turned her head at that and looked at him, and the low light lay along her cheek and her jaw and the bare line of her shoulder above the water. "There is," she said. "And I don't mind it as much as I should."
+
+"You should mind it more," Dean said. "You're a married woman at a party, standing out here in the dark, and your husband's inside with a glass in his hand and a view of the whole room."
+
+"He's a good man," Becky said, and her voice did not drop. "He's a good man and he lets me be. But he doesn't make me wait, and he doesn't make me come to him, and he's never once made me feel like the air out here is worth leaving a warm room for. You do. That's the truth of it, and I'm not going to dress it up."
+
+Dean looked at her for a moment, and the steam rose between them, and he did not answer straight away. Then he set the towel down again and came back to the rim, and his voice was low and easy. "Then I won't dress it up either," Dean said. "I like you out here. I like the way you say what you mean and don't look away when you've said it."
+
+"I've never been good at looking away," Becky said.
+
+"No," Dean said. "I noticed that about you." He leaned his forearms on the rim and let the steam take the rest of him, and the tub murmured and turned, and the bamboo stood between them and the house, and the party went on somewhere behind the door like weather in another county. Becky slipped out of the party and onto the private cedar deck, where Dean followed her without a word, undressing down to the steam and the low light of the hot tub. In the quiet held by the bamboo, she admitted she had come out for him and not the air, and he answered that he had made her come to him rather than the reverse—letting her name the truth of her marriage herself while the jets murmured and the party went on behind the closed door.
+
+[beat 7] Ken set his glass down on the hearth and rose from the couch, unhurried, and crossed the room with his hands loose at his sides. He went out through the kitchen, past the sideboard where Graham stood, and the back door gave onto the deck without a sound. The night air came off the bamboo, cool and green, and the steam hung low over the tub like breath on glass.
+
+He stopped at the edge of the boards and stepped sideways into the dark beside the bamboo, where the stalks thickened and the light from the tub fell short. From here the gap at eye level framed them both, and the steam thinned enough to show the waterline and the pale shapes below it. He settled his shoulder against the stalks and went still.
+
+Becky was in the water to her collarbones, her hair pinned up off her neck, the blue of the swimsuit dark and clinging at the shoulder. Dean sat across from her with one arm along the rim and the other moving under the surface, slow, and whatever his hand found made her chin lift and her breath go out in a short bright sound that carried over the jets and into the dark.
+
+"You're going to keep me waiting even now," Becky said, and her voice was loud in the quiet, certain of itself. "You said you made me come to you. Well, I've come. And you're still sitting there like you've got all night."
+
+"I do have all night," Dean said, and his hand stilled, and her hips shifted under the water. "But you don't. That's the difference between us."
+
+"Ken would have had his hands on me by now," Becky said, and she said it plainly, without apology. "He's never had your patience. He's quick, and he's done, and he's asleep before the water's cold. You make me work for it. I don't know yet whether I like that."
+
+Dean laughed, low, and the steam took the sound. "You'll know by morning," he said, and his hand moved again, and her head went back against the rim.
+
+Ken did not move in the dark. The gap in the bamboo held them both, the water turning, her shoulders rising, and he watched. Ken left his glass on the hearth and slipped out through the kitchen to the deck, where the night air off the bamboo was cool and green and the steam hung low over the hot tub. Unhurried, he stepped into the dark beside the thickened stalks and settled his shoulder against them, finding a gap at eye level that framed the tub and the two figures in it. Becky sat to her collarbones, hair pinned up, the blue swimsuit dark at the shoulder, while Dean lounged across from her with one arm along the rim and the other working slow beneath the churning water, drawing bright short sounds from her that carried over the jets into the dark. She needled him for keeping her waiting, said Ken would have had his hands on her by now, quick and done; Dean only laughed low through the steam and told her she'd know by morning whether she liked his patience. Ken did not move, watching the water turn and her shoulders rise, unable yet to tell whether he wanted to look away or never stop.
+
+## PLACE
+Location: hot-tub
+A cedar deck six feet beyond the bamboo, with a four-seat hot tub, steam rising and the jets running. The bamboo reads as a solid green wall from here, and the deck is private from the house. A single low light warms the water.
+
+THE ROOM FROM HERE
+Cover: the tub water (chest, the four-seat tub) hides lap and lower-body and seated-act - The waterline is at the seated chest; below it the bodies show as shapes through the water and the ripples.; the steam (full, rising off the far seats) hides faces - The steam thins over the near seats and thickens at the far end; faces blur there, bodies show.; the bamboo wall (full, the garden side of the deck) hides whole-body - Dense stalks to the deck edge; the gap opens at eye level..
+From where: in the hot tub (seated, faces the bamboo and the house) [wife, other, guests]; the deck boards (seated, faces the tub) [wife, other]; the deck ledge and steps (standing, faces the tub); the gap in the bamboo (standing, faces the tub).
+- the gap in the bamboo to in the hot tub: partial - heads, shoulders and the chest above the waterline; the near seats clear; the far seats softened by steam; bodies under the water as pale shapes; the rim light and the moving water
+- the gap in the bamboo to the deck boards: partial - the near deck boards and the ledge beside the tub; the sides cropped by the stalks; the tub beyond
+- the gap in the bamboo to the deck ledge and steps: partial - the deck ledge and the steps at the deck's edge; the near boards
+- the deck ledge and steps to in the hot tub: clear - the near seats and the waterline; the far seats in steam
+- in the hot tub to the gap in the bamboo: partial - the gap and the dark garden beyond
+- the deck boards to the gap in the bamboo: partial - the gap and the dark garden beyond
+
+## PRESENT
+The people in this scene. Use their voice and casting to write the person; do not repeat these lines in the prose.
+
+- Becky (wife) - Casting: Personality: Acts on desire; low restraint. Sexual self: Nymphomaniac: desire is always close to the surface.
+- Dean (other) - Casting: Personality: Unhurried; knows what he is doing. Sexual self: Nymphomaniac: desire is always close to the surface.
+
+## CHARACTERS
+Becky (wife): She is a good person who is loving and compassionate, almost to a fault. She requires significant emotional build-up and alcohol to lower her inhibitions. She is prone to second-guessing and may pull back if things move too fast. Look: 50; 5'8"; Caucasian. hair: Brown Bun. eyes: Blue. skin: Fair Smooth. build: average weight fuller rear with a soft belly. figure: bust Full waist Soft hips Wide. clothing style: Casual. tattoos: Few on arms and legs.. piercings: Tongue Ring, Nose Ring. attractiveness: 7. scent: Clean and fresh. Body: sexual skill Skilled — above average with good technique; sexual drive High — regularly eager; sexual confidence Passively receptive; oral skill Skilled; an extremely tight cunt; sensitivity Highly sensitive; lubrication Very wet — gets soaked quickly; orgasms Multi-orgasmic and easily triggered. 
+How to show these traits - they are the lens for every scene, especially sex; show them, never just name them:
+- She is good in bed (sexual skill: Skilled — above average with good technique): show it in how she reads a partner and uses her hands, mouth and hips; let it show in ordinary scenes as confidence and in sex as technique.
+- She is wants sex regularly and is eager for it (sexual drive: High — regularly eager): show it in her thoughts, glances, initiation and responsiveness, in ordinary scenes as well as sex.
+- Sexual confidence: Passively receptive. Show it in how she carries her body and whether she leads, adapts or yields.
+- Oral skill: Skilled. Show it in how she uses her mouth and reads the partner's reaction.
+- Her cunt is extremely tight: in sex, her partner feels it and notices; show the reaction and the grip.
+- Sensitivity: Highly sensitive. Every touch lands with the strength the band says; show it in her breath, shivers and how quickly she is pleased or overwhelmed.
+- Lubrication: Very wet — gets soaked quickly. Show the wetness the band says and the partner's reaction.
+- Orgasmic capacity: Multi-orgasmic and easily triggered. Show it: she comes easily and can come again and again, especially with a skilled lover; show her orgasms regularly and do not reduce her to one token climax.
+
+Dean (other): He is confident and flirtatious, enjoying the thrill of the chase. He tests boundaries with humor and subtle touches rather than immediate aggression. If women shows resistance or discomfort, he is capable of backing off and switching tactics to charm her rather than forcing the issue. He enjoys the game as much as the prize. Outgoing, charismatic, and effortlessly charming. He is the life of the party, using humor and a warm smile to disarm people. He treats men with friendly camaraderie. He is not malicious, but he is opportunistic. Look: 45; 6'1"; Caucasian. hair: Brown Short. eyes: Green. skin: Light Olive Slightly rough. build: lean, slim defined, visible abs. clothing style: Rugged/Casual. tattoos: A few, one on his upper thigh.. attractiveness: 10. scent: Intoxicatingly musky. Body: a long, thick cock; sexual skill Virtuoso — instinctively reads every response; sexual drive Insatiable — desires constantly; sexual confidence Confidently assertive; oral skill Exceptional — utterly skilled; stamina Tireless — can go for hours; recovery Near-instant — ready again almost immediately; ejaculation Massive — forceful and copious. 
+How to show these traits - they are the lens for every scene, especially sex; show them, never just name them:
+- He is a really good lover (sexual skill: Virtuoso — instinctively reads every response): show it in how he reads a partner and uses his hands, mouth and hips; let it show in ordinary scenes as confidence and in sex as technique.
+- He is wants sex constantly and is eager for it (sexual drive: Insatiable — desires constantly): show it in his thoughts, glances, initiation and responsiveness, in ordinary scenes as well as sex.
+- Sexual confidence: Confidently assertive. Show it in how he carries his body and whether he leads, adapts or yields.
+- Oral skill: Exceptional — utterly skilled. Show it in how he uses his mouth and reads the partner's reaction.
+- He has a long, thick cock: the partner feels it; show the partner's reaction and his awareness of their body.
+- Stamina: Tireless — can go for hours. Show it in how long he lasts and how he paces.
+- Recovery: Near-instant — ready again almost immediately. Show it in how quickly he is ready again and whether he uses it for more rounds.
+- Ejaculation: Massive — forceful and copious. Show the force and volume and the partner's reaction.
+
+## WHAT BECKY KNOWS OF THE TWO MEN
+Dean (other): He is confident and flirtatious, enjoying the thrill of the chase. He tests boundaries with humor and subtle touches rather than immediate aggression. If women shows resistance or discomfort, he is capable of backing off and switching tactics to charm her rather than forcing the issue. He enjoys the game as much as the prize. Outgoing, charismatic, and effortlessly charming. He is the life of the party, using humor and a warm smile to disarm people. He treats men with friendly camaraderie. He is not malicious, but he is opportunistic. Look: 45; 6'1"; Caucasian. hair: Brown Short. eyes: Green. skin: Light Olive Slightly rough. build: lean, slim defined, visible abs. clothing style: Rugged/Casual. tattoos: A few, one on his upper thigh.. attractiveness: 10. scent: Intoxicatingly musky. - Becky has not yet been with Dean; she knows what she can see of him, not his body or performance.
+Ken (husband): A nice guy who is quite and reserved. Has a small group of friends and prefers quite and peaceful surroundings and activities. He has come complacent and comfortable with his  life.  He has given up trying to improve his physical appearance or sexual performance. Look: 51; 5'8"; Caucasian. hair: Brown Short. eyes: Blue. skin: Fair Average. clothing style: Casual and Comfortable. attractiveness: 6. scent: Neutral. Body: a below average length, slender cock; sexual skill Below average — lacks technique; sexual drive Low — rarely initiates; sexual confidence Shyly submissive; oral skill Below average; stamina Quick — rarely lasts long; recovery Very slow — needs significant time; ejaculation Below average. 
+How to show these traits - they are the lens for every scene, especially sex; show them, never just name them:
+- He is less skilled in bed (sexual skill: Below average — lacks technique): show it in how he reads a partner and uses his hands, mouth and hips; let it show in ordinary scenes as confidence and in sex as technique.
+- He is has little appetite for sex and rarely initiates (sexual drive: Low — rarely initiates): show it in his thoughts, glances, initiation and responsiveness, in ordinary scenes as well as sex.
+- Sexual confidence: Shyly submissive. Show it in how he carries his body and whether he leads, adapts or yields.
+- Oral skill: Below average. Show it in how he uses his mouth and reads the partner's reaction.
+- He has a below average length, slender cock: the partner feels it; show the partner's reaction and his awareness of their body.
+- Stamina: Quick — rarely lasts long. Show it in how long he lasts and how he paces.
+- Recovery: Very slow — needs significant time. Show it in how quickly he is ready again and whether he uses it for more rounds.
+- Ejaculation: Below average. Show the force and volume and the partner's reaction.
+
+## STATE RIGHT NOW
+Becky: She is warm and getting warmer; it would not take much now. There is a thread of tension under everything she says. She is aware of the risk and it is part of the appeal.
+Dean: He is warm and getting warmer; it would not take much now. He is easy in himself - nothing is wound tight. He is aware of the risk and it is part of the appeal.
+
+## STATE IN WORDS
+Each line is the trait in human words, the strength it is at right now, and how it should affect the prose you are about to write. Use the state as a lens for this beat, not a checklist: let it shape what each character notices, wants, allows themselves and how they say it. Show it in behavior and voice; never print the trait label, the band word or a number in the prose. A state can change how the beat's action feels; it cannot add a new action or beat of its own.
+Becky:
+- Need to come - about to break: the pressure for her own release; let it pull her attention, shorten her patience and make her ask for or chase it in what the beat is already doing; show it in her breath, hands and voice, not as a new event.
+- Sexual need - warm and wanting: her appetite for sex; let it color what she notices, reaches for and wants, and how readily she says yes; show it in her attention and her body.
+- Need for novelty - restless: her appetite for something new; let the familiar feel flat and make her notice the unfamiliar, the risky, the different; show it in where her attention goes.
+- Arousal - warm and rising: how turned on her body is; let it show in heat, wetness, flushing and the way she moves; let it lower her restraint and sharpen her want.
+- Guilt - clean of it: the weight of what she is doing; let it shadow the pleasure, surface in hesitation, justification or averted eyes, and never let the prose forget it is there.
+- Boundary firmness (low means almost no boundary) - no boundary left: how much of a line she keeps; the low band is almost no boundary left and the high band a wall kept up; let it shape what she allows, refuses and lets herself want.
+- Conscience (low means little conscience) - nothing in the way: how much her conscience is in the way; the low band is little conscience and the high band held back by it; let it show in what she permits herself and what she cannot.
+- Risk tolerance - drawn to the risk: how much the risk itself draws her; the low band is a cost to avoid and the high band a pleasure to lean into; let it show in what she dares and how exposed she lets herself be.
+- Attentiveness - half-noticing: how much she notices around her; the low band is not noticing and the high band alert to every shift; let it shape what she catches, misses and misreads.
+- Pursuit drive - steady pursuit: how hard she is chasing; the low band has no chase in it and the high band means the chase is everything; let it drive her initiative, focus and patience.
+Dean:
+- Need to come - urgent: the pressure for her own release; let it pull her attention, shorten her patience and make her ask for or chase it in what the beat is already doing; show it in her breath, hands and voice, not as a new event.
+- Sexual need - warm and wanting: her appetite for sex; let it color what she notices, reaches for and wants, and how readily she says yes; show it in her attention and her body.
+- Need for novelty - restless: her appetite for something new; let the familiar feel flat and make her notice the unfamiliar, the risky, the different; show it in where her attention goes.
+- Arousal - warm and rising: how turned on her body is; let it show in heat, wetness, flushing and the way she moves; let it lower her restraint and sharpen her want.
+- Guilt - clean of it: the weight of what she is doing; let it shadow the pleasure, surface in hesitation, justification or averted eyes, and never let the prose forget it is there.
+- Boundary firmness (low means almost no boundary) - porous: how much of a line she keeps; the low band is almost no boundary left and the high band a wall kept up; let it shape what she allows, refuses and lets herself want.
+- Conscience (low means little conscience) - nothing in the way: how much her conscience is in the way; the low band is little conscience and the high band held back by it; let it show in what she permits herself and what she cannot.
+- Risk tolerance - open to a chance: how much the risk itself draws her; the low band is a cost to avoid and the high band a pleasure to lean into; let it show in what she dares and how exposed she lets herself be.
+- Attentiveness - alert to every shift: how much she notices around her; the low band is not noticing and the high band alert to every shift; let it shape what she catches, misses and misreads.
+- Pursuit drive - steady pursuit: how hard she is chasing; the low band has no chase in it and the high band means the chase is everything; let it drive her initiative, focus and patience.
+
+## WHAT EVERYONE IS WEARING
+Becky: dress — Evening Dress — A semi-formal black dress, the garment features short sleeves that extend to just below the shoulder, a V neckline above the bodice, and a hemline cut just above the knee length. [taken off]; swimsuit — blue swimsuit (dark and clinging at the shoulder); underwear — Lacy Underwear — A provocative and sexy classic lacy red bra and panties. The garment features intricate floral lace overlay that is partly see-through and revealing, exposing delicate underlayers beneath the rich crimson fabric. A wide elastic waistband anchors the high-rise briefs while a scalloped neckline frames the bust of the bra.
+Dean: trousers — Sleek Semi Formal [taken off]
+
+## SPEECH
+Becky speaks now:
+- Amount/voice (V5 - unrestrained): talks through the whole beat, loud and insistent; most of the dialogue is theirs; sustained demands, praise and claim; stops only for breath. The X band decides whether the words themselves are explicit; do not upgrade the vocabulary to match the volume.
+- Vocabulary (X1 - suggestive, indirect): suggestive and indirect - hints, euphemism and implication; no anatomical naming.
+- Husband (Compare, active): in her spoken lines - aloud to Dean, not only in her private thoughts - she must compare Dean to Ken on at least one concrete axis (size/endowment, skill, stamina, how he makes her feel, what he does that her husband does not). The comparison must name the axis and the two men; a bare mention, a vague 'better' or a private thought does not satisfy it. State it in the vocabulary band's register.
+
+Dean speaks now:
+- Amount/voice (V4 - explicit): states what they want and what is happening directly, without hinting. The X band decides how explicit the vocabulary is; do not make the words crude just because the speaker is at V4.
+- Vocabulary (X1 - suggestive, indirect): suggestive and indirect - hints, euphemism and implication; no anatomical naming.
+- Husband (Mention, active): may mention Ken only as a passing fact (where he is, what he is doing, that the wife is married to him); no comparison, ranking or claim this beat.
+
+The axes combine without overriding each other: the amount/voice band sets how much and how insistently the speaker talks; the vocabulary band sets the words (V5/X1 = talks constantly and insistently, but in hints and euphemism; V1/X3 = almost silent, but the few words are crude). The husband mode is independent too: a loud, crude speaker can be H0; a quiet speaker can be H3. When the husband mode is active, its behavior must happen in the spoken lines of this scene, not only in the private thoughts; the comparison/claim must name the axis and the ranking, in whatever vocabulary the X band allows.
+
+They speak TO each other: what one says, the other answers on the page - never two private monologues. LINE-ONCE: a line already said in this encounter is finished - no character repeats a line they have said before, and no line returns verbatim from a previous page.
+
+They are loud: the words carry past the room plainly.
+
+## CONTINUE FROM HERE — the previous page's final moment:
+This is where the previous page ended. Do not repeat, quote or paraphrase it - open this page on the next action or sentence after it:
+"You said it plain enough for both of us," Dean said, and he drew her in again, and she came, and the denim dragged, and the steam rose and closed around them both.
+
+## CONTRACT
+Pace: steady; do not jump forward in time inside this moment.
+Must include: The act: her hand on his cock. Its mechanics: hands: her hand wrapped round his shaft, grip firm and wet, thumb over the head on the upstroke, wrist turning as she goes; bodies: she sits or kneels at his hip, close, her weight on one hip, her other hand braced on his thigh; sound: the wet slide of her fist, his breath catching, the small noise at the back of his throat; her response: he thickens in her hand, his hips move to meet her, his hand finds her hair or her shoulder; pacing: slow to start, then steady, faster only when his hips ask for it. Use the bodies as described in BODIES IN THIS SCENE - for each character present, as that block states them - and do not invent a body that is not described there. Write it at this register: hand and mouth, explicit, the act named. Stop at: the moment he is close but not finished. | The page starts from the moment the last one ended: no one else arrives, nothing resets, and this beat's own action happens inside the situation already in motion - the room it is in, the people already in it, and what they are already doing - never beside it. | This beat happens in Hot Tub: the page opens there and stays there. Do not open in another place and do not move anyone out of it. | Her hand on his cock — opening him, taking him out, the stroke and what it does to him, in plain words. | She is a willing participant — this is not done to her, she is in it. | This beat covers this act only: show the act, then stop at its completion. Do not write the climax or the finish here - the encounter continues, and the finish is its own beat. | The other man takes the act: The other man is a willing participant and the act lands. | This beat escalates the encounter to the new act it stages. It does not return to the earlier act, start an unrelated one, or stop the encounter. It also does not include his orgasm: the encounter is not over, and his finish is a separate beat. The party is audible from Hot Tub, so keep the sound of it in the prose. | Staged: on her back, him over her or beside her. | Get them into it from where the previous page left them: show the small move that takes them there (the turn, the step, the push) before the act - do not open already in this staging. | Either of them can set the rhythm. | There is bare skin at the point of contact, whatever else either of them is still wearing. | Wardrobe this beat: swimsuit is open; underwear is pulled aside. | Name what is touching what, in the body's own words: her hand and her fingers, his cock. | Stay in that staging for the beat. | Nobody knows where she is: her husband is somewhere else, out of sight, with a wall or a door between them, and the beat is what happens away from him. Write it from her side. | In this beat the intimacy is between Becky and Dean: they are the pair the charged moment happens between, and a witness may be present and may watch. | Continue: the encounter already open is this beat's scene - the next part of the same act, not a cut back to the party and not a restart of the moment.
+Must not: a fade to black or a cut away before the act is on the page | Do NOT write his orgasm in this beat. He does not come, cum, ejaculate, finish or spill here: the beat stops with the act still in progress, and his ending is a separate beat with its own instruction. | he comes | he cums | he ejaculates | his orgasm | he finishes inside | he finishes on | he spills | fully naked | someone heard | No other character touches either of them, joins in, or takes either part; others may be present and may watch or look away.
+Stop when: the act is on the page and finished
+Boundaries you may not cross: any contact or kiss between two men; a man's mouth on another man's mouth or body
+Format: every line of dialogue names its speaker in the sentence itself ("Ken said"); the scene opens by continuing the previous page's last sentence with the next action after it, never a repeat or paraphrase of the closing paragraph - it does not re-establish the room, the position or the clothes.
+
+## STYLE
+Length: aim for about 712 words (the scene stays acceptable from 280 to 1144). A scene that comes up short because the beat is complete is fine; padding it is not.
+Attribution: every line of dialogue names its speaker in the sentence itself - "Ken said", "Becky said" - never a bare quoted line and never an outside tag. Continue from the previous page's last sentence: open with the next action, never repeat or paraphrase the previous page's closing; no establishing clause, no re-description of the room, the position or the clothes.
+Perspective: third | Tense: past
+Rung 3 (Sensual)
+Prose Style: Sensory-driven prose. The body's experience of desire — what is touched, tasted, felt.
+Voice: Build anticipation through physical detail. Describe each escalation as it happens.
+Tone: Warm and intimate. The heat of a touch, the weight of a look.
+Focus: The progression of physical intimacy. From tension to touch to the edge of surrender.
+Heat Level: Sensual intimacy. Passionate kissing, caressing, exploration. Describe physical sensation and responsiveness. Avoid graphic anatomical detail.
+Scene guidance: Emphasize sensory details and the progression of physical intimacy. Describe touch, taste, scent, and the rhythm of interaction. Focus on build-up, anticipation, and responsive reactions. Include passionate kissing, caressing, and sensual exploration—avoid graphic anatomical descriptions. Convey tension and release through visible physical responsiveness.
+Rules of thumb: Balance atmosphere with forward momentum. The tension is established — now let it simmer. Characters are aware of the dynamic; let that awareness color their interactions without resolution.
+- Favor atmosphere, tension, and sensory detail over speed. Let desire accumulate before anything explicit happens.
+Urgency: this moment is urgent, rushed, frantic, animalistic, passionate, raw. They are driven to have each other here and now, with the pressure of time behind every touch: the friction, the half-undone clothes, the short breath, the clock at the back of it.
+
+## OUTPUT FORMAT
+Return exactly one segment and nothing else:
+<public>...</public>
+This is the scene as everyone present experiences it. Do not emit covert or private segments; those belong to the character renders.
+
+## THE DRAFT YOU ARE FIXING - its words, exactly as they stand
+He turned her, one hand at her shoulder, and guided her down onto the cedar boards at the tub's edge, on her back, her head tipped toward the rim, the wet boards warm under her shoulders. Dean came down over her, one knee at her hip, and the steam hung thick above them both.
+
+"Now," Becky said, and her voice carried out into the dark past the bamboo, loud and certain. "Now, and no more waiting."
+
+Her hand found the front of his trousers, worked the button loose, the zip, and then she had him out, bare and heavy in her palm. She wrapped her fingers round his shaft, firm, and the wet of the tub water and her own heat made the slide easy. She drew her thumb over the head on the upstroke, wrist turning as she went, and his breath caught, a small noise at the back of his throat.
+
+"There," Dean said, quiet, and his hips moved to meet her hand. "That's what I wanted."
+
+"You're thick," Becky said, and she said it plainly, without a hint of shyness. "Thicker than Ken's ever been, and I've had him in my hand for years. You feel like a man who knows what he's doing, and I'm not going to pretend I haven't noticed." Her grip tightened and she drew him slow, her other hand braced flat on his thigh, her weight tipped onto one hip.
+
+"Careful," Dean said, and his hand came down to her shoulder and stayed there. "You'll have me before I'm ready to be had."
+
+"Then don't be ready," Becky said, and she worked him steady, slow to start, faster only when his hips asked for it. The wet slide of her fist carried over the jets, and somewhere behind the bamboo a door opened and shut, a laugh went up and died away, and the party went on like weather in another county.
+
+He thickened in her hand, and his breath came short and uneven, and his fingers curled into her shoulder. "There it is," Dean said, low. "Keep that. Just like that."
+
+"I'm not stopping," Becky said, and her wrist turned and her thumb found the head again, and she drew him up with the same firm, wet grip. "You said you had all night. I'm making sure you spend some of it." Her breath was quick too, her chest rising against the boards, her eyes on his face in the low light.
+
+Dean's hips pushed into her hand, and he let them, and his jaw worked, and the steam rose between them and took the sound.
+
+Do not re-plan this scene. Keep its place, its people and its premise: the corrections below are the ONLY things you may change, and everything else must survive the rewrite word for word where you can.
+
+## REVISE THIS SCENE. The verifier found that the scene did not deliver parts of the beat's contract. Rewrite the whole scene so every correction below is shown on the page, and keep everything they do not mention:
+- [WardrobeContinuity] wardrobeStateRegression: "Her hand found the front of his trousers, worked the button loose, the zip, and then she had him out" — the wardrobe list records Dean's trousers as Removed, yet the scene shows them still on and being unbuttoned with no dressing shown.
+
+Rewrite the whole scene from the top so every correction holds, and keep everything they do not mention. Return exactly one segment and nothing else: <public>ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</public>. Do not change the decided outcome or the contract; the corrections are what the plan decided, and the scene must show it.
+
+===== RESPONSE (2316 chars) =====
+<public>
+He turned her, one hand at her shoulder, and guided her down onto the cedar boards at the tub's edge, on her back, her head tipped toward the rim, the wet boards warm under her shoulders. Dean came down over her, one knee at her hip, and the steam hung thick above them both.
+
+"Now," Becky said, and her voice carried out into the dark past the bamboo, loud and certain. "Now, and no more waiting."
+
+Her hand found him already bare, the trousers he had stepped out of lying where he had dropped them on the boards, and she took him out of the steam and the dark and wrapped her fingers round his shaft, firm. The wet of the tub water and her own heat made the slide easy. She drew her thumb over the head on the upstroke, wrist turning as she went, and his breath caught, a small noise at the back of his throat.
+
+"There," Dean said, quiet, and his hips moved to meet her hand. "That's what I wanted."
+
+"You're thick," Becky said, and she said it plainly, without a hint of shyness. "Thicker than Ken's ever been, and I've had him in my hand for years. You feel like a man who knows what he's doing, and I'm not going to pretend I haven't noticed." Her grip tightened and she drew him slow, her other hand braced flat on his thigh, her weight tipped onto one hip.
+
+"Careful," Dean said, and his hand came down to her shoulder and stayed there. "You'll have me before I'm ready to be had."
+
+"Then don't be ready," Becky said, and she worked him steady, slow to start, faster only when his hips asked for it. The wet slide of her fist carried over the jets, and somewhere behind the bamboo a door opened and shut, a laugh went up and died away, and the party went on like weather in another county.
+
+He thickened in her hand, and his breath came short and uneven, and his fingers curled into her shoulder. "There it is," Dean said, low. "Keep that. Just like that."
+
+"I'm not stopping," Becky said, and her wrist turned and her thumb found the head again, and she drew him up with the same firm, wet grip. "You said you had all night. I'm making sure you spend some of it." Her breath was quick too, her chest rising against the boards, her eyes on his face in the low light.
+
+Dean's hips pushed into her hand, and he let them, and his jaw worked, and the steam rose between them and took the sound.
+</public>

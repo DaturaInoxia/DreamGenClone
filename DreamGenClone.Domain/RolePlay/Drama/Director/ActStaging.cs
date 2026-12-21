@@ -192,8 +192,21 @@ public static class ActStaging
     /// escalation the beat may show. It never restates the act's contact — the act's own mechanics do that — so the two
     /// cannot disagree about what is happening, only about where and how dressed.
     /// </summary>
-    public static string Clause(StagingChoice choice)
-        => string.Join(' ', Clauses(choice));
+    public static string Clause(StagingChoice choice, bool continuesInStaging = false)
+        => string.Join(' ', Clauses(choice, continuesInStaging));
+
+    /// <summary>The move-into-staging instruction, when the previous page did not already put them there.</summary>
+    public const string StagingEntryClause =
+        "Get them into it from where the previous page left them: show the small move that takes them there (the "
+        + "turn, the step, the push) before the act - do not open already in this staging.";
+
+    /// <summary>
+    /// D-505 (session cfaf5d9f step 5): the pair are already in this staging from the previous page. The act continues
+    /// in it; asking for the move that reaches it contradicts the Continue: clause and made the writer replay the page.
+    /// </summary>
+    public const string StagingContinuationClause =
+        "They are already in this staging from the previous page: continue in it and do not replay the move that took "
+        + "them there.";
 
     /// <summary>
     /// The staging as SEPARATE must-include clauses, one instruction per clause (2026-12-08, session <c>a68df937</c>
@@ -204,15 +217,14 @@ public static class ActStaging
     /// transition, the control, the body naming and the stay are ordinary, repairable must-includes. <see cref="Clause"/>
     /// keeps the joined form for callers that print it as one line.
     /// </summary>
-    public static IReadOnlyList<string> Clauses(StagingChoice choice)
+    public static IReadOnlyList<string> Clauses(StagingChoice choice, bool continuesInStaging = false)
     {
         ArgumentNullException.ThrowIfNull(choice);
 
         var clauses = new List<string>(8)
         {
             "Staged: " + choice.Hint + ".",
-            "Get them into it from where the previous page left them: show the small move that takes them there (the "
-                + "turn, the step, the push) before the act - do not open already in this staging.",
+            continuesInStaging ? StagingContinuationClause : StagingEntryClause,
             ControlClause(choice.Control),
             ExposureClauses[choice.Exposure],
         };

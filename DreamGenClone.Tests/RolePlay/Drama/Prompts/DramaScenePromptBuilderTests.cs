@@ -83,6 +83,34 @@ public sealed class DramaScenePromptBuilderTests
         return CharacterDescriptionBuilder.Text(definition);
     }
 
+    /// <summary>
+    /// D-496 (operator, 2026-12-19): PRESENT used to print only <c>notes[0]</c> (the personality) and silently dropped
+    /// the sexual self (the app prompt showed "Becky: Acts on desire; low restraint." and no "Nymphomaniac" layer). It
+    /// now prints every selected layer under its structural label, with the voice, and still never prints the preset id.
+    /// </summary>
+    [Fact]
+    public void Present_PrintsEveryGenesisLayer_NotOnlyThePersonality()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            PresetNotes = new SortedDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+            {
+                ["becky"] = new[]
+                {
+                    "Personality (wife.uninhibited): Acts on desire; low restraint.",
+                    "Sexual self (sexself.high-libido): Nymphomaniac: desire is always close to the surface.",
+                },
+            },
+        });
+
+        var section = Section(prompt, "PRESENT");
+        Assert.Contains("Voice: warm, guarded, dry", section, StringComparison.Ordinal);
+        Assert.Contains("Personality: Acts on desire; low restraint.", section, StringComparison.Ordinal);
+        Assert.Contains("Sexual self: Nymphomaniac: desire is always close to the surface.", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("wife.uninhibited", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("sexself.high-libido", section, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheScenePromptSections_AreInTheDocumentedOrder()
     {
@@ -112,6 +140,32 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Equal(
             present.OrderBy(heading => Array.IndexOf(documented, heading)).ToList(),
             present);
+    }
+
+    [Fact]
+    public void SceneSystemInstructions_AreSentOnlyAsTheSystemMessage_NotRepeatedInTheUserText()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
+
+        Assert.Contains("HARD CONSTRAINT â€” No same-sex content", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains(prompt.Sections, section => section.Section == DramaPromptSection.System && section.Heading == "SCENE");
+        Assert.DoesNotContain("## SCENE", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("HARD CONSTRAINT â€” No same-sex content", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("This is an exchange, not a narrated tableau", prompt.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Rung3Style_StatesTheActTermsPrecedence_WithoutHidingTheAuthoredRule()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            Rung = SeededRung("rung.3"),
+        });
+        var style = Section(prompt, "STYLE");
+
+        Assert.Contains(DramaPromptBuilder.ActTermsStylePrecedence, style, StringComparison.Ordinal);
+        Assert.Contains("no gratuitous graphic anatomy beyond the contract's explicit act terms", style, StringComparison.Ordinal);
+        Assert.Contains("avoid graphic anatomical", style, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -161,12 +215,13 @@ public sealed class DramaScenePromptBuilderTests
     }
 
     /// <summary>
-    /// F-003 point 1 (operator ruling 2026-11-29, ARCHITECTURE-V2 §25): the scene render — the ONE writer of Public — may
-    /// know the genesis selection, but only as AUTHORED VOICE: the present agent's personality description, never the
-    /// preset id and never a number.
+    /// F-003 point 1 (operator ruling 2026-11-29, ARCHITECTURE-V2 Â§25) and D-496 (2026-12-19): the scene render â€” the
+    /// ONE writer of Public â€” may know the genesis selection, but only as AUTHORED VOICE and never the preset id. D-496
+    /// extends the scene PRESENT from the old notes[0] personality only to every selected layer, under its structural
+    /// label, because the old block silently dropped the sexual self.
     /// </summary>
     [Fact]
-    public void Build_NamesEachPresentAgentsGenesisPersonality_AsAuthoredVoice()
+    public void Build_NamesEachPresentAgentsGenesisLayers_AsAuthoredVoice()
     {
         var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
         {
@@ -181,12 +236,13 @@ public sealed class DramaScenePromptBuilderTests
         });
 
         var present = Section(prompt, "PRESENT");
-        Assert.Contains("Becky: Curious wife: wants to know what the evening could be.", present, StringComparison.Ordinal);
+        Assert.Contains("Personality: Curious wife: wants to know what the evening could be.", present, StringComparison.Ordinal);
+        Assert.Contains("Sexual self: Balanced.", present, StringComparison.Ordinal);
         Assert.DoesNotContain("wife.curious", present, StringComparison.Ordinal);
-        Assert.DoesNotContain("Sexual self", present, StringComparison.Ordinal);
+        Assert.DoesNotContain("sexself.balanced", present, StringComparison.Ordinal);
     }
 
-    /// <summary>An agent with no genesis selection gets no line — the block is silent, never invented.</summary>
+    /// <summary>An agent with no genesis selection gets no line â€” the block is silent, never invented.</summary>
     [Fact]
     public void Build_WithNoPresetNotes_AddsNoGenesisLine()
     {
@@ -196,7 +252,7 @@ public sealed class DramaScenePromptBuilderTests
     }
 
     /// <summary>
-    /// D-124 / D-090 (C3, 2026-12-01): the scene prompt states the husband's current stance, named, in the PRESENT block —
+    /// D-124 / D-090 (C3, 2026-12-01): the scene prompt states the husband's current stance, named, in the PRESENT block â€”
     /// "the page follows the man, not the acts". The composer decides whether he is in the scene; the builder renders the
     /// line verbatim.
     /// </summary>
@@ -225,7 +281,7 @@ public sealed class DramaScenePromptBuilderTests
     {
         var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
 
-        Assert.Contains("This is an exchange, not a narrated tableau", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("This is an exchange, not a narrated tableau", prompt.SystemText, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -321,52 +377,31 @@ public sealed class DramaScenePromptBuilderTests
         "Say yes once more than usual.",
     ];
 
+    /// <summary>
+    /// D-499 (operator): the scenario's authored goals and conflicts are designer notes, not writer instruction. The
+    /// scene prompt carries the standing situation (Where this is / The place / The span) and never the orientation
+    /// blocks, in any section â€” not the system, not the CONTRACT the verifier grades.
+    /// </summary>
     [Fact]
-    public void Build_CarriesTheScenariosGoalsAsOrientation_NotAsAContractClause()
-    {
-        var prompt = DramaScenePromptBuilder.Build(Request(Setup(Goals, [])));
-
-        var scene = Section(prompt, "SCENE");
-        Assert.Contains("What this evening is reaching for", scene, StringComparison.Ordinal);
-        foreach (var goal in Goals)
-        {
-            Assert.Contains(goal, scene, StringComparison.Ordinal);
-        }
-
-        // Orientation is disposition, never a deliverable: it must not reach the CONTRACT the verifier grades.
-        var contract = Section(prompt, "CONTRACT");
-        foreach (var goal in Goals)
-        {
-            Assert.DoesNotContain(goal, contract, StringComparison.Ordinal);
-        }
-
-        Assert.DoesNotContain("What this evening is reaching for", contract, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Build_WhenConflictsAreEmpty_OmitsThePressuresBlock()
-    {
-        var prompt = DramaScenePromptBuilder.Build(Request(Setup(Goals, [])));
-
-        Assert.DoesNotContain("Pressures in the situation", prompt.Text, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Build_WhenConflictsAreAuthored_RendersThemAsPressure()
+    public void Build_DoesNotCarryTheScenariosGoalsOrConflicts_AsOrientationOrContract()
     {
         const string conflict = "The evening is already slipping away from them.";
 
-        var prompt = DramaScenePromptBuilder.Build(Request(Setup([], [conflict])));
+        var prompt = DramaScenePromptBuilder.Build(Request(Setup(Goals, [conflict])));
 
-        var scene = Section(prompt, "SCENE");
-        Assert.Contains("Pressures in the situation", scene, StringComparison.Ordinal);
-        Assert.Contains(conflict, scene, StringComparison.Ordinal);
+        Assert.Contains("Where this is: ", prompt.SystemText, StringComparison.Ordinal);
         Assert.DoesNotContain("What this evening is reaching for", prompt.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain(conflict, Section(prompt, "CONTRACT"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Pressures in the situation", prompt.Text, StringComparison.Ordinal);
+        foreach (var goal in Goals)
+        {
+            Assert.DoesNotContain(goal, prompt.Text, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(conflict, prompt.Text, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Build_WithSceneMemory_CarriesThePreviousSceneAndSummaryUnderTheContinuityHeading()
+    public void Build_WithSceneMemory_CarriesThePreviousScene_AndDoesNotRepeatTheRecapSummary()
     {
         var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
         {
@@ -375,9 +410,23 @@ public sealed class DramaScenePromptBuilderTests
 
         var memory = MemorySection(prompt);
         Assert.Contains("The door clicked shut and the party dropped to a hum.", memory.Body, StringComparison.Ordinal);
-        Assert.Contains("In summary: She stayed by the window.", memory.Body, StringComparison.Ordinal);
+        // D-506: the full previous scene is already the PREVIOUS PAGE context; the recap summary ("In summary: ...")
+        // added no new instruction and only repeated the page's events, so it is omitted when the scene is present.
+        Assert.DoesNotContain("In summary: She stayed by the window.", memory.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(DramaScenePromptBuilder.SceneMemoryHeading, Section(prompt, "SCENE"), StringComparison.Ordinal);
         Assert.DoesNotContain(DramaScenePromptBuilder.SceneHandoffHeading, prompt.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_SummaryOnlySceneMemory_IsKeptWhenThereIsNoSceneText()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            Memory = new SceneMemory(string.Empty, "She stayed by the window."),
+        });
+
+        var memory = MemorySection(prompt);
+        Assert.Contains("In summary: She stayed by the window.", memory.Body, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -399,9 +448,16 @@ public sealed class DramaScenePromptBuilderTests
 
         var handoff = Section(prompt, DramaScenePromptBuilder.SceneHandoffHeading);
         Assert.Contains(DramaScenePromptBuilder.SceneHandoffLead, handoff, StringComparison.Ordinal);
+        Assert.Contains("Do not repeat, quote or paraphrase it", handoff, StringComparison.Ordinal);
+        Assert.Contains("open this page on the next action or sentence after it", handoff, StringComparison.Ordinal);
+        Assert.DoesNotContain("Begin this page on the last sentence", prompt.Text, StringComparison.Ordinal);
         Assert.Contains(ending, handoff, StringComparison.Ordinal);
         Assert.DoesNotContain(opening, handoff, StringComparison.Ordinal);
         Assert.DoesNotContain(middle, handoff, StringComparison.Ordinal);
+        Assert.Contains(
+            "never a repeat, quote or paraphrase of the previous page's closing sentence or paragraph",
+            Section(prompt, "SCENE"),
+            StringComparison.Ordinal);
 
         var headings = prompt.Sections.Select(section => section.Heading).ToList();
         var handoffIndex = headings.IndexOf(DramaScenePromptBuilder.SceneHandoffHeading);
@@ -565,7 +621,7 @@ public sealed class DramaScenePromptBuilderTests
             [
                 "Favor atmosphere, tension, and sensory detail over speed.",
                 "Stay inside this character's perceptions, thoughts, feelings, and physical sensations. Show, don't tell.",
-                "Advance the scene forward. Move between locations, escalate the dynamic — drive the story toward its next beat.",
+                "Advance the scene forward. Move between locations, escalate the dynamic â€” drive the story toward its next beat.",
                 "Do not defer the act: deliver it plainly.",
             ],
             "third",
@@ -619,7 +675,7 @@ public sealed class DramaScenePromptBuilderTests
         var memory = MemorySection(prompt);
         Assert.Equal(DramaPromptSection.History, memory.Section);
         Assert.Contains("the end of the previous scene", memory.Body, StringComparison.Ordinal);
-        Assert.Contains("In summary: She stayed by the window.", memory.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("In summary: She stayed by the window.", memory.Body, StringComparison.Ordinal);
         Assert.True(memory.Body.Length <= 8000, $"memory body was {memory.Body.Length} characters.");
         Assert.DoesNotContain(DramaScenePromptBuilder.SceneMemoryHeading, Section(prompt, "SCENE"), StringComparison.Ordinal);
 
@@ -669,9 +725,10 @@ public sealed class DramaScenePromptBuilderTests
     }
 
     /// <summary>
-    /// D-169 (2026-12-04): the writer prompt carries the band lexicon for each rendering position's agent, under its own
-    /// heading and beside STATE RIGHT NOW, because the numbers alone are inert to the prose model. The words the composer
-    /// supplies are printed verbatim; a dimension the agent does not have is simply not in its line.
+    /// D-169 (2026-12-04) / D-496 (2026-12-19): the writer prompt carries the band lexicon for each rendering position's
+    /// agent, under its own heading and beside STATE RIGHT NOW. The lines are now the human label, the current band word
+    /// and the authored use guide, not the raw state key; the builder prints the composer's lines verbatim, so this pins
+    /// the shape without re-parsing the pack.
     /// </summary>
     [Fact]
     public void Build_RendersTheStateInWordsBlock_ForThePositionsAgent()
@@ -680,14 +737,19 @@ public sealed class DramaScenePromptBuilderTests
         {
             DimensionBandNotes = new SortedDictionary<string, string>(StringComparer.Ordinal)
             {
-                ["becky"] = "Becky: need.climax=about to break; disposition.boundaryFirmness=no boundary left",
+                ["becky"] = "Becky:" + Environment.NewLine
+                    + "- Need to come - about to break: the pressure for her own release; let it pull her attention, "
+                    + "shorten her patience and make her ask for or chase it in what the beat is already doing; show it in "
+                    + "her breath, hands and voice, not as a new event.",
             },
         });
 
         var section = Section(prompt, DramaScenePromptBuilder.StateInWordsHeading);
         Assert.Contains(DramaScenePromptBuilder.DimensionBandPurpose, section, StringComparison.Ordinal);
-        Assert.Contains("Becky: need.climax=about to break", section, StringComparison.Ordinal);
-        Assert.Contains("disposition.boundaryFirmness=no boundary left", section, StringComparison.Ordinal);
+        Assert.Contains("Becky:", section, StringComparison.Ordinal);
+        Assert.Contains("Need to come - about to break", section, StringComparison.Ordinal);
+        Assert.Contains("the pressure for her own release", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("need.climax", section, StringComparison.Ordinal);
         Assert.DoesNotContain("need.sexual", section, StringComparison.Ordinal);
         Assert.DoesNotContain(section, character => char.IsDigit(character));
     }
@@ -785,7 +847,7 @@ public sealed class DramaScenePromptBuilderTests
         {
             SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
             {
-                ["becky"] = new SpeechBeat(1, 0, SpeechHusbandReference.Mention, false),
+                ["becky"] = new SpeechBeat(1, 0, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
             },
         });
 
@@ -799,9 +861,297 @@ public sealed class DramaScenePromptBuilderTests
     }
 
     [Fact]
+    public void TheSpeechSection_ElaboratesTheAxesAndMakesClaimASpokenRequirement()
+    {
+        // D-494 / D-512: the operator's line was incoherent and the axis was the wrong one. The prompt now states each
+        // axis as a behavior, names the people, and requires the Claim comparison aloud.
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "character.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, []),
+            ],
+        };
+        var prompt = DramaScenePromptBuilder.Build(Request(setup) with
+        {
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(5, 1, SpeechAdoration.Claim, true, SpeechHusbandReference.None, false),
+            },
+        });
+
+        var section = Section(prompt, "SPEECH");
+        Assert.Contains("V5 - unrestrained", section, StringComparison.Ordinal);
+        Assert.Contains("X1 - suggestive, indirect", section, StringComparison.Ordinal);
+        Assert.Contains("Cock adoration (Claim, active)", section, StringComparison.Ordinal);
+        Assert.Contains("verbally adores Dean's cock", section, StringComparison.Ordinal);
+        Assert.Contains("uses it against Ken", section, StringComparison.Ordinal);
+        Assert.Contains("aloud to Dean", section, StringComparison.Ordinal);
+        Assert.Contains("not only in her private thoughts", section, StringComparison.Ordinal);
+        Assert.Contains("The axes combine without overriding each other", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSpeechSection_GivesTheOtherManHisHusbandReferenceAxis_AndNotTheWife()
+    {
+        // D-525: the other man's husband-reference allowance is a fourth, independent bullet for him only; the wife's
+        // husband reference stays her cock-adoration Claim instruction and she gets no separate husband-reference bullet.
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "character.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, []),
+            ],
+        };
+        var prompt = DramaScenePromptBuilder.Build(Request(setup) with
+        {
+            Present = [new PresentAgent("becky", "Becky", "wife"), new PresentAgent("dean", "Dean", "other")],
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(5, 1, SpeechAdoration.Claim, true, SpeechHusbandReference.None, false),
+                ["dean"] = new SpeechBeat(4, 2, SpeechAdoration.Adore, true, SpeechHusbandReference.Claim, true),
+            },
+        });
+
+        var section = Section(prompt, "SPEECH");
+        Assert.Contains("Husband reference (Claim, active)", section, StringComparison.Ordinal);
+        Assert.Contains("ranks himself above Ken", section, StringComparison.Ordinal);
+        Assert.Contains("claims she wants or chooses him over Ken", section, StringComparison.Ordinal);
+        Assert.Contains("aloud to Becky", section, StringComparison.Ordinal);
+        Assert.Equal(1, section.Split("Husband reference (", StringSplitOptions.None).Length - 1);
+        Assert.Contains("Cock adoration (Claim, active)", section, StringComparison.Ordinal);
+        Assert.Contains("Pussy adoration (Adore, active)", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSpeechSection_CarriesEveryIndividualSpeechSettingIntoThePrompt()
+    {
+        // D-525 validation: every V/X band, every adoration band the role may carry, and every other-man husband-reference
+        // band must reach the actual scene SPEECH section with its own instruction (not only SpeechBands.Line).
+        for (var band = 0; band <= 5; band++)
+        {
+            var section = SpeechSectionFor(
+                "becky", "Becky", "wife",
+                new SpeechBeat(band, 0, SpeechAdoration.None, false, SpeechHusbandReference.None, false));
+            Assert.Contains($"V{band} - ", section, StringComparison.Ordinal);
+            Assert.Contains(SpeechBands.VocalWord(band), section, StringComparison.Ordinal);
+        }
+
+        for (var band = 0; band <= 3; band++)
+        {
+            var section = SpeechSectionFor(
+                "becky", "Becky", "wife",
+                new SpeechBeat(0, band, SpeechAdoration.None, false, SpeechHusbandReference.None, false));
+            Assert.Contains($"X{band} - ", section, StringComparison.Ordinal);
+            Assert.Contains(SpeechBands.ExplicitWord(band), section, StringComparison.Ordinal);
+        }
+
+        (SpeechAdoration Band, string Phrase)[] wifeAdoration =
+        [
+            (SpeechAdoration.None, "no cock adoration this beat"),
+            (SpeechAdoration.Praise, "brief, plain positive remark about Dean's cock"),
+            (SpeechAdoration.Adore, "verbally adores Dean's cock"),
+            (SpeechAdoration.Compare, "compares it to Ken's cock"),
+            (SpeechAdoration.Claim, "uses it against Ken"),
+        ];
+        foreach (var (band, phrase) in wifeAdoration)
+        {
+            var permitted = band != SpeechAdoration.None;
+            var section = SpeechSectionFor(
+                "becky", "Becky", "wife",
+                new SpeechBeat(3, 0, band, permitted, SpeechHusbandReference.None, false));
+            Assert.Contains($"Cock adoration ({band}, {(permitted ? "active" : "inactive")})", section, StringComparison.Ordinal);
+            Assert.Contains(phrase, section, StringComparison.Ordinal);
+            Assert.DoesNotContain("Husband reference (", section, StringComparison.Ordinal);
+        }
+
+        (SpeechAdoration Band, string Phrase)[] maleAdoration =
+        [
+            (SpeechAdoration.None, "no pussy adoration this beat"),
+            (SpeechAdoration.Praise, "brief, plain positive remark about Becky's pussy"),
+            (SpeechAdoration.Adore, "verbally adores Becky's pussy"),
+        ];
+        foreach (var role in new[] { ("dean", "Dean", "other"), ("ken", "Ken", "husband") })
+        {
+            foreach (var (band, phrase) in maleAdoration)
+            {
+                var permitted = band != SpeechAdoration.None;
+                var section = SpeechSectionFor(
+                    role.Item1, role.Item2, role.Item3,
+                    new SpeechBeat(3, 0, band, permitted, SpeechHusbandReference.None, false));
+                Assert.Contains($"Pussy adoration ({band}, {(permitted ? "active" : "inactive")})", section, StringComparison.Ordinal);
+                Assert.Contains(phrase, section, StringComparison.Ordinal);
+                if (role.Item3 == "husband")
+                {
+                    Assert.DoesNotContain("Husband reference (", section, StringComparison.Ordinal);
+                }
+            }
+        }
+
+        (SpeechHusbandReference Band, string Phrase)[] husbandReference =
+        [
+            (SpeechHusbandReference.None, "no husband reference this beat"),
+            (SpeechHusbandReference.Mention, "passing fact"),
+            (SpeechHusbandReference.Compare, "explicitly compares himself to Ken"),
+            (SpeechHusbandReference.Claim, "uses it against him"),
+        ];
+        foreach (var (band, phrase) in husbandReference)
+        {
+            var permitted = band != SpeechHusbandReference.None;
+            var section = SpeechSectionFor(
+                "dean", "Dean", "other",
+                new SpeechBeat(3, 0, SpeechAdoration.None, false, band, permitted));
+            Assert.Contains($"Husband reference ({band}, {(permitted ? "active" : "inactive")})", section, StringComparison.Ordinal);
+            Assert.Contains(phrase, section, StringComparison.Ordinal);
+        }
+    }
+
+    private static string SpeechSectionFor(string agentId, string displayName, string role, SpeechBeat beat)
+    {
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "character.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, []),
+            ],
+        };
+        var prompt = DramaScenePromptBuilder.Build(Request(setup) with
+        {
+            Present = [new PresentAgent(agentId, displayName, role)],
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal) { [agentId] = beat },
+        });
+        return Section(prompt, "SPEECH");
+    }
+
+    [Fact]
+    public void TheWifeKnowledgeBlock_IsRenderedForTheSharedSceneWriter()
+    {
+        // D-494: the shared scene writer gets what Becky knows of both men, for her spoken comparison; it is distinct
+        // from the narrator's CHARACTERS reference.
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+            ],
+        };
+        var prompt = DramaScenePromptBuilder.Build(Request(setup) with
+        {
+            WifeCharacterKnowledge = "Dean (other): a long, thick cock\nKen (husband): endowment length Below average length",
+        });
+
+        var section = Section(prompt, "WHAT BECKY KNOWS OF THE TWO MEN");
+        Assert.Contains("Dean (other): a long, thick cock", section, StringComparison.Ordinal);
+        Assert.Contains("Ken (husband): endowment length Below average length", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSpeechSection_FitsTheSpeechBudget_WithBothSpeakers()
+    {
+        // D-494: the real beat has the wife and the other man speaking. The rewritten instructions must fit
+        // EngineSettings.sectionBudgets.speech (raised to 4000 in pack 1.9.167, still 4000 in 1.9.168) or the scene prompt fails DRAMA-BUD-001.
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "character.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, []),
+            ],
+        };
+        var prompt = DramaScenePromptBuilder.Build(Request(setup) with
+        {
+            Present = [new PresentAgent("becky", "Becky", "wife"), new PresentAgent("dean", "Dean", "other")],
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(5, 1, SpeechAdoration.Claim, true, SpeechHusbandReference.None, false),
+                ["dean"] = new SpeechBeat(3, 2, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
+            },
+        });
+
+        var section = Section(prompt, "SPEECH");
+        Assert.Contains("verbally adores Dean's cock", section, StringComparison.Ordinal);
+        Assert.Contains("no pussy adoration this beat", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSpeechSection_FitsTheSpeechBudget_WithTheOtherMansHusbandReferenceActive()
+    {
+        // D-525: the fourth bullet adds the largest text to the other man's line; the full wife + other man + husband
+        // section must still fit EngineSettings.sectionBudgets.speech (4000), or the scene prompt fails DRAMA-BUD-001.
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "character.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, []),
+            ],
+        };
+        var prompt = DramaScenePromptBuilder.Build(Request(setup) with
+        {
+            Present =
+            [
+                new PresentAgent("becky", "Becky", "wife"),
+                new PresentAgent("dean", "Dean", "other"),
+                new PresentAgent("ken", "Ken", "husband"),
+            ],
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(5, 1, SpeechAdoration.Claim, true, SpeechHusbandReference.None, false),
+                ["dean"] = new SpeechBeat(5, 3, SpeechAdoration.Adore, true, SpeechHusbandReference.Claim, true),
+                ["ken"] = new SpeechBeat(1, 0, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
+            },
+        });
+
+        var section = Section(prompt, "SPEECH");
+        Assert.Contains("Husband reference (Claim, active)", section, StringComparison.Ordinal);
+        Assert.True(section.Length <= 4000, $"speech section is {section.Length} characters, over the 4000 budget.");
+    }
+
+    [Fact]
+    public void TheSpeechSection_FitsTheSpeechBudget_WithTheHusbandInTheRoom()
+    {
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "character.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, []),
+            ],
+        };
+        var prompt = DramaScenePromptBuilder.Build(Request(setup) with
+        {
+            Present =
+            [
+                new PresentAgent("becky", "Becky", "wife"),
+                new PresentAgent("dean", "Dean", "other"),
+                new PresentAgent("ken", "Ken", "husband"),
+            ],
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(5, 1, SpeechAdoration.Claim, true, SpeechHusbandReference.None, false),
+                ["dean"] = new SpeechBeat(3, 2, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
+                ["ken"] = new SpeechBeat(1, 0, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
+            },
+        });
+
+        var section = Section(prompt, "SPEECH");
+        Assert.Contains("Pussy adoration (None, inactive)", section, StringComparison.Ordinal);
+        Assert.Contains("no pussy adoration this beat", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheSpeechSection_IsAbsentWithoutBands_AndAbsentOnASilentBeat()
     {
-        // Documented absence with no bands; and a beat whose stop clause forbids speech is owned by the silent rules �
+        // Documented absence with no bands; and a beat whose stop clause forbids speech is owned by the silent rules ï¿½
         // the D-371 lesson: the prompt must never carry "speak" and "no dialogue" at once.
         var withoutBands = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
         Assert.DoesNotContain("## SPEECH", withoutBands.Text, StringComparison.Ordinal);
@@ -811,7 +1161,7 @@ public sealed class DramaScenePromptBuilderTests
             Contract = Contract("becky") with { StopCondition = "Stop at: before either of them speaks" },
             SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
             {
-                ["becky"] = new SpeechBeat(4, 2, SpeechHusbandReference.None, false),
+                ["becky"] = new SpeechBeat(4, 2, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
             },
         });
         Assert.DoesNotContain("## SPEECH", silent.Text, StringComparison.Ordinal);
@@ -926,7 +1276,7 @@ public sealed class DramaScenePromptBuilderTests
             0.5m,
             0.1m,
             2,
-            new SectionBudgets(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 2000),
+            new SectionBudgets(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 4000),
             new ChannelFormat("public", "covert", "private"),
             [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
             new AutoPlay(10),
@@ -966,8 +1316,8 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains($"Rung {rung.Rung}", prompt.Text, StringComparison.Ordinal);
         // D-418: the rung is a binding required style contract, and the scene STYLE now carries the rung's own rules
         // of thumb (the position prompts already did).
-        Assert.Contains("RESOLVED INTENSITY — REQUIRED FOR THIS TURN", prompt.Text, StringComparison.Ordinal);
-        Assert.Contains("is the floor, not a ceiling", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("RESOLVED INTENSITY â€” REQUIRED FOR THIS TURN", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("is the floor, not a ceiling", prompt.SystemText, StringComparison.Ordinal);
         Assert.Contains("Rules of thumb:", prompt.Text, StringComparison.Ordinal);
     }
 

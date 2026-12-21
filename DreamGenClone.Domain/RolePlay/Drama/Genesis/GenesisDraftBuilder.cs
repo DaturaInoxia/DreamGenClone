@@ -420,6 +420,14 @@ public static class GenesisDraftBuilder
         GenesisRng rng,
         SortedDictionary<string, GenesisProvenance> provenance)
     {
+        // D-512 / D-525: the definition is role-agnostic; the cast binding decides the ladders. A standing or drawn band
+        // above the role's ceiling fails by name here (and again at the prompt build), never silently lowered.
+        if (definition.SpeechProfile is { } standing)
+        {
+            SpeechAdorationRules.Validate(member.Role, standing.Adoration, member.AgentId);
+            SpeechHusbandReferenceRules.Validate(member.Role, standing.HusbandReference, member.AgentId);
+        }
+
         if (definition.SpeechOptions is not { Count: > 0 } options)
         {
             return null;
@@ -433,6 +441,8 @@ public static class GenesisDraftBuilder
 
         var index = rng.WeightedIndex(weights, GenesisRng.SampleStream, "speech:" + member.AgentId);
         var profile = options[index].Profile;
+        SpeechAdorationRules.Validate(member.Role, profile.Adoration, member.AgentId);
+        SpeechHusbandReferenceRules.Validate(member.Role, profile.HusbandReference, member.AgentId);
         provenance["agent." + member.AgentId + ".speechProfile"] =
             new GenesisProvenance(GenesisSource.Scenario, member.CharacterDefinitionId, rng.LastIndex(GenesisRng.SampleStream), null);
         return profile;

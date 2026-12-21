@@ -68,6 +68,10 @@ public static class EncounterPhasePolicy
     /// <summary>D-466: the other man is explicitly away for the return/compose (Settling) part.</summary>
     public const string PostCounterOtherManAwayFailure = "post-encounter:other-man-away";
 
+    /// <summary>D-517: a solo wife world movement is not a post-encounter regular-life beat; the wife's post-encounter
+    /// movement is the probe to her husband, not a step out for air/away.</summary>
+    public const string PostCounterWifeAloneFailure = "post-encounter:wife-alone";
+
     /// <summary>D-466: the composure/read owns the first beat(s) of the post-encounter window.</summary>
     public const string PostEncounterSettleFailure = "post-encounter:settle-reserved";
 
@@ -167,6 +171,14 @@ public static class EncounterPhasePolicy
             return true;
         }
 
+        // D-517 (operator, 2026-12-20): the post-encounter regular-life window is the couple's ordinary life. The
+        // wife's post-encounter movement is the probe to her husband; a solo wife world movement (the air/escape beat)
+        // is not a regular-life beat of this window. The same beat remains ordinary outside the post-encounter phase.
+        if (IsSoloWifeWorldMovement(entry))
+        {
+            return false;
+        }
+
         if (SceneThread.IsWorldBeat(entry.Payload)
             || tags.Contains(StoryletSelector.ReturnSettleTag, StringComparer.Ordinal)
             || tags.Contains("content:concealment", StringComparer.Ordinal)
@@ -193,10 +205,29 @@ public static class EncounterPhasePolicy
     /// the realization. The absence is a phase rule, never a permanent gap in the proposal pool.
     /// </summary>
     public static bool BindsTheOtherMan(StoryletEntry entry)
+        => BindsRole(entry, DramaRoles.Other);
+
+    /// <summary>D-517: a beat binds a role when its roles name it.</summary>
+    public static bool BindsRole(StoryletEntry entry, string role)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return entry.Payload.Roles.Any(role => string.Equals(role.Name, DramaRoles.Other, StringComparison.Ordinal));
+        return entry.Payload.Roles.Any(r => string.Equals(r.Name, role, StringComparison.Ordinal));
     }
+
+    /// <summary>D-517: the world movement family (<c>world.movement.*</c>). A movement beat changes where a character
+    /// is; the post-encounter phase reads it for the wife's solo movement and the other man's location.</summary>
+    public static bool IsWorldMovement(StoryletEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.Id.StartsWith("world.movement.", StringComparison.Ordinal);
+    }
+
+    /// <summary>D-517: a world movement beat that binds the wife but not her husband. In the post-encounter window the
+    /// wife goes to her husband (the probe), not out on her own; <c>world.movement.wife-garden</c> is this family.</summary>
+    public static bool IsSoloWifeWorldMovement(StoryletEntry entry)
+        => IsWorldMovement(entry)
+           && BindsRole(entry, DramaRoles.Wife)
+           && !BindsRole(entry, DramaRoles.Husband);
 
     /// <summary>
     /// D-300 (2026-12-10): THE APPROACH-OVER LAW IS ONE RULE FOR THE SELECTOR AND THE DIRECTOR. Extracted from

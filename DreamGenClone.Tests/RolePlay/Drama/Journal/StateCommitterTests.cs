@@ -470,7 +470,9 @@ public sealed class StateCommitterTests
         IReadOnlyList<ResolvedNoticing>? noticing = null,
         string sceneLocationId = DramaFixtures.LivingRoom,
         IReadOnlyList<Fact>? proseFacts = null,
-        bool verified = true)
+        bool verified = true,
+        IReadOnlyList<string>? extraEffects = null,
+        IReadOnlyList<string>? withheldOutcomeCheckIds = null)
     {
         var resolved = storylet ?? Storylet();
         var resolvedPlan = plan ?? DramaFixtures.Plan("ladder.2b", checks: [Crossed()]);
@@ -494,7 +496,9 @@ public sealed class StateCommitterTests
             new RecentBeatWindow(0m, new HashSet<string>(StringComparer.Ordinal)),
             sceneLocationId,
             DramaFixtures.FactIds(),
-            Verified: verified),
+            Verified: verified,
+            ExtraEffects: extraEffects,
+            WithheldOutcomeCheckIds: withheldOutcomeCheckIds),
             proseFacts ?? []);
     }
 
@@ -700,6 +704,69 @@ public sealed class StateCommitterTests
 
         Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == "intimacy-step");
         Assert.Contains(result.NewFacts, fact => fact.FactTypeId == "finish");
+    }
+
+    /// <summary>
+    /// D-513 (session 4f9d522b step 12): the plan's act-response refusal must not close a scene that its own landed
+    /// act opens. The act's committed rung remains the state truth; the contradictory engine refusal is suppressed.
+    /// </summary>
+    [Fact]
+    public void Commit_ALandedAct_SuppressesTheSamePlansEngineRefusal()
+    {
+        var act = DramaFixtures.MakeStorylet(
+            "act.penetrative.standing",
+            tags: ["ladder"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '7b'}, channel: 'Private')"],
+            checks: []);
+
+        var result = Commit(
+            storylet: act,
+            plan: DramaFixtures.Plan("act.penetrative.standing", checks: []),
+            factTypes:
+            [
+                IntimacyStepFactType(),
+                DramaFixtures.MakeFactType("advance-answered"),
+                DramaFixtures.MakeFactType("advance-refused"),
+            ],
+            verified: true,
+            extraEffects:
+            [
+                "fact('advance-answered', {a: 'dean', b: 'becky', kind: 'act', beat: 'act.penetrative.standing', verdict: 'refuse', score: 0.96}, channel: 'Private')",
+                "fact('advance-refused', {a: 'dean', b: 'becky', beat: 'agenda:pursue:approach'}, channel: 'Private')",
+            ]);
+
+        Assert.Contains(result.NewFacts, fact => fact.FactTypeId == "intimacy-step");
+        Assert.Contains(result.NewFacts, fact => fact.FactTypeId == "advance-answered");
+        Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == "advance-refused");
+    }
+
+    /// <summary>
+    /// D-513: a verified step whose only rung is in a WITHHELD outcome did not land that act. Its engine refusal is
+    /// real, must survive, and reaches the boundary; suppression is not "a ladder storylet existed" — it is the rung.
+    /// </summary>
+    [Fact]
+    public void Commit_AWithheldOutcome_DoesNotSuppressTheEngineRefusal()
+    {
+        var result = Commit(
+            storylet: Storylet(),
+            plan: DramaFixtures.Plan("ladder.2b", checks: [Crossed()]),
+            factTypes:
+            [
+                IntimacyStepFactType(),
+                DramaFixtures.MakeFactType("advance-answered"),
+                DramaFixtures.MakeFactType("advance-refused"),
+            ],
+            verified: true,
+            extraEffects:
+            [
+                "fact('advance-answered', {a: 'becky', b: 'dean', kind: 'act', beat: 'ladder.2b', verdict: 'refuse', score: 0.4}, channel: 'Private')",
+                "fact('advance-refused', {a: 'becky', b: 'dean', beat: 'agenda:pursue:approach'}, channel: 'Private')",
+            ],
+            withheldOutcomeCheckIds: ["crossing"]);
+
+        Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == "intimacy-step");
+        Assert.Contains(result.NewFacts, fact => fact.FactTypeId == "advance-refused");
     }
 
     [Fact]

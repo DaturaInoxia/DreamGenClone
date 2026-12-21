@@ -123,10 +123,20 @@ public sealed class PrivateRouteContentTests
             openSceneLocationId: DramaFixtures.LivingRoom,
             currentLocationId: routedPlace)
             .Routed(routedPlace, routeCompletedAtStep: 9);
-        var agents = new List<AgentRuntime>
+        var acceptingWife = WarmWife(routedPlace);
+                acceptingWife.Dims["disposition.conscience"] = 0m;
+                acceptingWife.Dims["disposition.boundaryFirmness"] = 0m;
+                acceptingWife.Dims["affect.guilt"] = 0m;
+                var acceptingOther = DramaFixtures.Agent(Other, DramaRoles.Other, location: routedPlace);
+                acceptingOther.Dims["sex.libido"] = 100m;
+                acceptingOther.Dims["affect.arousal"] = 100m;
+                acceptingOther.Dims["disposition.conscience"] = 0m;
+                acceptingOther.Dims["disposition.boundaryFirmness"] = 0m;
+                acceptingOther.Dims["affect.guilt"] = 0m;
+                var agents = new List<AgentRuntime>
         {
-            WarmWife(routedPlace),
-            DramaFixtures.Agent(Other, DramaRoles.Other, location: routedPlace),
+                    acceptingWife,
+                    acceptingOther,
             DramaFixtures.Agent("ken", DramaRoles.Husband, location: DramaFixtures.Kitchen),
         };
         var state = DramaFixtures.State(agents: agents, stepIndex: 10);
@@ -161,7 +171,8 @@ public sealed class PrivateRouteContentTests
             DramaFixtures.Locations(),
             Scene: scene,
             Setup: DramaFixtures.ExposureSetup(),
-            ExposureRisk: DramaFixtures.ExposureRisk()));
+                        ExposureRisk: DramaFixtures.ExposureRisk(),
+                        AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
 
         var act = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.manual.him");
         Assert.True(act.Eligible, string.Join(",", act.Failed));
@@ -267,7 +278,8 @@ public sealed class PrivateRouteContentTests
             0,
             PublicLocations(),
             Setup: DramaFixtures.ExposureSetup(),
-            ExposureRisk: DramaFixtures.ExposureRisk()));
+                        ExposureRisk: DramaFixtures.ExposureRisk(),
+                        AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
 
     /// <summary>

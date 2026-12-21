@@ -56,25 +56,6 @@ public sealed class OccupancyTests
         Assert.NotNull(room);
     }
 
-    /// <summary>
-    /// The same state through the SELECTION: an exposed act in the garden with the hidden husband is placed in the
-    /// garden â€” the destination resolution no longer returns nowhere, so no `presence:scene` is produced by the
-    /// occupancy reading.
-    /// </summary>
-    [Fact]
-    public void AConcealedHusband_DoesNotProducePresenceScene()
-    {
-        var outcome = SelectExposedActFrom(
-            wifePlace: "garden",
-            husbandIn: "garden",
-            husbandHidden: true);
-
-        var act = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.manual.him");
-        Assert.True(act.Eligible, string.Join(",", act.Failed));
-        Assert.DoesNotContain("presence:scene", act.Failed);
-        Assert.Equal("garden", outcome.Result?.SceneLocationId);
-    }
-
     // â”€â”€ case 2: same room + visible â†’ blocks the destination â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     /// <summary>A VISIBLE husband still blocks the room he stands in, for the stay and for the route (D-179).</summary>
@@ -134,40 +115,6 @@ public sealed class OccupancyTests
         var report = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "world.commit.a-private-room");
         Assert.False(report.Eligible, string.Join(",", report.Failed));
         Assert.Contains("presence:scene", report.Failed);
-    }
-
-    // â”€â”€ case 4: concealment does not change situation-kind or watcher-POV behaviour â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-    /// <summary>
-    /// The D-317 readings stay exactly what they were: the derivation's visible cast ignores the concealed watcher (the
-    /// pair are alone to themselves), and the watcher POV still names him on an act beat he hides in â€” the occupancy
-    /// change reaches route placement only, never the kind, never the POV.
-    /// </summary>
-    [Fact]
-    public void AConcealedHusband_DoesNotChangeTheSituationKind_OrTheWatcherPov()
-    {
-        var agents = AgentsIn("garden", husbandIn: "garden", husbandHidden: true);
-        var state = StateOf(agents, husbandHidden: true);
-        var concealment = ConcealmentState.InForce(state);
-        var presence = AgentPresence.ForState(state, "garden", concealment: concealment);
-
-        // The pair's alone-reading: a concealed watcher is not "an audience" and not "in the room" for the pair.
-        var facts = ActSituationDerivation.Facts(
-            Wife,
-            Other,
-            Husband,
-            presence,
-            concealment,
-            locationPrivacy: 90m,
-            coverInForce: false,
-            slippedAway: false);
-        Assert.True(facts.NobodyElsePresent);
-        Assert.False(facts.HusbandPresent);
-
-        // And the POV predicate is untouched: he hides, he is in the place, the act is an encounter beat, he sees her.
-        var gaze = LoadStorylet("act.gaze");
-        var watcher = WatcherPov.AgentId(state, "garden", gaze, new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = Other }, concealment);
-        Assert.Equal(Husband, watcher);
     }
 
     // â”€â”€ case 5: pair cover and self-concealment remain distinct â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

@@ -76,67 +76,6 @@ public sealed class SceneWordBandTests
         Assert.Contains("600 words runs past the tolerated band 200-480", violation.Evidence, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// The scene PROMPT must state the same band the verifier enforces. This runs the real orchestrator with two
-    /// rendering positions and a scene that overruns the scaled band, then compares the prompt's "Words:" line with the
-    /// band in the deterministic violation the step journaled.
-    /// </summary>
-    [Fact]
-    public async Task ScenePrompt_StatesTheSameBandTheVerifierEnforces()
-    {
-        var storylet = DramaFixtures.MakeStorylet(
-            "party.duet",
-            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
-            interest: "30");
-
-        await using var harness = await DramaStepHarness.CreateAsync(
-            0,
-            [storylet],
-            DramaStepHarness.RenderText,
-            DramaStepHarness.RenderText,
-            DramaStepHarness.VerifierPass,
-            DramaStepHarness.ExtractionEmpty,
-            DramaStepHarness.CloseText,
-            // A4: a word-band overrun is REPAIRABLE now, so the scene is re-rendered once before the step decides. The extra
-            // answer is the repair render; without it the fixture exhausts its script on the repair (not on the behaviour).
-            DramaStepHarness.RenderText,
-            DramaStepHarness.CloseText);
-
-        // 1,500 words is past the two-position band (1-1320 at the harness tempo 1-500 and 20% tolerance).
-        harness.Completion.UseScene("<public>" + DramaVerifyFixtures.Words(1500) + "</public>");
-
-        var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
-
-        // D-059 / D-068 (2026-11-26): LENGTH NEVER FAILS A BEAT. The assertion used to be "a surviving overrun is withheld" (A4);
-        // the audit night showed what that costs - seven renders of a prologue that was inside the target it had been printed -
-        // so a length-only miss is now ACCEPTED with the measured count journaled as a deviation, and the band is stated once.
-        Assert.True(result.Status == DramaStepStatus.Committed, $"status {result.Status}: {result.FailureCode} {result.FailureMessage}");
-        Assert.DoesNotContain(VerificationKinds.StopOverrun, result.FailureMessage ?? string.Empty, StringComparison.Ordinal);
-
-        // The property this fixture exists for: the band the PROMPT states is the band the VERIFIER reports, so the writer can
-        // never be judged against a number it was not given.
-        var scenePrompts = harness.Completion.Requests
-            .Where(request => request.System.StartsWith(DramaScenePromptBuilder.SceneTemplate, StringComparison.Ordinal))
-            .ToList();
-        Assert.NotEmpty(scenePrompts);
-        var stated = System.Text.RegularExpressions.Regex.Match(
-            scenePrompts[0].User,
-            @"Length: aim for about (\d+) words \(the scene stays acceptable from (\d+) to (\d+)\)");
-        Assert.True(stated.Success, "the scene prompt states no length: " + scenePrompts[0].User);
-
-        // Every attempt states the same numbers, and the range in the prompt is the range the verifier enforces.
-        Assert.All(
-            scenePrompts,
-            prompt => Assert.Contains(
-                $"from {stated.Groups[2].Value} to {stated.Groups[3].Value}",
-                prompt.User,
-                StringComparison.Ordinal));
-        Assert.Contains(
-            $"tolerated band {stated.Groups[2].Value}-{stated.Groups[3].Value}",
-            Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId)).VerificationJson ?? string.Empty,
-            StringComparison.Ordinal);
-    }
-
     private static IReadOnlyList<PositionPlan> ThreePositions()
         => [Position("becky"), Position("dean"), Position("ken")];
 

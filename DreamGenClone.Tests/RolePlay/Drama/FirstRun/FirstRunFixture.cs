@@ -433,11 +433,13 @@ internal static class FirstRunFixture
             TendencyInfluenceCap: 0.5m,
             GenesisClickSpread: 10m,
             MaxRepairsGenesis: 1,
-            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 2000),
+            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 4000),
             ChannelFormat: new ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(10),
-            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review), CloseExtraction: false, Commitments: CommitmentFixtures.Settings);
+            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review), CloseExtraction: false,
+            Commitments: CommitmentFixtures.Settings,
+            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy());
 
     private static WritingStyle WritingStyle()
         => new(["keep the prose tactile"], "third", "past", ["purple prose"]);

@@ -62,7 +62,7 @@ public sealed class DayCycleTests
             20160,
             EndBehavior.OfferExtend,
             [new IntensityEnvelopePoint(0m, 1m, 5)],
-            new HistoryWindow(12, 6),
+            new HistoryWindow(12, 6, new MemoryWindow(1, 4, 2, 400)),
             ChapterUnit: null,
             Days: 14);
         var json = JsonSerializer.Serialize(missingUnit, DramaJson.Options);
@@ -76,7 +76,7 @@ public sealed class DayCycleTests
             20160,
             EndBehavior.OfferExtend,
             [new IntensityEnvelopePoint(0m, 1m, 5)],
-            new HistoryWindow(12, 6),
+            new HistoryWindow(12, 6, new MemoryWindow(1, 4, 2, 400)),
             TimeframeProfile.ChapterUnitDay,
             Days: 3);
         var daysJson = JsonSerializer.Serialize(wrongDays, DramaJson.Options);

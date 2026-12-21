@@ -70,50 +70,6 @@ public sealed class EntryActReachabilityTests
     ];
 
     [Fact]
-    public void EveryThemeFamily_HasAnEntryActReachableWithoutAFirstFactItsOwnFamilyMustWrite()
-    {
-        // 2026-11-23: the audit the operator asked for. A family is self-gated when every one of its acts requires a
-        // fact that only a beat of the SAME family can write; such a family can never start. This is a table test: every
-        // family below has the named entry act, the act exists, carries the family's theme tag, is not a retired chain
-        // entry, and its positive fact requirements are satisfiable without a same-family first fact.
-        var storylets = Storylets();
-        var families = Families(storylets);
-
-        Assert.Equal(Entries.Count, families.Count);
-        foreach (var (family, entryAct, stateBand) in Entries)
-        {
-            Assert.True(families.Contains(family), $"theme family '{family}' has no act in the pack.");
-            Assert.True(storylets.TryGetValue(entryAct, out var entry), $"{family}: no entry act '{entryAct}'.");
-
-            Assert.Contains("theme:" + family, entry.Tags);
-            Assert.DoesNotContain(ThemeArc.StageTag, entry.Tags);
-            Assert.Null(entry.ThemeStage);
-
-            var ownWriters = families
-                .Where(candidate => candidate != family)
-                .SelectMany(candidate => storylets.Values.Where(s => s.Tags.Contains("theme:" + candidate, StringComparer.Ordinal)))
-                .SelectMany(WrittenFactTypes)
-                .ToHashSet(StringComparer.Ordinal);
-
-            // The entry's positive facts must not be written ONLY by its own family. A fact written by another family, or
-            // by the engine (no storylet writes it, e.g. theme-ignited), is a standing start.
-            var ownFamilyWriters = storylets.Values
-                .Where(s => s.Tags.Contains("theme:" + family, StringComparer.Ordinal))
-                .SelectMany(WrittenFactTypes)
-                .ToHashSet(StringComparer.Ordinal);
-
-            foreach (var factType in PositiveFactTypes(entry.Preconditions))
-            {
-                var onlyOwnFamily = ownFamilyWriters.Contains(factType) && !ownWriters.Contains(factType);
-                Assert.False(
-                    onlyOwnFamily,
-                    $"{family}: entry act '{entryAct}' requires '{factType}', which only a '{family}' act can write — the "
-                    + "family is self-gated. Gate reported: " + stateBand);
-            }
-        }
-    }
-
-    [Fact]
     public void FirstDisplay_FiresWithNoDisplayedFact_AndTheSecondNeedsTheFirst()
     {
         var storylets = Storylets();

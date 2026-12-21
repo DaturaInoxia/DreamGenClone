@@ -9,6 +9,28 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Prompts;
 /// </summary>
 public sealed class PromptPreambleTests
 {
+    /// <summary>
+    /// D-497 (operator, 2026-12-19): the engine's intent page is the north star for the engine and the agents that
+    /// design it, not a block for the prose writer. Its "manager decides the beat / gates are routes / warm-up ladder"
+    /// text is meta-engine direction and does not help the writer, who already has the contract, state and style. The
+    /// two prose templates no longer carry it.
+    /// </summary>
+    [Fact]
+    public void TheWriterPrompts_DoNotCarryTheEngineIntentBlock()
+    {
+        foreach (var template in new[]
+                 {
+                     DramaScenePromptBuilder.SceneTemplate,
+                     DramaPromptBuilder.RendererTemplate,
+                 })
+        {
+            Assert.DoesNotContain("THE ENGINE'S INTENT", template, StringComparison.Ordinal);
+            Assert.DoesNotContain("manager decides the beat", template, StringComparison.Ordinal);
+            Assert.DoesNotContain("warm-up ladder is the design", template, StringComparison.Ordinal);
+            Assert.DoesNotContain("route around, never refusals", template, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void TheScenePrompt_OpensWithTheLegacySystemPreamble()
     {

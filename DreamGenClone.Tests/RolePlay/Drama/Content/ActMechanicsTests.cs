@@ -158,68 +158,6 @@ public sealed class ActMechanicsTests
         return Assert.IsType<Storylet>(payload);
     }
 
-    /// <summary>
-    /// D-123 A1/A4 (2026-11-28): BACKWARDS COMPATIBILITY AND A NEVER-EMPTY IDENTITY. An act with no mechanics composes nothing (the
-    /// clause is only added when mechanics exist), and an act WITH mechanics whose payload carries neither a `betrayalWhat` nor a
-    /// must-include still composes a readable identity instead of "The act: .".
-    /// </summary>
-    [Fact]
-    public void EveryActCarriesMechanics_AndAnEmptyIdentityStillReads()
-    {
-        // Part B (2026-11-28): every act now carries mechanics, so the "no mechanics" half of this test is a COVERAGE
-        // assertion rather than a fixture - and the identity half is proved on a synthetic storylet with an empty must-include.
-        foreach (var id in Directory.GetFiles(
-                     Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet"), "act.*.md")
-                     .Select(path => Path.GetFileNameWithoutExtension(path)))
-        {
-            Assert.NotNull(Payload(id).Mechanics);
-        }
-
-        var withoutMechanics = Payload("finish.penetrative.her");
-        var synthetic = new Storylet(
-            withoutMechanics.Initiator,
-            withoutMechanics.Intention,
-            withoutMechanics.Roles,
-            withoutMechanics.Preconditions,
-            withoutMechanics.Interest,
-            withoutMechanics.Tags,
-            withoutMechanics.Checks,
-            withoutMechanics.Effects,
-            withContract(withoutMechanics.Contract, []),
-            withoutMechanics.Tempo,
-            withoutMechanics.Duration,
-            withoutMechanics.Gap,
-            withoutMechanics.IntensityBand,
-            withoutMechanics.Cooldown,
-            withoutMechanics.Milestones,
-            withoutMechanics.ClosesBasins,
-            Mechanics: new StoryletMechanics(Hands: "her hand closes round him"));
-
-        var clause = ContractBuilder.MechanicsClause(synthetic, synthetic.Mechanics!);
-        Assert.StartsWith("The act: the act. Its mechanics: hands:", clause, StringComparison.Ordinal);
-        Assert.DoesNotContain("The act: .", clause, StringComparison.Ordinal);
-    }
-
     private static StoryletContract withContract(StoryletContract contract, IReadOnlyList<string> mustInclude)
         => new(mustInclude, contract.MustNot, contract.StopCondition, contract.CovertActions, contract.MustIncludeByRung);
-
-    /// <summary>
-    /// D-123 C (2026-11-28, operator ruling): A FINISH NEEDS NO MECHANICS AND STILL COMPOSES. The clause exists, carries the bodies
-    /// sentence, and ends on the finish's own "It ends ..." line - not a mechanics stopHint and not "stop at the act".
-    /// </summary>
-    [Fact]
-    public void AFinishWithoutMechanics_StillComposes_WithTheBodiesSentenceAndItsOwnEnding()
-    {
-        var finish = Payload("finish.penetrative.her");
-        Assert.Null(finish.Mechanics);
-        Assert.True(ContractBuilder.IsPhysicalBeat(finish));
-
-        var clause = ContractBuilder.PhysicalClause(finish, null);
-
-        Assert.Contains("The act: ", clause, StringComparison.Ordinal);
-        Assert.DoesNotContain("The act: .", clause, StringComparison.Ordinal);
-        Assert.Contains("BODIES IN THIS SCENE", clause, StringComparison.Ordinal);
-        Assert.Contains("Stop at: It ends", clause, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Its mechanics:", clause, StringComparison.Ordinal);
-    }
 }

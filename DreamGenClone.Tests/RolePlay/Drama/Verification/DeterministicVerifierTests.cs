@@ -817,41 +817,43 @@ public sealed class DeterministicVerifierTests
     }
 
     /// <summary>
-    /// PART 2 acceptance: private text is capped at the private target even when a shared scene exists. The tempo word
-    /// band is the SCENE's and was only checked on the legacy no-scene path, which is why the live padding went
-    /// unmeasured; the private cap runs on both paths and its message names the private target.
+    /// D-506 (operator, 2026-12-20, session cfaf5d9f step 10): the hand finish is the handjob's release, not a landing
+    /// to ask for. "Where do you want it? / In my hand." is a mustNotPresent violation even though the lexical
+    /// must-not matcher cannot corroborate an ask; the cum on her hand as a consequence is not the same thing.
     /// </summary>
     [Fact]
-    public void PrivateTextOverThePrivateTarget_IsAStyleViolationNamingThePrivateTarget()
+    public void AHandFinish_AskingForItInHerHand_IsAMustNotViolation()
     {
-        var privateText = string.Join(' ', Enumerable.Repeat("word", ContractBuilder.PrivateWordTarget.Max + 20));
-        var raw =
-            "<public>She leans in and holds his gaze across the table while the game goes on around them.</public>"
-            + "<private>" + privateText + "</private>";
+        var contract = Contract(
+            mustInclude: [ContractBuilder.HandFinishClauseLead],
+            mustNot: [ContractBuilder.HandFinishTargetMustNot]);
+        var render = "<public>She keeps her hand moving on him. \"Where do you want it?\" he asks. \"In my hand,\" she "
+            + "says, and she gives it to him.</public>";
 
-        var plan = DramaVerifyFixtures.Position("becky", Contract("becky"));
-        var violations = DeterministicVerifier.Verify(new DeterministicVerifyRequest(
-            [plan],
-            [new PositionRender("becky", raw)],
-            DramaVerifyFixtures.Presence(),
-            [],
-            DramaVerifyFixtures.Policy(),
-            DramaVerifyFixtures.Format,
-            Scene: new PositionRender(
-                DeterministicVerifier.SceneAgentId,
-                "The room holds its breath while the moment finds its shape between them."),
-            ScenePositions: [plan],
-            SceneWordBand: new WordRange(1, 500)));
+        var violations = Verify(contract, render);
 
-        var violation = Assert.Single(violations);
-        Assert.Equal(VerificationClass.Style, violation.Class);
-        Assert.StartsWith("wordBandMissed: ", violation.Evidence, StringComparison.Ordinal);
-        Assert.Contains("private target", violation.Evidence, StringComparison.Ordinal);
-        Assert.Contains(
-            ContractBuilder.PrivateWordTarget.Max.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            violation.Evidence,
-            StringComparison.Ordinal);
-        Assert.Contains("at most two sentences", violation.Evidence, StringComparison.Ordinal);
+        var violation = Assert.Single(
+            violations,
+            v => v.Evidence.StartsWith("mustNotPresent: ", StringComparison.Ordinal));
+        Assert.Equal(VerificationClass.Commitment, violation.Class);
+        Assert.Contains("forbidden clause '", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("Where do you want it", violation.Evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AHandFinish_CumOnHerHandAsAConsequence_IsAllowed()
+    {
+        var contract = Contract(
+            mustInclude: [ContractBuilder.HandFinishClauseLead],
+            mustNot: [ContractBuilder.HandFinishTargetMustNot]);
+        var render = "<public>She keeps her hand moving on him and he lets go in her grip. \"I'm going to sit here "
+            + "with your cum on my hand,\" she says.</public>";
+
+        var violations = Verify(contract, render);
+
+        Assert.DoesNotContain(
+            violations,
+            v => v.Evidence.StartsWith("mustNotPresent: ", StringComparison.Ordinal));
     }
 
     private static BeatContract Contract(

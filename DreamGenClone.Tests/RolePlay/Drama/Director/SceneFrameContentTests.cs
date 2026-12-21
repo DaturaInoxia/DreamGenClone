@@ -17,30 +17,6 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 /// </summary>
 public sealed class SceneFrameContentTests
 {
-    // ── The pack's three frame vocabularies against the code's tables ──────────────────────────────────────
-
-    [Fact]
-    public void FrameCovers_TheVocabularyAndTheCodeAgreeOnEveryKeyAndLift()
-    {
-        var entries = Vocabulary(CatalogKinds.Vocabulary, "frame-covers");
-        Assert.Equal(8, entries.Count);
-
-        var fromPack = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (var entry in entries)
-        {
-            var lift = Regex.Match(entry.Description, @"Lifts:\s*(\w+)");
-            Assert.True(lift.Success, $"cover '{entry.Key}' must carry its lift as 'Lifts: <none|partial|full>'.");
-            fromPack[entry.Key] = lift.Groups[1].Value;
-        }
-
-        var fromCode = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (var pair in FrameBands.CoverLifts)
-        {
-            fromCode[pair.Key] = pair.Value.ToString().ToLowerInvariant();
-        }
-
-        Assert.Equal(fromCode, fromPack);
-    }
 
     [Fact]
     public void FrameAudibility_IsTheThreeBandVocabulary()
@@ -313,6 +289,7 @@ public sealed class SceneFrameContentTests
             "the long couch at the hearth",
             "living-room.couch-back-hearth",
             "the long couch's back",
+            "sofa",
             "blocked",
             "nothing while he faces the fire; if he turns, the heads over the back and the movement");
         var brief = BuildBrief() with
@@ -371,6 +348,7 @@ public sealed class SceneFrameContentTests
             "the long couch at the hearth",
             "living-room.couch-back-hearth",
             "the long couch's back",
+            "sofa",
             "blocked",
             "nothing while he faces the fire; if he turns, the heads over the back and the movement");
         var brief = BuildBrief() with

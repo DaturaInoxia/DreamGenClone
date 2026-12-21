@@ -280,6 +280,14 @@ No code/content changed in this scope cut.
 Current content is asymmetric (see D-443 §8). No code/content changed.
 ---
 
+## 13. D-508 note (2026-12-20)
+
+D-508 resolves the display-response precedence slice: a taken display is an exchange, not pair acceptance. The other
+man must make his own `om.*` overture (`advance-started`) before contact can open. `PhysicalContact` and
+`AcceptedAdvanceGate` enforce that consistently for ladder acts and non-ladder contact (including `om.touch`), and
+`ServingAct`/D-294 is removed. This does **not** complete the broader D-442 pre-encounter content merge; it fixes the
+selection/consent boundary only.
+
 ## 12. Slice 1 implemented (2026-12-18): 1a/1b no longer open the encounter
 
 **Delivered [code/test]:** `ActRungs.OpensEncounter(code)` is the one predicate. `SceneBoundary` now skips 1a/1b for the pair opener and the group opener; `DramaStepOrchestrator.OpensEncounter(storylet)` uses the same predicate, so the plan's `SceneOpens` and the committed `scene-open` agree. `1c` is the first opening rung. [ActRungs.cs, SceneBoundary.cs, DramaStepOrchestrator.cs]

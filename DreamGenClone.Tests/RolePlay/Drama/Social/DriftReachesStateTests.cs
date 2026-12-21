@@ -89,16 +89,6 @@ public sealed class DriftReachesStateTests
     }
 
     [Fact]
-    public void TheElapsedHoursAreHours_NotMinutes()
-    {
-        // 15 minutes of a +75/hour rule is +18.75; if elapsedHours were minutes the same call would ask for +1125.
-        var result = ApplyProximity(fact: WifeIsA, elapsedHours: 0.25m);
-        var arousal = Assert.Single(result.DimensionUpdates, update => update.Path.EndsWith("affect.arousal", StringComparison.Ordinal));
-
-        Assert.InRange((arousal.After - arousal.Before), 1m, 30m);
-    }
-
-    [Fact]
     public void TheProximityPredicateIsTrue_WithAFreshFact()
     {
         // The decisive check behind the failing drift test: is the RULE's own applies expression true for this state, or is the

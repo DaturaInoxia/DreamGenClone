@@ -50,6 +50,16 @@ public sealed class FinishStagingInheritanceTests
         Assert.Null(DramaStepOrchestrator.OpenActStagingHint([Step(11, "{}")], open));
     }
 
+    [Fact]
+    public void PreviousStagingPosition_ReadsThePreviousPlansPosition_OrNull()
+    {
+        Assert.Equal(
+            "Standing",
+            DramaStepOrchestrator.PreviousStagingPosition([Step(4, "{\"stagingPosition\":\"Standing\"}")]));
+        Assert.Null(DramaStepOrchestrator.PreviousStagingPosition([Step(5, "{}")]));
+        Assert.Null(DramaStepOrchestrator.PreviousStagingPosition([]));
+    }
+
     private static DramaStepRecord Step(int stepIndex, string planJson)
         => new(
             StepId: $"step-{stepIndex}",

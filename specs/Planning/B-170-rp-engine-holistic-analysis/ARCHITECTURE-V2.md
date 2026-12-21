@@ -579,13 +579,26 @@ the guest-room window, Ken's render of the same beat has the window still stuck 
 - The reader transcript contains every channel of every position plus the close; private text is styled distinctly.
 - The history window inside views follows B-173: last N steps AND last M simulated hours, the smaller wins; gaps
   render as clock markers.
+- **Two projections of one view (D-500, 2026-12-19).** The writer prompt receives a **writer projection**: per-character
+  prose MEMORY (own public/private/covert plus the shared scene when the character had a non-watcher rendering position) and
+  natural-language BELIEFS. The verifier receives a **verifier projection**: the complete structured view reference (setting/
+  time, self frame, location/present/believed presence, every raw perceived fact segment with step/channel metadata, every
+  raw belief with proposition key/value/confidence/level/about/pretence/source). Memory is a pure derived record from committed
+  `StepProse`/plans — never a new journal table, never in `StateCommitter` or the state hash. The reader summary and other
+  actors' private/unnoticed covert text never enter a character's memory. In the first slice a non-rendered actor gets no
+  prior-scene entry (perception is not inferred from presence alone); natural beliefs and LOCATION carry those steps.
 
 ### 12.3 Prompt sections and output format
 
-- Sections (*proposed* order): System (role, voice, format rules), Self frame, Location and present agents, Perceived
-  history, Relevant beliefs, Contract, Style (voice + rung heat), Output format. Each section has a configured budget;
-  overflow fails fast naming the section (A-18).
+- Sections (D-500 order, 2026-12-19): System (role, voice, format rules) -> Contract -> Setting and time -> Self frame ->
+  optional known characters (the wife's two-men knowledge) -> Location and present agents -> Bodies -> Memory -> Beliefs ->
+  Style (voice + rung heat) -> Output format. Each section has a configured budget; overflow fails fast naming the section
+  (A-18). MEMORY is writer-facing prose; BELIEFS is natural language. The verifier's view reference is a separate projection
+  built from the structured `ActorView`, never scraped from the writer's sections.
 - The scene render sees the BeatContract, the location, the named present cast, and the authored voice of each character it writes; it does not see any position's Private or Covert material. Its output is `<public>` only (12.1a).
+- **Writer memory tiers (D-500/D-501).** `TimeframeProfile.historyWindow.memory` authors the required writer-memory tiers (`fullRecentBeats`, `excerptOlderBeats`, `excerptSentences`, `excerptMaxChars`); there is no code default. The writer's MEMORY renders the recent beats in full and older beats as deterministic excerpts; full recent memory over the history section budget fails `DRAMA-BUD-001`, while old excerpts may be omitted with an honest marker. Hard rule 7 is unchanged: the memory is the character's own view, and the verifier keeps the full structured view for its no-knowledge-outside-the-view check.
+- **D-506 writer-prompt corrections (2026-12-20).** The writer projection's SELF state is the authored `DimensionBandLexicon` state in words, not the raw `affect.<key>=`/`need.<key>=` table; the verifier's `ViewSummary` keeps the raw self frame. A watcher's prior cover that exactly matches the `YOUR PREVIOUS HIDDEN COVER` handoff is removed from MEMORY. `BeliefWriter.SuppressedFactTypes` names the non-rendered belief types (`seen`/`present` are LOCATION's; `discovered` is suppressed because the belief carries no concrete `what`), while unknown types still fail `DRAMA-CFG-002`. The scene prompt sends the `SCENE` system section only as the system message (no user `## SCENE` duplicate), and `INTERACTION HISTORY` is strictly older committed beats than `PREVIOUS PAGE` (the previous page's recap summary is omitted when the scene is present). These are prompt-rendering corrections only; the ActorView, the verifier projection and the state hash are unchanged.
+- **Open-act stop and wardrobe transition (D-506, 2026-12-20).** An open ladder act's `BeatContract.StopCondition` is `ContractBuilder.OpenActStopClause` - the act happens on the page, continues while in progress, stops before his orgasm/finish, and never repeats or advances; it is the scene's and every position's single stop instruction, and finish beats keep their own semantics. A wardrobe clause is a **transition** from the baseline the prompt already printed (`WHAT EVERYONE IS WEARING` / SELF): an adjusted assertion moves the article to the target state and is explicitly not removed, a removed assertion says it comes off and must be shown on the page. Assertion triggers, fact types and effect application are unchanged (D-192/D-135).
 - Output format (A-35: architect-owned configuration stored with the renderer template; the initial shape below is
   confirmed by V1): `<public>...</public>`, `<covert id="...">...</covert>`,
   `<private>...</private>`. The parser is deterministic; a format violation triggers repair, then step failure.

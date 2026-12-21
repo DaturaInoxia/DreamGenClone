@@ -13,8 +13,29 @@ public sealed record TimeOfDay(int DayIndex, int MinuteOfDay);
 /// </summary>
 public sealed record IntensityEnvelopePoint(decimal FromFraction, decimal ToFraction, int MaxRung);
 
-/// <summary>B-170 DATA-MODEL 3.2 <c>TimeframeProfile.historyWindow</c>.</summary>
-public sealed record HistoryWindow(int Steps, int Hours);
+/// <summary>
+/// D-501 (2026-12-19): the writer-memory tier settings inside <c>historyWindow</c>. Required and authored in every
+/// timeframe payload; there is no code default and no legacy fallback.
+/// <list type="bullet">
+/// <item><see cref="FullRecentBeats"/>: recent experienced beats rendered in full (minimum 1, at most
+/// <c>historyWindow.steps</c>).</item>
+/// <item><see cref="ExcerptOlderBeats"/>: older experienced beats carried as deterministic excerpts (0 allowed).</item>
+/// <item><see cref="ExcerptSentences"/>: leading sentences kept in one older excerpt (minimum 1).</item>
+/// <item><see cref="ExcerptMaxChars"/>: hard character bound for one older excerpt, including its truncation marker
+/// (minimum 1).</item>
+/// </list>
+/// </summary>
+public sealed record MemoryWindow(
+    int FullRecentBeats,
+    int ExcerptOlderBeats,
+    int ExcerptSentences,
+    int ExcerptMaxChars);
+
+/// <summary>
+/// B-170 DATA-MODEL 3.2 <c>TimeframeProfile.historyWindow</c>. <see cref="Steps"/> and <see cref="Hours"/> bound the
+/// fact window and the memory window; <see cref="Memory"/> (D-501) authors the writer's full-beat and excerpt tiers.
+/// </summary>
+public sealed record HistoryWindow(int Steps, int Hours, MemoryWindow Memory);
 
 /// <summary>
 /// B-170 DATA-MODEL 3.2 <c>TimeframeProfile</c>: the session clock, span, ceiling envelope, and history window.

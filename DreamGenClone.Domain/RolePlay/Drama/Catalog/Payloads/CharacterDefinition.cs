@@ -104,9 +104,11 @@ public sealed record CharacterDefinition(
     CharacterPhysicalAttributes? PhysicalAttributes,
     CharacterBaseStats? BaseStats,
     /// <summary>
-    /// D-437 (§0 ruling 2): the character's authored speech range — vocal presence V0-V5, explicitness X0-X3 and the
-    /// husband-reference allowance. Authored beside the voice line for EVERY cast member; the catalog validator
-    /// requires it, so a missing profile is a named load failure, never an inferred default.
+    /// D-437 (§0 ruling 2) / D-512 (2026-12-20) / D-525 (2026-12-21): the character's authored speech range — vocal
+    /// presence V0-V5, explicitness X0-X3, the role-relative adoration band (the wife's cock-adoration ladder, the man's
+    /// pussy-adoration ladder) and the other man's independent husband-reference band (None, Mention, Compare, Claim).
+    /// Authored beside the voice line for EVERY cast member; the catalog validator requires it, so a missing profile is
+    /// a named load failure, never an inferred default.
     /// </summary>
     SpeechProfile? SpeechProfile = null,
     /// <summary>

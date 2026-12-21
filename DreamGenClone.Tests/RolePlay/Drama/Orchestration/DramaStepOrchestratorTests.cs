@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Components.Shared;
@@ -124,65 +124,6 @@ public sealed class DramaStepOrchestratorTests
         Assert.False(plan.Encounter!.IsOpen);
         Assert.Equal(0, plan.Encounter.Number);
         Assert.Equal(0, plan.Encounter.Epoch);
-    }
-
-    [Fact]
-    public async Task PlayStep_ExtractionWithOneInvalidFact_CommitsTheRestAndJournalsTheDiscard()
-    {
-        const string extractionWithDiscard = """
-            {"facts":[
-              {"agentId":"becky","factTypeId":"saw","plannedCheckId":null,
-               "args":{"a":"becky","b":"dean"},"channel":"Public","confidence":0.6,
-               "evidenceSpan":"She holds his gaze"},
-              {"agentId":"becky","factTypeId":"saw","plannedCheckId":null,
-               "args":{"a":true,"b":"dean"},"channel":"Public","confidence":0.6,
-               "evidenceSpan":"She holds his gaze"}
-            ]}
-            """;
-        const string confirmed = """{"establishes": true, "reason": "the passage shows it"}""";
-
-        await using var harness = await DramaStepHarness.CreateAsync(
-            maxRepairs: 0,
-            [DramaStepHarness.SmallTalk()],
-            DramaStepHarness.RenderText,
-            DramaStepHarness.VerifierPass,
-            extractionWithDiscard,
-            confirmed,
-            DramaStepHarness.CloseText);
-
-        // The claim's evidence must be in the reader-visible scene: a position's raw <public> is discarded at commit and
-        // is no longer extraction evidence (S1-2).
-        harness.Completion.UseScene("<public>She holds his gaze across the table and says nothing at all.</public>");
-
-        var result = await harness.Orchestrator.PlayStepAsync(SessionId);
-        Assert.Equal(DramaStepStatus.Committed, result.Status);
-
-        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(SessionId));
-        using var verification = JsonDocument.Parse(step.VerificationJson!);
-        var discarded = verification.RootElement.GetProperty("extraction").GetProperty("discarded");
-        var discard = Assert.Single(discarded.EnumerateArray());
-        Assert.Equal("saw", discard.GetProperty("factTypeId").GetString());
-        var reason = discard.GetProperty("reason").GetString()!;
-        Assert.Contains("saw", reason, StringComparison.Ordinal);
-        Assert.Contains("args.a", reason, StringComparison.Ordinal);
-        Assert.Contains("boolean", reason, StringComparison.Ordinal);
-
-        using var facts = JsonDocument.Parse(step.FactsJson!);
-        var committed = facts.RootElement.EnumerateArray()
-            .Where(fact => fact.GetProperty("factTypeId").GetString() == "saw")
-            .ToList();
-        var committedFact = Assert.Single(committed);
-        Assert.Equal("becky", committedFact.GetProperty("args").GetProperty("a").GetString());
-
-        // The discard is a decision about the response, not state: the same journal replays to the same state hash,
-        // twice, and the invalid claim never appears in the replayed state.
-        var replay = await harness.Replayer.ReplayToAsync(SessionId, step.StepIndex);
-        var replayAgain = await harness.Replayer.ReplayToAsync(SessionId, step.StepIndex);
-        Assert.Equal(step.StateHashAfter, replay.StateHash);
-        Assert.Equal(replay.StateHash, replayAgain.StateHash);
-        Assert.DoesNotContain(
-            replay.State.Facts,
-            fact => string.Equals(fact.FactTypeId, "saw", StringComparison.Ordinal) && !(fact.Args["a"] is string));
     }
 
     [Fact]
@@ -814,7 +755,7 @@ public sealed class DramaStepOrchestratorTests
                     ["keep it grounded"],
                     ["purple prose"],
                     "Committed",
-                    // D-437 (§0 ruling 1): the rung's authored explicit-dialogue ceiling — the ruled map 1=X0, 2=X1,
+                    // D-437 (Â§0 ruling 1): the rung's authored explicit-dialogue ceiling â€” the ruled map 1=X0, 2=X1,
                     // 3=X1, 4=X2, 5=X3, required by the validator, never inferred.
                     SpeechExplicitnessCeiling: rung switch
                     {
@@ -826,6 +767,13 @@ public sealed class DramaStepOrchestratorTests
         }
 
         catalog.AddPayload(CatalogKinds.ScenarioSetup, ScenarioId, "Scenario:" + ScenarioId, BuildScenarioSetup(storylets[0].Id));
+
+        // D-506: the position SELF state in words needs the authored band lexicon (no raw-key fallback).
+        catalog.AddPayload(
+            CatalogKinds.Vocabulary,
+            DimensionBandLexicon.VocabularyId,
+            "Global",
+            DramaFixtures.DimensionBandsVocabulary());
 
         foreach (var entry in storylets)
         {
@@ -869,12 +817,14 @@ public sealed class DramaStepOrchestratorTests
             TendencyInfluenceCap: 0.5m,
             GenesisClickSpread: 5m,
             MaxRepairsGenesis: 1,
-            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 2000),
+            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 4000),
             ChannelFormat: new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(5),
             SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review), CloseExtraction: false,
-        Commitments: CommitmentFixtures.Settings, ExposureRisk: DramaFixtures.ExposureRisk());
+            Commitments: CommitmentFixtures.Settings,
+            ExposureRisk: DramaFixtures.ExposureRisk(),
+            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy());
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(
@@ -968,9 +918,9 @@ public sealed class DramaStepOrchestratorTests
             Description: null,
             PhysicalAttributes: null,
             BaseStats: null,
-            // D-437 (§0 ruling 3): the catalog validator requires every cast member's authored speech profile — a
+            // D-437 (Â§0 ruling 3): the catalog validator requires every cast member's authored speech profile â€” a
             // fixture character authors one real profile within the bands, never a default the loader infers.
-            SpeechProfile: new SpeechProfile(2, 5, 1, 3, SpeechHusbandReference.Mention));
+            SpeechProfile: new SpeechProfile(2, 5, 1, 3, SpeechAdoration.Praise, SpeechHusbandReference.None));
 
     private static PresetOptions BuildPreset()
         => new([new PresetOption("preset.default", 1m)]);

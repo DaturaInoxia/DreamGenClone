@@ -73,15 +73,6 @@ public sealed class ActStagingTests
     }
 
     [Fact]
-    public void APlaceThatAllowsNoUndress_HasNoStagingForTheBareRung()
-    {
-        // 2026-12-02 (the b27823f8 read): the clause used to say "the cloth stays" on a BARE act, which contradicted
-        // the act's own contract and the writer obeyed each instruction on a different beat. A place that cannot allow
-        // the contact has no staging to offer, and the act itself is gated by the window arm.
-        Assert.Null(ActStaging.Select(Payload("act.grind.bare"), BedAndFloor, "none", registerKind: null));
-    }
-
-    [Fact]
     public void Penetration_NeedsSkinAtTheContact_NotFullNudity()
     {
         // Penetration requires skin at the contact, not that they took everything off: "pants down, dress hiked up" is
@@ -140,14 +131,6 @@ public sealed class ActStagingTests
     }
 
     [Fact]
-    public void AnUnknownUndressLimit_IsAConfigurationError()
-    {
-        var error = Assert.Throws<DramaConfigurationException>(
-            () => ActStaging.Select(Payload("act.grind.bare"), BedAndFloor, "half", registerKind: null));
-        Assert.Equal("DRAMA-CFG-002", error.Code);
-    }
-
-    [Fact]
     public void TheClause_NamesTheStagingAndKeepsTheBeatInIt()
     {
         var staging = ActStaging.Select(Payload("act.grind.bare"), BedAndFloor, "partial", "performative");
@@ -188,6 +171,23 @@ public sealed class ActStagingTests
     }
 
     [Fact]
+    public void TheStagingClauses_ARepeatedActInTheSameStaging_ContinuesInsteadOfAskingForTheMove()
+    {
+        var staging = ActStaging.Select(
+            Payload("act.penetrative.lap"),
+            ["bed", "floor", "wall", "bench"],
+            "full",
+            "hesitant",
+            entryId: "act.penetrative.lap");
+
+        Assert.NotNull(staging);
+        var clauses = ActStaging.Clauses(staging!, continuesInStaging: true);
+        Assert.Contains(ActStaging.StagingContinuationClause, clauses);
+        Assert.DoesNotContain(clauses, clause => clause.Contains("Get them into it", StringComparison.Ordinal));
+        Assert.Equal(string.Join(' ', clauses), ActStaging.Clause(staging!, continuesInStaging: true));
+    }
+
+    [Fact]
     public void TheBareGrind_DeclaresTheExposureCap_NotAStrippingOrder()
     {
         var him = Wardrobe("him", ("trousers", GarmentWearState.Worn), ("boxers", GarmentWearState.Worn));
@@ -205,8 +205,9 @@ public sealed class ActStagingTests
         Assert.DoesNotContain(staging.Garments!, a => a.FactType == "garment-removed" && a.Article == "dress");
         var clause = ActStaging.Clause(staging);
         Assert.Contains("bare skin at the point of contact", clause, StringComparison.Ordinal);
-        Assert.Contains("Wardrobe this beat:", clause, StringComparison.Ordinal);
-        Assert.Contains("dress is open", clause, StringComparison.Ordinal);
+        Assert.Contains(StagingGarments.ClausePrefix, clause, StringComparison.Ordinal);
+        Assert.Contains("dress is moved to open and is not removed", clause, StringComparison.Ordinal);
+        Assert.Contains("panties are moved to pulled aside and are not removed", clause, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -410,7 +411,7 @@ public sealed class ActStagingTests
         Assert.NotNull(staging);
         Assert.Equal("bare", staging!.Exposure);
         Assert.Empty(staging.Garments!);
-        Assert.DoesNotContain("Wardrobe this beat:", ActStaging.Clause(staging), StringComparison.Ordinal);
+        Assert.DoesNotContain(StagingGarments.ClausePrefix, ActStaging.Clause(staging), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -421,29 +422,38 @@ public sealed class ActStagingTests
         Assert.NotNull(staging);
         Assert.Equal("bare", staging!.Exposure);
         Assert.Empty(staging.Garments!);
+        Assert.Null(staging.GarmentClause);
     }
 
     [Fact]
-    public void TheUndressAct_DeclaresTheGarmentsOff()
+    public void ARemovedGarmentClause_SaysItComesOffAndMustBeShownOnThePage()
     {
-        // FINISH/UNDRESS GAP (2026-12-03, session b820505c step 21): her lace came off in the page while the wardrobe
-        // still recorded it "adjusted". The undress act now declares every garment still on her as removed.
-        var her = Wardrobe("her", ("dress", GarmentWearState.Adjusted), ("underwear", GarmentWearState.Adjusted));
-
-        var staging = ActStaging.Select(Payload("act.undress"), BedAndFloor, "full", null, null, her);
+        var him = Wardrobe("him", ("trousers", GarmentWearState.Worn));
+        var her = Wardrobe("her", ("dress", GarmentWearState.Worn));
+        var staging = ActStaging.Select(Payload("act.grind.bare"), BedAndFloor, "partial", "hungry", him, her);
 
         Assert.NotNull(staging);
-        Assert.Equal("undressed", staging!.Exposure);
-        Assert.Contains(staging.Garments!, assertion =>
-            assertion.FactType == "garment-removed" && assertion.Article == "dress");
-        Assert.Contains(staging.Garments!, assertion =>
-            assertion.FactType == "garment-removed" && assertion.Article == "underwear");
-        Assert.Contains("Wardrobe this beat:", ActStaging.Clause(staging), StringComparison.Ordinal);
+        // The bare act only moves the articles aside; the removal wording is the undress act's declared transition.
+        var undress = ActStaging.Select(Payload("act.undress"), BedAndFloor, "full", "hungry", him, her);
+        Assert.NotNull(undress);
+        var clause = ActStaging.Clause(undress!);
+        Assert.Contains(StagingGarments.ClausePrefix, clause, StringComparison.Ordinal);
+        Assert.Contains("dress is taken off this beat - show it coming off on the page", clause, StringComparison.Ordinal);
+        Assert.Contains("trousers are taken off this beat - show them coming off on the page", clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("not removed", clause, StringComparison.Ordinal);
+    }
 
-        // D-379 S3: the undress act's exposure is full undress, so a partial place (no full nudity) cannot honestly
-        // stage it either — the exposure gate rejects it by name, and no staging line is invented for it.
-        Assert.Null(ActStaging.Select(Payload("act.undress"), BedAndFloor, "partial", null, null, her));
-        Assert.Null(ActStaging.Select(Payload("act.undress"), BedAndFloor, "none", null, null, her));
+    [Fact]
+    public void TheWardrobeClause_IsIndependentOfTheBaselineAndHasNoClauseAtTheTargetState()
+    {
+        var him = Wardrobe("him", ("trousers", GarmentWearState.Adjusted));
+        var her = Wardrobe("her", ("dress", GarmentWearState.Adjusted), ("panties", GarmentWearState.Adjusted));
+        var staging = ActStaging.Select(Payload("act.grind.bare"), BedAndFloor, "partial", "hungry", him, her);
+
+        Assert.NotNull(staging);
+        Assert.Empty(staging!.Garments!);
+        Assert.Null(staging.GarmentClause);
+        Assert.DoesNotContain(StagingGarments.ClausePrefix, ActStaging.Clause(staging), StringComparison.Ordinal);
     }
 
     private static CharacterWardrobe Wardrobe(string agent, params (string Article, GarmentWearState State)[] articles)

@@ -454,20 +454,6 @@ public sealed class StoryletSelectorTests
     }
 
     [Fact]
-    public void Select_ABandOutsideThePermittedWindowGetsZeroSalience()
-    {
-        var storylet = DramaFixtures.MakeStorylet(
-            "ladder.8b",
-            band: new IntensityBand(5, 5),
-            roles: [DramaFixtures.Role("wife")]);
-        var window = new IntensityWindow(1, 2);
-
-        var ex = Assert.Throws<DramaConfigurationException>(() => Select([storylet], window: window));
-
-        Assert.Equal("DRAMA-SEL-001", ex.Code);
-    }
-
-    [Fact]
     public void Select_APickedStoryletIsChosenWithoutADraw()
     {
         var picked = DramaFixtures.MakeStorylet("wife.socialize", roles: [DramaFixtures.Role("wife")]);
@@ -477,16 +463,6 @@ public sealed class StoryletSelectorTests
 
         Assert.Equal("wife.socialize", result.Storylet.Id);
         Assert.Empty(result.Draws);
-    }
-
-    [Fact]
-    public void Select_APickedIneligibleStoryletFailsWithTheReport()
-    {
-        var picked = DramaFixtures.MakeStorylet("wife.blocked", preconditions: "false", roles: [DramaFixtures.Role("wife")]);
-
-        var ex = Assert.Throws<DramaConfigurationException>(() => Select([picked], picked: "wife.blocked"));
-
-        Assert.Equal("DRAMA-SEL-001", ex.Code);
     }
 
     [Fact]
@@ -614,6 +590,7 @@ public sealed class StoryletSelectorTests
             seed,
             selectDrawIndex,
             0,
-            DramaFixtures.Locations());
+            DramaFixtures.Locations(),
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
     }
 }

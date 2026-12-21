@@ -335,7 +335,8 @@ public sealed class PrivateRouteTests
             DramaFixtures.Locations(),
             Scene: scene,
             Setup: DramaFixtures.ExposureSetup(),
-            ExposureRisk: DramaFixtures.ExposureRisk()));
+            ExposureRisk: DramaFixtures.ExposureRisk(),
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
 
     /// <summary>

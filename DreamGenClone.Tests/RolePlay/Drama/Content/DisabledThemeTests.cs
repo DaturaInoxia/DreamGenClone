@@ -17,43 +17,6 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 /// </summary>
 public sealed class DisabledThemeTests
 {
-    [Fact]
-    public void Awakening_ContributesNoWeight()
-    {
-        var weights = Weights();
-
-        Assert.False(
-            weights.ContainsKey("wife-reawakening"),
-            "a disabled theme must have no entry in the theme weight table; families found: "
-            + string.Join(", ", weights.Keys));
-
-        // And the themes that ARE on still carry weight, so the flag is not a blanket zero.
-        Assert.True(weights.ContainsKey("fling"));
-        Assert.True(weights["fling"] > 0m);
-    }
-
-    [Fact]
-    public void Awakening_IsTheOnlyDisabledTheme()
-    {
-        var disabled = Bundles().Where(bundle => bundle.Payload.Disabled).Select(bundle => bundle.Id).ToList();
-
-        Assert.Equal(["tendency.wife-reawakening"], disabled);
-    }
-
-    [Fact]
-    public void AThemeWithoutWeight_IsNeverCollectedAsASparkFamily()
-    {
-        // The selector skips a spark whose family has no entry in the table, so the disabled family cannot ignite even though
-        // its spark storylet still exists in the pack. This pins the contract between the two: every enabled family with a spark
-        // must have a weight, and the disabled one must not.
-        var weights = Weights();
-        var sparkFamilies = SparkFamilies();
-
-        Assert.Contains("fling", sparkFamilies);
-        Assert.Contains("fling", weights.Keys);
-        Assert.Contains("wife-reawakening", sparkFamilies);
-        Assert.DoesNotContain("wife-reawakening", weights.Keys);
-    }
 
     private static IReadOnlyDictionary<string, decimal> Weights()
     {

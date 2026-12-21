@@ -149,7 +149,15 @@ public static class EngineContentConverter
                 new IntensityEnvelopePoint(FromFraction: 0.5m, ToFraction: 0.8125m, MaxRung: 5),
                 new IntensityEnvelopePoint(FromFraction: 0.8125m, ToFraction: 1m, MaxRung: 2),
             ],
-            HistoryWindow: new HistoryWindow(Steps: 12, Hours: 6),
+            HistoryWindow: new HistoryWindow(
+                Steps: 12,
+                Hours: 6,
+                // D-501: explicit writer-memory tiers; no code default or fallback.
+                Memory: new MemoryWindow(
+                    FullRecentBeats: 1,
+                    ExcerptOlderBeats: 4,
+                    ExcerptSentences: 2,
+                    ExcerptMaxChars: 400)),
             // STEP 10 (TIME-AND-OCCASIONS §3.2): the Party is ONE chapter — a single night. Declaring it here is what
             // keeps the day cycle off for this scenario: the engine reads the unit, it does not infer it from the span.
             ChapterUnit: TimeframeProfile.ChapterUnitNight,
@@ -182,7 +190,15 @@ public static class EngineContentConverter
                 new IntensityEnvelopePoint(FromFraction: 0.02m, ToFraction: 0.9m, MaxRung: 5),
                 new IntensityEnvelopePoint(FromFraction: 0.9m, ToFraction: 1m, MaxRung: 3),
             ],
-            HistoryWindow: new HistoryWindow(Steps: 12, Hours: 6),
+            HistoryWindow: new HistoryWindow(
+                Steps: 12,
+                Hours: 6,
+                // D-501: explicit writer-memory tiers; no code default or fallback.
+                Memory: new MemoryWindow(
+                    FullRecentBeats: 1,
+                    ExcerptOlderBeats: 4,
+                    ExcerptSentences: 2,
+                    ExcerptMaxChars: 400)),
             // STEP 10: fourteen DAYS, so the chapter is the day and the engine closes and opens one per day played. The
             // day's end is the elapsed-day boundary (09:00, the stay's own starting hour) or the night's bedtime beat.
             ChapterUnit: TimeframeProfile.ChapterUnitDay,
@@ -340,7 +356,20 @@ public static class EngineContentConverter
                 HighClimb: 2,
                 HesitantPull: -1,
                 FinishClimb: 2,
-                HusbandArousalFloor: 45m));
+                AdorationArousalFloor: 45m),
+            // D-513: the accepted starting table (raw willingness scale). The conversion writes all eight bands so a
+            // regenerated pack always carries the full policy; a missing row is never filled in by code.
+            AdvanceResponse: new AdvanceResponseSettings(
+            [
+                new AdvanceResponseBand(1, AcceptFloor: 0.55m, CompromiseFloor: 0.35m, DeferFloor: 0.20m),
+                new AdvanceResponseBand(2, AcceptFloor: 0.65m, CompromiseFloor: 0.45m, DeferFloor: 0.30m),
+                new AdvanceResponseBand(3, AcceptFloor: 0.75m, CompromiseFloor: 0.55m, DeferFloor: 0.40m),
+                new AdvanceResponseBand(4, AcceptFloor: 0.85m, CompromiseFloor: 0.65m, DeferFloor: 0.50m),
+                new AdvanceResponseBand(5, AcceptFloor: 0.95m, CompromiseFloor: 0.75m, DeferFloor: 0.60m),
+                new AdvanceResponseBand(6, AcceptFloor: 1.05m, CompromiseFloor: 0.85m, DeferFloor: 0.70m),
+                new AdvanceResponseBand(7, AcceptFloor: 1.15m, CompromiseFloor: 0.95m, DeferFloor: 0.80m),
+                new AdvanceResponseBand(8, AcceptFloor: 1.25m, CompromiseFloor: 1.05m, DeferFloor: 0.90m),
+            ]));
 
         return Entry(
             CatalogKinds.EngineSettings,

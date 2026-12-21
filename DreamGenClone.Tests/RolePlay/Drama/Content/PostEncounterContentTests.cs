@@ -327,6 +327,68 @@ public sealed class PostEncounterContentTests
         Assert.Contains("kind: 'exposure'", afterDisplay[0], StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TheWifeHusbandProbe_IsThePostEncounterCoupleBeat_AndIsGatedPerReturnWindow()
+    {
+        var probe = LoadStorylet("world.movement.wife-husband-probe");
+        Assert.Contains("content:world", probe.Payload.Tags, StringComparer.Ordinal);
+        Assert.Equal(2, probe.Payload.Roles.Count);
+        Assert.Contains(probe.Payload.Roles, role => role.Name == "wife");
+        Assert.Contains(probe.Payload.Roles, role => role.Name == "husband");
+        Assert.DoesNotContain(probe.Payload.Roles, role => role.Name == "other");
+        Assert.Contains(probe.Payload.Effects, effect => effect.Contains("move_to('wife', 'husband')", StringComparison.Ordinal));
+        Assert.Contains(probe.Payload.Effects, effect => effect.Contains("fact('scene-beat'", StringComparison.Ordinal));
+        Assert.DoesNotContain(probe.Payload.Effects, effect => effect.Contains("got-away", StringComparison.Ordinal));
+        Assert.DoesNotContain(probe.Payload.Effects, effect => effect.Contains("noticed", StringComparison.Ordinal));
+        Assert.Empty(probe.Payload.Checks);
+
+        Assert.Contains(
+            "beats_since(fact('got-away', {a: wife}), none: 9999) >= beats_since(fact('aftermath', {a: wife, kind: 'return'}), none: 9999)",
+            probe.Payload.Preconditions,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "beats_since(fact('scene-open', {}), none: 9999) >= beats_since(fact('aftermath', {a: wife, kind: 'return'}), none: 9999)",
+            probe.Payload.Preconditions,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "beats_since(fact('scene-beat', {code: 'world.movement.wife-husband-probe'}), none: 9999) >= beats_since(fact('aftermath', {a: wife, kind: 'return'}), none: 9999)",
+            probe.Payload.Preconditions,
+            StringComparison.Ordinal);
+
+        Assert.Contains(probe.Payload.Contract.MustInclude, clause => clause.Contains("trying to read him", StringComparison.Ordinal));
+        Assert.Contains(probe.Payload.Contract.MustInclude, clause => clause.Contains("does not let on", StringComparison.Ordinal));
+        Assert.Contains(probe.Payload.Contract.MustNot, clause => clause.Contains("the other man", StringComparison.Ordinal));
+        Assert.Contains(probe.Payload.Contract.MustNot, clause => clause.Contains("her learning for certain", StringComparison.Ordinal));
+
+        // The post-encounter allow-list refuses the solo wife air beat and admits the couple probe. The same garden
+        // beat remains an ordinary pre-encounter world beat (the phase test covers that side).
+        Assert.False(EncounterPhasePolicy.ServesInPostEncounter(LoadStorylet("world.movement.wife-garden")));
+        Assert.True(EncounterPhasePolicy.ServesInPostEncounter(probe));
+
+        var state = new FakeCelState { StepIndex = 14 };
+        state.AddAgent(Wife);
+        state.AddAgent(Other);
+        state.AddAgent(Husband);
+        state.SetPresence(Wife, "living-room");
+        state.SetPresence(Other, "garden");
+        state.SetPresence(Husband, "living-room");
+        state.AddFactAtStep("aftermath", A(("a", Wife), ("kind", "return")), 130, 13);
+        Assert.True(Holds("world.movement.wife-husband-probe", state));
+
+        // Closed by the realization; a later return opens a fresh window (D-482).
+        state.AddFactAtStep("got-away", A(("a", Wife), ("what", "she got away with it")), 150, 15);
+        state.StepIndex = 16;
+        Assert.False(Holds("world.movement.wife-husband-probe", state));
+        state.AddFactAtStep("aftermath", A(("a", Wife), ("kind", "return")), 170, 17);
+        state.StepIndex = 18;
+        Assert.True(Holds("world.movement.wife-husband-probe", state));
+
+        // A new scene after the return is not the post-encounter window.
+        state.AddFactAtStep("scene-open", A(("a", Wife), ("b", Other), ("scene", 4m)), 180, 18);
+        state.StepIndex = 19;
+        Assert.False(Holds("world.movement.wife-husband-probe", state));
+    }
+
     private static bool Holds(string storyletId, FakeCelState state)
     {
         var storylet = LoadStorylet(storyletId);

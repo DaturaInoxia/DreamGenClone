@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
@@ -315,12 +315,12 @@ public sealed class DramaGenesisPresetChangeTests
     [Fact]
     public async Task CreationStepSpeechPin_ReachesTheDraft()
     {
-        // D-437 (§0 ruling 11, amended 2026-12-18): a per-axis speech pin replaces the drawn baseline on the agent seed
+        // D-437 (Â§0 ruling 11, amended 2026-12-18): a per-axis speech pin replaces the drawn baseline on the agent seed
         // and sets the effective profile to the character's standing one, so the review and the accepted seed carry the
         // operator's choice; the pack's Becky authors the standing profile and its warming variant.
         var overrides = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal)
         {
-            [BeckyAgent] = new SessionPresetOverride(null, null, 2, 2, SpeechHusbandReference.Mention),
+            [BeckyAgent] = new SessionPresetOverride(null, null, 2, 2, SpeechAdoration.Praise),
         };
         var db = await DramaTestDb.CreateAsync();
         var session = await CreatePartySessionAsync(db, seed: 20261122L, presetOverrides: overrides);
@@ -330,9 +330,30 @@ public sealed class DramaGenesisPresetChangeTests
         var becky = RequireAgent(draft, BeckyAgent);
         Assert.Equal(2, becky.SpeechVocal);
         Assert.Equal(2, becky.SpeechExplicit);
-        Assert.Equal(SpeechHusbandReference.Mention, becky.SpeechHusband);
+        Assert.Equal(SpeechAdoration.Praise, becky.SpeechAdoration);
         // The effective profile is the character's standing one (the operator's direct choice supersedes the draw).
-        Assert.Equal(new SpeechProfile(0, 3, 0, 2, SpeechHusbandReference.Mention), becky.SpeechProfile);
+        Assert.Equal(new SpeechProfile(0, 3, 0, 2, SpeechAdoration.Praise, SpeechHusbandReference.None), becky.SpeechProfile);
+    }
+
+    [Fact]
+    public async Task CreationStepHusbandReferencePin_ReachesTheDraft()
+    {
+        // D-525: the other man's fourth-axis pin reaches the draft and the effective profile stays his standing one.
+        var overrides = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal)
+        {
+            [DeanAgent] = new SessionPresetOverride(null, null, null, null, null, SpeechHusbandReference.Compare),
+        };
+        var db = await DramaTestDb.CreateAsync();
+        var session = await CreatePartySessionAsync(db, seed: 20261122L, presetOverrides: overrides);
+        var service = FirstRunFixture.BuildService(db, PackSeedingTests.RealGenesisProposal).Service;
+
+        var draft = await service.CreateGenesisDraftAsync(session.SessionId);
+        var dean = RequireAgent(draft, DeanAgent);
+
+        Assert.Equal(SpeechHusbandReference.Compare, dean.SpeechHusbandReference);
+        Assert.Equal(
+            new SpeechProfile(2, 5, 1, 3, SpeechAdoration.Adore, SpeechHusbandReference.Compare),
+            dean.SpeechProfile);
     }
 
     private static GenesisSeed WithWifePresets(GenesisSeed seed, string personality, string sexualSelf)

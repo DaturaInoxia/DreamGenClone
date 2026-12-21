@@ -436,8 +436,8 @@ public static class PurposeBuiltEditors
                 ["voice"]),
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.SpeechProfile,
-                "Speech profile (D-437)",
-                "The character's authored speech range: how much they say (vocal V0-V5), how dirty the words get (explicit X0-X3), and how far the husband may come into the words. The range is the character's standing setting, fixed before the session starts; the per-encounter mode and the per-beat bands are the engine's. Every cast member carries one.",
+                "Speech profile (D-437 / D-512 / D-525)",
+                "The character's authored speech range: how much they say (vocal V0-V5), how dirty the words get (explicit X0-X3), the role-relative adoration band, and the other man's independent husband-reference band. The range is the character's standing setting, fixed before the session starts; the per-encounter mode and the per-beat bands are the engine's. Every cast member carries one.",
                 ["speechProfile"]),
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.SpeechOptions,

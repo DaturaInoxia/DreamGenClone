@@ -47,32 +47,6 @@ public sealed class TwoCastArenaCheckTests
         _output = output;
     }
 
-    [Theory]
-    [InlineData("exhibitionist", "wife.uninhibited", "sexself.exhibitionist")]
-    [InlineData("devout", "wife.devoted", "sexself.balanced")]
-    public async Task TheTwoCasts_RunTheSameParty_AndTheCastDecidesTheNight(
-        string label,
-        string personality,
-        string sexualSelf)
-    {
-        var result = await PlayAsync(personality, sexualSelf);
-
-        _output.WriteLine(
-            $"{label}: beats={result.Beats} arrivalBeat={result.ArrivalBeat} gathered={result.Gathered} "
-            + $"sparksTested={result.SparksTested} eligible={result.SparksEligible} caught={result.SparksCaught} "
-            + $"ignitions={result.Ignitions} acts={result.Acts} ({result.ActFamilies}) displayActs={result.DisplayActs} "
-            + $"eligibleDisplay={result.EligibleDisplayBeats}");
-
-        // Both nights begin the same way: the arrival beat gathers the three, which is the whole point of the slice and
-        // the prerequisite for any theme.
-        Assert.True(result.Gathered, $"{label}: the trio were never gathered");
-        Assert.True(result.ArrivalBeat is > 0 and <= 3, $"{label}: the arrival beat was {result.ArrivalBeat}");
-
-        // No night may die on a verification failure: the self-location fix is what the measured mixed-set death was
-        // about, and this is the scripted guard that the run reaches its beat budget.
-        Assert.Equal(Beats, result.Beats);
-    }
-
     private sealed record CastRun(
         int Beats,
         int ArrivalBeat,

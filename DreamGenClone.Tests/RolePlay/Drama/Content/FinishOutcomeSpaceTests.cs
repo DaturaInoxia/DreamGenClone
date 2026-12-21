@@ -380,7 +380,7 @@ public sealed class FinishOutcomeSpaceTests
         Assert.Contains("across her face", clauses, StringComparison.Ordinal);
     }
     private static bool IsBody(string key)
-        => key is "On Tits" or "On Stomach" or "On Back" or "On Ass" or "On Pussy" or "On Thighs" or "On Feet" or "Pearl Necklace";
+        => key is "On Tits" or "On Stomach" or "On Ass" or "On Pussy" or "On Thighs" or "On Feet" or "Pearl Necklace";
 
     private static bool IsMouth(string key) => key is "In Mouth Swallow" or "In Mouth No Swallow";
 

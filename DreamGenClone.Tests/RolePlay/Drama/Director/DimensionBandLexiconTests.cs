@@ -87,6 +87,12 @@ public sealed class DimensionBandLexiconTests
         Assert.Equal(expected, Lexicon.Select(word => word.StatePath).ToArray());
         Assert.All(Lexicon, word => Assert.Equal("agent." + word.StatePath, word.Path));
         Assert.All(Lexicon, word => Assert.NotEqual(word.Low, word.High));
+        Assert.All(Lexicon, word =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(word.Label), $"{word.StatePath} has no human label");
+            Assert.False(string.IsNullOrWhiteSpace(word.Use), $"{word.StatePath} has no writer use guide");
+            Assert.DoesNotContain(word.Use, character => char.IsDigit(character));
+        });
     }
 
     /// <summary>
@@ -99,17 +105,38 @@ public sealed class DimensionBandLexiconTests
     {
         var wife = DramaFixtures.Agent("becky", DramaRoles.Wife);
         Assert.False(wife.Dims.ContainsKey("need.sexual"));
-        Assert.False(wife.Dims.ContainsKey("drive.pursuit"));
         var state = DramaFixtures.State(agents: [wife]);
 
         var notes = DimensionBandLexicon.Notes([Position("becky")], state, Lexicon);
 
         var line = Assert.Single(notes).Value;
-        Assert.StartsWith("becky: ", line, StringComparison.Ordinal);
-        Assert.Contains("need.climax=urgent", line, StringComparison.Ordinal);
-        Assert.Contains("disposition.boundaryFirmness=no boundary left", line, StringComparison.Ordinal);
+        Assert.StartsWith("becky:", line, StringComparison.Ordinal);
+        Assert.Contains("- Need to come - urgent:", line, StringComparison.Ordinal);
+        Assert.Contains("- Boundary firmness (low means almost no boundary) - no boundary left:", line, StringComparison.Ordinal);
         Assert.DoesNotContain("need.sexual", line, StringComparison.Ordinal);
-        Assert.DoesNotContain("drive.pursuit", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("need.climax", line, StringComparison.Ordinal);
+        Assert.DoesNotContain(line, character => char.IsDigit(character));
+    }
+
+    /// <summary>
+    /// D-496 (operator, 2026-12-19): the writer gets the human label, the band word and the authored use guide, not the
+    /// raw <c>need.climax=...</c> list. The bands keep the engine's one partition; only the rendering changes.
+    /// </summary>
+    [Fact]
+    public void Line_PrintsTheHumanLabelTheBandWordAndTheUseGuide()
+    {
+        var wife = DramaFixtures.Agent("becky", DramaRoles.Wife);
+
+        var line = Assert.IsType<string>(DimensionBandLexicon.Line(wife, Lexicon));
+
+        Assert.StartsWith("becky:" + Environment.NewLine, line, StringComparison.Ordinal);
+        Assert.Contains("- Need to come - urgent: the pressure for her own release;", line, StringComparison.Ordinal);
+        Assert.Contains(
+            "- Boundary firmness (low means almost no boundary) - no boundary left: how much of a line she keeps;",
+            line,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("need.climax", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("<", line, StringComparison.Ordinal);
         Assert.DoesNotContain(line, character => char.IsDigit(character));
     }
 
@@ -160,6 +187,37 @@ public sealed class DimensionBandLexiconTests
 
         Assert.Equal("DRAMA-CFG-001", exception.Code);
         Assert.Contains("agent.need.climax", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-496: the writer guide is part of the band entry. A pack that ships the words without the use guide is
+    /// <c>DRAMA-CFG-001</c> at load, not a silently unexplained state block at render.
+    /// </summary>
+    [Fact]
+    public void Parse_FailsLoudlyOnAMissingUseGuide()
+    {
+        var vocabulary = new Vocabulary(
+            DimensionBandLexicon.VocabularyId,
+            [new VocabularyEntry("agent.need.climax", "Need to come", "low: banked | mid: urgent | high: about to break")]);
+
+        var exception = Assert.Throws<DramaConfigurationException>(() => DimensionBandLexicon.Parse(vocabulary));
+
+        Assert.Equal("DRAMA-CFG-001", exception.Code);
+        Assert.Contains("use", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>D-496: the human label is required too; the prompt must not fall back to the raw state key.</summary>
+    [Fact]
+    public void Parse_FailsLoudlyOnAMissingLabel()
+    {
+        var vocabulary = new Vocabulary(
+            DimensionBandLexicon.VocabularyId,
+            [new VocabularyEntry("agent.need.climax", "", "low: banked | mid: urgent | high: about to break | use: one")]);
+
+        var exception = Assert.Throws<DramaConfigurationException>(() => DimensionBandLexicon.Parse(vocabulary));
+
+        Assert.Equal("DRAMA-CFG-001", exception.Code);
+        Assert.Contains("label", exception.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A key that is not an agent-owned DimensionDefinition path is refused, never resolved against a guess.</summary>

@@ -3,6 +3,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using System.Text.RegularExpressions;
 using ChannelFormat = DreamGenClone.Domain.RolePlay.Drama.Rendering.ChannelFormat;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Verification;
@@ -293,6 +294,9 @@ public static class DeterministicVerifier
                 request.Policy.Deterministic.MustIncludeTermCheck,
                 request.Policy.Deterministic.MustNotTermCheck,
                 violations);
+            // D-510: the hand finish is the handjob's release, not a target to ask for; a line asking where to finish
+            // in/on her hand must survive corroboration (the hand finish has no landing).
+            CheckHandFinishTargetAsk(SceneAgentId, sceneContract, sceneChannels.Public, violations);
 
             // D-229 (2026-12-08, session ad34b608 step 11): the page stays in the beat's recorded place.
             CheckScenePlace(
@@ -373,6 +377,11 @@ public static class DeterministicVerifier
                 CheckCovertChannels(render.AgentId, contract, channels, publicText, violations);
                 CheckWatcherResidueNaming(render.AgentId, plan, channels, violations);
                 CheckPrivateLeak(render.AgentId, channels, publicText, violations);
+                CheckHandFinishTargetAsk(
+                    render.AgentId,
+                    contract,
+                    hasSceneProse ? OwnText(channels) : Combine(channels),
+                    violations);
 
                 // The private channel is interiority, not prose: at most two sentences about what the character wants,
                 // fears or decides now. The tempo word band belongs to the shared scene, so it cannot police this, and
@@ -967,6 +976,91 @@ public static class DeterministicVerifier
                               + "concealment/watch contract forbids."))));
             }
         }
+    }
+
+    /// <summary>
+    /// D-510 (operator, 2026-12-20, session cfaf5d9f step 10): the hand finish is the handjob's release, not a landing
+    /// to ask for. The model verifier's finding for "Where do you want it? / In my hand." was discarded because the
+    /// lexical must-not matcher cannot corroborate an ask; this deterministic check keeps the finding. A consequence on
+    /// her hand ("the cum on her hand") is allowed; only an ask or target is flagged.
+    /// </summary>
+    private static void CheckHandFinishTargetAsk(
+        string agentId,
+        BeatContract contract,
+        string text,
+        List<VerificationViolation> violations)
+    {
+        if (text.Length == 0
+            || !contract.MustInclude.Any(clause =>
+                clause.Contains(ContractBuilder.HandFinishClauseLead, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        var matched = HandFinishTargetAsk(text);
+        if (matched is null)
+        {
+            return;
+        }
+
+        var clause = contract.MustNot.FirstOrDefault(candidate =>
+            candidate.Contains("her hand treated as a target", StringComparison.Ordinal))
+            ?? ContractBuilder.HandFinishTargetMustNot;
+        violations.Add(new VerificationViolation(
+            agentId,
+            VerificationClass.Commitment,
+            VerificationKinds.Evidence(
+                VerificationKinds.MustNotPresent,
+                $"the render carries the forbidden clause '{clause}' ({matched}); the hand finish is the handjob's "
+                + "release, and her hand is not a landing to ask for.")));
+    }
+
+    private static string? HandFinishTargetAsk(string text)
+    {
+        var where = Regex.Match(text, @"\bwhere\s+(?:do\s+)?you\s+want\s+it\b", RegexOptions.IgnoreCase);
+        if (where.Success)
+        {
+            return where.Value;
+        }
+
+        var want = Regex.Match(
+            text,
+            @"\b(?:want|wants|wanted|wanting)\b[^.!?\r\n]{0,60}\b(?:in|on|onto|into)\s+(?:my|her)\s+hand\b",
+            RegexOptions.IgnoreCase);
+        if (want.Success)
+        {
+            return want.Value;
+        }
+
+        var imperative = Regex.Match(
+            text,
+            @"(?<!your\s)(?<!the\s)(?<!his\s)(?<!her\s)(?<!him\s)(?<!of\s)\b(?:come|cum)\s+(?:on|in|onto|into)\s+(?:my|her)\s+hand\b",
+            RegexOptions.IgnoreCase);
+        if (imperative.Success)
+        {
+            return imperative.Value;
+        }
+
+        // A quoted line that names her hand together with an ask/request cue. A consequence line ("I'm going to sit
+        // here with your cum on my hand") has no ask cue and is left alone.
+        foreach (Match quote in Regex.Matches(text, "[\"“]([^\"”]+)[\"”]"))
+        {
+            var line = quote.Groups[1].Value;
+            if (!Regex.IsMatch(line, @"\b(?:in|on|onto|into)\s+(?:my|her)\s+hand\b", RegexOptions.IgnoreCase))
+            {
+                continue;
+            }
+
+            if (Regex.IsMatch(
+                line,
+                @"\b(?:want|wants|wanted|wanting|come|coming|give|gives|finish|finishes|finishing|right here|please|let go|hold back|take it|where)\b",
+                RegexOptions.IgnoreCase))
+            {
+                return line.Trim();
+            }
+        }
+
+        return null;
     }
 
     private static void CheckAbsentAgents(

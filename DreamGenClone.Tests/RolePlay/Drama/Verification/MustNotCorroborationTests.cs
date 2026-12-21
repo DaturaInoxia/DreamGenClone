@@ -51,6 +51,27 @@ public sealed class MustNotCorroborationTests
         Assert.True(MustNotDeviations.Corroborated(deterministic, plan, "nothing of the sort happens here"));
     }
 
+    /// <summary>
+    /// D-510: the hand finish's target ask is detected deterministically, so its finding is self-confirming rather than
+    /// discarded for lack of a lexical match.
+    /// </summary>
+    [Fact]
+    public void TheDeterministicHandFinishTargetAsk_IsSelfConfirming()
+    {
+        var plan = Plan(
+            mustNot: [ContractBuilder.HandFinishTargetMustNot],
+            mustInclude: [ContractBuilder.HandFinishClauseLead]);
+        var deterministic = new VerificationViolation(
+            "scene",
+            VerificationClass.Commitment,
+            VerificationKinds.Evidence(
+                VerificationKinds.MustNotPresent,
+                $"the render carries the forbidden clause '{ContractBuilder.HandFinishTargetMustNot}' (Where do you want "
+                + "it? / In my hand.); the hand finish is the handjob's release, and her hand is not a landing to ask for."));
+
+        Assert.True(MustNotDeviations.Corroborated(deterministic, plan, "She keeps her hand on him."));
+    }
+
     [Fact]
     public void ABeatWithNoMustNotClauses_CannotBeCorroboratedAgainst_SoTheClaimStands()
     {

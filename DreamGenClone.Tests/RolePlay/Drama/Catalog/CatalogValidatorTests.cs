@@ -86,7 +86,7 @@ public sealed class CatalogValidatorTests
         240,
         EndBehavior.Close,
         Array.Empty<IntensityEnvelopePoint>(),
-        new HistoryWindow(5, 2),
+        new HistoryWindow(5, 2, new MemoryWindow(1, 4, 2, 400)),
         TimeframeProfile.ChapterUnitNight,
         1);
 

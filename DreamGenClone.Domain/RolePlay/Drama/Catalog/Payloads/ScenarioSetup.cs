@@ -435,11 +435,11 @@ public sealed record PrologueAspect(string Code, string Description);
 /// which decides anything.
 /// </para>
 /// <para>
-/// <see cref="Goals"/> and <see cref="Conflicts"/> are the authored ORIENTATION, not outcomes. They say what the story is
-/// reaching for and what pressure the situation is under, so the prose and the characters' behaviour carry that
-/// disposition. They are deliberately NOT contract clauses and never bias selection: the prompts phrase them as
-/// disposition, so no render is ever told to deliver them as an event. Both are null/absent for a scenario that authors
-/// none; a blank entry is dropped, not carried.
+/// <see cref="Goals"/> and <see cref="Conflicts"/> are the scenario designer's authoring notes (D-499): what the story is
+/// about and what pressures it under, kept in the payload for the designer and the editors. They are NOT writer-prompt
+/// content — no render carries them, they never enter the CONTRACT and never bias selection; the moment's direction is
+/// the beat's contract, the scene frame and the state. Both are null/absent for a scenario that authors none; a blank
+/// entry is dropped, not carried.
 /// </para>
 /// </summary>
 public sealed record ScenarioPremise(

@@ -59,7 +59,13 @@ public sealed record PositionPrompt(
     string AgentId,
     string SystemText,
     IReadOnlyList<PromptSection> Sections,
-    string Text);
+    string Text,
+    /// <summary>
+    /// D-500 (2026-12-19): the canonical verifier reference, built from the structured <see cref="ActorView"/> (and the
+    /// permitted self/knowledge inputs), never scraped from the writer's MEMORY/BELIEFS sections. It carries the full raw
+    /// perceived facts and raw beliefs for the verifier while the writer receives condensed prose.
+    /// </summary>
+    string ViewReference);
 
 /// <summary>
 /// The inputs of one render prompt build (ARCHITECTURE-V2 section 7 stage 5 / section 12.3). <see cref="Voice"/> is the
@@ -76,6 +82,12 @@ public sealed record RenderPromptRequest(
     bool IsPrologue,
     TimeframeProfile Timeframe,
     int ClockMinute,
+    /// <summary>
+    /// D-500 (2026-12-19): this character's own prose memory, built by <see cref="ActorMemoryBuilder"/> from the committed
+    /// StepProse rows and plans. It is REQUIRED (a missing object is a diagnostic, not an empty section); an empty memory
+    /// (<see cref="ActorMemory.Empty"/>) is valid for a first rendered beat.
+    /// </summary>
+    ActorMemory Memory,
     /// <summary>
     /// D-172 (2026-12-04, operator: "the own physical description"): the character's own appearance, which they know
     /// because it is their body. Rendered in SELF ("You look like: ..."); the others' bodies are gated by perception,
@@ -95,12 +107,26 @@ public sealed record RenderPromptRequest(
     /// watcher, when there is one. The watcher position is a continuous hidden POV; without its own prior cover it
     /// re-establishes "Through the gap" at every beat. The prompt uses its final paragraph as a continuation handoff.
     /// </summary>
-    string? PreviousWatcherCover = null);
+    string? PreviousWatcherCover = null,
+    /// <summary>
+    /// D-494 (operator, 2026-12-19): what this position's holder knows of the two men's bodies - the other man's full
+    /// description only after the crossing, the husband's full always. For the wife's position only; it is her knowledge
+    /// (for the private and any comparison), not the narrator's reference. Null/empty renders no block.
+    /// </summary>
+    string? KnownCharacters = null,
+    /// <summary>
+    /// D-506 (2026-12-19, session cfaf5d9f step 9:2): the authored writer-facing band lexicon. The position's SELF section
+    /// renders its state through <see cref="DimensionBandLexicon.Lines"/> instead of printing raw
+    /// <c>affect.arousal=65.48</c> keys. Required whenever the agent carries state dimensions: a missing lexicon is a
+    /// named <c>DRAMA-CFG-002</c>, never a raw-key fallback. A caller with no dimensions (a unit fixture) needs none.
+    /// </summary>
+    IReadOnlyList<DimensionBandWord>? DimensionBands = null);
 
 /// <summary>
 /// B-170 T-S2-35 / ARCHITECTURE-V2 section 12.3: composes the render prompt for one position from its
-/// <see cref="ActorView"/> and its <see cref="BeatContract"/> in the fixed section order — System, Setting and time,
-/// Self, Location, Perceived history, Relevant beliefs, Contract, Style, Output format. Every section is checked against
+/// <see cref="ActorView"/> and its <see cref="BeatContract"/> in the fixed D-500 section order — System, Contract,
+/// Setting and time, Self, optional known characters, Location, Bodies, Memory, Beliefs, Style, Output format (the
+/// contract-first order this builder emits). Every section is checked against
 /// its <c>EngineSettings.sectionBudgets</c> character budget; a section over budget fails fast with <c>DRAMA-BUD-001</c>
 /// naming the section (A-18). Nothing is ever truncated: a prompt is either within every budget or it is not built.
 /// The setting-and-time section (A5-01/A5-02) carries the scenario's standing setting anchor and the current story time
@@ -171,19 +197,12 @@ public static class DramaPromptBuilder
         You are an expert creative writer specializing in immersive erotic fiction.
         Write in the assigned character's voice, perspective, and emotional state. Never break character. Never describe your own thoughts as narration — stay in the moment.
 
-        THE ENGINE'S INTENT (every call): this is an erotic drama in the NTR / cheating-wife / cuckold genre, and the
-        erotic encounter is the goal. The characters and their state decide what is possible; the warm-up ladder is the
-        design (a loyal low-desire wife allows a grope/grind/handjob, that act raises her desire and lowers her
-        resistance, and the next rung opens). The manager decides the beat and the chosen beat is played; a beat is
-        only ever refused for a genuine boundary/limit/consent, and the place/privacy/cast/drive are conditions to route
-        around, never refusals.
-
         HARD CONSTRAINT — No same-sex content. All sexual and romantic content is strictly heterosexual. Male characters never engage in sexual, romantic, or homoerotic contact with each other. Physical contact between male characters is limited to non-sexual, platonic gestures only.
 
         This prompt contains labeled sections. Use them with this priority:
         - HARD CONSTRAINT blocks — non-negotiable rules. They override everything else in this prompt.
         - The CONTRACT — the engine's decision for this beat: follow it exactly.
-        - SELF, LOCATION AND PRESENT AGENTS, BODIES IN THIS SCENE, PERCEIVED HISTORY, RELEVANT BELIEFS — what your character perceives and knows. Never use another agent's private material.
+        - SELF, LOCATION AND PRESENT AGENTS, BODIES IN THIS SCENE, MEMORY, BELIEFS — what your character perceives and knows. Never use another agent's private material.
         - STYLE — prose voice and heat. Match it at this beat's required intensity.
         - OUTPUT FORMAT — the return.
 
@@ -233,6 +252,17 @@ public static class DramaPromptBuilder
     /// position. At the explicit rungs (4 and 5) the body's own words are required, and the watcher cover receives its
     /// own sightline-anatomy paragraph: the viewed body and what the act exposes at that hiding place.
     /// </summary>
+    /// <summary>
+    /// D-506 (2026-12-19, session cfaf5d9f step 9:2): the rung-3 style says "avoid graphic anatomical descriptions" while
+    /// an explicit act contract requires the body's own contact words. This line (added to both the scene and position
+    /// STYLE sections) states the precedence without rewriting the authored rung text: the contract's explicit act terms
+    /// are required, and the rung's prohibition is about gratuitous anatomy beyond them. The authored content wording
+    /// itself is left for a content-approved pass.
+    /// </summary>
+    public const string ActTermsStylePrecedence =
+        "Where the CONTRACT names what is touching what in the body's own words, those contact words are required; no "
+        + "gratuitous graphic anatomy beyond the contract's explicit act terms.";
+
     public static string ResolvedIntensityContract(IntensityRung rung, bool watcherCover = false)
     {
         ArgumentNullException.ThrowIfNull(rung);
@@ -276,8 +306,9 @@ public static class DramaPromptBuilder
     private const string SelfHeading = "SELF";
     private const string LocationHeading = "LOCATION AND PRESENT AGENTS";
     private const string BodiesHeading = "BODIES IN THIS SCENE";
-    private const string HistoryHeading = "PERCEIVED HISTORY";
-    private const string BeliefsHeading = "RELEVANT BELIEFS";
+    private const string MemoryHeading = "MEMORY";
+    private const string BeliefsHeading = "BELIEFS";
+    private const string KnownCharactersHeading = "WHAT YOU KNOW OF THE TWO MEN";
     private const string ContractHeading = "CONTRACT";
     private const string StyleHeading = "STYLE";
     private const string FormatHeading = "OUTPUT FORMAT";
@@ -303,8 +334,21 @@ public static class DramaPromptBuilder
                 $"the view is for agent '{request.View.AgentId}' but the contract is for agent '{request.Contract.AgentId}'.");
         }
 
+        if (request.Memory is null)
+        {
+            throw ConfigError(
+                $"the position prompt for agent '{request.View.AgentId}' has no ActorMemory; build it from the committed "
+                + "StepProse rows and plans (an actually empty memory is valid, a missing object is not).");
+        }
+
+        if (!string.Equals(request.Memory.AgentId, request.View.AgentId, StringComparison.Ordinal))
+        {
+            throw ConfigError(
+                $"the memory is for agent '{request.Memory.AgentId}' but the view is for agent '{request.View.AgentId}'.");
+        }
+
         var budgets = request.Settings.SectionBudgets;
-        var sections = new List<PromptSection>(9);
+        var sections = new List<PromptSection>(10);
         Add(sections, DramaPromptSection.System, SystemHeading, SystemBody(request), budgets);
 
         // D-173 (2026-12-04, operator: "or do you think this is better CONTRACT -> SELF / LOCATION ..."): the character
@@ -322,10 +366,31 @@ public static class DramaPromptBuilder
             SettingAndTime.Body(request.View.Setup, request.Timeframe, request.ClockMinute),
             budgets);
 
-        Add(sections, DramaPromptSection.Self, SelfHeading, SelfBody(request.View.Self, request.SelfDescription), budgets);
+        Add(sections, DramaPromptSection.Self, SelfHeading, SelfBody(request.View.Self, request.SelfDescription, request.DimensionBands), budgets);
+        // D-494: the wife's knowledge of both men's bodies. D-500 moves it directly after SELF (before LOCATION), so her
+        // own knowledge frame reads before the place; the verifier reference carries the same block.
+        if (!string.IsNullOrWhiteSpace(request.KnownCharacters))
+        {
+            Add(
+                sections,
+                DramaPromptSection.Self,
+                KnownCharactersHeading,
+                request.KnownCharacters.Trim(),
+                budgets);
+        }
+
         Add(sections, DramaPromptSection.Location, LocationHeading, LocationBody(request.View), budgets);
         Add(sections, DramaPromptSection.Bodies, BodiesHeading, BodiesBody(request.View), budgets);
-        Add(sections, DramaPromptSection.History, HistoryHeading, HistoryBody(request.View, budgets.History), budgets);
+        // D-500: the writer's MEMORY is this character's own prose memory, never the state tables. The history enum
+        // identity and the EngineSettings.sectionBudgets.history key remain for blast-radius reasons; the diagnostic
+        // names the writer-facing section ('memory').
+        Add(
+            sections,
+            DramaPromptSection.History,
+            MemoryHeading,
+            MemoryBody(request, budgets.History),
+            budgets,
+            diagnosticName: "memory");
         Add(sections, DramaPromptSection.Beliefs, BeliefsHeading, BeliefsBody(request.View), budgets);
         if (IsWatcherCover(request.Contract)
             && !string.IsNullOrWhiteSpace(request.PreviousWatcherCover))
@@ -342,43 +407,58 @@ public static class DramaPromptBuilder
         Add(sections, DramaPromptSection.Format, FormatHeading, FormatBody(request.Settings.ChannelFormat, request.Contract), budgets);
 
         var systemText = sections[0].Body;
-        return new PositionPrompt(request.View.AgentId, systemText, sections, Join(sections));
+        return new PositionPrompt(
+            request.View.AgentId,
+            systemText,
+            sections,
+            Join(sections),
+            ViewSummary(request));
     }
 
     /// <summary>
-    /// B-170 ARCHITECTURE-V2 section 12.3: the verifier's "no knowledge outside the view" reference. It is exactly the
-    /// sections a position's prompt carries about what its character perceives (the standing setting and clock, self
-    /// frame, location, perceived history, relevant beliefs) — never the contract, the style, the format, or another
-    /// position's material.
+    /// D-500 4.7 (2026-12-19): the verifier's canonical "no knowledge outside the view" reference, rendered from the
+    /// structured <see cref="ActorView"/> and the permitted self/knowledge inputs. It is a SEPARATE projection from the
+    /// writer's prose MEMORY/BELIEFS sections: it keeps the complete raw perceived fact segments (with their step and
+    /// channel metadata) and the complete raw beliefs (proposition key, value, confidence, level, about, pretence, source)
+    /// so the verifier can judge a render against everything the character legitimately knows. Never scrapes the writer
+    /// sections, and never includes the contract, style, format or another position's material.
     /// </summary>
-    public static string ViewSummary(PositionPrompt prompt)
+    public static string ViewSummary(RenderPromptRequest request)
     {
-        ArgumentNullException.ThrowIfNull(prompt);
-        ArgumentNullException.ThrowIfNull(prompt.Sections);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.View);
+        ArgumentNullException.ThrowIfNull(request.View.Self);
+        ArgumentNullException.ThrowIfNull(request.Timeframe);
 
         var body = new StringBuilder();
-        foreach (var section in prompt.Sections)
+        AppendReferenceSection(
+            body,
+            SettingAndTime.Heading,
+            SettingAndTime.Body(request.View.Setup, request.Timeframe, request.ClockMinute));
+        AppendReferenceSection(body, SelfHeading, SelfBody(request.View.Self, request.SelfDescription, dimensionBands: null, rawState: true));
+        if (!string.IsNullOrWhiteSpace(request.KnownCharacters))
         {
-            if (section.Section is DramaPromptSection.Anchor
-                or DramaPromptSection.Self
-                or DramaPromptSection.Location
-                or DramaPromptSection.History
-                or DramaPromptSection.Beliefs)
-            {
-                if (body.Length > 0)
-                {
-                    body.Append("\n\n");
-                }
-
-                body.Append("## ").Append(section.Heading);
-                if (section.Body.Length > 0)
-                {
-                    body.Append('\n').Append(section.Body);
-                }
-            }
+            AppendReferenceSection(body, KnownCharactersHeading, request.KnownCharacters.Trim());
         }
 
+        AppendReferenceSection(body, LocationHeading, LocationBody(request.View));
+        AppendReferenceSection(body, "PERCEIVED HISTORY", ViewReferenceHistoryBody(request.View));
+        AppendReferenceSection(body, "RELEVANT BELIEFS", RawBeliefsBody(request.View));
         return body.ToString();
+    }
+
+    private static void AppendReferenceSection(StringBuilder body, string heading, string text)
+    {
+        if (body.Length > 0)
+        {
+            body.Append("\n\n");
+        }
+
+        body.Append("## ").Append(heading);
+        if (text.Length > 0)
+        {
+            body.Append('\n').Append(text);
+        }
     }
 
     /// <summary>
@@ -546,23 +626,25 @@ public static class DramaPromptBuilder
         DramaPromptSection section,
         string heading,
         string body,
-        SectionBudgets budgets)
+        SectionBudgets budgets,
+        string? diagnosticName = null)
     {
-        var name = Name(section);
+        var configName = Name(section);
         var budget = Budget(section, budgets);
         if (body.Length > budget)
         {
+            var name = diagnosticName ?? configName;
             throw new DramaConfigurationException(
                 "DRAMA-BUD-001",
                 $"prompt section '{name}' is {body.Length} characters, over its budget of {budget} characters"
-                + $" (EngineSettings.sectionBudgets.{name}); shorten the content or raise the configured budget.");
+                + $" (EngineSettings.sectionBudgets.{configName}); shorten the content or raise the configured budget.");
         }
 
         sections.Add(new PromptSection(section, heading, body, budget));
     }
 
     /// <summary>
-    /// What each section is FOR, printed under its heading. A heading like "PERCEIVED HISTORY" does not tell a model
+    /// What each section is FOR, printed under its heading. A heading like "MEMORY" does not tell a model
     /// whether it is background colour or the thing it must continue from; without that, the section is data the model
     /// has no instruction to use, and it does what it did before: re-invents the scene from the character's numbers.
     /// </summary>
@@ -572,13 +654,12 @@ public static class DramaPromptBuilder
             [SettingAndTime.Heading] = SettingAndTime.Purpose,
             [SelfHeading] = "You, right now: your state, what you want, what draws you. Write from inside this.",
             [LocationHeading] = "Where you are and who is in the scene with you. Only these people are here.",
-            [HistoryHeading] =
-                "Your memory: what you have already seen and heard. Continue from it. Do not re-introduce a room you "
-                + "already left, do not re-describe someone you have already looked at, and do not repeat what has "
-                + "already been said. The newest entries lead up to the moment you are in; an entry made in an earlier "
-                + "room is memory, not where you are now (the LOCATION section alone says where you are).",
+            [MemoryHeading] =
+                "Your memory: what you personally experienced, newest first. Use it for continuity and voice, not to "
+                + "reprint it; it is the past, not this moment (the LOCATION section alone says where you are now). The "
+                + "newest beat is in full and older beats are shorter memories.",
             [BeliefsHeading] =
-                "What you believe and how sure you are. A belief can be wrong; you act on what you believe, not on what is true.",
+                "What you currently believe. A belief can be wrong; you act on what you believe, not on what is true.",
             [ContractHeading] =
                 "What the engine has already decided this moment contains. Deliver every must-include as something that "
                 + "happens on the page; obey every must-not.",
@@ -664,10 +745,8 @@ public static class DramaPromptBuilder
             body.Append("The place: ").Append(premise.World).AppendLine();
             body.Append("The span: ").Append(premise.TimeFrame);
 
-            // The scenario's authored goals and conflicts are ORIENTATION: what the story is reaching for and what
-            // pressure it is under. They are phrased as disposition, never as an outcome to deliver, and never enter the
-            // CONTRACT (a verifier would treat them as commitments).
-            ScenarioOrientation.Append(body, premise);
+            // D-499: the premise's authored Goals/Conflicts are scenario-designer notes and never reach the writer; the
+            // moment's direction is the CONTRACT, the scene frame and the state.
         }
 
         // The prologue is the step that establishes the people and the place instead of continuing a moment nobody has
@@ -743,7 +822,11 @@ public static class DramaPromptBuilder
         body.AppendLine();
     }
 
-    private static string SelfBody(ActorFrame frame, string? selfDescription = null)
+    private static string SelfBody(
+        ActorFrame frame,
+        string? selfDescription = null,
+        IReadOnlyList<DimensionBandWord>? dimensionBands = null,
+        bool rawState = false)
     {
         var body = new StringBuilder();
 
@@ -772,7 +855,31 @@ public static class DramaPromptBuilder
 
         if (frame.Dims.Count > 0)
         {
-            body.Append("State: ").AppendLine(JoinPairs(frame.Dims));
+            if (rawState)
+            {
+                // The verifier's structured view reference keeps the self frame's complete numeric state (D-500 4.7);
+                // this branch is never the writer prompt's SELF section.
+                body.Append("State: ").AppendLine(JoinPairs(frame.Dims));
+            }
+            else
+            {
+                // D-506: the writer reads the state in words (the same DimensionBandLexicon/D-496 lines the scene's
+                // STATE IN WORDS renders), never the raw affect.<key>= / need.<key>= table. A missing lexicon is a
+                // configuration error, not a fallback to raw keys; the state the engine reads for its gates is kept.
+                if (dimensionBands is null || dimensionBands.Count == 0)
+                {
+                    throw ConfigError(
+                        $"agent '{frame.DisplayName}' ({frame.AgentId}) carries state dimensions but the position prompt "
+                        + "has no dimension-bands lexicon (EngineSettings/dimension-bands); the writer SELF section will "
+                        + "not render raw state keys or invent band words.");
+                }
+
+                var stateInWords = DimensionBandLexicon.Lines(frame.Dims, dimensionBands);
+                if (!string.IsNullOrWhiteSpace(stateInWords))
+                {
+                    body.Append("State in words:").AppendLine().AppendLine(stateInWords);
+                }
+            }
         }
 
         if (frame.Enums.Count > 0)
@@ -999,9 +1106,10 @@ public static class DramaPromptBuilder
             }
 
             var unit = beats == 1 ? "beat" : "beats";
+            // D-500 (2026-12-19): the writer gets the natural belief, not the state-table confidence percentage. The raw
+            // BelievedPresence record (with confidence) remains in the structured view for the verifier.
             lines.Add(
-                $"- You believe {belief.DisplayName} is at {place}; you have not seen them for {beats} {unit} "
-                + $"(confidence {Decimal(belief.Confidence)}%).");
+                $"- You believe {belief.DisplayName} is at {place}; you have not seen them for {beats} {unit}.");
         }
 
         if (lines.Count == 0)
@@ -1036,17 +1144,240 @@ public static class DramaPromptBuilder
         return locationId;
     }
 
-    private static string HistoryBody(ActorView view, int budget)
+    private const string ExcerptTruncationMarker = "\u2026";
+    private const string OmittedMemoryMarker = "Earlier memories are not shown here.";
+
+    /// <summary>
+    /// D-500 / D-501 (2026-12-19): the writer's MEMORY body. It renders this character's own <see cref="ActorMemory"/>
+    /// as prose, newest first: the configured number of recent experienced beats in full, then the configured number of
+    /// older beats as deterministic sentence-boundary excerpts. The reader summary, raw facts, other actors' private/covert
+    /// material and the verifier's raw view reference are never part of this body.
+    /// <para>
+    /// Full recent entries are never silently truncated: if they alone exceed the configured history budget, the section
+    /// Add fails with DRAMA-BUD-001 naming the memory section. Older excerpts may be deterministically omitted with an
+    /// honest marker when they do not fit; that is the same trimming rule the old fact history used.
+    /// </para>
+    /// </summary>
+    private static string MemoryBody(RenderPromptRequest request, int budget)
+    {
+        var memory = request.Memory!;
+        var renderable = memory.Entries.Where(HasRenderableText).ToList();
+        if (renderable.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var tiers = request.Timeframe.HistoryWindow.Memory;
+        if (tiers is null)
+        {
+            throw ConfigError("TimeframeProfile.historyWindow.memory is required for writer memory; there is no code default.");
+        }
+
+        if (tiers.FullRecentBeats < 1 || tiers.ExcerptOlderBeats < 0 || tiers.ExcerptSentences < 1 || tiers.ExcerptMaxChars < 1)
+        {
+            throw ConfigError(
+                "TimeframeProfile.historyWindow.memory is invalid for writer memory: fullRecentBeats and excerptSentences "
+                + "must be at least 1, excerptOlderBeats must be non-negative, and excerptMaxChars must be at least 1.");
+        }
+
+        var fullCount = Math.Min(tiers.FullRecentBeats, renderable.Count);
+        var fullEntries = renderable.Take(fullCount).ToList();
+        var olderCandidates = renderable
+            .Skip(fullCount)
+            .Take(Math.Max(0, tiers.ExcerptOlderBeats))
+            .ToList();
+
+        var body = new StringBuilder();
+        for (var index = 0; index < fullEntries.Count; index++)
+        {
+            if (body.Length > 0)
+            {
+                body.Append("\n\n");
+            }
+
+            body.Append(FormatFullMemory(fullEntries[index], index == 0));
+        }
+
+        var shownOlder = 0;
+        for (var index = 0; index < olderCandidates.Count; index++)
+        {
+            var excerpt = ExcerptText(olderCandidates[index], tiers);
+            var omittedWouldMarker = renderable.Count > fullCount + shownOlder + 1;
+            var needed = 2 + excerpt.Length + (omittedWouldMarker ? 2 + OmittedMemoryMarker.Length : 0);
+            if (body.Length + needed > budget)
+            {
+                break;
+            }
+
+            body.Append("\n\n").Append(excerpt);
+            shownOlder++;
+        }
+
+        if (renderable.Count > fullCount + shownOlder)
+        {
+            body.Append("\n\n").Append(OmittedMemoryMarker);
+        }
+
+        return body.ToString();
+    }
+
+    private static bool HasRenderableText(MemoryEntry entry)
+        => !string.IsNullOrWhiteSpace(entry.SceneText)
+            || !string.IsNullOrWhiteSpace(entry.OwnPublicText)
+            || entry.CovertTexts.Any(text => !string.IsNullOrWhiteSpace(text))
+            || !string.IsNullOrWhiteSpace(entry.PrivateText)
+            || entry.PerceivedHighlights.Any(text => !string.IsNullOrWhiteSpace(text));
+
+    private static string FormatFullMemory(MemoryEntry entry, bool mostRecent)
+    {
+        var body = new StringBuilder(mostRecent ? "Most recent beat (full):" : "Previous beat (full):");
+        AppendMemorySegment(body, "What you saw:", entry.SceneText);
+        AppendMemorySegment(body, "Your own part:", entry.OwnPublicText);
+        AppendMemorySegment(body, "What you did unseen:", string.Join("\n\n", entry.CovertTexts.Where(text => !string.IsNullOrWhiteSpace(text))));
+        AppendMemorySegment(body, "What you thought:", entry.PrivateText);
+        AppendMemorySegment(body, "What stands out in your memory:", string.Join("\n", entry.PerceivedHighlights.Where(text => !string.IsNullOrWhiteSpace(text))));
+        return body.ToString();
+    }
+
+    private static void AppendMemorySegment(StringBuilder body, string label, string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        body.Append("\n\n").Append(label).Append('\n').Append(text.Trim());
+    }
+
+    private static string ExcerptText(MemoryEntry entry, MemoryWindow tiers)
+    {
+        var text = string.Join(" ", new[]
+            {
+                entry.SceneText,
+                entry.OwnPublicText,
+                string.Join(" ", entry.CovertTexts),
+                entry.PrivateText,
+                string.Join(" ", entry.PerceivedHighlights),
+            }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        return "Earlier memory (condensed): " + CondenseExcerpt(text, tiers.ExcerptSentences, tiers.ExcerptMaxChars);
+    }
+
+    private static string CondenseExcerpt(string text, int maxSentences, int maxChars)
+    {
+        var normalized = NormalizeWhitespace(text);
+        if (normalized.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (maxChars < ExcerptTruncationMarker.Length)
+        {
+            throw ConfigError("TimeframeProfile.historyWindow.memory.excerptMaxChars is too small to hold the deterministic truncation marker.");
+        }
+
+        var sentenceCut = SentenceCut(normalized, maxSentences);
+        var truncated = sentenceCut >= 0;
+        var excerpt = truncated ? normalized[..sentenceCut].TrimEnd() : normalized;
+
+        if (maxChars - ExcerptTruncationMarker.Length < 1)
+        {
+            return ExcerptTruncationMarker[..maxChars];
+        }
+
+        if (excerpt.Length + ExcerptTruncationMarker.Length > maxChars)
+        {
+            var limit = maxChars - ExcerptTruncationMarker.Length;
+            var cut = excerpt[..limit];
+            var lastSpace = cut.LastIndexOf(' ');
+            if (lastSpace > 0)
+            {
+                cut = cut[..lastSpace];
+            }
+
+            excerpt = cut.TrimEnd();
+            truncated = true;
+        }
+
+        return truncated ? excerpt + ExcerptTruncationMarker : excerpt;
+    }
+
+    private static string NormalizeWhitespace(string text)
+    {
+        var body = new StringBuilder(text.Length);
+        var pendingSpace = false;
+        foreach (var character in text)
+        {
+            if (char.IsWhiteSpace(character))
+            {
+                pendingSpace = body.Length > 0;
+                continue;
+            }
+
+            if (pendingSpace)
+            {
+                body.Append(' ');
+                pendingSpace = false;
+            }
+
+            body.Append(character);
+        }
+
+        return body.ToString().Trim();
+    }
+
+    /// <summary>The index where the first <paramref name="maxSentences"/> sentences end, or -1 when the whole text fits.</summary>
+    private static int SentenceCut(string text, int maxSentences)
+    {
+        if (maxSentences <= 0)
+        {
+            return 0;
+        }
+
+        var sentences = 0;
+        for (var index = 0; index < text.Length; index++)
+        {
+            if (text[index] is not ('.' or '!' or '?'))
+            {
+                continue;
+            }
+
+            var end = index;
+            while (end + 1 < text.Length && text[end + 1] is '.' or '!' or '?')
+            {
+                end++;
+            }
+
+            // A sentence terminator followed by whitespace (or the end) closes a sentence. This is deterministic and is
+            // only for condensing older memories; it never rewrites the full recent beat.
+            if (end + 1 < text.Length && !char.IsWhiteSpace(text[end + 1]))
+            {
+                continue;
+            }
+
+            sentences++;
+            if (sentences == maxSentences)
+            {
+                return end + 1 < text.Length ? end + 1 : -1;
+            }
+
+            index = end;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// D-500 4.7 (2026-12-19): the verifier's complete raw perceived history, rendered from the structured view. Unlike
+    /// the writer's MEMORY, this keeps every perceived fact segment with its step/channel metadata and every clock marker;
+    /// it is never budget-trimmed and never scraped from a writer section.
+    /// </summary>
+    private static string ViewReferenceHistoryBody(ActorView view)
     {
         if (view.PerceivedHistory.Count == 0)
         {
             return string.Empty;
         }
 
-        // The perceived history is bounded by its window (steps and hours), but a long or busy session can still exceed
-        // the section budget - and the builder fails fast on over-budget sections, so the step used to abort. Keep the
-        // NEWEST lines that fit: the present matters more than the beginning. What falls out is not lost from the
-        // journal, only from this prompt.
         var lines = new List<string>(view.PerceivedHistory.Count);
         foreach (var segment in view.PerceivedHistory)
         {
@@ -1065,31 +1396,7 @@ public static class DramaPromptBuilder
             }
         }
 
-        // Reserve room for the summary line that says entries were dropped; without it the marker itself can push the
-        // section over budget and the step aborts, which is the failure this trimming exists to prevent.
-        const int MarkerReserve = 200;
-        var limit = budget > MarkerReserve ? budget - MarkerReserve : budget;
-
-        var kept = new List<string>();
-        var used = 0;
-        for (var i = lines.Count - 1; i >= 0; i--)
-        {
-            var cost = lines[i].Length + Environment.NewLine.Length;
-            if (used + cost > limit && kept.Count > 0)
-            {
-                break;
-            }
-
-            kept.Insert(0, lines[i]);
-            used += cost;
-        }
-
-        if (kept.Count < lines.Count)
-        {
-            kept.Insert(0, $"-- {lines.Count - kept.Count} earlier entries are not shown; you remember them --");
-        }
-
-        return string.Join(Environment.NewLine, kept).TrimEnd();
+        return string.Join("\n", lines);
     }
 
     /// <summary>
@@ -1192,7 +1499,16 @@ public static class DramaPromptBuilder
         };
     }
 
+    /// <summary>D-500: the writer's BELIEFS body is natural language, not the state table.</summary>
     private static string BeliefsBody(ActorView view)
+        => BeliefWriter.Render(view);
+
+    /// <summary>
+    /// D-500 4.7: the verifier's complete raw beliefs (proposition key, value, confidence, level, about, pretence, source
+    /// fact id). This formatter remains ONLY on the verifier view-reference path; the writer receives
+    /// <see cref="BeliefWriter.Render"/> instead.
+    /// </summary>
+    private static string RawBeliefsBody(ActorView view)
     {
         if (view.Beliefs.Count == 0)
         {
@@ -1200,7 +1516,7 @@ public static class DramaPromptBuilder
         }
 
         var body = new StringBuilder();
-        foreach (var belief in view.Beliefs)
+        foreach (var belief in view.Beliefs.OrderBy(candidate => candidate.PropositionKey, StringComparer.Ordinal))
         {
             body.Append(belief.PropositionKey)
                 .Append(" = ").Append(belief.BelievedValue ? "true" : "false")
@@ -1308,6 +1624,13 @@ public static class DramaPromptBuilder
             .Append("; focus=").Append(directives.Focus)
             .Append("; heat=").Append(directives.Heat)
             .AppendLine();
+
+        // D-506: the rung-3 "avoid graphic anatomical descriptions" wording and an explicit act contract's required
+        // body words must not contradict; state the precedence in the prompt, without editing the authored rung text.
+        if (rung.Rung == 3)
+        {
+            body.AppendLine(ActTermsStylePrecedence);
+        }
 
         AppendList(body, "Rules of thumb", rung.RulesOfThumb);
         AppendList(body, "Heat avoid", rung.Avoid);

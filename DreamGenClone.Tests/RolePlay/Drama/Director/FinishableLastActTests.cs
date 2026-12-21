@@ -15,6 +15,11 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 /// (session b0655892 stopped at 2b and closed without a finish). On that last act beat the selector now excludes a warm-up
 /// when a finishable act is eligible — so the scene climbs faster and can still end on an orgasm.
 /// </para>
+/// <para>
+/// D-518 keeps this protection because it is not a forced menu: it only keeps the terminal budget beat finishable, and it
+/// does nothing when no finishable act is legal. The act can still be touch, manual, oral, or penetrative; no ladder order
+/// is imposed.
+/// </para>
 /// </summary>
 public sealed class FinishableLastActTests
 {
@@ -87,10 +92,22 @@ public sealed class FinishableLastActTests
                 effects: ["fact('intimacy-step', {a: wife, b: other, code: '3a', scene: world.scene.number}, channel: 'Private')"]));
         }
 
+        var acceptingTarget = DramaFixtures.Agent(Dean, "other");
+        acceptingTarget = acceptingTarget with
+        {
+            Dims = new SortedDictionary<string, decimal>(acceptingTarget.Dims, StringComparer.Ordinal)
+            {
+                ["sex.libido"] = 100m,
+                ["affect.arousal"] = 100m,
+                ["disposition.conscience"] = 0m,
+                ["disposition.boundaryFirmness"] = 0m,
+                ["affect.guilt"] = 0m,
+            },
+        };
         var agents = new List<AgentRuntime>
         {
             DramaFixtures.Agent(Wife, "wife", arousal: 80m),
-            DramaFixtures.Agent(Dean, "other"),
+            acceptingTarget,
         };
 
         var facts = new List<Fact>
@@ -119,8 +136,8 @@ public sealed class FinishableLastActTests
             0,
             0,
             DramaFixtures.Locations(),
-            // THE MOVE CATALOG DECIDES WHAT CAN FINISH (2026-11-30): a manual-family move makes 3a/3b/3c/4c finishable and
-            // leaves the 1c-1f warm-ups (2a included) unfinishable, which is the operator's design.
+            // THE MOVE CATALOG DECIDES WHAT CAN FINISH (2026-11-30): a manual-family move makes 3a/3b/3c finishable and
+            // leaves the 2a warm-up unfinishable, which is the operator's design.
             FinishMoves:
             [
                 new FinishMove("finish-locations", "On Tits", ["manual"], "nothing", 2, false, "him", null, null),
@@ -134,6 +151,7 @@ public sealed class FinishableLastActTests
                 ActBudget = actBudget,
                 ActFinishAllowed = true,
                 ActKind = "brief",
-            }));
+            },
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
 }

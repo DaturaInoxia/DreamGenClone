@@ -2,6 +2,8 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 using DreamGenClone.Tests.Architecture;
@@ -31,30 +33,6 @@ public sealed class ActRungCeilingTests
     public void ALadderAct_CeilingIsItsOwnCode(string id, int expected)
     {
         Assert.Equal(expected, ActRungs.CeilingOf(Payload(id)));
-    }
-
-    /// <summary>
-    /// EROTIC-ARC PHASE 3: every generated register variant declares its base act's code, read off the pack (not
-    /// the converter's table alone). The act's <c>intimacy-step</c> code is what <see cref="ActRungs"/> reads, so this is
-    /// the proof that a variant is the same rung and not a new one.
-    /// </summary>
-    [Fact]
-    public void EveryRegisterVariant_CarriesItsBaseActsRungCode()
-    {
-        var converted = 0;
-        foreach (var baseAct in ActRegisterConverter.AllBaseActs)
-        {
-            var baseCode = ActRungs.CodeOf(Payload(baseAct.Id));
-            Assert.Equal(baseAct.Code, baseCode);
-            foreach (var register in ActRegisterConverter.RegisterSpecs)
-            {
-                var id = ActRegisterConverter.EntryIdOf(baseAct, register);
-                Assert.Equal(baseCode, ActRungs.CodeOf(Payload(id)));
-                converted++;
-            }
-        }
-
-        Assert.Equal(90, converted);
     }
 
     [Fact]

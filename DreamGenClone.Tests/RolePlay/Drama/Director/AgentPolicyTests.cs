@@ -17,20 +17,38 @@ public sealed class AgentPolicyTests
     private const string Other = "dean";
 
     [Fact]
-    public void TheOtherMan_ProposesTheAct_WhenItIsAvailable()
+    public void TheOtherMan_ProposesTheAct_AfterAnAcceptedAdvance()
     {
         var input = new AgentPolicyInput(
             Other,
             DramaRoleNames.Other,
             AgentGoals.ForRole(DramaRoleNames.Other),
             [Candidate("om.pursue"), Candidate("act.kiss.other")],
-            Dimensions(("drive.pursuit", 80m), ("need.sexual", 70m), ("disposition.riskTolerance", 70m)));
+            Dimensions(("drive.pursuit", 80m), ("need.sexual", 70m), ("disposition.riskTolerance", 70m)),
+            MayPreferAct: true);
 
         var proposal = AgentPolicy.Propose(input);
 
         Assert.NotNull(proposal);
         Assert.Equal("act.kiss.other", proposal.Candidate.Entry.Id);
         Assert.Equal(AgentGoals.PursueSex, proposal.Goal.Kind);
+    }
+
+    [Fact]
+    public void TheOtherMan_KeepsTheOverture_BeforeAnAcceptedAdvance()
+    {
+        var input = new AgentPolicyInput(
+            Other,
+            DramaRoleNames.Other,
+            AgentGoals.ForRole(DramaRoleNames.Other),
+            [Candidate("om.pursue"), Candidate("act.kiss.other")],
+            Dimensions(("drive.pursuit", 80m), ("need.sexual", 70m), ("disposition.riskTolerance", 70m)),
+            MayPreferAct: false);
+
+        var proposal = AgentPolicy.Propose(input);
+
+        Assert.NotNull(proposal);
+        Assert.Equal("om.pursue", proposal.Candidate.Entry.Id);
     }
 
     [Fact]
@@ -77,12 +95,65 @@ public sealed class AgentPolicyTests
     }
 
     /// <summary>
-    /// D-462 (2026-12-18): the agent prefers continuing the act already open over switching to an unrelated one. With
-    /// the open touch (1f) and an eligible hold (1e), the touch wins despite the old ladder's tie; the scene decides,
-    /// not a rung order.
+    /// D-522: continuity is a preference among acts, not a multiplier that overrides the actor's state in an act vs
+    /// display choice. The exhibitionist wife's display base is already higher than the open act's base; the D-519
+    /// continuity may not lift the act over it.
     /// </summary>
     [Fact]
-    public void TheOpenAct_IsPreferred_OverADifferentAct_WhenTheGoalWouldOtherwiseTie()
+    public void TheOpenActContinuity_DoesNotOverrideABetterAlignedDisplay()
+    {
+        var input = new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [Candidate("act.kiss"), Candidate("display.kneel")],
+            Dimensions(
+                ("affect.arousal", 25m),
+                ("need.climax", 75m),
+                ("disposition.exhibitionism", 99m),
+                ("disposition.riskTolerance", 81m)),
+            OpenActCode: "1c");
+
+        var proposal = AgentPolicy.Propose(input);
+
+        Assert.NotNull(proposal);
+        Assert.Equal("display.kneel", proposal.Candidate.Entry.Id);
+    }
+
+    /// <summary>
+    /// D-522: the other side of the rule. When the act is the better-aligned choice, the open act still gets the
+    /// continuation preference (the D-519 protection is preserved).
+    /// </summary>
+    [Fact]
+    public void TheOpenActContinuity_StillAppliesWhenTheActIsTheBetterAlignedChoice()
+    {
+        var input = new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [Candidate("act.kiss"), Candidate("display.kneel")],
+            Dimensions(
+                ("affect.arousal", 60m),
+                ("need.climax", 60m),
+                ("disposition.exhibitionism", 0m),
+                ("disposition.riskTolerance", 90m)),
+            OpenActCode: "1c");
+
+        var proposal = AgentPolicy.Propose(input);
+        var withoutContinuation = AgentPolicy.Propose(input with { OpenActCode = null });
+
+        Assert.NotNull(proposal);
+        Assert.NotNull(withoutContinuation);
+        Assert.Equal("act.kiss", proposal.Candidate.Entry.Id);
+        Assert.True(proposal.Utility > withoutContinuation.Utility);
+    }
+
+    /// <summary>
+    /// D-462/D-518: the open act stays the scene's continuity. A different legal act is still eligible, but the
+    /// continuation preference means the agent does not randomly restart the same act under another action every beat.
+    /// </summary>
+    [Fact]
+    public void TheOpenAct_IsPreferred_OverADifferentAct_WithoutExcludingIt()
     {
         var input = new AgentPolicyInput(
             Wife,
@@ -95,19 +166,25 @@ public sealed class AgentPolicyTests
                 ("disposition.riskTolerance", 60m)),
             OpenActCode: "1f");
 
-        var proposal = AgentPolicy.Propose(input);
+        var openAct = AgentPolicy.Propose(input);
+        var withoutContinuation = AgentPolicy.Propose(input with { OpenActCode = null });
 
-        Assert.NotNull(proposal);
-        Assert.Equal("act.touch.clothed", proposal.Candidate.Entry.Id);
+        Assert.NotNull(openAct);
+        Assert.NotNull(withoutContinuation);
+        Assert.Equal("act.touch.clothed", openAct.Candidate.Entry.Id);
+        Assert.Equal("act.touch.clothed", withoutContinuation.Candidate.Entry.Id);
+        Assert.True(openAct.Utility > withoutContinuation.Utility);
+        Assert.True(AgentPolicy.Propose(
+            input with { OpenActCode = "9x" })!.Utility
+            < openAct.Utility);
     }
 
     /// <summary>
-    /// D-476 (operator, session c3bc9d81 step 6, 2026-12-19): the register variants (hesitant/hungry/performative) are
-    /// tone choices of the same act code, not a progression. The D-458 tiebreak was flipping the other man from hungry
-    /// to hesitant; the D-462 open-act preference carries the open act's tone and keeps the same register ahead.
+    /// D-476/D-518: the open act's tone is continuity too. Register variants stay legal, but the current tone is
+    /// preferred so the same beat does not flip from hungry to hesitant at random.
     /// </summary>
     [Fact]
-    public void TheOpenActRegister_IsPreferred_OverTheOtherToneRegisters()
+    public void TheOpenActRegister_IsPreferred_WithoutExcludingOtherTones()
     {
         var input = new AgentPolicyInput(
             Other,

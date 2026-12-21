@@ -5,6 +5,7 @@ using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Web.Application.RolePlay.Drama.Genesis;
 using DreamGenClone.Web.Application.Sessions;
@@ -51,9 +52,11 @@ public sealed record DramaCastControlOption(string AgentId, string DisplayName, 
 public sealed record DramaPresetOption(string PresetId, string Label);
 
 /// <summary>
-/// D-437 (§0 ruling 11, amended 2026-12-18): the speech axes a cast member's STANDING profile offers the creation step.
-/// The vocal and explicit selects list the bands inside the standing range; the husband select lists the ladder up to
-/// the standing allowance. A character with no standing profile offers nothing (documented absence).
+/// D-437 (§0 ruling 11, amended 2026-12-18) / D-512 (2026-12-20) / D-525 (2026-12-21): the speech axes a cast member's
+/// STANDING profile offers the creation step. The vocal and explicit selects list the bands inside the standing range;
+/// the adoration select lists the role's ladder (cock adoration for the wife, pussy adoration for the other man/husband)
+/// up to the standing allowance; the other man's husband-reference select lists that ladder up to his standing
+/// allowance. A character with no standing profile offers nothing (documented absence).
 /// </summary>
 public sealed record DramaCastPresetOptions(
     string AgentId,
@@ -406,7 +409,8 @@ public static class DramaSessionCreation
             var personality = NormalizePreset(pair.Value.PersonalityPresetId);
             var sexualSelf = NormalizePreset(pair.Value.SexualSelfPresetId);
             if (personality is null && sexualSelf is null
-                && pair.Value.SpeechVocal is null && pair.Value.SpeechExplicit is null && pair.Value.SpeechHusband is null)
+                && pair.Value.SpeechVocal is null && pair.Value.SpeechExplicit is null && pair.Value.SpeechAdoration is null
+                && pair.Value.SpeechHusbandReference is null)
             {
                 continue;
             }
@@ -440,17 +444,22 @@ public static class DramaSessionCreation
 
             if (pair.Value.SpeechVocal is { } pinnedVocal)
             {
-                RequireSpeechAxis(cast, pinnedVocal, null, null);
+                RequireSpeechAxis(cast, pinnedVocal, null, null, null);
             }
 
             if (pair.Value.SpeechExplicit is { } pinnedExplicit)
             {
-                RequireSpeechAxis(cast, null, pinnedExplicit, null);
+                RequireSpeechAxis(cast, null, pinnedExplicit, null, null);
             }
 
-            if (pair.Value.SpeechHusband is { } pinnedHusband)
+            if (pair.Value.SpeechAdoration is { } pinnedAdoration)
             {
-                RequireSpeechAxis(cast, null, null, pinnedHusband);
+                RequireSpeechAxis(cast, null, null, pinnedAdoration, null);
+            }
+
+            if (pair.Value.SpeechHusbandReference is { } pinnedHusbandReference)
+            {
+                RequireSpeechAxis(cast, null, null, null, pinnedHusbandReference);
             }
 
             result[pair.Key] = new SessionPresetOverride(
@@ -458,22 +467,28 @@ public static class DramaSessionCreation
                 sexualSelf,
                 pair.Value.SpeechVocal,
                 pair.Value.SpeechExplicit,
-                pair.Value.SpeechHusband);
+                pair.Value.SpeechAdoration,
+                pair.Value.SpeechHusbandReference);
         }
 
         return result.Count == 0 ? null : result;
     }
 
     /// <summary>
-    /// D-437 (§0 ruling 11, amended 2026-12-18): a per-axis speech pin must sit inside the character's standing profile
-    /// — the vocal and explicit pins within the authored range, the husband pin at or below the authored allowance on
-    /// its ladder. The pin is the session's baseline; the engine's progression still climbs inside the range.
+    /// D-437 (§0 ruling 11, amended 2026-12-18) / D-512 (2026-12-20) / D-525 (2026-12-21): a per-axis speech pin must
+    /// sit inside the character's standing profile — the vocal and explicit pins within the authored range, the adoration
+    /// pin at or below the authored allowance on the role's ladder, and the husband-reference pin at or below the
+    /// other-man allowance on its ladder. The pin is the session's baseline; the engine's progression still climbs
+    /// inside the range. The standing profile itself must fit the role's ladders (the wife's cock-adoration ladder, the
+    /// man's pussy-adoration ladder, the other man's husband-reference ladder); a value above it fails by name, never
+    /// silently lowered.
     /// </summary>
     private static void RequireSpeechAxis(
         DramaCastPresetOptions cast,
         int? vocal,
         int? explicitBand,
-        SpeechHusbandReference? husband)
+        SpeechAdoration? adoration,
+        SpeechHusbandReference? husbandReference)
     {
         if (cast.SpeechAxes is not { } axes)
         {
@@ -482,6 +497,9 @@ public static class DramaSessionCreation
                 $"Cast member '{cast.DisplayName}', Field='speech': the character has no standing speech profile, so "
                 + "there is nothing to pin.");
         }
+
+        SpeechAdorationRules.Validate(cast.Role, axes.Adoration, cast.DisplayName);
+        SpeechHusbandReferenceRules.Validate(cast.Role, axes.HusbandReference, cast.DisplayName);
 
         if (vocal is { } v && (v < axes.VocalMin || v > axes.VocalMax))
         {
@@ -499,12 +517,20 @@ public static class DramaSessionCreation
                 + $"range ({axes.ExplicitMin}-{axes.ExplicitMax}).");
         }
 
-        if (husband is { } h && h > axes.Husband)
+        if (adoration is { } a && a > axes.Adoration)
         {
             throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
-                $"Cast member '{cast.DisplayName}', Field='speechHusband': {h} exceeds the character's husband "
-                + $"allowance ({axes.Husband}).");
+                $"Cast member '{cast.DisplayName}', Field='speechAdoration': {a} exceeds the character's adoration "
+                + $"allowance ({axes.Adoration}).");
+        }
+
+        if (husbandReference is { } h && h > axes.HusbandReference)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Cast member '{cast.DisplayName}', Field='speechHusbandReference': {h} exceeds the character's "
+                + $"husband-reference allowance ({axes.HusbandReference}).");
         }
     }
 
@@ -820,13 +846,24 @@ public static class DramaSessionCreation
                     + "names an agent the setup does not carry, so its preset choices cannot be resolved.");
             }
 
+            var speechAxes = await SpeechAxesFor(
+                store,
+                definitionIds.TryGetValue(member.AgentId, out var definitionId) ? definitionId : null,
+                cancellationToken);
+            if (speechAxes is not null)
+            {
+                // D-512 / D-525: the definition is role-agnostic; this cast binding's role decides the ladders.
+                SpeechAdorationRules.Validate(role, speechAxes.Adoration, member.DisplayName);
+                SpeechHusbandReferenceRules.Validate(role, speechAxes.HusbandReference, member.DisplayName);
+            }
+
             result.Add(new DramaCastPresetOptions(
                 member.AgentId,
                 member.DisplayName,
                 role,
                 PresetsFor(labels, PresetLayer.Personality, role),
                 PresetsFor(labels, PresetLayer.SexualSelf, role),
-                await SpeechAxesFor(store, definitionIds.TryGetValue(member.AgentId, out var definitionId) ? definitionId : null, cancellationToken)));
+                speechAxes));
         }
 
         return result;

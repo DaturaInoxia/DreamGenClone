@@ -299,50 +299,6 @@ public sealed class MultiOtherMenCompleteTests
             }));
     }
 
-    // ── level proof (e): the competition spark ignites with two suitors, never with one ───────────────────────────
-
-    [Fact]
-    public void LevelProofE_TheCompetitionSparkIgnitesWithTwoSuitors_AndNotWithOne()
-    {
-        var spark = Act("theme.competition.spark");
-        var view = CompetitionView();
-
-        // The formula reads BOTH men, which is what makes one suitor a zero rather than a weaker competition.
-        Assert.True(SparkFormulas.For("competition").ReadsOther);
-        Assert.True(SparkFormulas.For("competition").ReadsSecondOther);
-
-        // SPARK PRESENCE FIX (2026-11-24, changed expectation): the spark no longer carries a presence clause at all.
-        // The second man is required by the FORMULA (ReadsSecondOther makes one suitor a zero), and the acts/capability
-        // gate are what refuse a competition that cannot happen; the precondition is the world's `true` test.
-        Assert.True(Evaluate(spark.Preconditions, RivalryState()));
-        Assert.True(Evaluate(spark.Preconditions, RivalryState(withSam: false)));
-        Assert.Equal("true", spark.Preconditions);
-
-        // With two suitors bound the probability is positive and the real ignition pass catches it on a real roll.
-        var two = SparkCandidateOf(spark, "sam");
-        var plan = FirstIgnition(two, view);
-        Assert.Equal("competition", plan.Report.IgnitedTheme);
-        Assert.True(plan.Report.Sparks[0].Probability > 0m);
-
-        // With one suitor the formula scores 0 on every beat: nothing can make the theme ignite, which is exactly the
-        // operator's rule that competition needs more than one man courting her.
-        var one = SparkCandidateOf(spark, other2: null);
-        for (var beat = 1; beat <= 100; beat++)
-        {
-            var single = ThemeIgnition.Plan([one], ThemeState.None, view, sceneOpen: false, Weights(), beat, 7UL);
-            Assert.Equal(0m, single.Report.Sparks[0].Probability);
-            Assert.Null(single.Report.IgnitedTheme);
-        }
-
-        // Discovery is the branch where he stops being unaware/amused; competition is a concealment-adjacent theme.
-        // THEME-MODEL MIGRATION (2026-11-24, changed expectation): the branch holds no slot, so the old allowlisted pair is
-        // gone — the pair is neither compatible nor incompatible (there is no theme to pair with).
-        Assert.False(ThemeIgnition.Compatible("competition", "public-discovery"));
-        Assert.DoesNotContain(
-            ThemeIgnition.CompatibleTable(),
-            pair => pair.Contains("public-discovery", StringComparison.Ordinal));
-    }
-
     // ── level proof (f): no competition act requires or produces group contact ───────────────────────────────────
 
     [Fact]

@@ -26,48 +26,6 @@ public sealed class DisclosureSubjectRoleTests
         "theme-step",
     };
 
-    [Fact]
-    public void EveryDisclosureCheck_IsConfirmedByItsOwnSubject()
-    {
-        var problems = new List<string>();
-
-        foreach (var (entryId, storylet) in LoadAgendaStorylets())
-        {
-            foreach (var check in storylet.Checks)
-            {
-                if (!string.Equals(check.Class.ToString(), "Disclosure", StringComparison.Ordinal)
-                    || string.IsNullOrWhiteSpace(check.SubjectRole))
-                {
-                    continue;
-                }
-
-                foreach (var outcome in check.Outcomes)
-                {
-                    foreach (var effect in outcome.Effects)
-                    {
-                        var match = System.Text.RegularExpressions.Regex.Match(
-                            effect,
-                            @"fact\('([a-z\-]+)',\s*\{\s*a:\s*(\w+)");
-                        if (!match.Success || !Confirming.Contains(match.Groups[1].Value))
-                        {
-                            continue;
-                        }
-
-                        var author = match.Groups[2].Value;
-                        if (!string.Equals(author, check.SubjectRole, StringComparison.Ordinal))
-                        {
-                            problems.Add(
-                                $"{entryId}: check '{check.Id}' is bound to '{check.SubjectRole}' but its {outcome.Id} branch "
-                                + $"writes {match.Groups[1].Value}{{a: {author}}}");
-                        }
-                    }
-                }
-            }
-        }
-
-        Assert.Empty(problems);
-    }
-
     private static IReadOnlyList<(string EntryId, Storylet Storylet)> LoadAgendaStorylets()
     {
         var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet");

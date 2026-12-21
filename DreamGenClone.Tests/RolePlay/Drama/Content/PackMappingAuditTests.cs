@@ -249,6 +249,9 @@ public sealed class PackMappingAuditTests
                 Assert.InRange(word.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, 1, 5);
             }
 
+            Assert.False(string.IsNullOrWhiteSpace(band.Label), $"{band.StatePath} has no human label");
+            Assert.False(string.IsNullOrWhiteSpace(band.Use), $"{band.StatePath} has no writer use guide");
+            Assert.DoesNotContain(band.Use, character => char.IsDigit(character));
             Assert.NotEqual(band.Low, band.High);
         }
     }

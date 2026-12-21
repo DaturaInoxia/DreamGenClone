@@ -5,7 +5,7 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// <summary>
 /// D-064 part 5 (2026-11-26): GIVE THE WRITER WORDS, NOT NUMBERS. The prompt never carried her affect at all, so even after parts
 /// 1-4 moved arousal, tension and thrill the prose could not reflect them - the writer had nothing to write from. A number would
-/// not have helped either: "arousal 63" is not something a novelist can use, while "already aroused and it is not hiding" is.
+/// not have helped either: "arousal 63" is not something a novelist can use, while "warm and getting warmer" is.
 /// <para>
 /// The bands are deliberately coarse. They describe a BODY AND A MOOD, not a measurement: what a reader would notice, in words a
 /// writer can act on. Each sentence is one line and contains no digits, which is the property the test pins.
@@ -52,6 +52,7 @@ public static class AffectMood
         return agent.DisplayName + ": " + Sentence(agent);
     }
 
+
     /// <summary>The agent's state in one line, in the voice its role declares (feminine / masculine / neutral).</summary>
     public static string Sentence(AgentRuntime agent)
     {
@@ -70,27 +71,28 @@ public static class AffectMood
     /// </summary>
     public static string Arousal(decimal arousal, bool? male) => male switch
     {
+        // D-498: the main 34/67 boundaries match DimensionBandLexicon.MidFloor/HighFloor, so STATE RIGHT NOW and
+        // STATE IN WORDS cannot contradict each other at the boundary (the old 35 and 60/75 bands produced "not
+        // aroused yet" at 34.77 while the band lexicon said "warm and rising"). The 15-33 and below-15 lines remain
+        // low-band prose subdivisions; they are still the low band.
         true => arousal switch
         {
-            >= 75m => "He is turned on past hiding it - hard, flushed, and aware that anyone looking would know.",
-            >= 60m => "He is already aroused and it is not hiding - he is hard and knows it.",
-            >= 35m => "He is warm and getting warmer; it would not take much now.",
+            >= 67m => "He is turned on past hiding it - hard, flushed, and aware that anyone looking would know.",
+            >= 34m => "He is warm and getting warmer; it would not take much now.",
             >= 15m => "He is not aroused yet; the night still has to work for it.",
             _ => "Nothing has started in him yet - he is cold to it so far.",
         },
         false => arousal switch
         {
-            >= 75m => "She is turned on past hiding it - wet, flushed, and aware that anyone looking would know.",
-            >= 60m => "She is already aroused and it is not hiding - she is wet and knows it.",
-            >= 35m => "She is warm and getting warmer; it would not take much now.",
+            >= 67m => "She is turned on past hiding it - wet, flushed, and aware that anyone looking would know.",
+            >= 34m => "She is warm and getting warmer; it would not take much now.",
             >= 15m => "She is not aroused yet; the night still has to work for it.",
             _ => "Nothing has started in her body - she is cold to it so far.",
         },
         _ => arousal switch
         {
-            >= 75m => "Turned on past hiding it - flushed, and aware that anyone looking would know.",
-            >= 60m => "Already aroused and it is not hiding.",
-            >= 35m => "Warm and getting warmer; it would not take much now.",
+            >= 67m => "Turned on past hiding it - flushed, and aware that anyone looking would know.",
+            >= 34m => "Warm and getting warmer; it would not take much now.",
             >= 15m => "Not aroused yet; the night still has to work for it.",
             _ => "Nothing has started yet - cold to it so far.",
         },

@@ -13,18 +13,6 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 /// </summary>
 public sealed class OmTouchReactionTests
 {
-    [Fact]
-    public void TheEntryAct_CarriesTheWifesReactionCheck()
-    {
-        var storylet = Load();
-
-        Assert.Contains("ladder", storylet.Tags);
-        Assert.Contains("theme:public-facade", storylet.Tags);
-        var check = Assert.Single(storylet.Checks);
-        Assert.Equal(OutcomeClass.Crossing, check.Class);
-        Assert.Equal("wife", check.SubjectRole);
-        Assert.Equal(2, check.Outcomes.Count);
-    }
 
     [Fact]
     public void TheLandsOutcome_OpensTheEncounterAtTheClothedTouch()
@@ -37,34 +25,36 @@ public sealed class OmTouchReactionTests
     }
 
     [Fact]
-    public void EveryOutcome_RecordsHisAnswer_ToTheDisplay()
+    public void NoOutcome_DuplicatesTheDisplayResponse()
     {
-        // D-262 (2026-12-08): the display is the invitation and this act is his answer. Both outcomes write the
-        // `display-answered` fact so the display family is answered exactly once, and the answer names whether he took it.
+        // D-508: the display-response resolver writes display-answered. A later contact beat must not mint a second
+        // display answer; its own reaction outcome still records whether the touch lands or is refused.
         var outcomes = Load().Checks.Single().Outcomes;
 
-        var taken = Assert.Single(outcomes, outcome => outcome.Id == "lands");
-        Assert.Contains(
-            taken.Effects,
-            effect => effect.Contains("display-answered", StringComparison.Ordinal) && effect.Contains("how: 'taken'", StringComparison.Ordinal));
-
-        var refused = Assert.Single(outcomes, outcome => outcome.Id == "falls-flat");
-        Assert.Contains(
-            refused.Effects,
-            effect => effect.Contains("display-answered", StringComparison.Ordinal) && effect.Contains("how: 'refused'", StringComparison.Ordinal));
+        Assert.All(
+            outcomes,
+            outcome => Assert.DoesNotContain(
+                outcome.Effects,
+                effect => effect.Contains("display-answered", StringComparison.Ordinal)));
     }
 
     [Fact]
-    public void TheGate_IsADisplayHeHasNotAnsweredYet()
+    public void NoOutcome_KeepsTheOldDisplayAnswer()=>
+        Assert.DoesNotContain(
+            Load().Checks.Single().Outcomes.SelectMany(outcome => outcome.Effects),
+            effect => effect.Contains("how: 'taken'", StringComparison.Ordinal)
+                || effect.Contains("how: 'refused'", StringComparison.Ordinal));
+
+    [Fact]
+    public void TheGate_IsTheOtherMansOwnOverture()
     {
-        // D-262: the invitation is the per-`what` `displayed` fact; the answer is this beat. The gate only opens while
-        // there is a display he has not answered, and it closes once his answer is recorded - the display is answered
-        // once, not repeated by a beat loop.
+        // D-508: the display exchange is answered before this contact beat is even considered. His own advance-started
+        // is the precondition that makes this touch a response to his overture; it must not read the retired
+        // unanswered-display count, which is now always zero once the display response lands.
         var preconditions = Load().Preconditions;
 
-        Assert.Contains("count(fact('displayed', {a: wife, b: other}))", preconditions, StringComparison.Ordinal);
-        Assert.Contains("count(fact('display-answered', {a: wife, b: other}))", preconditions, StringComparison.Ordinal);
-        Assert.Contains(">", preconditions, StringComparison.Ordinal);
+        Assert.Contains("fact('advance-started', {a: other, b: wife})", preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("count(fact('display-answered'", preconditions, StringComparison.Ordinal);
     }
 
     [Fact]

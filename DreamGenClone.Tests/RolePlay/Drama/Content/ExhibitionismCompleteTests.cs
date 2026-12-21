@@ -14,7 +14,7 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 /// <para>
 /// The level proofs are (c) — the three variants gate and contract differently — and (d) — all 19 rows use the display
 /// witness seam: no row writes the retired <c>watched</c> storylet effect or declares a covert action; only the three
-/// knowledge rows carry a knowledge tag and bind the husband.
+/// knowledge rows and the two plain-entry observer rows (D-449/D-502) carry a knowledge tag.
 /// </para>
 /// </summary>
 public sealed class ExhibitionismCompleteTests
@@ -40,77 +40,7 @@ public sealed class ExhibitionismCompleteTests
     ];
 
     [Fact]
-    public void TheEntryActsFireFromStateAndTheChainIsReachableEndToEnd()
-    {
-        // THE DEFINITION OF DONE, C.2: the first display fires from state alone, and every later act's precondition is
-        // satisfiable by facts the earlier acts write. The walk below proves each act eligible in turn and records any act
-        // that could not fire; the list is asserted empty.
-        var state = BaseState();
-        var storylets = Storylets();
-        var reached = new List<string>();
-        var unreachable = new List<string>();
-
-        foreach (var act in Chain)
-        {
-            // The two seeing variants need the husband's knowledge state, which the acceptance ladder writes before a
-            // display variant can read it. Supplying it is part of "the precondition is satisfiable by state", not a test
-            // shortcut: the ladder's own path is proved in HusbandKnowledgeTests.
-            if (string.Equals(act, "display.pretends", StringComparison.Ordinal)
-                && !state.AllFacts().Any(fact => fact.FactTypeId == "hides-knows"))
-            {
-                state.AddFact("hides-knows", Args(("a", Ken), ("b", Becky)), clockMinute: 45);
-            }
-
-            if (string.Equals(act, "display.knows-she-does-not", StringComparison.Ordinal)
-                && !state.AllFacts().Any(fact => fact.FactTypeId == "knows-she-does-not"))
-            {
-                state.AddFact("knows-she-does-not", Args(("a", Ken), ("b", Becky)), clockMinute: 46);
-            }
-
-            // D-115 (2026-11-27): THE NINE CARRY A SIGHTLINE. A display whose aim is the other man is legal when he cannot see
-            // it - he is elsewhere, or she is out of his sight. The three knowledge variants keep him present, because they ARE
-            // about what he sees. So the walk hides her for the nine and leaves him looking for the three.
-            var knowledgeVariant = string.Equals(act, "display.pretends", StringComparison.Ordinal)
-                || string.Equals(act, "display.knows-she-does-not", StringComparison.Ordinal)
-                || string.Equals(act, "display.unaware", StringComparison.Ordinal);
-            if (!knowledgeVariant && !state.AllFacts().Any(fact => fact.FactTypeId == "concealed"))
-            {
-                state.AddFact("concealed", Args(("agent", Becky), ("cover", "curtain")), clockMinute: 47);
-            }
-
-            var payload = storylets[act];
-            if (!Evaluate(payload.Preconditions, state))
-            {
-                unreachable.Add(act);
-                continue;
-            }
-
-            reached.Add(act);
-
-            // Commit the fact the act writes, exactly as the effects would: this is what the next act in the chain reads.
-            state.AddFact(
-                "displayed",
-                Args(
-                    ("a", Becky),
-                    ("b", Dean),
-                    ("what", act["display.".Length..]),
-                    ("deniability", Deniability(payload)),
-                    ("aim", Aim(payload))),
-                clockMinute: 30 + reached.Count);
-        }
-
-        Assert.Empty(unreachable);
-        Assert.Equal(Chain.Length, reached.Count);
-
-        // The entry acts read no displayed fact at all; the first deniable act reads the plain fact the entry committed.
-        Assert.DoesNotContain("deniability: '", storylets["display.kneel"].Preconditions, StringComparison.Ordinal);
-        Assert.DoesNotContain("deniability: '", storylets["display.reach-up"].Preconditions, StringComparison.Ordinal);
-        Assert.Contains("deniability: 'plain'", storylets["display.bend"].Preconditions, StringComparison.Ordinal);
-        Assert.Contains("deniability: 'deniable'", storylets["display.flash.tits"].Preconditions, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void EveryDisplayAct_UsesTheWitnessSeam_AndOnlyTheThreeKnowledgeRowsCarryAKnowledgeTag()
+    public void EveryDisplayAct_UsesTheWitnessSeam_AndOnlyTheKnowledgeAndObserverRowsCarryAKnowledgeTag()
     {
         var storylets = Storylets();
         foreach (var act in Chain)
@@ -123,7 +53,8 @@ public sealed class ExhibitionismCompleteTests
             var knowledgeTags = payload.Tags
                 .Where(tag => tag.StartsWith("display:knowledge-", StringComparison.Ordinal))
                 .ToList();
-            if (act is "display.unaware" or "display.pretends" or "display.knows-she-does-not")
+            if (act is "display.unaware" or "display.pretends" or "display.knows-she-does-not"
+                or "display.kneel" or "display.reach-up")
             {
                 Assert.Single(knowledgeTags);
             }

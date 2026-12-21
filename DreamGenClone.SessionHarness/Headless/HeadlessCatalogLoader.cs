@@ -15,7 +15,8 @@ internal sealed record HeadlessCatalog(
     IReadOnlyList<IntensityRungEntry> Rungs,
     IReadOnlyList<DriftRuleEntry> DriftRules,
     TimeframeProfile Timeframe,
-    IReadOnlyDictionary<string, TempoBounds> Tempos);
+    IReadOnlyDictionary<string, TempoBounds> Tempos,
+    EngineSettings Engine);
 
 /// <summary>
 /// B-170 T-S2-44: loads the headless catalog from the working database copy. A <c>Scenario:&lt;id&gt;</c> entry wins
@@ -43,6 +44,7 @@ internal static class HeadlessCatalogLoader
         var driftRules = await LoadAsync<DriftRule>(store, CatalogKinds.DriftRule, recipe.ScenarioId, ct).ConfigureAwait(false);
         var timeframes = await LoadAsync<TimeframeProfile>(store, CatalogKinds.TimeframeProfile, recipe.ScenarioId, ct).ConfigureAwait(false);
         var tempos = await LoadAsync<TempoBounds>(store, CatalogKinds.TempoBounds, recipe.ScenarioId, ct).ConfigureAwait(false);
+        var engineSettings = await LoadAsync<EngineSettings>(store, CatalogKinds.EngineSettings, recipe.ScenarioId, ct).ConfigureAwait(false);
 
         if (!timeframes.TryGetValue(recipe.TimeframeId, out var timeframe))
         {
@@ -56,6 +58,13 @@ internal static class HeadlessCatalogLoader
             throw new DramaConfigurationException(
                 "DRAMA-CFG-001",
                 $"Required catalog entry is missing: Kind='{CatalogKinds.TempoBounds}', EntryId='{recipe.TempoId}'.");
+        }
+
+        if (!engineSettings.TryGetValue("engine", out var engine))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Required catalog entry is missing: Kind='{CatalogKinds.EngineSettings}', EntryId='engine'.");
         }
 
         var tempoMap = new SortedDictionary<string, TempoBounds>(StringComparer.Ordinal);
@@ -73,7 +82,8 @@ internal static class HeadlessCatalogLoader
             Build(rungs, payload => new IntensityRungEntry(payload.Payload.Rung, payload.Payload)),
             Build(driftRules, payload => new DriftRuleEntry(payload.EntryId, payload.Payload)),
             timeframe.Payload,
-            tempoMap);
+            tempoMap,
+            engine.Payload);
     }
 
     private static IReadOnlyList<TEntry> Build<T, TEntry>(

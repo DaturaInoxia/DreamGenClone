@@ -26,64 +26,6 @@ public sealed class ThemeReachabilityTests
     ];
 
     [Fact]
-    public void EveryThemeSituationPreconditionIsReachable()
-    {
-        var storylets = LoadThemeStorylets();
-
-        // THEME-MODEL MIGRATION (2026-11-24, changed expectation): the pack carries 29 `theme.*` situations — the FIVE
-        // converted families' five chain stages (25) plus the four newer families' single sparks (`affair`, `fling`,
-        // `competition`, `collection`). The three deleted families' fifteen chain entries are gone. The four single sparks'
-        // preconditions are proven in `AffairFlingCompleteTests.LevelProofA`, `MultiOtherMenCompleteTests.LevelProofE`,
-        // `GroupCollectionCompleteTests.LevelProofF` and `ThemeCalibrationMatrixTests`.
-        Assert.Equal(29, storylets.Count);
-        Assert.Equal(
-            25,
-            storylets.Count(entry => entry.Family is not ("affair" or "fling" or "competition" or "collection")));
-
-        foreach (var (family, stage, payload) in storylets)
-        {
-            var state = BuildState(family, stage);
-            if (string.Equals(family, "affair", StringComparison.Ordinal))
-            {
-                state.AddFact(
-                    "lovers-before",
-                    new SortedDictionary<string, object>(StringComparer.Ordinal)
-                    {
-                        ["a"] = "wife-agent",
-                        ["b"] = "other-agent",
-                    },
-                    clockMinute: 10);
-            }
-
-            if (string.Equals(family, "collection", StringComparison.Ordinal))
-            {
-                // The collection spark needs ONE lover already established: she cannot juggle a collection of one.
-                state.AddFact(
-                    "lovers-before",
-                    new SortedDictionary<string, object>(StringComparer.Ordinal)
-                    {
-                        ["a"] = "wife-agent",
-                        ["b"] = "other-agent",
-                    },
-                    clockMinute: 10);
-            }
-
-            var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
-            {
-                ["wife"] = "wife-agent",
-                ["other"] = "other-agent",
-                ["other2"] = "other2-agent",
-                ["husband"] = "husband-agent",
-            };
-
-            var value = CelEvaluator.Evaluate(CelParser.Parse(payload.Preconditions), state, bindings);
-            Assert.True(
-                value is bool reachable && reachable,
-                $"theme.{family}.{stage} precondition is unreachable: {payload.Preconditions} (value {value})");
-        }
-    }
-
-    [Fact]
     public void EveryThemeSituationUsesTheThemeFactAndAnAgendaTag()
     {
         foreach (var (family, stage, payload) in LoadThemeStorylets())

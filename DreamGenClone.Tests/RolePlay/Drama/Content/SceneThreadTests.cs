@@ -36,7 +36,6 @@ public sealed class SceneThreadTests
     [InlineData("frame.camera.plant", SceneThread.Watch)]
     [InlineData("frame.cover.take", SceneThread.Conceal)]
     [InlineData("frame.near.miss", SceneThread.Conceal)]
-    [InlineData("watch.watch", SceneThread.Watch)]
     [InlineData("conceal.watcher.take", SceneThread.Watch)]
     [InlineData("husband.confront", SceneThread.Conflict)]
     [InlineData("husband.watchful", SceneThread.Watch)]
@@ -410,7 +409,9 @@ public sealed class SceneThreadTests
     [Fact]
     public void Selector_ThreadBias_RewardsTheOwnKind_CapsTheWorld_AndExcludesTheNeighbour()
     {
-        var humiliation = Synthetic("humiliate.x", ["content:humiliate", "agenda:watchful"], ["wife", "husband", "other"]);
+        // D-275's consent-frame gate keys on the `humiliate.` id family. This test measures thread pricing, so use an id
+        // outside that family deliberately; the consent gate owns its own tests.
+        var humiliation = Synthetic("humiliation.x", ["content:humiliate", "agenda:watchful"], ["wife", "husband", "other"]);
         var pressure = Synthetic("wife.keep-distance", ["agenda:keep-distance"], ["wife", "other"]);
         var ladder = Synthetic("ladder.9z", ["ladder", "agenda:intimacy"], ["wife", "other"]);
         // The world row RENDERS (2026-11-27, D-036): a storylet that stages nobody is no longer a candidate while a beat
@@ -424,7 +425,7 @@ public sealed class SceneThreadTests
 
         var outcome = Select([humiliation, pressure, ladder, world], stateForThread: StateFor("humiliation", beat: 2));
 
-        var own = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "humiliate.x");
+        var own = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "humiliation.x");
         Assert.True(own.Eligible, string.Join(",", own.Failed));
         Assert.Equal(10m * SceneThread.ContinueInterestMultiplier, own.Interest);
         Assert.Equal(500m * SceneThread.ContinueInterestMultiplier, own.Salience);
@@ -502,7 +503,8 @@ public sealed class SceneThreadTests
     [Fact]
     public void Selector_NoThreadState_IsThePreThreadSelector()
     {
-        var humiliation = Synthetic("humiliate.x", ["content:humiliate", "agenda:watchful"], ["wife", "husband", "other"]);
+        // As above: the thread test uses the content tag, not the consent-gated id prefix.
+        var humiliation = Synthetic("humiliation.x", ["content:humiliate", "agenda:watchful"], ["wife", "husband", "other"]);
         var pressure = Synthetic("wife.keep-distance", ["agenda:keep-distance"], ["wife", "other"]);
 
         var outcome = Select([humiliation, pressure]);
@@ -512,39 +514,28 @@ public sealed class SceneThreadTests
     }
 
     [Fact]
-    public void EscalationReservation_ForcesTheHighestSalienceRungOnEveryThirdSceneBeat()
+    public void EveryThirdBeat_KeepsTheWholeLegalActMenu()
     {
         var ladder = Synthetic("ladder.1b", ["ladder", "agenda:intimacy"], ["wife", "other"], interest: "10");
         var watch = Synthetic("frame.camera.plant", ["content:frame", "agenda:watchful"], ["wife", "other"], interest: "100");
 
-        var reserved = Select(
+        var third = Select(
             [ladder, watch],
             new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false) { BeatsInScene = 3 });
 
-        var rung = reserved.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.1b");
+        var rung = third.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.1b");
         Assert.True(rung.Eligible, string.Join(",", rung.Failed));
-        var interruption = reserved.Report.Candidates.Single(candidate => candidate.StoryletId == "frame.camera.plant");
-        Assert.False(interruption.Eligible);
-        Assert.Contains(StoryletSelector.EscalationReservedFailure, interruption.Failed);
-        Assert.Equal("ladder.1b", reserved.Result!.Storylet.Id);
-
-        // On the two unreserved beats of the three the ordinary weighted draw runs unchanged: the interruption keeps its
-        // full interest and may win.
-        var open = Select(
-            [ladder, watch],
-            new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false) { BeatsInScene = 2 });
-        var openInterruption = open.Report.Candidates.Single(candidate => candidate.StoryletId == "frame.camera.plant");
-        Assert.True(openInterruption.Eligible, string.Join(",", openInterruption.Failed));
-        Assert.Equal(100m, openInterruption.Interest);
+        var interruption = third.Report.Candidates.Single(candidate => candidate.StoryletId == "frame.camera.plant");
+        Assert.True(interruption.Eligible, string.Join(",", interruption.Failed));
+        Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, interruption.Failed);
+        Assert.Equal(100m, interruption.Interest);
     }
 
     [Fact]
-    public void EscalationReservation_StopsOnceTheLadderReachesTheBandCeiling()
+    public void EveryThirdBeat_KeepsTheWholeLegalMenu_AtAndBelowTheBandCeiling()
     {
-        // FIX 2's first proof. The rung's depth is read from the scene's LANDED intimacy-step codes; the ceiling is the
-        // permitted intensity window. At depth 5 with a ceiling of 5 the scene is at the band, so the every-third-beat
-        // reservation must not fire at all: the interruption keeps its authored weight on the beat that would have been
-        // reserved (6 is 6 % 3 == 0, the cadence that used to force the rung).
+        // D-518: the old every-third-beat escalation reservation forced a single rung and excluded every other candidate.
+        // Both below and at the band ceiling the whole legal menu now stays in the draw.
         var ladder = Synthetic("ladder.5b", ["ladder", "agenda:intimacy"], ["wife", "other"], interest: "10");
         var watch = Synthetic("frame.camera.plant", ["content:frame", "agenda:watchful"], ["wife", "other"], interest: "100");
 
@@ -564,7 +555,6 @@ public sealed class SceneThreadTests
         Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, interruption.Failed);
         Assert.Equal(100m, interruption.Interest);
 
-        // Just below the ceiling the cadence still applies, so the bound is the band's edge and not "never reserve".
         var below = Select(
             [ladder, watch],
             new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
@@ -572,19 +562,22 @@ public sealed class SceneThreadTests
                 BeatsInScene = 6,
                 LadderDepth = 4,
             });
-        var reservedInterruption = below.Report.Candidates.Single(candidate => candidate.StoryletId == "frame.camera.plant");
-        Assert.False(reservedInterruption.Eligible);
-        Assert.Contains(StoryletSelector.EscalationReservedFailure, reservedInterruption.Failed);
-        Assert.Equal("ladder.5b", below.Result!.Storylet.Id);
+        var belowRung = below.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.5b");
+        var belowInterruption = below.Report.Candidates.Single(candidate => candidate.StoryletId == "frame.camera.plant");
+        Assert.True(belowRung.Eligible, string.Join(",", belowRung.Failed));
+        Assert.True(belowInterruption.Eligible, string.Join(",", belowInterruption.Failed));
+        Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, belowRung.Failed);
+        Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, belowInterruption.Failed);
+        Assert.Equal(10m, belowRung.Interest);
+        Assert.Equal(100m, belowInterruption.Interest);
     }
 
     [Fact]
     public void Finish_CanWinOnceTheLadderIsAtTheBandCeiling()
     {
-        // FIX 2's second proof. At/above the band the finish keeps FinishAtCeilingInterestMultiplier x its interest and
-        // nothing is reserved, so the finish is drawable on the very cadence that used to force the rung. Before the
-        // change the same beat excluded the finish with `escalation:reserved` (measured on the real pack: beats 21 and 24
-        // of the seed-7 scripted night recorded finish.manual.her / finish.manual.him as `escalation:reserved`).
+        // At/above the band the finish keeps FinishAtCeilingInterestMultiplier x its interest and the whole legal menu
+        // remains drawable. D-518 removed the old every-third-beat rung reservation; finish-at-ceiling still scales
+        // only finishes and does not exclude the rung or any other legal act.
         var ladder = Synthetic("ladder.5b", ["ladder", "agenda:intimacy"], ["wife", "other"], interest: "10");
         var finish = Synthetic("finish.grinding", ["finish", "agenda:intimacy"], ["wife", "other"], interest: "10");
 
@@ -623,9 +616,7 @@ public sealed class SceneThreadTests
 
         Assert.True(wins >= 12, $"the finish won {wins} of 20 deep draws (bar >= 12)");
 
-        // Below the ceiling the reservation still owns the beat: exactly ONE escalation candidate survives it. With both
-        // at the same salience the ordinal-id tie-break picks the finish here, and the rung is the excluded one — the
-        // point is that the beat is forced to a single escalation candidate rather than drawn.
+        // D-518: below the ceiling too, the finish and the rung both stay in the draw; the old single-candidate reservation is gone.
         var below = Select(
             [ladder, finish],
             new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
@@ -635,9 +626,11 @@ public sealed class SceneThreadTests
             });
         var belowRung = below.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.5b");
         var belowFinish = below.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.grinding");
-        Assert.Equal(1, new[] { belowRung, belowFinish }.Count(candidate => candidate.Eligible));
+        Assert.True(belowRung.Eligible, string.Join(",", belowRung.Failed));
+        Assert.True(belowFinish.Eligible, string.Join(",", belowFinish.Failed));
+        Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, belowRung.Failed);
+        Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, belowFinish.Failed);
         Assert.Equal(10m, belowFinish.Interest);
-        Assert.Contains(StoryletSelector.EscalationReservedFailure, belowRung.Failed);
     }
 
     [Theory]
@@ -657,26 +650,52 @@ public sealed class SceneThreadTests
     }
 
     /// <summary>
-    /// §12 (session 2d7b6513 step 26): before any scene is open, an eligible act means the ask/seduction is not the beat.
-    /// The pre-scene stand-down excludes the flirt; the act is what the selector can draw and the scene opens on it.
+    /// §12 (session 2d7b6513 step 26): before any scene is open, an eligible act means the ordinary social pool is not
+    /// the beat. The pre-scene stand-down excludes the ordinary candidate; the act is what the selector draws.
     /// </summary>
     [Fact]
-    public void APreSceneActAvailable_ExcludesAFlirt_AndLeavesTheAct()
+    public void APreSceneActAvailable_ExcludesTheOrdinaryPool_AndLeavesTheAct()
     {
-        var act = Synthetic("ladder.5b", ["ladder", "agenda:intimacy"], ["wife", "other"]);
-        var flirt = Synthetic("om.flirt", ["agenda:pursue"], ["other", "wife"]);
+        // The stand-down is triggered by a REAL act eligible in the pre-scene; a rung-writing effect and an accepting
+        // target keep this fixture's act on that side of the D-513 response gate.
+        var act = Synthetic(
+            "ladder.1a",
+            ["ladder", "agenda:intimacy"],
+            ["wife", "other"],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '1a', scene: world.scene.number}, channel: 'Private')"]);
+        var ordinary = Synthetic("wife.socialize", ["agenda:socialize"], ["wife"]);
+        var target = DramaFixtures.Agent("dean", "other");
+        target = target with
+        {
+            Dims = new SortedDictionary<string, decimal>(target.Dims, StringComparer.Ordinal)
+            {
+                ["sex.libido"] = 100m,
+                ["affect.arousal"] = 100m,
+                ["disposition.conscience"] = 0m,
+                ["disposition.boundaryFirmness"] = 0m,
+                ["affect.guilt"] = 0m,
+            },
+        };
+        var agents = new List<AgentRuntime>
+        {
+            DramaFixtures.Agent("becky", "wife", arousal: 20),
+            target,
+        };
 
         var outcome = Select(
-            [act, flirt],
+            [act, ordinary],
             new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false)
             {
                 Phase = EncounterPhase.None,
-            });
+            },
+            agents: agents);
 
-        var flirtRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "om.flirt");
-        Assert.False(flirtRow.Eligible, string.Join(",", flirtRow.Failed));
-        Assert.Contains(StoryletSelector.SceneContinuityFailure, flirtRow.Failed);
-        Assert.Equal("ladder.5b", outcome.Result!.Storylet.Id);
+        var actRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.1a");
+        var ordinaryRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "wife.socialize");
+        Assert.True(actRow.Eligible, $"act failed [{string.Join(",", actRow.Failed)}]");
+        Assert.False(ordinaryRow.Eligible, $"ordinary failed [{string.Join(",", ordinaryRow.Failed)}]; act eligible {actRow.Eligible}");
+        Assert.Contains(StoryletSelector.SceneContinuityFailure, ordinaryRow.Failed);
+        Assert.Equal("ladder.1a", outcome.Result!.Storylet.Id);
     }
 
     /// <summary>
@@ -826,21 +845,27 @@ public sealed class SceneThreadTests
         SceneSelectionContext? scene = null,
         SceneThreadState? stateForThread = null,
         ThemeState? themes = null,
-        ulong seed = 42UL)
+        ulong seed = 42UL,
+        IReadOnlyList<AgentRuntime>? agents = null)
     {
-        var agents = new List<AgentRuntime>
+        var cast = agents ?? new List<AgentRuntime>
         {
             DramaFixtures.Agent("becky", "wife", arousal: 20),
             DramaFixtures.Agent("dean", "other"),
             DramaFixtures.Agent("ken", "husband"),
         };
-        var state = DramaFixtures.State(agents: agents);
+        // D-513 fixture maintenance: these tests measure thread pricing/exclusions, not the accepted-advance gate.
+        // Give the pair an established path so the D-513 response gate does not decide the outcome, and carry the
+        // required authored policy so an act that does need its response evaluated has one.
+        var state = DramaFixtures.State(
+            agents: cast,
+            facts: [DramaFixtures.MakeFact("f-crossed", "crossed", 1200, ("a", "becky"), ("b", "dean"))]);
         var view = DramaFixtures.View(state);
-        var intentions = IntentionCalculator.Compute(agents, storylets, view);
+        var intentions = IntentionCalculator.Compute(cast, storylets, view);
 
         return StoryletSelector.TrySelect(new SelectionRequest(
             storylets,
-            agents,
+            cast,
             intentions,
             view,
             new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
@@ -859,6 +884,7 @@ public sealed class SceneThreadTests
             scene ?? SceneSelectionContext.None,
             null,
             themes,
-            stateForThread));
+            stateForThread,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
 }

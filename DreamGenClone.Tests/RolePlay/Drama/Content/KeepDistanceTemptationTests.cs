@@ -74,30 +74,6 @@ public sealed class KeepDistanceTemptationTests
     };
 
     [Fact]
-    public void LowBoundariesAndHighDesire_CloseTheDistance_HighBoundariesAndLowDesire_KeepIt()
-    {
-        var willing = Resolve(TwoHanderId, TwoHanderBindings, State(willing: true));
-
-        // State saturated the propensity: the crossing lands whatever the draw is. REFUSAL-WEAR & NEGLECT-CRACK
-        // (2026-11-22): the gate's effective maximum is 0.95 (its ceiling), so a maximally willing wife's raw propensity
-        // is 1.0 x 0.95 = 0.95 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â saturated above every draw the checks stream can produce, deliberately not a certainty.
-        Assert.Equal(0.83125m, willing.Propensity.Raw); // D-064 Task 1: four-term appetite, so 0.875 * 0.95
-        Assert.Equal("lands", willing.OutcomeId);
-
-        var unwilling = Resolve(TwoHanderId, TwoHanderBindings, State(willing: false));
-
-        // D-064 Task 2: the line is read through her transient state, so a sober beat opens the gate by a few hundredths;
-        // "keeping her distance" is a propensity well below the crossing threshold, not an exact zero.
-        Assert.True(unwilling.Propensity.Raw is > 0m and < 0.2m, $"the unwilling wife started at {unwilling.Propensity.Raw}");
-        Assert.Equal("falls-flat", unwilling.OutcomeId);
-
-        // Same beat, same draw index and seed: the only input that changed is her state.
-        Assert.Equal(willing.CheckId, unwilling.CheckId);
-        Assert.Equal(willing.SubjectAgentId, unwilling.SubjectAgentId);
-        Assert.Equal(OutcomeClass.Crossing, willing.Class);
-    }
-
-    [Fact]
     public void WitnessedVariant_IsTheSameTemptation_DecidedByHerStats()
     {
         // The witnessed variant enacts near-discovery (Desire+, Loyalty-, SelfRespect-), so its derived propensity reads

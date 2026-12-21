@@ -121,6 +121,46 @@ public sealed class SceneActBudgetTests
     }
 
     /// <summary>
+    /// D-523 (session 449e3573 steps 5-7): the cover D-521 writes for a facade act is a room cover, not the pair's Brief
+    /// cover. Before the scope, ActSituationDerivation read it as Brief, reset the Facade act count and let step 7 pick a
+    /// penetrative act. The live kind must stay Facade while the facade-scoped cover is in force.
+    /// </summary>
+    [Fact]
+    public void AFacadeScopedCover_DoesNotTurnTheOpenFacadeIntoBrief()
+    {
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: "living-room"),
+                DramaFixtures.Agent("dean", "other", location: "living-room"),
+                DramaFixtures.Agent("ken", "husband", location: "living-room"),
+            ],
+            facts:
+            [
+                DramaFixtures.MakeFact("open", "scene-open", 100,
+                    ("a", "becky"), ("b", "dean"), ("loc", "living-room"), ("scene", 1m)) with { StepIndex = 5 },
+                DramaFixtures.MakeFact("cover", "cover", 100,
+                    ("a", "becky"), ("b", "dean"), ("kind", "sofa"), ("scope", "facade")) with { StepIndex = 5 },
+                DramaFixtures.MakeFact("act", "intimacy-step", 110,
+                    ("a", "becky"), ("b", "dean"), ("code", "1f"), ("scene", 1m)) with { StepIndex = 5 },
+                DramaFixtures.MakeFrameFact("frame", 1, "living-room", ActSituationKind.Facade) with { StepIndex = 5 },
+            ],
+            stepIndex: 5);
+
+        var scene = DramaStepOrchestrator.SceneBudget(
+            SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 6),
+            state,
+            EncounterCatalog(),
+            []);
+
+        Assert.NotNull(scene);
+        Assert.True(scene!.IsOpen);
+        Assert.Equal("facade", scene.ActKind);
+        Assert.Equal(2, scene.ActBudget);
+        Assert.Equal(1, scene.ActsLanded);
+    }
+
+    /// <summary>
     /// D-368 (2026-12-14, session 668beaf9 steps 15-16): a husband-only world beat in the living-room must read the
     /// open den encounter's budget, not its own place. The scene is still open and the budget stays 8; before the fix
     /// it became 2 and the encounter printed 1 beat left.
@@ -339,10 +379,12 @@ public sealed class SceneActBudgetTests
         return new DramaStepCatalog(
             new EngineSettings(
                 1, 1, 1, 0m, 0m, 1,
-                new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 2000),
+                new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 4000),
                 new ChannelFormat("public", "covert", "private"),
                 [], new AutoPlay(1), new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review),
-                Commitments: CommitmentFixtures.Settings, ExposureRisk: DramaFixtures.ExposureRisk()),
+                Commitments: CommitmentFixtures.Settings,
+                ExposureRisk: DramaFixtures.ExposureRisk(),
+                AdvanceResponse: DramaFixtures.AdvanceResponsePolicy()),
             setup,
             DramaFixtures.Timeframe(),
             new WritingStyle(["keep the prose tactile"], "third", "past", ["purple prose"]),
@@ -364,7 +406,7 @@ public sealed class SceneActBudgetTests
             new Dictionary<string, string>(StringComparer.Ordinal),
             new Dictionary<string, string>(StringComparer.Ordinal),
             new Dictionary<string, string>(StringComparer.Ordinal),
-            [],
+            DramaFixtures.DimensionBands(),
             new Dictionary<string, string>(StringComparer.Ordinal),
             new Dictionary<string, string>(StringComparer.Ordinal),
             new Dictionary<string, string>(StringComparer.Ordinal),

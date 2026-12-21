@@ -121,7 +121,8 @@ public sealed class HeadlessWhatIfPreview
             snapshot.Settings,
             snapshot.LocationPrivacy,
             snapshot.Locations,
-            snapshot.TendencyInfluenceCap);
+            snapshot.TendencyInfluenceCap,
+            snapshot.AdvanceResponsePolicy);
 
     /// <summary>The snapshot's storylets with the edited entry in place of the saved one (an edited application only).</summary>
     private static IReadOnlyList<StoryletEntry> Replace(IReadOnlyList<StoryletEntry> storylets, StoryletEntry edited)

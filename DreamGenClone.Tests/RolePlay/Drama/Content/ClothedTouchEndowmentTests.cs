@@ -25,9 +25,25 @@ public sealed class ClothedTouchEndowmentTests
         "act.touch.clothed.other.performative",
     };
 
+    public static TheoryData<string> WifeInitiatedClothedTouches => new()
+    {
+        "act.touch.clothed",
+        "act.touch.clothed.hesitant",
+        "act.touch.clothed.hungry",
+        "act.touch.clothed.performative",
+    };
+
+    public static TheoryData<string> OtherInitiatedClothedTouches => new()
+    {
+        "act.touch.clothed.other",
+        "act.touch.clothed.other.hesitant",
+        "act.touch.clothed.other.hungry",
+        "act.touch.clothed.other.performative",
+    };
+
     [Theory]
-    [MemberData(nameof(ClothedTouches))]
-    public void TheClothedTouch_CarriesHerReactionToHisEndowmentAndTheWantToSeeItBare(string id)
+    [MemberData(nameof(WifeInitiatedClothedTouches))]
+    public void TheWifeInitiatedClothedTouch_CarriesHerReactionToHisEndowmentAndTheWantToSeeItBare(string id)
     {
         var storylet = LoadStorylet(id);
 
@@ -37,6 +53,26 @@ public sealed class ClothedTouchEndowmentTests
                 && clause.Contains("want to see it and touch it bare", StringComparison.Ordinal));
         Assert.Contains("size and weight of him through the cloth", storylet.Payload.Mechanics.Response, StringComparison.Ordinal);
         Assert.Contains("want to see it and touch it bare", storylet.Payload.Mechanics.Response, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-524: the initiator is the active hand. The other-initiated touch is his hands on her; the wife's palm /
+    /// endowment reaction belongs only to her initiated touch. The old symmetric contract is what made the prose put
+    /// her hand on him first in an other-initiated beat, fail the register, and leave the scene to the next act.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(OtherInitiatedClothedTouches))]
+    public void TheOtherInitiatedClothedTouch_IsHisHandOnHer_NotHerPalmOnHim(string id)
+    {
+        var storylet = LoadStorylet(id);
+
+        Assert.Contains("His hands on her", storylet.Payload.Contract.MustInclude[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            storylet.Payload.Contract.MustInclude,
+            clause => clause.Contains("When her palm is on the front of his trousers", StringComparison.Ordinal));
+        Assert.DoesNotContain("size and weight of him through the cloth", storylet.Payload.Mechanics.Response, StringComparison.Ordinal);
+        Assert.DoesNotContain("want to see it and touch it bare", storylet.Payload.Mechanics.Response, StringComparison.Ordinal);
+        Assert.Contains("her hand on him in this beat", storylet.Payload.Contract.MustNot, StringComparer.Ordinal);
     }
 
     [Theory]

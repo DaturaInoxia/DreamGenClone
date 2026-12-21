@@ -39,35 +39,6 @@ public sealed class AgentDirectorTests
     }
 
     [Fact]
-    public void TheDirector_DoesNotProposeAnActTheManagerWouldVeto()
-    {
-        // D-177 (2026-12-04, operator: "why would manager pick something it would veto why not just not pick it in the
-        // first place"): the manager is a CANDIDATE FILTER, not a veto after the pick. act.grind.bare (band 2-4) needs
-        // undress, and the place allows none, so it never reaches the policy or the scheduler: no proposal, no veto.
-        var turn = AgentDirector.Decide(new AgentTurnInput(
-            [Entry("act.grind.bare")],
-            [Candidate("act.grind.bare", ("other", Other), ("wife", Wife))],
-            [
-                Agent(Wife, "wife", ("affect.arousal", 70m)),
-                Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m)),
-                Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
-            ],
-            PlaceUndressLimit: "none",
-            CoLocatedAgentIds: [Wife, Husband, Other],
-            Intent([EncounterManager.Privacy, EncounterManager.CastExclusive])));
-
-        Assert.Null(turn.Proposal);
-        Assert.Empty(turn.Proposals);
-        Assert.Null(turn.Verdict);
-
-        // D-178: the blocked candidate is RECORDED, with the condition it failed, so an empty proposal list is
-        // explainable ("the manager blocked every candidate" is not the same as "no eligible candidate").
-        var blocked = Assert.Single(turn.Blocked!);
-        Assert.Equal("act.grind.bare", blocked.StoryletId);
-        Assert.Equal(EncounterManager.Privacy, blocked.Condition);
-    }
-
-    [Fact]
     public void APlanRoute_ProposedByARoundActedAgent_PlaysOnTheCompleteRoundReset()
     {
         var turn = AgentDirector.Decide(
@@ -294,12 +265,12 @@ public sealed class AgentDirectorTests
     }
 
     /// <summary>
-    /// D-294 (operator ruling 2026-12-09): the seeking act outranks the pursuit while it is eligible. The pursuit is
-    /// still proposed (the fallback), but the wife's gaze plays even though his pursuit has the higher utility - the
-    /// step-7 miss in session 6dfc7865 (her act.gaze 0.5165 lost to om.flirt 0.6458 after the manager routed her).
+    /// D-508: D-294's category precedence is removed. With one scheduler, the higher-utility pursuit beats the wife's
+    /// lower-utility act; the act is not hand-picked simply because it is a ladder act. The opening gate, not the
+    /// scheduler, is what withholds contact while a display answer leaves an overture owed.
     /// </summary>
     [Fact]
-    public void AServingAct_OutranksTheOtherMansPursuit_WhenBothAreEligible()
+    public void AAffordanceAct_DoesNotOutrankTheOtherMansHigherUtilityPursuit()
     {
         var turn = AgentDirector.Decide(new AgentTurnInput(
             [Entry("act.kiss"), Entry("om.pursue")],
@@ -317,10 +288,8 @@ public sealed class AgentDirectorTests
             Intent([EncounterManager.Privacy]),
             Phase: EncounterPhase.None));
 
-        Assert.Equal("act.kiss", turn.Proposal?.Candidate.Entry.Id);
-
-        // The pursuit is still a legal proposal and the fallback; only outranked.
-        Assert.Contains(turn.Proposals, proposal => proposal.Candidate.Entry.Id == "om.pursue");
+        Assert.Equal("om.pursue", turn.Proposal?.Candidate.Entry.Id);
+        Assert.Contains(turn.Proposals, proposal => proposal.Candidate.Entry.Id == "act.kiss");
     }
 
     /// <summary>
@@ -413,37 +382,91 @@ public sealed class AgentDirectorTests
     }
 
     /// <summary>
-    /// D-458: the director passes each agent's seeded tiebreak draw to the policy, so an equal-utility tie is broken by
-    /// the draw rather than by the catalog order. The wife's kiss/neck are tied (same band, same dimensions); the
-    /// scheduler then plays whichever the policy proposed.
+    /// D-520 (session 0a0ccf43): while the taken display owes the other man's response, ordinary `om.pursue` is not an
+    /// answer. The only legal response is an eligible overture that writes `advance-started` (om.flirt here), so the
+    /// debt cannot sit unpaid behind gaze/pursuit beats.
     /// </summary>
     [Fact]
-    public void TheDirector_UsesEachAgentsSeededTiebreakDraw()
+    public void DisplayDebtOwed_TheOtherManProposesTheOverture_NotOrdinaryPursuit()
     {
-        AgentTurn Decide(decimal draw) => AgentDirector.Decide(
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [Entry("om.pursue"), Entry("om.flirt")],
+            [
+                Candidate("om.pursue", ("other", Other), ("wife", Wife)),
+                Candidate("om.flirt", ("other", Other), ("wife", Wife)),
+            ],
+            [
+                Agent(Wife, "wife", ("affect.arousal", 80m), ("need.climax", 80m)),
+                Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m), ("need.attention", 80m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, Other],
+            Intent([EncounterManager.Privacy]),
+            Phase: EncounterPhase.None,
+            DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel")),
+            agentsActedThisRound: new HashSet<string>(StringComparer.Ordinal));
+
+        Assert.NotNull(turn.Proposal);
+        Assert.Equal("om.flirt", turn.Proposal!.Candidate.Entry.Id);
+        Assert.Equal(Other, turn.Proposal.AgentId);
+    }
+
+    /// <summary>
+    /// D-520: if no response overture is eligible, ordinary pursuit is not a hidden fallback. The other man makes no
+    /// proposal and the existing no-proposal path must choose another legal beat rather than leave a fake answer.
+    /// </summary>
+    [Fact]
+    public void DisplayDebtOwed_WhenNoOvertureIsEligible_TheOtherManDoesNotSubstituteOrdinaryPursuit()
+    {
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [Entry("om.pursue")],
+            [Candidate("om.pursue", ("other", Other), ("wife", Wife))],
+            [
+                Agent(Wife, "wife", ("affect.arousal", 80m), ("need.climax", 80m)),
+                Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m), ("need.attention", 80m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, Other],
+            Intent([EncounterManager.Privacy]),
+            Phase: EncounterPhase.None,
+            DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel")),
+            agentsActedThisRound: new HashSet<string>(StringComparer.Ordinal));
+
+        Assert.Null(turn.Proposal);
+        Assert.DoesNotContain(turn.Proposals, proposal => proposal.AgentId == Other);
+    }
+
+    /// <summary>
+    /// D-520: the round cannot remove the other man's answer. With the wife round-excluded and the other man still
+    /// owing the response, the overture remains the proposal when she has already acted.
+    /// </summary>
+    [Fact]
+    public void DisplayDebtOwed_WhenTheWifeHasActed_TheOtherManStillProposesTheOverture()
+    {
+        var turn = AgentDirector.Decide(
             new AgentTurnInput(
-                [Entry("act.kiss"), Entry("act.neck")],
+                [Entry("om.pursue"), Entry("om.flirt")],
                 [
-                    Candidate("act.kiss", ("wife", Wife), ("other", Other)),
-                    Candidate("act.neck", ("wife", Wife), ("other", Other)),
+                    Candidate("om.pursue", ("other", Other), ("wife", Wife)),
+                    Candidate("om.flirt", ("other", Other), ("wife", Wife)),
                 ],
                 [
-                    Agent(Wife, "wife", ("affect.arousal", 70m), ("need.climax", 60m)),
-                    Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m)),
+                    Agent(Wife, "wife", ("affect.arousal", 80m), ("need.climax", 80m)),
+                    Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m), ("need.attention", 80m)),
                     Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
                 ],
                 PlaceUndressLimit: "full",
                 CoLocatedAgentIds: [Wife, Other],
-                Intent: Intent([EncounterManager.Privacy])),
-            agentTiebreaks: new Dictionary<string, decimal>(StringComparer.Ordinal)
-            {
-                [Wife] = draw,
-                [Other] = draw,
-                [Husband] = draw,
-            });
+                Intent([EncounterManager.Privacy]),
+                Phase: EncounterPhase.None,
+                DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel")),
+            agentsActedThisRound: new HashSet<string>([Wife], StringComparer.Ordinal));
 
-        Assert.Equal("act.kiss", Decide(0.00m).Proposal?.Candidate.Entry.Id);
-        Assert.Equal("act.neck", Decide(0.99m).Proposal?.Candidate.Entry.Id);
+        Assert.NotNull(turn.Proposal);
+        Assert.Equal("om.flirt", turn.Proposal!.Candidate.Entry.Id);
+        Assert.Equal(Other, turn.Proposal.AgentId);
     }
 
     private static EncounterIntent Intent(IReadOnlyList<string> conditions) =>

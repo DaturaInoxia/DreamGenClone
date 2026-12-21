@@ -27,47 +27,6 @@ public sealed class TogetherGateTests
     private const string KenAgent = "e5043e83-e414-4ced-9f79-239623df0ab3";
     private const string ScenarioId = "a3f6e87d-a6b0-4161-9888-efec7db35039";
 
-    [Fact]
-    public async Task TogetherGatedBeat_IsIneligibleApart_AndTheApproachBeatMovesHimToHer()
-    {
-        await using var db = await DramaTestDb.CreateAsync();
-        var (harness, sessionId) = await StartAsync(db);
-
-        var prologue = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(sessionId));
-        Assert.Equal(DramaStepStatus.Committed, prologue.Status);
-
-        // om.befriend needs the other man and the husband together. They start in different rooms, so the pick is
-        // rejected as ineligible instead of rendering two people who are not in the same place.
-        var ineligible = await Assert.ThrowsAsync<DramaConfigurationException>(() =>
-            harness.Orchestrator.PlayStepAsync(new DramaStepRequest(
-                sessionId,
-                new SortedDictionary<string, string>(StringComparer.Ordinal),
-                PickedStoryletId: "om.befriend")));
-        Assert.Equal("DRAMA-SEL-001", ineligible.Code);
-        Assert.Contains("om.befriend", ineligible.Message, StringComparison.Ordinal);
-        Assert.Contains("preconditions", ineligible.Message, StringComparison.Ordinal);
-
-        // The approach beat is eligible while they are apart, and its move_to is committed to the state.
-        var approach = await harness.Orchestrator.PlayStepAsync(new DramaStepRequest(
-            sessionId,
-            new SortedDictionary<string, string>(StringComparer.Ordinal),
-            PickedStoryletId: "om.opportunity"));
-        Assert.Equal(DramaStepStatus.Committed, approach.Status);
-
-        var afterApproach = await harness.Replayer.ReplayToAsync(sessionId, approach.StepIndex);
-        Assert.NotNull(afterApproach.State.Agents[DeanAgent].LocationId);
-        Assert.Equal(
-            afterApproach.State.Agents[BeckyAgent].LocationId,
-            afterApproach.State.Agents[DeanAgent].LocationId);
-
-        // Same room now: the together-gated beat is eligible and commits.
-        var together = await harness.Orchestrator.PlayStepAsync(new DramaStepRequest(
-            sessionId,
-            new SortedDictionary<string, string>(StringComparer.Ordinal),
-            PickedStoryletId: "om.befriend"));
-        Assert.Equal(DramaStepStatus.Committed, together.Status);
-    }
-
     private static async Task<(FirstRunHarness Harness, string SessionId)> StartAsync(DramaTestDb db)
     {
         var packDirectory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama");

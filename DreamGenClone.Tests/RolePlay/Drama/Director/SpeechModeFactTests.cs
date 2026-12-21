@@ -18,8 +18,9 @@ public sealed class SpeechModeFactTests
         string agent = "becky",
         int vocal = 2,
         int explicitBand = 1,
-        SpeechHusbandReference husband = SpeechHusbandReference.Mention)
-        => new(scene, agent, vocal, explicitBand, husband, 0.25m, 0.75m);
+        SpeechAdoration adoration = SpeechAdoration.Praise,
+        SpeechHusbandReference husbandReference = SpeechHusbandReference.None)
+        => new(scene, agent, vocal, explicitBand, adoration, husbandReference, 0.25m, 0.75m);
 
     [Fact]
     public void ToFact_RoundTripsThroughFromFact()
@@ -37,15 +38,16 @@ public sealed class SpeechModeFactTests
         Assert.Equal("becky", read.AgentId);
         Assert.Equal(2, read.VocalBaseline);
         Assert.Equal(1, read.ExplicitBaseline);
-        Assert.Equal(SpeechHusbandReference.Mention, read.Husband);
+        Assert.Equal(SpeechAdoration.Praise, read.Adoration);
+        Assert.Equal(SpeechHusbandReference.None, read.HusbandReference);
         Assert.Equal(0.25m, read.VocalDraw);
         Assert.Equal(0.75m, read.ExplicitDraw);
     }
 
     [Fact]
-    public void FromFact_RejectsAnUnknownHusbandAllowance_ByName()
+    public void FromFact_RejectsAnUnknownAdorationBand_ByName()
     {
-        var fact = SpeechMode.ToFact("f-speech-2", Mode(husband: SpeechHusbandReference.None), "Engine", 320, 7);
+        var fact = SpeechMode.ToFact("f-speech-2", Mode(adoration: SpeechAdoration.None), "Engine", 320, 7);
         var corrupted = fact with
         {
             Args = new SortedDictionary<string, object>(StringComparer.Ordinal)
@@ -54,7 +56,8 @@ public sealed class SpeechModeFactTests
                 ["agent"] = "becky",
                 ["vocal"] = 2m,
                 ["explicit"] = 1m,
-                ["husband"] = "obsess",
+                ["adoration"] = "obsess",
+                ["husbandReference"] = "None",
                 ["vocalDraw"] = 0.25m,
                 ["explicitDraw"] = 0.75m,
             },
@@ -63,7 +66,7 @@ public sealed class SpeechModeFactTests
         var error = Assert.Throws<DramaConfigurationException>(() => SpeechMode.FromFact(corrupted));
 
         Assert.Contains("DRAMA-CFG-003", error.Message, StringComparison.Ordinal);
-        Assert.Contains("'husband'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'adoration'", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -79,7 +82,8 @@ public sealed class SpeechModeFactTests
                 ["agent"] = "becky",
                 ["vocal"] = 2m,
                 ["explicit"] = 1m,
-                ["husband"] = "Mention",
+                ["adoration"] = "Praise",
+                ["husbandReference"] = "None",
             },
             fact.Provenance,
             fact.Channel,
@@ -112,5 +116,54 @@ public sealed class SpeechModeFactTests
 
         Assert.Null(SpeechMode.LatestFor(facts, 3, "sam"));
         Assert.Null(SpeechMode.LatestFor(facts, 9, "becky"));
+    }
+
+    [Fact]
+    public void ToFact_RoundTripsTheHusbandReferenceAllowance()
+    {
+        var fact = SpeechMode.ToFact(
+            "f-speech-husband",
+            Mode(agent: "dean", adoration: SpeechAdoration.Adore, husbandReference: SpeechHusbandReference.Compare),
+            "Engine",
+            320,
+            7);
+
+        var read = SpeechMode.FromFact(fact);
+
+        Assert.NotNull(read);
+        Assert.Equal(SpeechHusbandReference.Compare, read.HusbandReference);
+        Assert.Equal("Compare", fact.Args[SpeechMode.Args.HusbandReference]);
+    }
+
+    [Fact]
+    public void FromFact_RejectsAMissingHusbandReferenceArgument_ByName()
+    {
+        var fact = SpeechMode.ToFact("f-speech-5", Mode(), "Engine", 320, 7);
+        var missing = new Fact(
+            fact.FactId,
+            fact.FactTypeId,
+            new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["scene"] = 3m,
+                ["agent"] = "becky",
+                ["vocal"] = 2m,
+                ["explicit"] = 1m,
+                ["adoration"] = "Praise",
+                ["vocalDraw"] = 0.25m,
+                ["explicitDraw"] = 0.75m,
+            },
+            fact.Provenance,
+            fact.Channel,
+            fact.Truth,
+            fact.ClockMinute,
+            fact.StepIndex,
+            fact.IsMilestone,
+            fact.PlannedCheckId,
+            fact.EvidenceSpan);
+
+        var error = Assert.Throws<DramaConfigurationException>(() => SpeechMode.FromFact(missing));
+
+        Assert.Contains("DRAMA-CFG-003", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'husbandReference'", error.Message, StringComparison.Ordinal);
     }
 }

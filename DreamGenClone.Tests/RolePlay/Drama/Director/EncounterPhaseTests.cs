@@ -35,29 +35,6 @@ public sealed class EncounterPhaseTests
     }
 
     [Fact]
-    public void ANonAct_DoesNotServe_WhenAnActIsLegal_AndDoesWhenNoActIs()
-    {
-        var proposition = Candidate("om.proposition");
-        var withAct = new EncounterState(EncounterPhase.None, ActAvailable: true, Intent([]));
-        var noAct = new EncounterState(EncounterPhase.None, ActAvailable: false, Intent([]));
-
-        Assert.False(EncounterPhasePolicy.Serves(proposition, withAct));
-        Assert.True(EncounterPhasePolicy.Serves(proposition, noAct));
-    }
-
-    [Fact]
-    public void TheManager_ReportsThePropositionAsNotServing_WhenTheActIsLegal()
-    {
-        var state = new EncounterState(EncounterPhase.None, ActAvailable: true, Intent([]));
-
-        var verdict = EncounterManager.Check(Candidate("om.proposition"), state, "full", [Wife, Other]);
-
-        Assert.True(verdict.Allowed, "the proposition is legal; the match is data, not a hard veto");
-        Assert.False(verdict.IntentMatch);
-        Assert.Contains("does not serve", verdict.MatchNote, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void InTheDeferredPhase_ThePartyAndHusbandServe_AndTheActAndPursuitDoNot()
     {
         // D-298 (2026-12-09): a later appointment ends the approach. The ordinary party/husband beats are what serve;

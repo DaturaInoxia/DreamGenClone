@@ -22,7 +22,9 @@ same pass.
 |---|---|
 | `HOLISTIC-STATE-2026-11-29.md` | **entry point** — state, in-flight work, organised backlog, document map, per-session validation checklist, plan |
 | `ENCOUNTER-ENGINE-REFERENCE.md` | **the safe-change reference for the encounter engine** — start/identity, scene kinds, effective act budget, ladder, finish, resolve, return, watcher return, channels, commit order, extension seams, recovery map |
-| `ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md` | **proposed D-379** — the encounter frame and authored budget policy: situation/intent/privacy/opportunity/state/continuity/start-rung; corrects D-227's Brief 2 → 8 override |
+| `ENCOUNTER-REFACTOR-MULTI-OTHER-MAN-PLAN.md` | **proposed D-527** — the persisted phased refactor plan: five-axis encounter policy, participant sets, 1–N other men (including simultaneous/shared encounters), StateCommitter decomposition; awaiting the operator decision queue before implementation |
+| `ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md` | **draft 2026-12-21** — the Setting/Exposure/Company/Time/Origin proposal feeding D-527; no runtime implementation; supersedes the pair-only assumptions when read with the D-527 plan |
+| `ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md` | **proposed D-379** — the encounter frame and authored budget policy: situation/intent/privacy/opportunity/state/continuity/start-rung; corrects D-227's Brief 2 → 8 override; its pair-only frame assumption is superseded by D-527 when approved |
 | `NIGHT-INVARIANTS.md` | the six ordered invariants of the wanted night, with the production owner, targeted tests, and proof state |
 | `DRAMA-BACKLOG.md` | the item ledger (D-001 … D-139): every item has a section, evidence and a status |
 | `NEEDS-A-NIGHT-MATRIX.md` | the 16 items that can only be proven by a night (setup / observe / pass) |

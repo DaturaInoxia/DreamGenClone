@@ -196,7 +196,7 @@ public sealed class SelfLocationBeliefTests
             [],
             new IntentionsSnapshot([]),
             sceneLocationId,
-            new HistoryWindow(10, 6),
+            new HistoryWindow(10, 6, new MemoryWindow(1, 4, 2, 400)),
             new SortedDictionary<string, string>(StringComparer.Ordinal),
             [],
             DramaFixtures.Setup(),

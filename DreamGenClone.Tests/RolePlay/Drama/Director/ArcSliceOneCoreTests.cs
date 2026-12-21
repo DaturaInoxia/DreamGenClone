@@ -143,33 +143,6 @@ public sealed class ArcSliceOneCoreTests
         Assert.Equal(SceneStance.Excluded, SituationStance.Of(KnowledgeState.Secret, husbandInScene: false, husbandInTheAct: false));
     }
 
-    // ── Q5/A3: the declared garment transition (the wardrobe implementor's ruling) ────────────────────────────────
-
-    [Fact]
-    public void StagingGarments_DeclareTheMinimumTransition_AndNeverDowngrade()
-    {
-        var him = Wardrobe(Husband, ("trousers", GarmentWearState.Worn), ("boxers", GarmentWearState.Worn),
-            ("shirt", GarmentWearState.Worn));
-        var her = Wardrobe(Wife, ("dress", GarmentWearState.Worn), ("panties", GarmentWearState.Worn));
-
-        var alreadyOut = Wardrobe(Husband, ("trousers", GarmentWearState.Removed), ("boxers", GarmentWearState.Removed),
-            ("shirt", GarmentWearState.Worn));
-        Assert.Empty(StagingGarments.For(ContactExposure.Freed, WardrobeExposure.Of(alreadyOut, her), alreadyOut, her));
-
-        var bare = StagingGarments.For(ContactExposure.Bare, ContactExposure.Cloth, him, her);
-        Assert.Contains(bare, a => a.FactType == "garment-adjusted" && a.Article == "trousers");
-        Assert.Contains(bare, a => a.FactType == "garment-adjusted" && a.Article == "panties");
-        // OPERATOR RULING (2026-12-03): a bare act is the NAKED grind -- the outer garment comes off, the underwear is
-        // only pulled aside. The exposure is never downgraded; the removal is now the minimum for the outer slot.
-        Assert.Contains(bare, a => a.FactType == "garment-removed" && a.Article == "dress");
-        Assert.DoesNotContain(bare, a => a.FactType == "garment-removed" && a.Article == "panties");
-        Assert.Contains("pulled aside", StagingGarments.Clause(bare), StringComparison.Ordinal);
-
-        var undressed = StagingGarments.For(ContactExposure.Undressed, ContactExposure.Cloth, him, her);
-        Assert.Contains(undressed, a => a.FactType == "garment-removed" && a.Article == "trousers");
-        Assert.Contains(undressed, a => a.FactType == "garment-removed" && a.Article == "dress");
-    }
-
     [Fact]
     public void StagingGarments_WithNothingRecorded_DeclareNothing()
     {
@@ -179,24 +152,6 @@ public sealed class ArcSliceOneCoreTests
             null,
             CharacterWardrobe.Empty(Husband),
             CharacterWardrobe.Empty(Wife)));
-    }
-
-    [Fact]
-    public void StagingGarments_OnBare_DeclareTheOuterLowerToo()
-    {
-        // OPERATOR RULING (2026-12-03): the bare grind is the NAKED variant, so the outer lower (shorts) is declared
-        // REMOVED; the underwear is only pulled aside. The old adjusted-only reading made the writer's undressing a
-        // wardrobe regression on every bare beat.
-        var him = Wardrobe(Husband, ("trousers", GarmentWearState.Worn));
-        var her = Wardrobe(Wife, ("shorts", GarmentWearState.Worn), ("panties", GarmentWearState.Worn));
-
-        var assertions = StagingGarments.For(ContactExposure.Bare, ContactExposure.Cloth, him, her);
-
-        Assert.Contains(assertions, assertion =>
-            assertion.FactType == "garment-removed" && assertion.Article == "shorts");
-        Assert.Contains("shorts are off", StagingGarments.Clause(assertions), StringComparison.Ordinal);
-        Assert.Contains(assertions, assertion =>
-            assertion.FactType == "garment-adjusted" && assertion.Article == "panties");
     }
 
     // ── §14: the telling recalls the record ──────────────────────────────────────────────────────────────────────

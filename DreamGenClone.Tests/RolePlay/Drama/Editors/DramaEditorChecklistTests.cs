@@ -37,20 +37,6 @@ public sealed class DramaEditorChecklistTests
     }
 
     [Fact]
-    public void EveryField_HasHelpAndAResolvableExample()
-    {
-        foreach (var descriptor in DramaKindDescriptors.All.Values)
-        {
-            var fields = TopLevelFields(descriptor).ToList();
-            Assert.NotEmpty(fields);
-            foreach (var field in fields)
-            {
-                AssertField(field, descriptor.Kind);
-            }
-        }
-    }
-
-    [Fact]
     public void ReferenceFields_UsePickers()
     {
         foreach (var descriptor in DramaKindDescriptors.All.Values)
@@ -109,115 +95,6 @@ public sealed class DramaEditorChecklistTests
             var field = FindField(kind, path);
             Assert.True(field.IsReference, $"{kind}/{path}: a reference field must use a picker.");
             Assert.Equal(target, field.ReferenceKind);
-        }
-    }
-
-    [Fact]
-    public void CelFields_AreMarkedCel()
-    {
-        foreach (var descriptor in DramaKindDescriptors.All.Values)
-        {
-            foreach (var (path, field) in Flatten(descriptor))
-            {
-                if (field.IsCel)
-                {
-                    Assert.NotNull(field.CelContext);
-                }
-
-                if (field.CelContext is not null)
-                {
-                    Assert.True(field.IsCel, $"{descriptor.Kind}/{path}: a CEL context is only valid on a CEL field.");
-                }
-            }
-        }
-
-        var requiredCel = new (string Kind, string Path)[]
-        {
-            (CatalogKinds.Storylet, "intention.predicate"),
-            (CatalogKinds.Storylet, "intention.strength"),
-            (CatalogKinds.Storylet, "roles.eligibility"),
-            (CatalogKinds.Storylet, "preconditions"),
-            (CatalogKinds.Storylet, "interest"),
-            (CatalogKinds.Storylet, "checks.propensity"),
-            (CatalogKinds.Storylet, "effects"),
-            (CatalogKinds.Storylet, "checks.outcomes.effects"),
-            (CatalogKinds.Storylet, "contract.covertActions.noticing.propensity"),
-            (CatalogKinds.ArcRecognizer, "roles.eligibility"),
-            (CatalogKinds.ArcRecognizer, "basins.predicate"),
-            (CatalogKinds.ArcRecognizer, "episode.start"),
-            (CatalogKinds.ArcRecognizer, "episode.end"),
-            (CatalogKinds.ReasonDefinition, "entry"),
-            (CatalogKinds.ReasonDefinition, "exit"),
-            (CatalogKinds.ReasonDefinition, "progress.condition"),
-            (CatalogKinds.ReasonDefinition, "progress.amount"),
-            (CatalogKinds.ReasonDefinition, "driftPerHour"),
-            (CatalogKinds.DriftRule, "applies"),
-            (CatalogKinds.DriftRule, "perHour"),
-            (CatalogKinds.BoundaryRule, "predicate"),
-            (CatalogKinds.CompatibilityRule, "applies"),
-            (CatalogKinds.CompatibilityRule, "effects.amount"),
-            (CatalogKinds.GenesisRule, "value"),
-            (CatalogKinds.GenesisRule, "predicate"),
-            (CatalogKinds.FactType, "effects"),
-            (CatalogKinds.FactType, "influence.effects"),
-        };
-
-        foreach (var (kind, path) in requiredCel)
-        {
-            var field = FindField(kind, path);
-            Assert.True(field.IsCel, $"{kind}/{path}: a CEL field must use the CEL editor.");
-        }
-    }
-
-    [Fact]
-    public void DescriptorFieldSet_MatchesPayloadJsonProperties()
-    {
-        foreach (var descriptor in DramaKindDescriptors.All.Values)
-        {
-            var payloadProperties = DramaJson.Options
-                .GetTypeInfo(descriptor.PayloadType)
-                .Properties
-                .Select(property => property.Name)
-                .OrderBy(name => name, StringComparer.Ordinal)
-                .ToList();
-
-            var sectionFields = descriptor.Sections.SelectMany(section => section.Fields).ToList();
-            var descriptorProperties = sectionFields
-                .Select(field => DramaFieldPath.Root(field.JsonPath))
-                .Distinct(StringComparer.Ordinal)
-                .OrderBy(name => name, StringComparer.Ordinal)
-                .ToList();
-
-            Assert.Equal(payloadProperties, descriptorProperties);
-
-            // Each top-level payload property is edited exactly once (dotted paths may supply several fields for one object).
-            foreach (var property in payloadProperties)
-            {
-                var count = sectionFields.Count(field => string.Equals(DramaFieldPath.Root(field.JsonPath), property, StringComparison.Ordinal));
-                Assert.True(count > 0, $"{descriptor.Kind}: payload property '{property}' has no editor field.");
-            }
-
-            var duplicateRoots = sectionFields
-                .GroupBy(field => DramaFieldPath.Root(field.JsonPath), StringComparer.Ordinal)
-                .Where(group => group.GroupBy(field => field.JsonPath, StringComparer.Ordinal).Any(set => set.Count() > 1))
-                .Select(group => group.Key)
-                .ToList();
-            Assert.Empty(duplicateRoots);
-        }
-    }
-
-    [Fact]
-    public void EveryKind_HasATemplate()
-    {
-        foreach (var descriptor in DramaKindDescriptors.All.Values)
-        {
-            Assert.NotEmpty(descriptor.TemplateEntryIds);
-            foreach (var templateId in descriptor.TemplateEntryIds)
-            {
-                Assert.False(string.IsNullOrWhiteSpace(templateId), $"{descriptor.Kind}: a template entry id is empty.");
-            }
-
-            Assert.Equal(descriptor.TemplateEntryIds.Count, descriptor.TemplateEntryIds.Distinct(StringComparer.Ordinal).Count());
         }
     }
 

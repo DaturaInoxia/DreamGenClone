@@ -696,6 +696,28 @@ public static class SceneBoundary
     /// falls-flat watch refusal (`{a: husband, b: wife}`) — does not close the pair's scene (harness iteration 10,
     /// session eb550c83 beat 8). See <see cref="CloseReason"/>.
     /// </summary>
+    /// <summary>
+    /// D-513: True when this step itself committed an engine <c>intimacy-step</c> (the act fact) for the pair. A plan
+    /// that both lands the act and writes a refusal is internally contradictory; the landed act is the state truth, so
+    /// the refusal cannot close the scene. A genuine refusal step contains no such act fact, and a prose-extracted rung
+    /// is never allowed to stand in for the planned act.
+    /// </summary>
+    private static bool PairLandedActThisStep(IReadOnlyList<Fact> facts, PairScene pair)
+    {
+        foreach (var fact in facts)
+        {
+            if (string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal)
+                && string.Equals(fact.Provenance, "Engine", StringComparison.Ordinal)
+                && Names(fact, pair.A)
+                && Names(fact, pair.B))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool PairNames(IReadOnlyList<Fact> facts, string factTypeId, PairScene pair)
     {
         foreach (var fact in facts)
@@ -807,6 +829,16 @@ public static class SceneBoundary
         if (PairNames(request.StepFacts, BoundaryAssertedFactType, pair)
             || PairNames(request.StepFacts, AdvanceRefusedFactType, pair))
         {
+            // D-513 (session 4f9d522b step 12): a refusal written by the SAME plan that also lands this pair's act is
+            // not a genuine refusal — it is a contradictory plan record, and its act must not close the scene it
+            // opened. A real refusal has no same-step intimacy-step for the pair.
+            if (PairLandedActThisStep(request.StepFacts, pair))
+            {
+                return AnyNamesPair(request.StepFacts, DiscoveredFactType, pair)
+                    ? InterruptionReason
+                    : null;
+            }
+
             return DeclaredReason;
         }
 

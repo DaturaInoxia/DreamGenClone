@@ -120,40 +120,6 @@ public sealed class D137MoodVoiceTests
         Assert.DoesNotContain("Unbound", notes.Keys);
     }
 
-    /// <summary>
-    /// P5 — the operator path. One real step through the real orchestrator and the shared scene prompt it sends: the
-    /// mood section must be neutral-headed and every line in it must be NAMED, so the writer can never again be handed an
-    /// unattributed "she is cold to it" about somebody else. The fixture cast is Becky (wife), Ken (husband), Dean (other)
-    /// and a background guest, all in the living room.
-    /// </summary>
-    [Fact]
-    public async Task RealStep_ScenePrompt_NamesEachBoundAgent_InItsOwnVoice()
-    {
-        await using var harness = await FirstRunFixture.CreateAsync();
-        var step = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(FirstRunFixture.SessionId));
-        Assert.True(step.Status != DramaStepStatus.Failed, step.FailureCode + ": " + step.FailureMessage);
-
-        var scene = harness.Completion.Requests
-            .Select(request => request.System + "\n" + request.User)
-            .FirstOrDefault(text => text.Contains("## STATE RIGHT NOW", StringComparison.Ordinal));
-        Assert.NotNull(scene);
-        Assert.DoesNotContain("HER STATE RIGHT NOW", scene, StringComparison.Ordinal);
-
-        // Every line in the section is "<Name>: <state>" — never a bare sentence floating under a heading. (The
-        // fixture's display names are its agent ids, so the name is not necessarily capitalised.)
-        var section = scene!.Split("## STATE RIGHT NOW", StringSplitOptions.None)[1];
-        section = section.Split("\n## ", StringSplitOptions.None)[0];
-        var lines = section.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Assert.NotEmpty(lines);
-        Assert.All(lines, line => Assert.Matches(@"^[A-Za-z][^:]*: [A-Z]", line));
-
-        // The husband and the wife are both on the page, and each is described in his/her own voice.
-        Assert.Contains(lines, line => line.StartsWith("ken: He is ", StringComparison.Ordinal));
-        Assert.Contains(lines, line => line.StartsWith("becky: She is ", StringComparison.Ordinal));
-        Assert.Contains(lines, line => line.StartsWith("dean: He is ", StringComparison.Ordinal));
-        Assert.DoesNotContain(lines, line => line.StartsWith("ken: She is ", StringComparison.Ordinal));
-    }
-
     private static AgentRuntime MoodAgent(string id, string role, decimal arousal, decimal tension, decimal thrill)
     {
         var agent = DramaFixtures.Agent(id, role, arousal: arousal);

@@ -204,6 +204,7 @@ public sealed partial class DramaStepOrchestrator
             sessionId,
             stepId,
             catalog,
+            driftState,
             views,
             plan.Positions,
             request,
@@ -211,6 +212,8 @@ public sealed partial class DramaStepOrchestrator
             opening,
             // A retry re-renders the SAME plan, so the moment's clock is the planned clock, exactly as attempt 1 used.
             plan.ClockEnd,
+            before,
+            stepIndex,
             previousWatcherCovers);
 
         var renders = new List<RenderRecord>();

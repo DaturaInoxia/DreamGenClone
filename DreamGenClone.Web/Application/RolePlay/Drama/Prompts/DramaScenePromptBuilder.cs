@@ -105,7 +105,13 @@ public sealed record ScenePromptRequest(
     /// section is then absent rather than invented, and a beat whose stop clause forbids speech gets no section either
     /// (the silent rules own that beat). Appended LAST so every positional caller keeps its meaning.
     /// </summary>
-    IReadOnlyDictionary<string, SpeechBeat>? SpeechBands = null);
+    IReadOnlyDictionary<string, SpeechBeat>? SpeechBands = null,
+    /// <summary>
+    /// D-494 (operator, 2026-12-19): the shared scene writer's view of what the wife knows of the two men's bodies -
+    /// the other man's line full only after the crossing, the husband's full always. Unlike the CHARACTERS block this is
+    /// her knowledge (for her spoken lines), not the narrator's reference. Null/empty renders no block.
+    /// </summary>
+    string? WifeCharacterKnowledge = null);
 
 /// <summary>
 /// The most recent committed prose, for continuity. <see cref="Scene"/> is what the previous scene established and
@@ -136,9 +142,7 @@ public static class DramaScenePromptBuilder
         // 2026-12-04 (operator: "the first thing ... is the System prompt and section that describes what the sections
         // are for at the top"): the legacy preamble — identity, the no-same-sex HARD CONSTRAINT, the build/release
         // guidance, and the section-priority legend that tells the writer what each labeled section is for.
-        "You are an expert creative writer specializing in immersive erotic fiction.\n"
-        + "THE ENGINE'S INTENT (every call): this is an erotic drama in the NTR / cheating-wife / cuckold genre, and the erotic encounter is the goal. The characters and their state decide what is possible; the warm-up ladder is the design (a loyal low-desire wife allows a grope/grind/handjob, that act raises her desire and lowers her resistance, and the next rung opens). The manager decides the beat and the chosen beat is played; a beat is only ever refused for a genuine boundary/limit/consent, and the place/privacy/cast/drive are conditions to route around, never refusals.\n\n"
-
+        "You are an expert creative writer specializing in immersive erotic fiction.\n\n"
         + "Write the scene in the third person, as the room experiences it. Never break the scene, never write any one "
         + "character's interior, and stay in the moment.\n\n"
         + "HARD CONSTRAINT — No same-sex content. All sexual and romantic content is strictly heterosexual. Male characters "
@@ -217,8 +221,9 @@ public static class DramaScenePromptBuilder
     /// </summary>
     public const string SceneContinuationRule =
         "CONTINUE FROM THE LAST SENTENCE. The scene opens mid-moment, the first sentence continuing the last one of the "
-        + "previous page. Do not re-establish the room, the people, the position or the clothes; do not open with \"In the "
-        + "<room>...\"; the previous page ends where this one begins.";
+        + "previous page with the next action after it - never a repeat, quote or paraphrase of the previous page's "
+        + "closing sentence or paragraph. Do not re-establish the room, the people, the position or the clothes; do not "
+        + "open with \"In the <room>...\"; the previous page ends where this one begins.";
 
     /// <summary>
     /// D-419: the D-415 continuation rule, but for the pair scene whose previous page ended with a concealed watcher's
@@ -228,8 +233,9 @@ public static class DramaScenePromptBuilder
     public const string ScenePairContinuationRule =
         "CONTINUE FROM THE PREVIOUS PAGE'S FINAL MOMENT. This page is the present cast's scene at that same moment; the "
         + "previous page's closing observation is the time, not a character to bring into this page. Continue their action "
-        + "without restarting the moment. Do not re-establish the room, the people, the position or the clothes; do not "
-        + "open with \"In the <room>...\"; the previous page ends where this one begins.";
+        + "with the next action after it, never a repeat, quote or paraphrase of the previous page's closing, and do not "
+        + "restart the moment. Do not re-establish the room, the people, the position or the clothes; do not open with "
+        + "\"In the <room>...\"; the previous page ends where this one begins.";
 
     /// <summary>
     /// D-416 (operator 2026-12-17): a 2-budget encounter act is a short, urgent encounter, written as prose qualities. The
@@ -259,7 +265,8 @@ public static class DramaScenePromptBuilder
 
     /// <summary>The positive instruction at the top of the handoff block; the paragraph follows it.</summary>
     public const string SceneHandoffLead =
-        "Begin this page on the last sentence of this paragraph:";
+        "This is where the previous page ended. Do not repeat, quote or paraphrase it - open this page on the next action "
+        + "or sentence after it:";
 
     /// <summary>
     /// D-419: the handoff lead for the pair scene whose previous page ended with a concealed watcher's observation.
@@ -267,7 +274,8 @@ public static class DramaScenePromptBuilder
     /// </summary>
     public const string SceneWatcherHandoffLead =
         "The previous page ends at this moment. This scene opens in that same moment for the people present; continue "
-        + "their action:";
+        + "their action with the next action after it, never a repeat, quote or paraphrase of the previous page's "
+        + "closing:";
 
     /// <summary>
     /// D-419: the pair's own last shared action at that same moment, used when the previous page carried a concealed
@@ -283,9 +291,19 @@ public static class DramaScenePromptBuilder
     /// </summary>
     public const string StateInWordsHeading = "STATE IN WORDS";
 
-    /// <summary>The lead line that says what the band block is for: a register to match, never an action to stage.</summary>
+    /// <summary>
+    /// D-496 (operator, 2026-12-19): the lead line now states how to use the state in the prose. The old lead ("The
+    /// register each character is in right now. Write to it; never turn a state into an action or a beat.") told the
+    /// writer what the block was but not how it changes the prose; the operator called the raw key list "a bunch of
+    /// words without explanation or context". Each line now carries a human label, the band word and its use guide, and
+    /// this lead tells the writer to use the state as a lens and not as a new action.
+    /// </summary>
     public const string DimensionBandPurpose =
-        "The register each character is in right now. Write to it; never turn a state into an action or a beat.";
+        "Each line is the trait in human words, the strength it is at right now, and how it should affect the prose you "
+        + "are about to write. Use the state as a lens for this beat, not a checklist: let it shape what each character "
+        + "notices, wants, allows themselves and how they say it. Show it in behavior and voice; never print the trait "
+        + "label, the band word or a number in the prose. A state can change how the beat's action feels; it cannot add a "
+        + "new action or beat of its own.";
 
     /// <summary>
     /// The marker a bounded memory body starts with when it had to keep only the tail of the previous scene. The end is
@@ -374,10 +392,8 @@ public static class DramaScenePromptBuilder
             system.Append("The place: ").Append(premise.World).AppendLine();
             system.Append("The span: ").Append(premise.TimeFrame);
 
-            // The scenario's authored goals and conflicts are ORIENTATION: what the story is reaching for and what
-            // pressure it is under. They are phrased as disposition, never as an outcome to deliver, and never enter the
-            // CONTRACT (a verifier would treat them as commitments).
-            ScenarioOrientation.Append(system, premise);
+            // D-499: the premise's authored Goals/Conflicts are scenario-designer notes and never reach the writer; the
+            // moment's direction is the CONTRACT, the scene frame and the state.
         }
 
         // The prologue is the one scene that opens the story. The scene is the shared prose now, so the establishing
@@ -546,6 +562,12 @@ public static class DramaScenePromptBuilder
         sections.Add(new PromptSection(DramaPromptSection.Location, "PLACE", place.ToString().TrimEnd(), request.Settings.SectionBudgets.Location));
 
         var cast = new StringBuilder();
+        if (request.Prologue is null)
+        {
+            cast.AppendLine("The people in this scene. Use their voice and casting to write the person; do not repeat these lines in the prose.");
+            cast.AppendLine();
+        }
+
         foreach (var person in request.Present)
         {
             cast.Append("- ").Append(person.DisplayName).Append(" (").Append(person.Role).Append(')');
@@ -556,30 +578,38 @@ public static class DramaScenePromptBuilder
                 && request.Voices.TryGetValue(person.AgentId, out var voice)
                 && voice.Length > 0)
             {
-                cast.Append(": ").Append(voice);
+                cast.Append(" - Voice: ").Append(voice.Trim());
+            }
+
+            // F-003 POINT 1 (operator ruling 2026-11-29, ARCHITECTURE-V2 §25): the scene render - the ONE writer of
+            // Public - may know the genesis selection as AUTHORED VOICE, not numbers and not a mutable label: who this
+            // person was cast as. D-496: every selected layer is printed under its structural label (Personality,
+            // Sexual self, Circumstance), because the old code printed only notes[0] and silently dropped the sexual
+            // self / circumstance. The preset id is still never printed; the prologue keeps its own full block.
+            if (request.Prologue is null
+                && request.PresetNotes is { Count: > 0 }
+                && request.PresetNotes.TryGetValue(person.AgentId, out var notes)
+                && notes.Count > 0)
+            {
+                var layers = new List<string>(notes.Count);
+                foreach (var note in notes)
+                {
+                    if (GenesisPresetNotes.DescriptionOf(note) is not { Length: > 0 } description)
+                    {
+                        continue;
+                    }
+
+                    var layer = GenesisPresetNotes.LabelOf(note);
+                    layers.Add((layer is null ? string.Empty : layer + ": ") + description);
+                }
+
+                if (layers.Count > 0)
+                {
+                    cast.Append(" - Casting: ").Append(string.Join(" ", layers));
+                }
             }
 
             cast.AppendLine();
-        }
-
-        // F-003 POINT 1 (operator ruling 2026-11-29, ARCHITECTURE-V2 §25): the scene render - the ONE writer of Public -
-        // may know the genesis selection as AUTHORED VOICE, not numbers and not a mutable label: who this person was cast
-        // as. Per present agent, silent for an agent with no genesis selection, and omitted for the prologue, whose own
-        // block already states the full selection (one truth, no duplicate).
-        if (request.Prologue is null && request.PresetNotes is { Count: > 0 })
-        {
-            foreach (var person in request.Present)
-            {
-                if (!request.PresetNotes.TryGetValue(person.AgentId, out var notes)
-                    || notes.Count == 0
-                    || GenesisPresetNotes.DescriptionOf(notes[0]) is not { } personality
-                    || personality.Length == 0)
-                {
-                    continue;
-                }
-
-                cast.Append(person.DisplayName).Append(": ").AppendLine(personality);
-            }
         }
 
         if (request.Prologue is not null)
@@ -618,6 +648,25 @@ public static class DramaScenePromptBuilder
                     characters.ToString().TrimEnd(),
                     request.Settings.SectionBudgets.Self));
             }
+        }
+
+        // D-494 (operator, 2026-12-19): what the wife knows of the two men's bodies, for her spoken lines. The shared
+        // scene's CHARACTERS block is the narrator's reference (it can describe Dean before the crossing); this block is
+        // HER knowledge. The husband is known always; the other man is full only after the pair has crossed, appearance
+        // only before it. It sits beside CHARACTERS so the writer has it when composing her dialogue.
+        if (!string.IsNullOrWhiteSpace(request.WifeCharacterKnowledge))
+        {
+            var wifeName = request.Setup.Cast
+                .FirstOrDefault(member => string.Equals(member.Role, DramaRoles.Wife, StringComparison.Ordinal))
+                ?.DisplayName;
+            var heading = string.IsNullOrWhiteSpace(wifeName)
+                ? "WHAT SHE KNOWS OF THE TWO MEN"
+                : $"WHAT {wifeName.ToUpperInvariant()} KNOWS OF THE TWO MEN";
+            sections.Add(new PromptSection(
+                DramaPromptSection.Self,
+                heading,
+                request.WifeCharacterKnowledge.Trim(),
+                request.Settings.SectionBudgets.Self));
         }
 
         // D-064 part 5: the bound principals' state, in words. Only present when the caller supplies it, so a fixture or a
@@ -746,6 +795,12 @@ public static class DramaScenePromptBuilder
         {
             var speech = new StringBuilder();
             var maxVocal = 0;
+            var setupCast = request.Setup.Cast;
+            var wife = setupCast.FirstOrDefault(member =>
+                string.Equals(member.Role, DramaRoles.Wife, StringComparison.Ordinal));
+            var husband = setupCast.FirstOrDefault(member =>
+                string.Equals(member.Role, DramaRoles.Husband, StringComparison.Ordinal));
+            var other = setupCast.FirstOrDefault(member => DramaRoles.IsOtherMan(member.Role));
             foreach (var person in request.Present)
             {
                 if (!speechBands.TryGetValue(person.AgentId, out var beat))
@@ -754,11 +809,29 @@ public static class DramaScenePromptBuilder
                 }
 
                 maxVocal = Math.Max(maxVocal, beat.Vocal);
-                speech.AppendLine(SpeechBands.Line(person.DisplayName, beat));
+                // D-494: name the speakers and the husband/other man in the instructions so the writer never has to
+                // guess whose husband "the husband" is. Null names fall back inside SpeechBands to role descriptions.
+                var partnerName = string.Equals(person.Role, DramaRoles.Wife, StringComparison.Ordinal)
+                    ? other?.DisplayName
+                    : wife?.DisplayName;
+                var otherName = DramaRoles.IsOtherMan(person.Role)
+                    ? person.DisplayName
+                    : other?.DisplayName;
+                var speaker = new SpeechBands.SpeechSpeaker(
+                    person.DisplayName,
+                    person.Role,
+                    husband?.DisplayName,
+                    partnerName,
+                    otherName);
+                speech.AppendLine(SpeechBands.Line(speaker, beat));
+                speech.AppendLine();
             }
 
             if (speech.Length > 0)
             {
+                // D-494: the three axes are independent; the composition rule is printed once above the shared
+                // answer/LINE-ONCE rules and the audibility line.
+                speech.AppendLine(SpeechBands.CompositionRule);
                 speech.AppendLine();
                 speech.AppendLine(LineOnceRule);
                 speech.AppendLine();
@@ -805,9 +878,11 @@ public static class DramaScenePromptBuilder
                 : "Format: every line of dialogue names its speaker in the sentence itself (\"Ken said\"); ")
             + (request.ContinueFromPreviousPage
                 ? pairHandoffApplies
-                    ? "the scene opens at the same moment the previous page ended - it does not re-establish the room, the "
+                    ? "the scene opens at the same moment the previous page ended with the next action after it, never a "
+                      + "repeat or paraphrase of the closing paragraph - it does not re-establish the room, the "
                       + "position or the clothes."
-                    : "the scene opens by continuing the previous page's last sentence - it does not re-establish the room, "
+                    : "the scene opens by continuing the previous page's last sentence with the next action after it, "
+                      + "never a repeat or paraphrase of the closing paragraph - it does not re-establish the room, "
                       + "the position or the clothes."
                 : "the scene opens by establishing, in one clause, who is present and where they are.");
 
@@ -848,7 +923,11 @@ public static class DramaScenePromptBuilder
             + "experiences it. Do not emit covert or private segments; those belong to the character renders.",
             request.Settings.SectionBudgets.Format));
 
-        return new ScenePrompt(sections, string.Join("\n\n", sections.Select(section =>
+        // D-506 (2026-12-19, session cfaf5d9f step 9:2): the SCENE system section is the system message, not a user
+        // section. Repeating it here sent the full scene template twice (system + user "## SCENE"). Keep one
+        // authoritative copy in SystemText; the user message carries only the labeled context/contract sections.
+        var userSections = sections.Where(section => section.Section != DramaPromptSection.System);
+        return new ScenePrompt(sections, string.Join("\n\n", userSections.Select(section =>
             "## " + section.Heading + "\n" + section.Body)));
     }
 
@@ -866,7 +945,9 @@ public static class DramaScenePromptBuilder
             scene = sceneText.Trim();
         }
 
-        var summary = memory.Summary?.Trim();
+        // D-506 (2026-12-19): when the previous scene text is present, the recap summary duplicates its events and adds
+        // no instruction; keep it only when it is the only previous-page material (a scene-less step).
+        var summary = scene.Length == 0 ? memory.Summary?.Trim() : null;
         var summaryBlock = string.IsNullOrWhiteSpace(summary) ? string.Empty : "In summary: " + summary;
         if (scene.Length == 0 && summaryBlock.Length == 0)
         {
@@ -1336,10 +1417,12 @@ public static class DramaScenePromptBuilder
                   + "\"Becky said\" - never a bare quoted line and never an outside tag. ")
             .Append(continueFromPreviousPage
                 ? pairHandoffApplies
-                    ? "Continue at the same moment the previous page ended: no establishing clause, no re-description of "
-                      + "the room, the position or the clothes."
-                    : "Continue from the previous page's last sentence: no establishing clause, no re-description of the "
-                      + "room, the position or the clothes."
+                    ? "Continue at the same moment the previous page ended: open with the next action, never repeat or "
+                      + "paraphrase the previous page's closing; no establishing clause, no re-description of the room, "
+                      + "the position or the clothes."
+                    : "Continue from the previous page's last sentence: open with the next action, never repeat or "
+                      + "paraphrase the previous page's closing; no establishing clause, no re-description of the room, "
+                      + "the position or the clothes."
                 : "Open the scene by establishing, in one clause, who is present and where they are (one clause, not a "
                   + "paragraph of setting).")
             .AppendLine();
@@ -1356,6 +1439,12 @@ public static class DramaScenePromptBuilder
         body.Append("Focus: ").Append(rung.Directives.Focus).AppendLine();
         body.Append("Heat Level: ").Append(rung.Directives.Heat).AppendLine();
         body.Append("Scene guidance: ").Append(rung.Directives.Scene).AppendLine();
+        // D-506: rung-3's authored "avoid graphic anatomical descriptions" does not override the explicit act contract's
+        // required contact words. The precedence line is code-level; the authored rung text is left for a content pass.
+        if (rung.Rung == 3)
+        {
+            body.AppendLine(DramaPromptBuilder.ActTermsStylePrecedence);
+        }
         // D-418: the scene writer gets the same rung rules the position prompts already get. At rung 5 that is the
         // "do not slow for atmosphere" rule; without it the scene had the heat descriptors but not the pacing half.
         if (rung.RulesOfThumb.Count > 0)
@@ -1435,4 +1524,11 @@ public static class DramaScenePromptBuilder
 }
 
 /// <summary>The composed scene prompt: its sections and the ordered text sent to the model.</summary>
-public sealed record ScenePrompt(IReadOnlyList<PromptSection> Sections, string Text);
+public sealed record ScenePrompt(IReadOnlyList<PromptSection> Sections, string Text)
+{
+    /// <summary>
+    /// D-506: the one authoritative scene system message (the SCENE section's body). The user <see cref="Text"/> no
+    /// longer repeats it.
+    /// </summary>
+    public string SystemText => Sections.Single(section => section.Section == DramaPromptSection.System).Body;
+}

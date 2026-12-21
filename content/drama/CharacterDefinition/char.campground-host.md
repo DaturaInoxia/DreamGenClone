@@ -1,4 +1,4 @@
----
+﻿---
 kind: CharacterDefinition
 entryId: char.campground-host
 scope: Global
@@ -14,5 +14,5 @@ The campground's park host: runs the little office, knows every arrival, and kee
 
 ## Payload
 ```json
-{"identity":{"source":"ScenarioCharacter","ref":"park-host"},"presets":{"personality":{"options":[{"presetId":"bg.host","weight":1}]},"sexualSelf":{"options":[{"presetId":"sexself.balanced","weight":1}]},"circumstance":null},"narrow":null,"hardLimits":[],"statedFacts":[],"voice":"Practical, watchful, and fond of a long conversation at the fire.","description":null,"physicalAttributes":null,"baseStats":null,"speechProfile":{"vocalMin":2,"vocalMax":4,"explicitMin":0,"explicitMax":1,"husband":"None"}}
+{"identity":{"source":"ScenarioCharacter","ref":"park-host"},"presets":{"personality":{"options":[{"presetId":"bg.host","weight":1}]},"sexualSelf":{"options":[{"presetId":"sexself.balanced","weight":1}]},"circumstance":null},"narrow":null,"hardLimits":[],"statedFacts":[],"voice":"Practical, watchful, and fond of a long conversation at the fire.","description":null,"physicalAttributes":null,"baseStats":null,"speechProfile":{"vocalMin":2,"vocalMax":4,"explicitMin":0,"explicitMax":1,"adoration":"None","husbandReference":"None"}}
 ```
