@@ -230,11 +230,12 @@ Allowed acts are evaluated **pre-pick** by `EncounterLegalityEvaluator` as the i
 8. Encounters may be **Spontaneous or Planned**.
 9. Encounters still need a **budget**, **allowed acts** and **finish**; the engine should determine the budget and finish **dynamically**.
 
-## 8. Open decisions (unified with D-527 Master Plan §10)
+## 8. Open decisions (unified with D-527 Architecture Core §6)
 
 All open decisions are consolidated in the single Decision Queue in
-[DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md §10](./DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md#10-decision-queue-requiring-operator-rulings-all-open--design-gaps)
-so there is one authoritative list for operator rulings:
+[DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md §6](./DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md#6-consolidated-decision-queue-dq-1dq-13--all-open-design-gaps)
+and the exhaustive 132-cell policy coverage matrix lives in
+[d527-handoffs/01-ENCOUNTER-IDENTITY-FRAME-AND-POLICY.md](./d527-handoffs/01-ENCOUNTER-IDENTITY-FRAME-AND-POLICY.md):
 
 - **DQ-1:** `maxOtherMen` ceiling & per-scenario scope.
 - **DQ-2:** Budget unit (landed intimate-act step × authored `budgetCost`) & initial `EncounterPolicy` matrix.
@@ -247,7 +248,8 @@ so there is one authoritative list for operator rulings:
 - **DQ-9:** Men-touching-each-other as content/opt-in boundary + `CoverZone.maxCoveredParticipants`.
 - **DQ-10:** `Private` setting rule (`VisibleOutsiders == 0` vs also `privacyFloor`) & successor-frame re-resolution on material change.
 - **DQ-11:** `ArcRecognizer`/`DramaState.Arcs` drift & D-209 cooldown timers.
-- **DQ-12:** D-514 `Belief.Evidence` + `watch.confront` `what` in Phase 6; keeping D-442 pre-encounter merge separate.
+- **DQ-12:** D-514 `Belief.Evidence` + `watch.confront` `what` in Phase 5; keeping D-442 pre-encounter merge separate.
+- **DQ-13:** Missing-policy fail-fast posture (`DRAMA-CFG-002` + V-015), `Public+Covered+Husband=Participant` disposition, and `FallbackScanner` false-positive refinement alongside Bucket-1/2 fixes.
 
 *(Naming note: `ActSituation` is retired as runtime policy key in favor of `EncounterAxes` (`Setting`, `Exposure`, `Company`, `TimeBand`, `Origin`) + `EncounterPolicy`, avoiding all "open scene" vs `Public + Exposed` ambiguity!)*
 
@@ -259,6 +261,6 @@ so there is one authoritative list for operator rulings:
 
 ## 10. Next step
 
-1. Operator rules on the unified Decision Queue **DQ-1..DQ-12** in [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md §10](./DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md#10-decision-queue-requiring-operator-rulings-all-open--design-gaps).
+1. Operator rules on the unified Decision Queue **DQ-1..DQ-13** in [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md §6](./DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md#6-consolidated-decision-queue-dq-1dq-13--all-open-design-gaps).
 2. Append the operator's rulings to `DECISIONS.md` (append-only; never invented in advance).
-3. Request an explicit **go** for Phase 0 (`EngineSchemaVersion`, `DRAMA-MIG-001`, retry deadlock fix, strict journal JSON diagnostics), then execute Phases 1–9 sequentially with per-phase approvals and targeted tests.
+3. Request an explicit **go** for Phase 0 (`EngineSchemaVersion`, `DRAMA-MIG-001`, retry deadlock fix, strict journal JSON diagnostics, Bucket-1/2 no-fallback cleanup), then execute Phases 1–8 sequentially with per-phase approvals and targeted tests.

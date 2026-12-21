@@ -6,20 +6,19 @@
 
 ## Status at 2026-12-13 - read this before anything below
 
-- **New (2026-12-21) — D-527 PROPOSED (lead-architect whole-engine review complete; awaiting operator rulings on DQ-1..DQ-12).**
-  Whole-engine architecture review and implementation-ready master plan in
-  [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md), aligned with
-  [ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md](ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md) and
-  classified in [ISSUES.md](ISSUES.md) (`I-39`–`I-54`). Covers 10 ordered phases (Phases 0–9): schema-version gate &
-  `RetryStepCoreAsync` deadlock fix → participant domain model, `maxOtherMen` & shared-zone `RoomGraph`/participant
-  `ConcealmentState` fixes → dynamic `EncounterBinder` (fixing Party GUID-sort inversion, per-binding evaluation &
-  `AgentDirector`/`AgentGoals` `other2` bugs) → 5-axis derivation, dynamic `EncounterPolicyResolver` (retiring
-  `DefaultSelector` & `SituationTerms`), `EncounterFrame` v2 & `EncounterBudgetAccountant` → unified `AdvanceMatrix`,
-  per-viewer `DisplayResponseMap` & single pre-pick `EncounterLegalityEvaluator` (deleting post-pick
-  `ResolveExposureSelection`) → shared multi-man lifecycle/finish/post-encounter/prompt parity → 9-pass
-  `StateCommitter` decomposition + D-514 belief evidence + Category-A C# behavior-constant migration → semantic
-  multi-man content/editors/pack `2.0.0` → `HeadlessSimulator` operator-path parity & v2 cutover → real operator
-  session acceptance. No runtime code changed. Operator must rule on **DQ-1..DQ-12** before Phase 0 code starts.
+- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team complete; NOT implementation-ready — awaiting operator rulings on DQ-1..DQ-13).**
+  Demoted core architecture in [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md) backed by
+  **8 focused specialist handoffs** in [d527-handoffs/](d527-handoffs/) (`01` through `08`), aligned with
+  [ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md](ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md),
+  compact DB evidence in [evidence-d527/](evidence-d527/README.md), and classified in [ISSUES.md](ISSUES.md)
+  (`I-527-A..H` + `I-39..I-54`). Second pass executed live read-only reproductions of Findings A/B/C against
+  `DreamGenClone.Domain.dll`, ran & classified all **190 `DramaFolders_HaveNoFallbacks` hits across 52 files** into 5
+  explicit buckets (zero moved to `rp-fallback-debt.json`), proved live multi-man encounters are **fixture/unit-proven
+  only** (`7/8` DB sessions cast only 1 `other` because operator Party `ScenarioSetup` v25 overrides the pack), corrected
+  the dual `ActBudget` cap finding (`ValidateActSituation:2228` `<= 6` vs `ValidateActBudgetPolicy:2148` `<= 8`), added
+  the **exhaustive 132/132 reachable-cell `EncounterPolicy` coverage matrix**, and re-ordered Phases 0–8 so durable
+  encounter identity, policy, consent & pre-pick legality land BEFORE live dynamic multi-man binding (zero half-valid
+  live participant sets). No runtime/content/DB changes made. Operator must rule on **DQ-1..DQ-13** before Phase 0 code.
 - The newest ruling is the **2026-12-11 re-stamp** at the end of `HOLISTIC-STATE-2026-11-29.md` (~450 tokens).
   D-303 to D-308 **landed**: the opening predicate is the scene position, the near-catch is of the act, `discovered` requires `what`, near-catch adjacency is a preference, the verifier sees the previous page,
   and the policy editor offers thirteen classes.

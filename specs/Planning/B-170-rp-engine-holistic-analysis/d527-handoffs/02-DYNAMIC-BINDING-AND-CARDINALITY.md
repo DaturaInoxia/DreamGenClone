@@ -1,0 +1,99 @@
+# D-527 Specialist Handoff 02 — Dynamic Binding, Cardinality Bounds & `other2` Identity
+
+**Status:** PROPOSED (second-pass red-team handoff; no implementation authorised).
+**Addresses:** Findings A (`I-527-A` / `I-39`), C (`I-527-C` / `I-42`), Challenge #4 (bounded cardinality without
+N!/Cartesian explosion), and `I-527-E` / `I-52` (pre-binding gates & 1-evaluation-per-storylet).
+
+---
+
+## 1. Executed Live Reproductions (`[code]` verified against compiled `DreamGenClone.Domain.dll`, 2026-12-21)
+
+Real Party ScenarioSetup GUIDs (`content/drama/ScenarioSetup/a3f6e87d-a6b0-4161-9888-efec7db35039.md`):
+- Becky (`wife`): `4a3e7417-119a-4a86-a1b0-2284f9032d0b`
+- Dean (`other`, **cast order 1**): `a9e0782a-137e-4016-8e9c-d99fdc16a94e`
+- Ken (`husband`): `e5043e83-e414-4ced-9f79-239623df0ab3`
+- Sam (`other`, **cast order 2**): `28d673b0-88ce-4932-a99e-65c5b4957412` (`"28d6..." < "a9e0..."`!)
+
+### Defect A — Binding order inversion (`I-527-A` / `I-39`)
+- **Code path:** `StoryletSelector.TrySelect` (`StoryletSelector.cs:1329-1330`) sorts `agents` by ordinal `AgentId` before passing them to `Evaluate` → `ChooseBinding` (`:6131`) → `RoleBinder.Enumerate` (`RoleBinder.cs:39-46`), which builds `poolMen` from that sorted list instead of scenario cast order.
+- **Executed runtime result (read-only probe against `DreamGenClone.Domain.dll`):**
+  - **A1:** Cast `[Becky, Dean (1st, living-room w/ Becky), Ken, Sam (2nd, kitchen)]` + `test.one-other` (`present(wife) and present(other) and together(wife, other)`):
+    - Returned **`NULL (INELIGIBLE!)`**, `failed: preconditions, presence:wife`, `report.Bindings: other=28d673b0-... (Sam!), wife=4a3e...`. Dean (slot 1, co-located!) was skipped because Sam's GUID sorted first!
+  - **A2:** Same cast with both in `living-room` + `test.two-other` (`roles: wife, other, other2`):
+    - Bound `other = 28d673b0-... (SAM — INVERTED!)`, `other2 = a9e0782a-... (DEAN — INVERTED!)`.
+- **Why `MultiOtherMenCompleteTests.LevelProofB` missed it `[code: MultiOtherMenCompleteTests.cs:30-31]`:** it used synthetic string IDs `"dean"` and `"sam"` where `"dean" < "sam"` alphabetically!
+
+### Defect C — `other2` goal & `AgentDirector` proposal attribution (`I-527-C` / `I-42`)
+- **Code path:** `AgentGoals.ForRole` (`AgentPolicy.cs:21-27`) switches only on exact `DramaRoleNames.Other` (`"other"`), falling through to `HisAgenda` for `"other2"`. `AgentDirector.Decide` (`AgentDirector.cs:175`) resolves proposal owner via `agents.Values.FirstOrDefault(a => a.Role == initiatorRole)`, ignoring `candidate.Bindings[initiatorRole]`.
+- **Executed runtime result (read-only probe against `DreamGenClone.Domain.dll`):**
+  - **C0:** `AgentGoals.ForRole("other") = pursue-sex (target=wife)`; `AgentGoals.ForRole("other2") = his-agenda (target=null)`!
+  - **C1:** Sam-bound `'other'` candidate (`Bindings["other"] = SamId`) with `agents = [Becky, Dean, Ken, Sam]` → `AgentDirector.Decide` filed proposal to **`AgentId = a9e0782a-... (DEAN — WRONG AGENT!)`**.
+  - **C2:** `'other2'`-initiated candidate on Party cast (both men `role = "other"`) → **`Proposals.Count = 0` (DROPPED SILENTLY!)**.
+  - **C3:** Sam with explicit `role = "other2"` vs Dean with `role = "other"` (identical dimensions & `agenda:pursue`) → Dean utility **`0.765`** (`pursue-sex`) vs Sam utility **`0.180`** (`his-agenda`) — a 4.25× distortion!
+
+---
+
+## 2. Bounded Dynamic `EncounterBinder` Architecture (Challenge #4)
+
+### Storylet payload contract (`Storylet.ParticipantSpec`, required)
+
+```json
+{
+  "otherMen": {
+    "mode": "None | Exact | AtLeast | AllCurrent",
+    "min": 1,
+    "max": 1,
+    "scope": "AnyEligiblePool | CurrentEncounterOnly | OutsideCurrentEncounter",
+    "symmetricSlots": false,
+    "requiresJoinConsent": false
+  },
+  "husband": "Optional | RequiredAbsent | RequiredOutsider | RequiredKnownWatcher | RequiredParticipant | RequiredPresent",
+  "allowInSharedEncounter": true,
+  "budgetCost": 1
+}
+```
+
+### Cheap-filter-first binding pipeline (NO N! / Cartesian explosion)
+
+For each `StoryletEntry`, `EncounterBinder.Enumerate` executes in strict ascending cost order:
+
+1. **Cast & pool pre-filter (`O(N)`, where `N <= MaxOtherMen <= 9`):**
+   - Collect pool agents (`DramaRoles.IsOtherMan(a.Role)`), sorted deterministically by ordinal `AgentId`.
+   - Apply `scope` **immediately** before generating any tuple:
+     - `CurrentEncounterOnly`: intersect with `activeEncounter.Participants.ActiveOtherManIds` (typically 1–3 agents).
+     - `OutsideCurrentEncounter`: subtract all agents `Active` in any open encounter.
+     - `AnyEligiblePool`: keep agents with `LocationId != null` (present on stage).
+   - **Location / co-location pre-filter:** when the storylet requires `wife` + `other*` without declared movement/relocation, intersect pool candidates with agents co-located with `wife` (typically 0–3 agents!).
+   - **Initiator intention pre-filter:** if `initiator.Role` is an other-man slot, require `intentions.TryGetStrength(agentId, storylet.Id, out _)` BEFORE tuple expansion!
+   - **Per-slot eligibility CEL:** evaluate each single-role eligibility expression once per agent.
+   - If surviving pool count `< spec.otherMen.min`: **short-circuit immediately** with `role:<firstMissingSlot>` (0 tuples generated!).
+
+2. **Tuple generation with concrete upper bounds:**
+
+| Mode | Tuple Rule | Worst-Case Count at `k` Surviving Men (`k <= 9`, typical room `k <= 3`) |
+|---|---|---|
+| `None` | 1 binding (non-pool roles only) | `1` |
+| `Exact(1)` | Each surviving man fills `other` | `k` (max 9; typical 1–3) |
+| `Exact(2)`, `symmetricSlots: true` | Canonical pairs `(A, B)` with `Ordinal(A) < Ordinal(B)` | `k*(k-1)/2` (typical `k=2 → 1`, `k=3 → 3`; max at `k=9 → 36`) |
+| `Exact(2)`, `symmetricSlots: false` | Ordered distinct pairs `(A, B)` with `A != B` (e.g., `compete.chooses`: `other=winner, other2=loser`) | `k*(k-1)` (typical `k=2 → 2`, `k=3 → 6`; max at `k=9 → 72`) |
+| `AtLeast(m)` / `AllCurrent` | **Exactly ONE** binding containing ALL surviving active encounter men (if count in `[min..max]`), ordered deterministically by ordinal `AgentId` into `other`, `other2`, ... + `BoundOtherManIds[]`! | `0` or `1`! |
+
+- **Hard validator rule (`PayloadSchemaValidator`):** `Exact(k)` with `k > 2` is **rejected** by schema validation (`DRAMA-CFG-002`); 3+ man storylets MUST use `AllCurrent` or `AtLeast(m)` (which produce at most `1` binding!), **making N! permutation explosion structurally impossible by schema!**
+
+3. **Post-binding evaluation order (fixing `I-52`):**
+   - `StoryletSelector.Evaluate` emits **one `Evaluation` per `(StoryletEntry, BindingKey)`** (where `BindingKey` is canonical ordinal `role=agentId,...`).
+   - `LadderGate`, `OpeningGate`, `AdvanceMatrix`, `ExposurePolicy`, `ApplyFacadeCover`, and `FinishMoveSelector`/`FinishSelectionPolicy` ALL run **AFTER** binding, receiving the candidate's concrete `BoundOtherManIds` and matched `ActiveEncounter`!
+   - **No valid binding:** returns a single diagnostic `EligibilityCandidate` (`Eligible: false`, `Failed: ["role:<slot>"]`, `Bindings: {}`) so the `EligibilityReport` remains complete for the Director panel without fabricating a binding or falling back to cast index 0!
+
+4. **Deterministic tie-breaking & `AgentDirector` attribution (`I-527-C` fix):**
+   - `AgentDirector.Decide` resolves the owning agent strictly from `candidate.Bindings[initiatorRole]` (throwing `DRAMA-CFG-002` if a drawable agent-initiated candidate lacks its bound initiator — never `FirstOrDefault(a => a.Role == initiatorRole)`!).
+   - `AgentGoals.ForRole(role)` checks `DramaRoles.IsOtherMan(role) => PursueSex` (covering `other`, `other2`, `other3`, ...).
+   - `DramaStepOrchestrator.AgentDirectedSelectionCore` removes the legacy `bindings[initiator] = agents.FirstOrDefault(...)` overwrite (`DramaStepOrchestrator.cs:7855-7865`) and raw `approachCandidates` injection (`:7831-7845`).
+
+---
+
+## 3. Minimal Reproduction Test Specs (ready for Phase 1 & Phase 4)
+
+1. **`RoleBinderRealGuidTests.PartyRealGuids_PreserveCastOrder_UntilDynamicBinderReplacesSlotIndex`** (Phase 1 fix for `I-527-A` before Phase 4 dynamic binder ships): uses `Dean = "a9e0782a-..."` (cast 1) and `Sam = "28d673b0-..."` (cast 2); asserts Dean in living-room + Sam in kitchen makes `other`-bound beat eligible for Dean, and both present binds `other = Dean, other2 = Sam`.
+2. **`EncounterBinderTests.DynamicPool_BindsSamAlone_BothOrderedCompetitionPairs_AndSymmetricGroupDedupe`** (Phase 4): asserts with real Party GUIDs + a 3rd man GUID: (a) Sam-only room binds Sam on `display.kneel` / `act.touch.clothed` / `om.flirt`; (b) `compete.chooses` emits BOTH `(Dean, Sam)` and `(Sam, Dean)`; (c) symmetric 2-man group beat with 3 men emits exactly `3` canonical bindings (`C(3,2)`); (d) `AllCurrent` emits `1` binding; (e) `Exact(3)` fails `PayloadSchemaValidator` with `DRAMA-CFG-002`.
+3. **`AgentDirectorMultiManTests.SamBoundProposal_IsFiledToSam_WithPursueSexGoal_EqualToDean`** (Phase 1 fix for `I-527-C`): with identical dimensions for Dean & Sam, asserts Sam-bound `other` candidate files proposal to `SamId`, `other2`-initiated candidate is NOT dropped on Party `role:"other"` cast, and Sam with `role:"other2"` gets `PursueSex` and identical utility (`0.765 == 0.765`) to Dean!

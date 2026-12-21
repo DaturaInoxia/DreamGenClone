@@ -1,0 +1,59 @@
+# D-527 Specialist Handoff 04 — Advance, Join, Per-Act & Finish Consent + Per-Viewer Display
+
+**Status:** PROPOSED (second-pass red-team handoff; no implementation authorised).
+**Addresses:** Challenge #5 (strict separation of join / per-act / finish consent, partial refusal/defer without silent
+man substitution), `I-42` (per-agent display debt), `DisplayWitness` `thrills` knowledge gap (`[code: DisplayWitness.cs:447]`),
+and `I-50` (`AdvanceResponse` C# weights & silent fallbacks).
+
+---
+
+## 1. Three Strictly Separate Consent Layers (Challenge #5)
+
+Never conflate display attention, joining a room/scene, performing a physical act, and permitting a finish landing:
+
+| Layer | Question Answered | Trigger / Fact | Who Answers | What It Does NOT Grant |
+|---|---|---|---|---|
+| **0. Display Exchange** (NOT consent!) | Did viewer `V` notice/take her seduction? | `displayed {a: wife, b: V}` → `display-answered {a: wife, b: V, how: taken\|refused}` | Viewer `V` only (per-viewer!) | **ZERO contact consent.** Sets `DisplayResponseMap[(wife, V)].Owed = true` for `V` ONLY until `V` commits `advance-started {a: V, b: wife}` (D-508/D-516/D-520). |
+| **1. Join Consent** (`kind: 'join'`) | May outside man `M` enter open encounter `E`? | `advance-answered {a: initiator, b: target, kind: 'join', encounter: E, verdict}` → on unanimous accept: `encounter-joined {encounter: E, scene, agent: M, by, path}` | Independent `AdvanceResponse` for: (a) joining man `M`, (b) `wife` (if not initiator), and (c) existing active man(s) when `policy.RequireExistingMenConsent` is true (DQ-4). | Does **NOT** grant blanket consent to arbitrary higher-band acts or intense finishes; `M` must still pass per-act willingness on each contact beat! |
+| **2. Per-Act Consent** (`kind: 'act'` / `'formal'`) | Does every non-initiator participant accept THIS act at THIS band right now? | Evaluated **pre-pick** by `AdvanceMatrix` against raw uncapped willingness & `EngineSettings.advanceResponse.bands[band]`; journaled as `advance-answered {kind: 'act', ...}` per target on selected beat. | **Every** non-initiator participant in the bound beat (`wife` when man initiates; `man` when wife initiates; EVERY other participant in a multi-man act!). | Does **NOT** grant consent for a different man, a higher band, or an intense finish! |
+| **3. Finish Consent & Menu** | Which finish landings are permitted for THIS finishing man `M` right now? | `FinishMoveSelector.Permitted` (act family + `Requires` + wife's hard limits + soft-limit dominance line) + `FinishSelectionPolicy.PermittedMoves` (`wifeHeat >= EngineSettings.finish.intenseWifeHeatThreshold` for `Intense: yes` facial/pearl). | Evaluated from wife's current state, hard/soft limits, `(wife, M)` heat, and `M`'s assertiveness/ejaculation — NEVER Dean's stats when Sam is finishing! | A prior accept on a handjob/oral act NEVER unlocks a hard-limited finish or bypasses the wife-heat gate for an intense facial! |
+
+---
+
+## 2. Partial Refusal / Compromise / Defer Without Silent Substitution
+
+When a multi-target advance (group proposition, mid-encounter join, or 2-man act) receives mixed answers across targets
+(e.g., `Dean: accept`, `Sam: refuse`, or `Sam: compromise`, or `Sam: defer`):
+
+| Verdict Pattern | Engine Behavior (NO silent substitution of another man!) | Diagnostic / Route |
+|---|---|---|
+| **Any target = `refuse`** on a `join` beat | Join does **NOT** write `encounter-joined`. `advance-answered {verdict: 'refuse'}` + `advance-refused {a: initiator, b: Sam}` commit; `Sam` is marked `Declined` for this encounter; **the existing encounter (`Becky + Dean`) stays open and continues!** | Eligibility on subsequent join attempts for Sam fails `advance:refused:<SamId>` until state/rebuff changes. |
+| **Any target = `refuse`** on a `2-man act` candidate (pre-pick) | That `(2-man act, {Dean, Sam})` candidate is marked ineligible (`opening:response-refuse:<SamId>`) **pre-pick**. Selection NEVER swaps in Man 3 silently; `AgentDirector` naturally chooses among the remaining legal candidates (e.g., a 1-man act with Dean, a lower act, or social/route). | Director panel displays exact blocked target name and raw willingness vs band floor. |
+| **Any target = `compromise`** | Withholds the highest eligible act band **for that specific target `(initiator, target)`** (`AdvanceMatrix.HasPendingCompromise(facts, wifeId, targetId)`) until an act with that target lands or a newer answer arrives — so a lower counter-act with Sam is offered without artificially capping Dean! | Named `advance:compromise-ceiling:<targetId>` on withheld higher bands. |
+| **Any target = `defer`** | Writes `secret-meeting` at `clock + EngineSettings.advanceResponse.deferralMinutes` for `(initiator, target)`. On a pre-scene formal advance, enters `EncounterPhase.Deferred` for that target only (never blocking an already-open separate encounter with another man!). | Named `opening:response-defer:<targetId>`. |
+
+---
+
+## 3. Per-Viewer `DisplayResponseMap` & `DisplayWitness` `thrills` Fix
+
+1. **`DisplayResponseMap.ReadAll(facts, wifeId, otherManIds)`** (`DisplayResponseState.cs`):
+   - Computes one `DisplayResponseSnapshot` per `(wifeId, manId)` pair.
+   - `AgentDirector.Decide` (`AgentDirector.cs:242`) passes:
+     `MayAnswerDisplayResponse: input.DisplayResponses.IsOwedFor(wifeId, agentId)`
+     — fixing `I-42` where Dean's display debt previously locked Sam out of all non-overture proposals!
+   - `StoryletSelector.ApplyThread` watch-lane exemption checks `WritesAdvanceStarted` for the **specific bound man** whose display debt is owed.
+   - Multi-viewer display (`display.multi-viewer`): writes independent `displayed`, `advance-answered`, and `display-answered` facts per viewer; each viewer who answers `taken` incurs his own independent debt.
+2. **`DisplayWitness` `thrills` knowledge bug (`[code: DisplayWitness.cs:446-474]`, `ACT-SITUATION §3`, session `4eec4d96`):**
+   - Verified in code: `DisplayWitness.EffectsOf` (`:447`) ONLY writes `fact('hides-knows', ...)` when `response == Pretends`. When `response` is `Thrills` (voyeurism), `DoesNotCare`, `ConfrontLater`, or `ParticipateLater` — ALL of which resolve `knowledge: 'knows'` — **zero** knowledge fact is committed, so `SituationKnowledge.Of` returns `Unaware` on the next beat!
+   - **Fix (Phase 3):** for every `knowledge == KnowledgeKnows` response where the wife does not learn (`Pretends`, `Thrills`, `DoesNotCare`, `ConfrontLater`, `ParticipateLater` under `display:knowledge-knows-she-does-not` / `display:knowledge-pretends` / `auto` silent responses), emit `hides-knows {a: husbandId, b: wifeId}` (or `knows-she-does-not`, confirm exact vocabulary alignment in `SituationKnowledge.cs` before coding) so `SituationKnowledge.Of` honestly reads `Secret` instead of `Unaware`!
+
+---
+
+## 4. Removing C# Behavior Formulas & Fallbacks in `AdvanceResponse.cs` (`I-50`)
+
+Verified `[code: AdvanceResponse.cs:93, 167-215, 310-350]` offenders to eliminate in Phase 3:
+- Move hardcoded willingness weights (`0.45/0.35/0.20`, `0.40/0.25/0.20/0.15`, `0.50`, `1.15`), role weights (wife `0.15/0.10/0.20`, other man `0.20/0.15/0.10/0.05`), and `SecretMeeting.DeferralMinutes` (`60`) into persisted UI-backed `EngineSettings.advanceResponse`.
+- Delete `TryDyad` silent `0m` fallback (`:346`): every principal pair in a seeded session has a `DyadRuntime` (require via `state.DyadDimension`, failing `DRAMA-CEL-003` / `DRAMA-CFG-002` on missing dyad!).
+- Delete `CoupleSatisfaction` `catch (DramaConfigurationException ex) when (ex.Code == "DRAMA-CEL-003")` (`:337`): check `state.SpouseOf(agentId)` + `state.HasCouple(...)` explicitly; never swallow `DRAMA-CEL-003`!
+- Delete `ActRungs.BandOf(code) ?? 1` (`:93`) fallback on acts: an act with an unparseable band fails `DRAMA-CFG-002` (non-act advances explicitly pass `band: 1`).
+- Delete dead `AcceptedAdvanceGate.IsImmediateBandOneAct` branch (`AcceptedAdvanceGate.cs:79-85`, unreachable when `state != null`).

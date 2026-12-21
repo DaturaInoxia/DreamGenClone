@@ -1854,39 +1854,40 @@ Session `9d5555aa` broke after step 8's taken display because `HasAccepted` igno
 
 Session `9d5555aa` step 8:1 (`display.pretends`, pack 1.9.173) emptied the room and moved Ken to the stairs; the verifier missed "The other man takes the display..." and "She displays for the other man and for the room...", reported stopOverrun and Ken's knowledgeOutsideView. The retry 8:2 committed with Priya/Dana and Ken still present. The content still targeted "the room" and had the old stop; the latest display gating makes the display the wife's offer to the other man and allows the other man's brief answer, with the husband as the witness/risk. D-515 changed the mustInclude (other man; room as deniable surface), the stop (D-449/D-502 wording), and added a mustNot for the husband leaving the room; preconditions/tags were already aligned (`present(husband)`, prior plain display, `hides-knows`/attentiveness, `display:knowledge-pretends` + `display:witness`). Pack `drama-core@1.9.175` (960 entries, hash `7c4a360778fde1a8838e815d983342f4f555b77fc0bf539b2d2ae7929cda93b5`); seed upgraded=1 (display.pretends v12); targeted display/pack **38/38**; build 0 errors. The converter still generates the old stop/mustInclude; do not run `convert` without re-applying D-515. Content only; new session on 1.9.175 is the acceptance.
 
-## D-527 addendum (2026-12-21, lead-architect whole-engine review) - proposed whole-engine refactor master plan (§2/§4 re-stamp)
+## D-527 addendum (2026-12-21, second-pass red-team) - proposed architecture core + 8 specialist handoffs (§2/§4 re-stamp)
 
-**Status: PROPOSED — no runtime code, content, pack, DB, or publish changes.** Independent lead-architect whole-engine
-review verified against commit `30770be4` / pack `drama-core@1.9.178` (961 entries). `[code]`
+**Status: PROPOSED ARCHITECTURE CORE (NOT implementation-ready) — no runtime code, content, pack, DB, or publish
+changes.** Second-pass red-team verified against commit `151a8f34` / pack `drama-core@1.9.178`, compiled
+`DreamGenClone.Domain.dll`, live `RolePlayNoFallbackGuardTests.DramaFolders_HaveNoFallbacks` run, and compact DB
+package [evidence-d527/](evidence-d527/README.md). `[code; journal]`
 
-**Verified findings (classified in `ISSUES.md` as `I-39`–`I-54`).** Confirmed all core D-527 structural findings (4-kind
-`ActSituation` conflation, hard-wired `ActBudgetPolicyPacket.DefaultSelector` with only 2 non-zero budgets differing on
-deleted `StartRungMode`, live-vs-frozen `ActsLandedInKind`/`SceneBudget` disagreement, post-pick
-`ResolveExposureSelection` substitution bypassing `TurnScheduler`, hard-coded/dead `SituationTerms`/`SituationResolver`,
-and 2,003-line `StateCommitter` outcome inference) **and uncovered critical defects the earlier draft missed:**
-Party GUID-sort inversion (`StoryletSelector.TrySelect:1330` sorting `AgentId` before `RoleBinder.Enumerate:39`, swapping
-Sam `28d6...` before Dean `a9e0...`, masked by `"dean"`/`"sam"` test IDs); `RoomGraph.ReadFacadeForAudience:212-238`
-checking audience roles on independent zones instead of one shared `CoverZone`; live `RetryStepCoreAsync:746` semaphore
-deadlock; `AgentDirector.Decide:175` ignoring `Bindings`/dropping `other2` & `:242` broadcasting display debt across all
-other men; `AgentGoals.ForRole:21` giving `other2` `HisAgenda`; `ContactAudienceRoles:3355` ignoring uninvolved principal
-men while counting a participating/known-watcher husband as an outsider; dyad-only `ConcealmentState` & pair-only
-`VisibleAlone`/`Unobservable`/`FinishUnobservable`/`ExposureContextReader`; `SceneBoundary.GroupCloseReason:632` closing
-on any 1 departure & skipping terminal finish; `group.takes-two` bypassing exposure (`None`/`Open`); `HeadlessSimulator`
-bypassing the operator pipeline; 123 Category-A C# behavior constants + 6 silent `catch (JsonException)` swallows; and
-94 skipped legacy/arc tests. `[code]`
+**Executed second-pass proof (classified in `ISSUES.md` as `I-527-A..H` + `I-39..I-54`):**
+- **Live-reproduced `[code]`:** Finding A (Party GUID-sort inversion: `StoryletSelector.TrySelect:1329` bound Sam
+  `28d6...` instead of Dean `a9e0...` → `NULL`/inverted); Finding B (`RoomGraph.ReadFacadeForAudience:212` returned
+  split-zone `zone-b` even when shared `zone-c` existed; `party.json` verified to have shared cover zones + uninvolved
+  non-husband outsiders need `"guests"` vantage); Finding C (`AgentGoals.ForRole("other2") == his-agenda`, Sam-bound
+  candidate filed to Dean, `other2`-initiated beat on Party cast dropped to 0 proposals, explicit `other2` scored
+  `0.180` vs Dean's `0.765`).
+- **Live guard test `[code]`:** `DramaFolders_HaveNoFallbacks` failed with **190 offenders across 52 Drama files** —
+  classified completely in [d527-handoffs/06](d527-handoffs/06-COMMIT-REPLAY-AND-NO-FALLBACK-AUDIT.md) (5 buckets, zero
+  moved to `rp-fallback-debt.json`, plus newly surfaced `AffairPlacement:172`, `ContractBuilder:937`, `DriftApplier:168`,
+  and 8 silent `Dims->0m` readers).
+- **Live DB evidence `[journal: evidence-d527/]`:** multi-other-man encounters are **fixture/unit-proven ONLY** (`7/8`
+  sessions cast only Dean because active operator Party `ScenarioSetup` v25 overrides the 2-man pack; `4f1b1890` had
+  legacy pre-E1 `AgentId:"other2"`); `020dc906` step 19 duplicated Becky as `a` & `c` (`DRAMA-EXT-002/003`); active
+  operator rows are `char.becky` v9 & Party `ScenarioSetup` v25; exact `ActBudget` cap conflict corrected to
+  `ValidateActBudgetPolicy:2148` (`<= 8`) vs **`ValidateActSituation:2228`** (`<= 6`); `3` active `ArcRecognizer` rows
+  remain in dev DB; `DisplayWitness.cs:447` confirmed omitting knowledge facts on `Thrills`/`DoesNotCare`/
+  `ConfrontLater`/`ParticipateLater`.
 
-**Master plan & companion design.** [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md)
-(substantially revised, Phases 0–9 with exact file/member maps, shared-primitive consumers, targeted `dotnet test`
-filters, non-regression list, and 14-row acceptance matrix) aligned with
-[ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md](ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md)
-(engine-only `ObserverContext` separated from `Company`, concrete `Time`/`Origin` derivations, shared-zone cover rule).
-
-**Decision queue (DQ-1..DQ-12, all OPEN in Master Plan §10).** `maxOtherMen` ceiling/scope, budget unit/matrix,
-`FinishPolicy` (`SingleFinishEnds`/`AllActiveMenMustFinish`/`MinFinishes`), joining consent rule, shared vs simultaneous
-pair frames, initial N content scope, v1 replay-only (`DRAMA-MIG-001`) & post-encounter uninvolved-man rule, semantic
-`other`/`other2` slot naming, men-touching-each-other & `CoverZone.maxCoveredParticipants`, `Private` setting rule &
-material-change successor frames, `ArcRecognizer`/D-209 cooldown fate, and D-514/D-442 scope boundaries. No runtime code
-until ruled in `DECISIONS.md` and Phase 0 receives an explicit **go**.
+**Split architecture core & specialist handoffs.** [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md)
+demoted to a concise architecture core linking **8 specialist handoffs** in [d527-handoffs/](d527-handoffs/) (`01`
+Identity/Frame/132-cell Policy, `02` Dynamic Binding, `03` Exposure/Cover/Pre-Pick Legality, `04` Separated Consent &
+Display, `05` Shared Lifecycle/Finish/Post-Encounter, `06` Commit/Replay/190-Hit Audit, `07` Content/Editors/Operator
+Migration/Headless Parity, `08` Prompts/Memory/Speech/9-Primitive Proof Matrix), re-ordered into **Phases 0–8** so
+identity, policy, consent & legality land before live dynamic multi-man binding, with a bounded Data-Needed Register
+(§5) and **Decision Queue DQ-1..DQ-13** (§6). No runtime code until ruled in `DECISIONS.md` and Phase 0 receives an
+explicit **go**.
 
 ## D-525 addendum (2026-12-21) - the other man's husband-reference ladder restored as a fourth speech axis (§2/§4 re-stamp)
 
