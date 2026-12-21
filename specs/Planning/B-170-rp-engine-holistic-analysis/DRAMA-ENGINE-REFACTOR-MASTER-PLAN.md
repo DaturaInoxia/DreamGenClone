@@ -1,11 +1,39 @@
-# Encounter refactor and 1–N other men — implementation plan
+# Drama Engine refactor — master implementation plan
 
 **Status:** PROPOSED — awaiting operator approval of the decision queue. No runtime implementation is authorised by this
 file. Created 2026-12-21 from the code review and the operator's requirement that an encounter may hold one to N other
 men, including several at the same time.
 
-**Planning unit:** this is the refactor of the encounter derivation, policy, legality, selection, frame, finish and
-commit model. It is not a patch to `ActSituationKind`, a second-man content slice, or a new `other2` workaround.
+**Planning unit:** this is the **single master plan for the whole Drama Engine refactor**, not only the other-man work.
+It covers the complete model and pipeline: actor/genesis state, encounter derivation, dynamic policy, binding,
+legality, director/scheduler, frame, finish, rendering/verification/extraction, commit/replay, content/catalogs,
+editors, and acceptance. Multi-other-man support is one core requirement thread throughout that whole refactor, not
+a narrower companion plan or an `other2` workaround.
+
+The plan deliberately preserves the working foundations — CEL, immutable state, seeded RNG, facts/journal/replay,
+ActorView and channel scoping, genesis, content packs and the render/verify/extract/commit pipeline — while replacing
+the conflated encounter/policy model and decomposing the committer. Phases are ordered so each has a targeted proof;
+the completed engine is only accepted when a real operator session reaches the full intended encounter cycle.
+
+### Scope index — this plan covers the whole thing
+
+| Workstream | Where in this plan |
+|---|---|
+| Five-axis encounter model (Private/Public, Covered/Exposed, Company, Time, Origin) | §4, §6 Phase 1/3; companion `ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md` |
+| Dynamic encounter policy, budget and finish (not hardcoded `DefaultSelector`) | §4.5, §6 Phase 3, decision queue §7 |
+| 1–N other men, independent actors, pool-aware one-man content, simultaneous shared encounters | §4.1–4.7, §4.2A, §5, §6 Phases 1–5 |
+| Multi-target advance, joining, consent and display response | §4.6, §6 Phase 4 |
+| Director/scheduler, manager pick and one legality/routing path | §4.5, §6 Phase 4; related current-code findings in §3 |
+| Participant-aware frame, scene identity, watcher/exposure, finish/resolve/return | §4.4/§4.7, §6 Phases 3–5 |
+| StateCommitter decomposition and journal/replay-compatible commit pipeline | §4.7, §6 Phase 6; the tagged 2,003-line `StateCommitter.cs` |
+| Content, catalogs, generated pack and guided editors | §5, §6 Phase 7 |
+| D-514 belief evidence and actor-local knowledge/prompt behavior | §6 Phase 6 (belief pass), with D-500/D-514 references |
+| Tests, migrations, old sessions, and real-night acceptance | §6 Phase 8, §8 |
+| What is preserved, refined or replaced | §9 |
+| Decisions still needed and the next action | §7 and §10 |
+
+The multi-man requirement is therefore fully covered, but it is **one row in the master scope**, not the plan's whole
+subject.
 
 ---
 

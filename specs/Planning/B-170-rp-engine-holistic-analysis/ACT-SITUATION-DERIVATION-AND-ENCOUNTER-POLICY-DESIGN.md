@@ -4,7 +4,7 @@
 **Date:** 2026-12-21
 **Working name:** ActSituation derivation → encounter policy
 **Related:** `D142-ACT-IN-PROGRESS-SPEC.md`, `ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md`, `D441-ENCOUNTER-NEEDS-ACCEPTANCE-AND-PLAN.md`, `D442-PRE-ENCOUNTER-REFACTOR.md`, `D460` (facade cover), `D379` (encounter frame), `D521`/`D523` (facade-scoped cover), `D524` (touch initiator), `D526` (watch-stance revert)
-**Companion implementation plan:** [ENCOUNTER-REFACTOR-MULTI-OTHER-MAN-PLAN.md](ENCOUNTER-REFACTOR-MULTI-OTHER-MAN-PLAN.md)
+**Companion master implementation plan:** [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md)
 — persists the refactor roadmap and adds the operator's 1–N other-man requirement (including simultaneous shared
 encounters). The participant model there supersedes the pair-only assumptions in §4/§5 of this draft; this draft's
 Setting/Exposure/Time/Origin axes remain the input proposal to that plan.

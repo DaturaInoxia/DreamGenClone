@@ -9,7 +9,7 @@
 - **New (2026-12-21) — D-527 PROPOSED, awaiting the operator's decision queue.** The encounter model is being refactored
   from the four `ActSituation` kinds to Setting/Exposure/Company/Time/Origin and from pair-only identity to a
   participant-aware encounter that supports 1–N other men and simultaneous/shared scenes. The binding design/phasing
-  is [ENCOUNTER-REFACTOR-MULTI-OTHER-MAN-PLAN.md](ENCOUNTER-REFACTOR-MULTI-OTHER-MAN-PLAN.md); the axis proposal is
+  is [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md); the axis proposal is
   [ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md](ACT-SITUATION-DERIVATION-AND-ENCOUNTER-POLICY-DESIGN.md).
   No runtime code changed. The plan's D-527 decision queue (max N, budget unit, finish policy, joining, old sessions,
   authored slot semantics) must be ruled before phase-1 implementation.
