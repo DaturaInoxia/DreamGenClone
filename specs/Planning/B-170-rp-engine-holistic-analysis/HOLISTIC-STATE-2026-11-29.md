@@ -1898,7 +1898,31 @@ receives an explicit **go**.
   the current half-retired path feeds empty prior arcs, discards recognition results and evaluates empty completion
   arcs; `[journal: evidence-d527/active-arc-recognizers.json]` the three active rows are `ContentPack` v1.6.27.
   **Still open:** DQ-2, DQ-4..DQ-10, DQ-12, DQ-13, and DQ-11's D-209 cooldown half. Nothing is implemented;
-  the entry gate still requires the remaining rulings plus Phase 0A RED proofs.
+  the entry gate still requires the remaining rulings plus Phase 0A RED proofs.- **D-527 operator rulings and Phase 0A (2026-12-21, appended in [DECISIONS.md](../../../DECISIONS.md)):**
+  DQ-1 max other men = configurable 1–9 (required scenario/config, no runtime default, no truncation);
+  DQ-3 shared finish = `AllActiveMenMustFinish`; DQ-11 **`ArcRecognizer` = Restore** as durable descriptive
+  `DramaState.Arcs`/completion/inspector/`CastPresence` history, never selection input.
+  `[code: StateCommitter.cs:1033,1346, CompletionCheck.cs:201]` the current half-retired path feeds empty prior arcs,
+  discards recognition results and evaluates empty completion arcs; `[journal: evidence-d527/active-arc-recognizers.json]`
+  the three active rows are `ContentPack` v1.6.27, not operator edits.
+- **Decision queue complete — DQ-1..DQ-13 + D-209 ruled (answer key:
+  [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md) §6).** DQ-2 one shared
+  act-step/`budgetCost` budget; DQ-4 join = wife + joining man ONLY (no existing-man vote); DQ-5 one shared
+  frame/participant set/budget; DQ-6 1..N engine with initial 1/2/3-man proof content; DQ-7 v1 replay-only with
+  `DRAMA-MIG-001`, `OtherMenAway` participants only; DQ-8 semantic `other`/`other2` slots bound to concrete cast;
+  **DQ-9 global male–male sexual-touch prohibition (necessary non-sexual positional contact allowed) + required
+  cover capacity**; DQ-10 Private = no visible outsider + freeze/successor frame; D-209 keep repetition cooldowns,
+  replace beat-count theme/ending locks; DQ-12 D-514 in Phase 5, D-442 separate; DQ-13 reachable missing policy
+  fails fast, active Public+Covered husband-participant row, genuine scanner cleanup/false-positive-only.
+  Conservative all-vantage cover: least-occluded authored vantage; missing = unproven.
+  **Phase 0A RED proofs executed 2026-12-21 (tests only; no runtime/content/DB): combined 15F/6P/21T plus
+  retry-step timeout on the known gate deadlock.** Real Party room baseline: 13 rooms / 43 cover / 50 vantages /
+  70 sightlines; strict all-vantage audit leaves only `kitchen.counter` currently cover-legal for husband+guests
+  (living-room/game-room need authored content). Full evidence:
+  [00-PHASE-0A-RESULTS.md](d527-handoffs/00-PHASE-0A-RESULTS.md). **Phase 0B runtime work needs a separate
+  explicit operator go; no app publish/restart.**
+
+
 
 ## D-525 addendum (2026-12-21) - the other man's husband-reference ladder restored as a fourth speech axis (§2/§4 re-stamp)
 
