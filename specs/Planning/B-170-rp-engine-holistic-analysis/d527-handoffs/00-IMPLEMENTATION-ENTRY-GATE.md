@@ -46,17 +46,27 @@ the remaining runtime claims, resolving the decision queue, and then approving a
 - **Single-owner target:** `EncounterBinder` must receive explicit, ordered scenario cast identity and must not depend
   on caller list order. Deleting one sort is not sufficient.
 
-### C3. `Private + Exposed` is also impossible; policy matrix arithmetic changes again
+### C3. Policy coverage arithmetic and no-content distinction
 
-Review 2 correctly derives 156 impossible tuples, but its table omits the additional invariant that **Exposure is
-`None` whenever Setting is `Private`**. The matrix also marks `Public + Exposed` as active when no `Open`-contact
-acts exist. "Policy resolves, no act is eligible" is a legitimate no-content state, not proof of a working policy.
+The latest handoff 01 now correctly partitions 156 structural impossibilities. Keep the arithmetic explicit:
 
-Required correction:
-- Define the structural invariant table explicitly, including `Private => Exposure None`.
-- Separate **policy coverage** from **content/all-act reachability**. Report both. `Public + Exposed` has one policy
-  but zero eligible Open-contact acts until they are authored and validated.
-- Recompute and re-prove the total number of structurally reachable cells; do not accept `132` on arithmetic alone.
+- `Public + None`: 48 tuples;
+- `Private + Covered`: 48;
+- `Private + Exposed`: 48;
+- `Private + None + Husband=Outsider`: 12;
+- `288 - 156 = 132` structurally reachable cells (`36 Private + 48 Public/Covered + 48 Public/Exposed`).
+
+**Do not describe `Private + Covered` and `Private + Exposed` as independently double-counting one generic
+`Exposure != None` rule in another place.** The two sets are disjoint, but the engine invariant is simply
+`Private => Exposure None`.
+
+The C3 requirement remains:
+
+- Separate **policy coverage** from **content/all-act reachability**. `Public + Exposed` has one authored policy
+  but ZERO eligible exhibitionist sex acts today (per handoff 01 §3), so it is a policy-covered, no-content state,
+  not proof of working exhibitionism.
+- Validate the exact count with an executable domain-level enumeration test over the `EncounterAxes` constructor,
+  not just arithmetic in markdown.
 
 ### C4. Encounter identity needs one more proof
 
@@ -102,6 +112,7 @@ These run before Phase 0B or Phase 1 as shown; all are targeted tests, never the
 |---|---|---|
 | Real-GUID binding through the production selector, not only `RoleBinder` | `RoleBinderRealGuidTests` / `EncounterBinderTests` | Failing on the old code as documented; passing after the one binding-order fix, including RankPoolBindings and Sam-only. |
 | Shared-cover zone B1/B2 and participant capacity | `RoomGraphTests` / `FacadeCoverCapacityTests` | Split zones return null; shared zone wins even if authored after split zones; capacity rejects a third person when authored as 2. |
+| Policy structural invariants and content/reachability split | `EncounterAxesDerivationTests` | Executable enumeration yields exactly 156 impossible and 132 reachable tuples independently of the prose count; `Public + Exposed` reports zero eligible Open-contact acts as a no-content state. |
 | Two other-man proposal identity and display debt | `AgentDirectorMultiManTests` | Sam-bound candidate files to Sam, `other2` gets the same goal, display debt is per man, no silent drop. |
 | Engine-bound extraction identity | `ExtractionClaimGateTests` (once implemented) | Role placeholders and self-duplicate agent ids are rejected with named codes; step survives. |
 | Retry deadlock | `DramaRetryTests` | Fails/hangs before fix; completes within timeout and exactly one gate entry after. |
@@ -130,7 +141,8 @@ identify the phase it blocks.
 2. Phase 0A tests exist and fail on the current behavior where appropriate.
 3. Phase 0B safe defects are either complete and green, or explicitly re-scoped with operator approval.
 4. The target `EncounterPolicy` coverage matrix is corrected per C3, with static coverage and no-content behavior
-   separated.
+   separated, and the `EncounterAxesDerivationTests` executable enumeration proves `156` impossible / `132`
+   reachable tuples plus zero eligible Open-contact exhibition acts today.
 5. `EncounterId` has passed the four proof cases in C4.
 6. The initial `EngineSchemaVersion = 2` gate and old-session policy are implemented or ready to ship before any
    multi-participant mutation.

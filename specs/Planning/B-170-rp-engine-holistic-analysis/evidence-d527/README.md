@@ -34,7 +34,7 @@ and may differ from manifest hashes if files are added/removed locally.
 | `operator-rows.json` | ACTIVE/RETIRED history of operator-edited catalog rows; only two ACTIVE rows matter | 22 |
 | `catalog-inventory.json` | active catalog kind counts (503 Storylets, 2 ScenarioSetups, etc.) | 24 |
 | `group-facts.json` | all live `group-act`/`group-scene` facts, including `c:'other2'` proof | 4 |
-| `cast-020dc906.json`, `cast-882f9755.json` | resolved state cast proving only one `other` in those sessions | 7 each |
+| `cast-020dc906.json`, `cast-882f9755.json` | resolved state cast proving only one `other` in those sessions | 7 each (8 for `4f1b1890`, which also has legacy `other2`) |
 | `session-inventory.json` | candidate-session selection metadata only; no snapshots/prompts | 8 |
 | `active-arc-recognizers.json` | DQ-11: the 3 active ArcRecognizer rows are old ContentPack 1.6.27 rows, not operator edits | 3 |
 | `generator/` | the exact SQL used; future data requests stay allowlisted and small |

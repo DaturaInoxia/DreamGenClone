@@ -66,6 +66,20 @@ are `Origin = ContentPack`, `PackVersion = 1.6.27`, `Version = 1` — old conten
 `content/drama/ArcRecognizer/` folder while `DramaStepCatalog`/ArcRecognizer code and these old DB rows exist; DQ-11
 must decide whether to restore them to the pack or retire them in a backed-up migration.
 
+## Final review delta
+
+One last review pass over `00-IMPLEMENTATION-ENTRY-GATE.md` and `d527-handoffs/01` checked the policy invariant
+arithmetic and count assertions. The disjoint impossible partition is 48 + 48 + 48 + 12 = 156 (Public+None,
+Private+Covered, Private+Exposed, Private+None+Husband=Outsider), leaving 288 - 156 = 132 structurally reachable
+cells. The engine invariant is simply `Private => Exposure None`; do not describe the disjoint sub-counts as an
+implementation that forgets one. `Public + Exposed` is policy-covered but has no reachable Open-contact exhibition
+act today.
+
+`4f1b1890` has 8 cast rows because of its legacy `other2` entry; the other inspected sessions have 7 each.
+`active-arc-recognizers.json` records the three old ContentPack 1.6.27 ArcRecognizer rows.
+
+No runtime code, content, DB, publish, or harness run is authorised by this review.
+
 ## Multi-man evidence truth
 
 `group-facts.json` contains all four live group-act rows. The matching `cast-<sessionId>.json` and
