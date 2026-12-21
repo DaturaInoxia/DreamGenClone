@@ -5,6 +5,14 @@ eight specialist handoffs. It records the corrections required before any runtim
 
 **Reviewed:** `development` at `70aa9358` (`Review 2 Plan ready`). This file contains no runtime authorization.
 
+**Phase 0A executed 2026-12-21.** The operator authorized the RED-only proof pass after DQ-1..DQ-13 + D-209 were
+ruled. Combined result: **15 failed / 6 passed / 21 total** across binding, cover, proposal identity, axes and
+identity-gap proofs; retry-step **timed out** (gate deadlock). Real `party.json` baseline: 13 rooms / 43 cover / 50
+vantages / 70 sightlines; strict all-vantage audit leaves only `kitchen.counter` currently cover-legal for
+husband+guests. Those results and the unresolved proof surfaces are recorded in
+[00-PHASE-0A-RESULTS.md](00-PHASE-0A-RESULTS.md). **No runtime/content/DB/app changes were made; Phase 0B still
+requires a separate explicit go.**
+
 ## 1. Verdict
 
 Review 2 is a strong architecture draft and is **accepted as the working design baseline**, subject to the corrections
@@ -138,9 +146,12 @@ identify the phase it blocks.
 
 ## 5. Entry criteria for Phase 1 runtime work
 
-1. DQ-1..DQ-13 are ruled and recorded append-only in `DECISIONS.md`. **Ruled so far:** DQ-1 max-N,
-   DQ-3 finish, and DQ-11 ArcRecognizer **Restore**. **Still open:** DQ-2, DQ-4..DQ-10, DQ-12, DQ-13, and
-   DQ-11's D-209 cooldown part.
+1. **Satisfied for product decisions (2026-12-21):** DQ-1..DQ-13 and D-209 are ruled and recorded in
+   `DECISIONS.md`; the single answer key is the top of `DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md` §6. This does not
+   authorize code by itself. The remaining gate is the operator's explicit **Phase 0A go**, followed by the proofs
+   below. Key non-default rulings: DQ-4 join = wife + joining man only (no existing-man vote); DQ-9a global
+   male–male sexual-touch boundary with necessary non-sexual positional contact allowed; DQ-10a Private = no visible
+   outsider; DQ-11 ArcRecognizer Restore; DQ-12 D-514 in / D-442 separate.
 2. Phase 0A tests exist and fail on the current behavior where appropriate.
 3. Phase 0B safe defects are either complete and green, or explicitly re-scoped with operator approval.
 4. The target `EncounterPolicy` coverage matrix is corrected per C3, with static coverage and no-content behavior

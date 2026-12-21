@@ -21,13 +21,16 @@ public sealed class PartyRoomGraphContentTests
     };
 
     [Fact]
-    public void EveryPartyRoom_ValidatesAndTheCountsAreTheAuthoredOnes()
+    public void EveryPartyRoom_Validates()
     {
         var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "room-graph", "party.json");
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         var rooms = document.RootElement.GetProperty("rooms");
 
-        Assert.Equal(12, rooms.GetArrayLength());
+        // D-527 Phase 0A: assert the invariants, not stale hard-coded counts from the old 12-room pack. The current
+        // source has 13 rooms (including guest-room-two); totals were measured as 43 cover / 50 vantages / 70
+        // sightlines. Keep the per-room validation below for every authored room.
+        Assert.Equal(13, rooms.GetArrayLength());
 
         var cover = 0;
         var vantages = 0;
@@ -67,10 +70,11 @@ public sealed class PartyRoomGraphContentTests
             sightlines += sightlineList.Count;
         }
 
-        // The totals the design pack and D-239 state; an edit that adds/removes a room changes these deliberately.
+        // The authored totals at the D-527 review baseline. These are data counts, not behavior defaults; update them
+        // deliberately when room content changes.
         Assert.Equal(43, cover);
-        Assert.Equal(47, vantages);
-        Assert.Equal(64, sightlines);
+        Assert.Equal(50, vantages);
+        Assert.Equal(70, sightlines);
     }
 
     /// <summary>

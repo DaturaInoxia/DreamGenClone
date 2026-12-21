@@ -4773,3 +4773,165 @@ replay/inspect-only under the already-proposed policy (DQ-7 remains open) rather
 history. Missing/broken required recognizer config fails explicitly; no silent degradation back to empty arcs.
 
 **Status: RULED, NOT IMPLEMENTED.** No runtime/content/DB change accompanies this entry.
+
+### D-527 addendum - DQ-2 shared-encounter budget unit (operator, 2026-12-21) - RULED
+
+**Ruling: A.** The budget unit is one landed intimate-act step at the storylet's authored `budgetCost` (normal cost
+1), with **one shared budget per shared encounter**. Non-act beats do not consume it; joining a second/third man does
+not multiply or reset it. Participant count and joining are handled by the encounter/policy design, not by silently
+spending more budget per man. Missing authored `budgetCost`/required budget config fails explicitly rather than
+using a guessed cost. **Status: RULED, NOT IMPLEMENTED** (the cap owner remains DQ-13/Phase 1/2 work).
+
+### D-527 addendum - DQ-4 mid-encounter joining consent (operator, 2026-12-21) - RULED
+
+**Ruling: B � only the wife and the joining man.** The wife's response and the joining man's own response are required;
+existing non-departed men are not separately asked and no `requireExistingMenConsent` gate is introduced by this
+ruling. This is a join decision only: it does not make one participant consent for another to a specific later act,
+and per-act/finish/boundary consent remain separate (DQ not reopened here). Existing men keep their own boundaries;
+a join does not force their participation in an act they refuse. **Status: RULED, NOT IMPLEMENTED.**
+
+### D-527 addendum - DQ-5 shared encounter frame (operator, 2026-12-21) - RULED
+
+**Ruling: A.** Men participating in the same encounter share one `EncounterFrame`, one participant set, and one
+`ActBudget` (DQ-2). Do not create simultaneous independent pair frames for the same shared act, because they would
+disagree about presence, acts landed, finish and closure. Disjoint encounters in different scenes retain independent
+encounter ids/frames/budgets. **Status: RULED, NOT IMPLEMENTED.**
+
+### D-527 addendum - DQ-6 initial multi-man proof/content scope (operator, 2026-12-21) - RULED
+
+**Ruling: A.** The engine supports 1..N from the participant foundation (the configured ceiling remains DQ-1's 9),
+while the initial proof/content slice migrates existing `group.*`/`compete.*`/`rival.*` behavior and minimal semantic
+beats and validates shared encounters at **1, 2 and 3 men**. Do not author full 3/4-man libraries up front; do not cap
+the engine at 1..2. A 1/2/3-man proof slice is evidence, not a permanent engine ceiling. **Status: RULED, NOT
+IMPLEMENTED.**
+
+### D-527 addendum - DQ-7 old sessions and post-encounter scope (operator, 2026-12-21) - RULED
+
+**DQ-7a old v1 sessions: A.** v1 sessions are replay/inspect-only and preserve their historical bytes; live
+`PlayStep`/`RetryStep`/`RetryProse` fail explicitly `DRAMA-MIG-001`. Do not rewrite v1 journals, silently rebind them to
+v2 participants, or let them run as if they were native v2 state. This is the policy the `EngineSchemaVersion` gate must
+implement; it also covers the DQ-11 restore without inventing arc history for old sessions.
+
+**DQ-7b post-encounter `OtherMenAway`: participating men only.** The away set is the other men who actually
+participated in the closed encounter; uninvolved cast other men remain in ordinary world/party beats. This is presence
+scope, not a claim that every participating man physically left the room or that an uninvolved man witnessed anything.
+
+**Status: RULED, NOT IMPLEMENTED.**
+
+### D-527 addendum - DQ-8 authored role/slot names (operator, 2026-12-21) - RULED
+
+**Ruling: A.** Keep authored `other`/`other2` as **semantic pool slots** bound dynamically by `EncounterBinder` to
+concrete scenario agent ids, with a third globally bound man able to fill another semantic slot without a new author
+name. Do not rewrite role names across the library and do not treat `other2` as "the second cast man" regardless of
+who is present. Authored starters validly use those slots in role/CEL text; runtime participant identity in bindings
+and load-bearing facts is the concrete agent id. One authored storylet must work for different concrete men; do not
+duplicate content per man/combination. **Status: RULED, NOT IMPLEMENTED.**
+
+### D-527 addendum - DQ-9a male-male sexual-touch boundary (operator, 2026-12-21) - RULED
+
+**Ruling: B with an explicit sexual-contact scope, not a blanket no-touch rule.** Globally, no man may sexually touch
+another man: no touching/stroking/holding/using another man's genitals, no genital-to-genital sexual contact, and no
+touching another man in a way intended to give or receive sexual stimulation. It applies to every man and every shared
+scene; consent or arousal does not remove it. This is a global hard boundary, not a per-storylet option.
+
+**Explicitly allowed:** incidental/necessary non-sexual contact required by a position or the shared space (for example
+men holding her arms/body, bracing/positioning around her, ordinary physical contact when 3+ men are present). Do not
+generalize the boundary into "no bodily contact between men at all" or force unrealistic no-contact staging.
+
+**Implementation consequence.** Enforce it at the semantic/act-and-position legality layer, staging/composition and
+prompt/verification rules � not only in generated prose. A legal storylet cannot require male-male sexual touch; a
+pose that would require it is ineligible/routed explicitly; the boundary is not selected by per-storylet preference
+and has no fallback. Where an authored pose combines permitted incidental contact with forbidden sexual contact, the
+sexual-contact form is not legally executable. **Status: RULED, NOT IMPLEMENTED.**
+
+### D-527 addendum - DQ-9b cover-zone participant capacity (operator, 2026-12-21) - RULED
+
+**Ruling: Option 1 � required `CoverZone.maxCoveredParticipants`.** Each cover zone declares how many participants it
+can conceal, and the cover check counts every participant who must be hidden from each required visible outsider,
+including uninvolved principal other men. Capacity 0/missing is invalid configuration, not an implicit "unlimited" or
+"cannot cover" default. An act/participant combination that exceeds capacity is not cover-legal: it fails or takes an
+explicit route before the pick; it never silently drops a participant or becomes exposed. DQ-9 is now fully ruled
+(global no male-male sexual touch + required cover capacity). **Status: RULED, NOT IMPLEMENTED.**
+
+### D-527 addendum - DQ-10 Private setting and material-change policy (operator, 2026-12-21) - RULED
+
+**DQ-10a Private setting: B.** `Private` means there are no visible outsiders perceiving the encounter (the other men
+in the encounter are not "outsiders"; an uninvolved principal other man is an outsider). Room privacy magnitude is a
+separate `ExposurePolicy` concern, not a second ad-hoc privacy floor in `Setting`; a genuinely empty room is Private
+even if its numeric privacy is low. Act exposure/cover/safety still has to pass independently � Private does not make
+every act legal. "They think they are alone" remains the established perception semantics, not an excuse to ignore a
+perceived outsider.
+
+**DQ-10b Freeze + successor frame: Option 1.** The encounter policy is resolved at open and frozen for ordinary
+beats. Explicit material changes (join, partial leave, visible-audience change, cover/exposure change, private/public
+transition) append a deterministic successor `encounter-frame` revision; preserve encounter id, participant history,
+and `ActsLanded`. Do not keep the stale policy silently and do not re-resolve from scratch every beat. Successor
+re-resolution uses the then-current facts and configured policy; missing policy fails explicitly.
+
+**Status: RULED, NOT IMPLEMENTED.**
+
+### D-527 addendum - D-209 repetition cooldowns (operator, 2026-12-21) - RULED
+
+**Ruling: keep genuine repetition-suppression cooldowns; remove beat-count locks as story causes.** A-40 repetition
+cooldowns remain. Replace `CompletionCheck.MinimumBeatsBeforeClosing` and `ThemeIgnition.CooldownBeats`, and any
+equivalent beat-count gate that decides when an ending/theme may arise, with state predicates and/or authored,
+UI-backed `EngineSettings` controls. No hardcoded replacement thresholds, no silent fallback: required replacement
+configuration must exist. This does not authorize per-theme arc scripting; restored arcs remain observational
+(DQ-11). **Status: RULED, NOT IMPLEMENTED.**
+
+### D-527 addendum - DQ-12 D-514 scope and D-442 scheduling (operator, 2026-12-21) - RULED
+
+**Ruling.** D-514 is in scope for Phase 5: add optional, trailing `BeliefEvidence`/`Belief.Evidence` +
+`BeliefUpdate.Evidence` with `JsonIgnore(WhenWritingNull)` so old snapshots/deltas serialize byte-identically, and
+make `PerceptionAndBeliefPass` derive evidence from the actor's OWN perceived facts at belief creation rather than
+inventing a generic proposition. Audit and author the concrete `what` on direct discovery/knowledge facts, including
+`watch.confront` and its converter; missing required `what` fails content validation by name. `SightingWriter`-derived
+presence beliefs stay suppressed from writer BELIEFS because LOCATION owns them.
+
+**D-442 is a separate follow-on track**, not part of D-527's 1�N/encounter refactor phases. This is the classification,
+not an implementation approval for D-442's making-out merge/`content:pre`; its own open classification/gate decisions
+must be ruled before that work. The D-514 phase must not silently absorb D-442 just because both touch early content.
+
+**Status: RULED, NOT IMPLEMENTED** (D-514 / Phase 5). D-442 remains separate, unscoped here and not approved for
+implementation by this decision.
+
+### D-527 addendum - DQ-13 policy posture, husband-participant cell and guard signal (2026-12-21) - RULED / RECORDED
+
+**DQ-13a missing policy: fail fast.** A structurally reachable tuple with no active `EncounterPolicy` row fails
+`DRAMA-CFG-002`; never a silent no-op, block, or fallback row. Static V-015 must prove **132/132** reachable cells
+(structurally impossible cells remain excluded explicitly). This governs policy existence only: a covered cell may
+still have zero currently eligible authored acts (`Public+Exposed` today), which is a different content-reachability
+condition and must be diagnosed/reported, never filled with a substitute policy.
+
+**DQ-13b `Public + Covered + Husband = Participant`: active policy row (budget 2).** A consensual husband participant
+in a covered public encounter has an active policy row, not a blanket forced-Private rule. The cover requirement and
+all-audience checks still apply to non-participants, including uninvolved principal other men. Husband participant is
+a position/participation, not a "hidden watcher" posture; existing watcher knowledge/consent rules remain separate.
+
+**DQ-13c `FallbackScanner` cleanup: recorded execution rule (no hidden fallback exemption).** Fix genuine Bucket 1/2
+runtime fallbacks/silent journal recovery; refine the scanner only where a syntactic rule is demonstrably wrong
+(e.g. bool?decimal `FactArgs`, sort keys, counters); keep historical read-only compatibility behind an explicit
+named owner. Do not move Drama hits into `rp-fallback-debt.json` and do not make the scanner green by hiding real
+behavior defaults. This is the technical mechanism already in handoff 06, not a new product behavior default.
+
+**Status: RULED/RECORDED, NOT IMPLEMENTED.**
+
+### D-527 entry-gate clarification - conservative all-vantage cover (operator, 2026-12-21) - RULED
+
+**Ruling.** For a facade/cover act, a candidate `CoverZone` is legal only when it hides the required act parts from
+**every authored vantage of every visible audience role** (husbands, guests, and uninvolved principal other men mapped
+through the room's vantage model). If any authored vantage has a clear or non-occluding sightline to that zone, the
+zone cannot be used; the act/participant set is not wrongly legalized by assuming the observer stands at a different
+vantage. Equivalently, a role with multiple authored vantages takes the **least-occluded** sightline across all of them
+for that zone; best-vantage selection is forbidden.
+
+**No silent defaults.** A visible role with no authored vantage for the room cannot be proven covered: the candidate
+is not cover-legal and routes/fails explicitly. A zone that has an authored vantage with no sightline entry for that
+vantage/`zone` pair is **not admitted as cover** (the same fact as unproven), rather than assuming blocked or clear.
+Non-visible roles and agents inside the encounter's participant/inner-circle set are not hidden-from outsiders; this
+clarifies DQ-10a/DQ-13 rather than making participants hide themselves.
+
+**Implementation consequence.** Resolve the candidate zone from the complete visible audience and every authored
+vantage, then apply `CoverZone.maxCoveredParticipants` (DQ-9). Keep the whole act on one shared zone: different role
+vantages may never be mixed across two zones to manufacture cover. This clarifies the existing DQ-9 capacity +
+whole-room cover architecture; it does not authorize runtime changes. **Status: RULED, NOT IMPLEMENTED.**

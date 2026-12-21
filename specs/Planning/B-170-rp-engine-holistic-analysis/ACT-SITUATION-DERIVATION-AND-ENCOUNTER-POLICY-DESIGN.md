@@ -230,7 +230,12 @@ Allowed acts are evaluated **pre-pick** by `EncounterLegalityEvaluator` as the i
 8. Encounters may be **Spontaneous or Planned**.
 9. Encounters still need a **budget**, **allowed acts** and **finish**; the engine should determine the budget and finish **dynamically**.
 
-## 8. Open decisions (unified with D-527 Architecture Core §6)
+## 8. Operator decision queue (RULED 2026-12-21; see D-527 §6 answer key + `DECISIONS.md`)
+
+The queue below is retained as the design's original option/open-question rationale. Its operative answers are the
+operator rulings in `DECISIONS.md` and the answer key at the top of
+[DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md §6](./DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md#6-consolidated-decision-queue-dq-1dq-13--ruled-2026-12-21),
+not any "recommendation" listed here.
 
 All open decisions are consolidated in the single Decision Queue in
 [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md §6](./DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md#6-consolidated-decision-queue-dq-1dq-13--all-open-design-gaps)
@@ -261,6 +266,8 @@ and the exhaustive 132-cell policy coverage matrix lives in
 
 ## 10. Next step
 
-1. Operator rules on the unified Decision Queue **DQ-1..DQ-13** in [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md §6](./DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md#6-consolidated-decision-queue-dq-1dq-13--all-open-design-gaps).
+1. Product decisions are complete: **DQ-1..DQ-13 + D-209 ruled 2026-12-21**. Use the answer key in
+   [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md §6](./DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md#6-consolidated-decision-queue-dq-1dq-13--ruled-2026-12-21)
+   and `DECISIONS.md`; no recommendation in this draft is an operator ruling.
 2. Append the operator's rulings to `DECISIONS.md` (append-only; never invented in advance).
 3. Request an explicit **go** for Phase 0 (`EngineSchemaVersion`, `DRAMA-MIG-001`, retry deadlock fix, strict journal JSON diagnostics, Bucket-1/2 no-fallback cleanup), then execute Phases 1–8 sequentially with per-phase approvals and targeted tests.

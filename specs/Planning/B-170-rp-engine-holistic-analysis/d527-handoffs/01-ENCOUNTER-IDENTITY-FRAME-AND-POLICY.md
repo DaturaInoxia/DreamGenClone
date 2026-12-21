@@ -23,7 +23,7 @@ integer `sceneNumber`. That breaks when:
 
 | Concept | Shape | Single Owner | Mutability / Lifecycle |
 |---|---|---|---|
-| **Durable `EncounterId`** | Deterministic string `"enc:<openedAtStep>:<sceneNumber>"` (e.g., `"enc:5:1"`), generated purely at open without `Guid.NewGuid()` (I-03 determinism) | `SceneLifecyclePass` (opened on first landed intimate act or terminal finish with no matching active encounter) | Immutable for the lifetime of the encounter; survives routes, joins, partial departures, and material-change successor frames. |
+| **`EncounterId` — candidate format remains Gate-C4 proof** | `"enc:<openedAtStep>:<sceneNumber>"` is the proposed deterministic format, **not a ruled implementation shortcut**. Phase 0A must prove the five C4 cases (concurrent disjoint, world beat, join/partial leave, same-step second open legitimately impossible or deterministically distinct, no scene-number-collision readers). If it fails, replace the format before Phase 2; do not patch around it downstream. | `SceneLifecyclePass` (after C4 proof) | Immutable for the lifetime; avoids a second source of identity and never falls back to `Guid.NewGuid()` |
 | **Global `SceneNumber`** | 1-based monotonic count of committed `scene-open` facts (`1, 2, ...`) | `SceneLifecyclePass` | Stamped on every scene-scoped fact (`intimacy-step`, `finish`, `act-in-progress`, `encounter-frame`, `encounter-joined`, `encounter-left`, `speech-mode`, `cover`). Keeps CEL `world.scene.number` and existing journal readers compatible. |
 | **Night `RoundEpoch`** | Monotonic counter incremented on `scene-open` (unchanged across `scene-close`, D-223) | `ActiveEncounterRegistry` (pure read over committed facts) | Consumed ONLY by `DramaStepOrchestrator.RoundActedAgents` for the one-reaction round. Never used as encounter identity. |
 | **Frame revision (`MaterialChangeSeq`)** | 0-based integer per `EncounterId` (`0` on open, `+1` per append-only successor `encounter-frame`) | `SceneLifecyclePass` | Latest `MaterialChangeSeq` (highest `StepIndex`, then highest `seq`, then append order) is the active policy/location snapshot. |
@@ -107,7 +107,7 @@ acts"* is a legitimate **no-content state**, NEVER proof of active act-playing c
 | `Private + None` (`1 OM`) | `18` | `18 / 18` (`policies #1–#3`) | **Act-reachable today** (`act.*`, `finish.*`). |
 | `Private + None` (`2..Max OM`) | `18` | `18 / 18` (`policies #4–#6`) | **Act-reachable after Phase 6** (`group.*` migrated + `act.group.shared-intimacy`). |
 | `Public + Covered` (`Husband != Participant`) | `36` | `36 / 36` (`policies #7–#8`) | **1-man reachable today** (`publicfacade.*`, covered lower-body `act.*`); **2-man requires Phase 6 `act.group.shared-touch`**. |
-| `Public + Covered` (`Husband == Participant`) | `12` | `12 / 12` (`policy #9`, DQ-13) | **Zero current authored content** (either `RouteOrBlock` forcing private, or active policy awaiting future content — DQ-13). |
+| `Public + Covered` (`Husband == Participant`) | `12` | `12 / 12` (`policy #9`, DQ-13) | **Operator-ruled ACTIVE policy #9 (budget 2), not a forced Private route.** Cover is evaluated only against actual non-participant outsiders; the husband is a participant, not a watcher to hide from. Current legitimate shared-act content reachability is a separate, honest no-content report if zero rows qualify; it never turns #9 into an omitted row or a no-op. |
 | `Public + Exposed` (all) | `48` | `48 / 48` (`policy #10`) | **`PolicyCovered_NoContentYet` (0 legitimate exhibitionist sex acts today!).** Direct grep of `content/drama/Storylet/*.md` finds 18 `"publicContact": "Open"` rows: `4` `act.show.him*`, `4` relationship/collect beats (`affair.meets-again`, `fling.first-time`, `collect.*`), and `10` `group.*` files carrying the **`I-51` exposure bug** (`group.takes-two*`, `group.between-them`, `group.directs-them*`, `group.husband-joins/waits`, `group.watches-them`). Once `I-51` fixes `group.*` in Phase 6, `Public + Exposed` resolves cleanly to policy `#10` with **0 eligible exhibitionist sex acts** until future exhibition acts are authored and validated. |
 
 ### Exhaustive 132-Cell Authored Policy Table
@@ -126,7 +126,7 @@ Where a combination is **intentionally blocked/routed**, it is an **explicit aut
 | 6 | `Private` | `None` | `Absent, KnownWatcher, Participant` | `Long` | `Spontaneous, Planned` | `2..Max` | 6 | `policy.private.long.shared` (110) | Active · Budget `6` · **`AllActiveMenMustFinish` (operator-ruled)** · `RouteRequired` · Floor `67` |
 | 7 | `Public` | `Covered` | `Absent, Outsider, KnownWatcher` | `Brief` | `Spontaneous, Planned` | `1..Max` | 12 | `policy.public.covered.brief` (100) | Active · Budget `2` · **`AllActiveMenMustFinish` (operator-ruled)** · `RouteIfNeeded` · Floor `0` |
 | 8 | `Public` | `Covered` | `Absent, Outsider, KnownWatcher` | `Some, Long` | `Spontaneous, Planned` | `1..Max` | 24 | `policy.public.covered.extended` (100) | Active · Budget `3` · **`AllActiveMenMustFinish` (operator-ruled)** · `RouteIfNeeded` · Floor `0` |
-| 9 | `Public` | `Covered` | `Participant` | `Brief, Some, Long` | `Spontaneous, Planned` | `1..Max` | 12 | `policy.public.covered.husband-joins` (105) | Active (or `RouteOrBlock` if operator prefers Private-only husband participation — DQ-13!) · Budget `2` · **`AllActiveMenMustFinish` (operator-ruled)** · `RouteIfNeeded` · Floor `0` |
+| 9 | `Public` | `Covered` | `Participant` | `Brief, Some, Long` | `Spontaneous, Planned` | `1..Max` | 12 | `policy.public.covered.husband-joins` (105) | **ACTIVE (operator-ruled DQ-13; no forced Private route)** · Budget `2` · **`AllActiveMenMustFinish` (operator-ruled)** · `RouteIfNeeded` · Floor `0` · cover checked against non-participant outsiders only; husband is a participant, never a hidden watcher |
 | 10 | `Public` | `Exposed` | `Absent, Outsider, KnownWatcher, Participant` | `Brief, Some, Long` | `Spontaneous, Planned` | `1..Max` | 48 | `policy.public.exposed.exhibition` (100) | Active (gated by act `publicContact == Open` & actor willingness; yields 0 legal acts today until exhibition acts are authored, promoting route if `RouteIfNeeded` or staying non-contact!) · Budget `2` · **`AllActiveMenMustFinish` (operator-ruled)** · `CurrentOnly` · Floor `0` |
 | **Total** | | | | | | | **132 / 132** | **10 base policies (zero gaps, zero ties!)** | **100% static coverage verified by `CatalogValidator` V-015!** |
 
@@ -145,6 +145,11 @@ complete without ever introducing a hidden C# default!)*
 ---
 
 ## 4. Mixed 1↔2↔3-Man Transitions & Material-Change Policy Replacement
+
+**Rulings applied here:** DQ-5 one shared frame/participant set/budget; DQ-10a `Private == no visible outsider`
+(privacy magnitude stays in `ExposurePolicy`); DQ-10b freeze at open + deterministic successor frame on material change
+(preserve `EncounterId` and `ActsLanded`, never halve the budget on a join, never silently keep the old policy); DQ-2
+budget = landed intimate-act step × authored `budgetCost`, not all beats.
 
 When an open encounter undergoes a material change (committed `RouteApplied`, `encounter-joined`, `encounter-left`, or
 a live `Setting`/`Exposure`/`Time` shift):

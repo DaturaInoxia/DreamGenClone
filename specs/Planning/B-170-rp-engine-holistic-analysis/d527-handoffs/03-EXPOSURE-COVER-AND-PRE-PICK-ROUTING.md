@@ -29,8 +29,10 @@ ReadFacadeForAudience(place, visibleAudienceRoles, actFamily, coveredParticipant
      b. zone.MaxCoveredParticipants >= coveredParticipantCount (per DQ-9, e.g. 2 for tight counter, 3+ for long sofa/booth).
   3. For each candidate zone Z:
      - For EVERY role R in visibleAudienceRoles:
-       * Evaluate vantages V of role R (must have >= 1 vantage; missing vantage for R -> Z cannot guarantee cover from R!).
-       * Take the WORST (least occluded) authored sightline from R's vantages to Z (or best-per-vantage? See note below!).
+         * Evaluate **EVERY authored vantage** of R. A role's effective reading for Z is its **least-occluded** vantage
+           (clear > partial > blocked), never a chosen best vantage. One clear/non-occluding vantage disqualifies Z.
+         * Missing role vantage, or missing sightline entry for an authored (vantage,Z) pair -> Z is not proven cover
+           and is disqualified (never infer clear/blocked).
        * If any visible role R has sightline == "clear" (or no occluding sightline to Z) -> Z is DISQUALIFIED!
      - If Z occludes EVERY role R, Z's score = min occlusion score across all R (blocked=2, partial=1), tracking the worst RoomSightline on Z.
   4. Pick the qualifying zone Z with the HIGHEST minimum occlusion score (deterministic authored order on ties).
@@ -45,7 +47,7 @@ Verified directly against the live Party room graph:
 3. **`game-room`:** `game-room.bar` has `pool-side (husband, other, guests) -> partial`, `bar-stool (guests) -> partial`, `door (guests) -> partial` — **single shared zone exists!**
 4. **Two critical `party.json` findings discovered during audit:**
    - **Uninvolved-principal vantage mapping:** `"other"` appears ONLY on `game-room.pool-side`, NOT in `living-room` or `kitchen`! Therefore, in `ContactAudienceRoles`, any visible outsider who is NOT the husband (including an uninvolved principal 2nd other man like Sam sitting across the living room!) maps to `"guests"` if the room declares no specific vantage for their role!
-   - **Missing/worst-vantage edge case:** `living-room.couch-window` (`occupiedBy: ["guests"]`) has NO sightline entry to `couch-back-hearth`, and `game-room.card-chair` (`occupiedBy: ["husband"]`) has `clear -> couch` while `game-room.pool-side` (`occupiedBy: ["husband"]`) has `partial -> couch`. Phase 1 must explicitly confirm whether a role with multiple vantages uses the **least-occluded** vantage (conservative — prevents assuming Ken isn't at `card-chair`) or checks authored sightlines only, and verify `PartyRoomGraphContentTests` against real `party.json`!
+   - **Resolved worst-vantage semantics:** `living-room.couch-window` (`occupiedBy: ["guests"]`) has NO sightline entry to `couch-back-hearth`, and `game-room.card-chair` (`occupiedBy: ["husband"]`) has `clear -> couch` while `game-room.pool-side` (`occupiedBy: ["husband"]`) has `partial -> couch`. **Operator-ruled ALL-VANTAGE/CONSERVATIVE semantics (2026-12-21):** the room must use the least-occluded authored vantage for each visible role; `card-chair` blocks dependent cover even when `pool-side` is partial. `couch-window -> couch-back-hearth` is unproven, so it does not qualify as guest-cover (no invented sightline). These semantics must be pinned in `PartyRoomGraphContentTests` using the real `party.json`!
 
 ---
 

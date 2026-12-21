@@ -33,7 +33,10 @@ one-other-man encounter keeps its behavior because the same rule has one finishe
 - Invariant: no opening participant may already be `Active` in another open encounter (`DRAMA-CFG-003`).
 
 ### Mid-Encounter Join (`encounter-joined` + successor `encounter-frame` + joiner `speech-mode`)
-- Triggered ONLY by a committed `advance:join` beat whose `AdvanceResponseResolver` returned unanimous `accept` (Handoff 04).
+- **Operator-ruled DQ-4 B:** triggered ONLY by a committed `advance:join` beat accepted by the **wife and the joining
+  man**; there is no existing-man join vote/`requireExistingMenConsent` and no unanimity requirement across the whole
+  participant set. Existing men retain independent per-act/finish/boundary refusals. A join never makes an existing
+  man participate in an act he refused.
 - Writes `encounter-joined {encounter, scene, agent: joinerId, by: initiatorId, path}`.
 - Re-resolves `EncounterPolicy` over the expanded `EncounterParticipantSet` and appends successor `encounter-frame` (`seq + 1`), preserving `EncounterId`, `SceneNumber`, and `ActsLanded`.
 - Draws and writes a seeded `speech-mode` baseline (`DialoguePlanner.Baseline`, stream `"speech"`) for `joinerId` on the join step!
@@ -60,7 +63,7 @@ one-other-man encounter keeps its behavior because the same rule has one finishe
 - **Watcher Return (D-378 preserved):** `WatcherPov` already checks all bound participants via `SeesAParticipant` `[code: WatcherPov.cs:197]`; `WatcherReturn.AwaitingReturn` holds `FinishReturnPending` until `conceal.watcher.return` commits `watcher-returned`, and his return `PrivateDirectives` carry the full multi-finish `FinishMemory`.
 - **Wife Return (`finishresolve.return`):** carries the full multi-finish `FinishMemory` in her private directives (no `FirstOtherAgentId`!).
 - **Post-Encounter (`PostEncounterState`):**
-  - Replaces singular `OtherManAway: bool` with `OtherMenAway: IReadOnlySet<string>` populated from the closed encounter's participating other-man IDs (or all cast other men if DQ-7 Part 2 rules Option 2!).
+  - Replaces singular `OtherManAway: bool` with `OtherMenAway: IReadOnlySet<string>` populated from the closed encounter's **participating other-man IDs only** (operator-ruled DQ-7b); uninvolved cast men stay in world/party beats. A participating man's later physical presence is still tracked by his actual location/departure state.
   - Replaces `PostEncounterState.MaxBeats = 10` and `WorldBeatsBeforeRealization = 2` with UI-backed `EngineSettings.postEncounter`.
   - Retires hardcoded `SituationTerms` inside `PostEncounterState.Build` (`PostEncounterState.cs:225-241`).
   - Deletes `DramaStepOrchestrator.FirstOtherAgentId` (`:5051`) and all 6 call sites!

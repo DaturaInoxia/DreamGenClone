@@ -6,7 +6,7 @@
 
 ## Status at 2026-12-13 - read this before anything below
 
-- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team + Review-2 Entry Gate C1–C6 reconciled; NOT yet implementation-ready — awaiting the remaining DQ rulings and Phase 0A RED proofs).**
+- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team + Review-2 Entry Gate C1–C6 reconciled; DQ-1..DQ-13 + D-209 RULED; Phase 0A RED proofs EXECUTED; NOT implemented — Phase 0B needs explicit go).**
   Demoted core architecture in [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md) backed by
   [00-IMPLEMENTATION-ENTRY-GATE.md](d527-handoffs/00-IMPLEMENTATION-ENTRY-GATE.md) and **8 focused specialist handoffs**
   in [d527-handoffs/](d527-handoffs/) (`01` through `08`), aligned with
@@ -17,14 +17,24 @@
   (`156` impossible, `132` reachable) separating **Static Policy Coverage (`132/132`)** from **Content Reachability**
   (`Public+Exposed` has `0` legitimate exhibitionist sex acts once `I-51` fixes `group.*`), 5 `EncounterId` proof cases
   (C4), 6-case `RoleBinderRealGuidTests` + `RankPoolBindings` mechanism (C2), C6 guard discipline, and **Phase 0 split
-  into 0A (rulings + RED proofs) / 0B (safe defect fixes) / 0C (isolated guard cleanup)** ahead of Phases 1–8. No
-    runtime/content/DB changes made. **Operator rulings 2026-12-21 (DECISIONS.md D-527):** DQ-1 max other men =
-    configurable 1–9, required scenario/config value, no default/truncation; DQ-3 shared-encounter finish =
-    `AllActiveMenMustFinish` (equivalent to one finisher in a one-man encounter). DQ-2/4/5/6/7/8/9/10/11/12/13
-    now include DQ-11 ArcRecognizer **Restore** (DECISIONS.md D-527: durable descriptive arcs for completion/inspector/
-  CastPresence, never selection; v1 compatibility through the schema/replay gate; D-209 cooldowns still open).
-  Remaining DQ-2/4/5/6/7/8/9/10/12/13 and the D-209 cooldown half of DQ-11 remain open. Operator must still rule
-  them and authorize **Phase 0A** first.
+  into 0A (rulings + RED proofs) / 0B (safe defect fixes) / 0C (isolated guard cleanup)** ahead of Phases 1–8.
+    **All product decisions are now ruled** (single authoritative answer key: `DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md` §6):
+    DQ-1 max N = required configurable 1–9; DQ-2 one shared act-step/budgetCost budget; DQ-3 shared finish =
+    `AllActiveMenMustFinish`; DQ-4 join = **wife + joining man only (NO existing-man vote)**; DQ-5 one shared
+    frame/budget; DQ-6 1..N engine with an initial 1/2/3-man proof slice; DQ-7 v1 replay-only +
+    participants-only OtherMenAway; DQ-8 semantic slots/concrete cast bindings; DQ-9 **global no male–male sexual touch
+    (necessary non-sexual positional contact allowed) + required cover capacity**; DQ-10 Private = no visible outsider
+    + freeze/successor frame; DQ-11 ArcRecognizer **Restore** (observation-only); D-209 keep repetition cooldowns but
+    replace beat-count theme/ending locks; DQ-12 D-514 in Phase 5, D-442 separate and unapproved; DQ-13 reachable
+    missing policy fails fast, Public+Covered husband-participant active row, scanner genuine-fix/false-positive-only
+    refinement.
+    **Phase 0A is authorized and executed (tests only, 2026-12-21):** the combined proof filter is **15F/6P/21T**
+    (RoleBinderRealGuidTests 3F/3P, RoomGraphMultiVantageTests 5F/0P, AgentDirectorMultiManTests 3F/2P, with axes 1P,
+    EncounterIdentityGapTests 4F/1P), plus the retry-step test timed out on the gate deadlock. Real Party room
+    baseline = 13 rooms / 43 cover / 50 vantages / 70 sightlines; conservative all-vantage audit leaves only
+    `kitchen.counter` currently cover-legal for husband+guests (living-room/game-room need authored content). Results
+    and missing proof surfaces: [00-PHASE-0A-RESULTS.md](d527-handoffs/00-PHASE-0A-RESULTS.md). **No runtime/content/DB
+    changes; Phase 0B requires a separate explicit go.**
 - The newest ruling is the **2026-12-11 re-stamp** at the end of `HOLISTIC-STATE-2026-11-29.md` (~450 tokens).
   D-303 to D-308 **landed**: the opening predicate is the scene position, the near-catch is of the act, `discovered` requires `what`, near-catch adjacency is a preference, the verifier sees the previous page,
   and the policy editor offers thirteen classes.
