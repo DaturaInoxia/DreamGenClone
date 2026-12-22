@@ -228,6 +228,53 @@ public enum PublicContact
     Private,
 }
 
+/// <summary>The authored cardinality policy for a storylet's other-man participants.</summary>
+public enum OtherManParticipantMode
+{
+    None,
+    Exact,
+    AtLeast,
+    AllCurrent,
+}
+
+/// <summary>The pool from which an other-man participant is bound.</summary>
+public enum OtherManParticipantScope
+{
+    AnyEligiblePool,
+    CurrentEncounterOnly,
+    OutsideCurrentEncounter,
+}
+
+/// <summary>The authored husband relationship required by a storylet.</summary>
+public enum HusbandParticipantRequirement
+{
+    Optional,
+    RequiredAbsent,
+    RequiredOutsider,
+    RequiredKnownWatcher,
+    RequiredParticipant,
+    RequiredPresent,
+}
+
+/// <summary>
+/// The explicit other-man cardinality and pool rule. Nullable fields let schema validation distinguish missing authored
+/// values from enum zeroes and numeric zeroes; a present participant policy must supply every field.
+/// </summary>
+public sealed record OtherManParticipantSpec(
+    OtherManParticipantMode? Mode,
+    int? Min,
+    int? Max,
+    OtherManParticipantScope? Scope,
+    bool? SymmetricSlots,
+    bool? RequiresJoinConsent);
+
+/// <summary>The authored participant policy for a storylet.</summary>
+public sealed record StoryletParticipantSpec(
+    OtherManParticipantSpec? OtherMen,
+    HusbandParticipantRequirement? Husband,
+    bool? AllowInSharedEncounter,
+    int? BudgetCost);
+
 public sealed record Storylet(
     StoryletInitiator Initiator,
     StoryletIntention? Intention,
@@ -396,7 +443,20 @@ public sealed record Storylet(
     /// rather than infer it from the prose.
     /// </summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? StopPoint = null);
+    string? StopPoint = null,
+    /// <summary>
+    /// D-527 Phase 3: the authored route by which this join storylet adds its bound joining man to the open encounter.
+    /// It is required only when the storylet carries <c>advance:join</c>; it is recorded on the membership fact and is
+    /// never inferred from prose or replaced with a code default.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? JoinPath = null,
+    /// <summary>
+    /// D-527 Phase 6: the authored participant/cardinality policy. It is metadata only until the dynamic binder consumes
+    /// this field; current binding continues to use the existing roles and group-scene declarations.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    StoryletParticipantSpec? ParticipantSpec = null);
 
 /// <summary>
 /// W7 Option A payload converter for <see cref="Storylet.Interest"/>: accepts the constant form (a JSON number) or the

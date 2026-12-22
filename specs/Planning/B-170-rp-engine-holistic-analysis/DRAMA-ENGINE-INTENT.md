@@ -17,6 +17,13 @@ and the texture; it is never a substitute for the encounter.
 
 ## The people drive
 
+**D-527 policy-source contract (2026-12-21).** The encounter's actual participating cast and visible outside audience
+determine its authored policy; a hidden observer is not outside company. Time uses the existing narrowed
+place/environment opportunity (`Open` folds into `Long`), not a new pacing threshold or script. Material changes
+replace the frame without replacing the encounter or resetting its landed-act history; unchanged beats keep it frozen.
+The exact budgets, finish rules and routes live in `content/drama/EncounterPolicy` (handoff 01); no missing policy is
+silently substituted. `[code: EncounterAxesDerivation, EncounterPolicyResolver, EncounterPolicyContext, SceneBoundary]`
+
 The **characters and their state** decide what is possible. A persona is causal: a different wife/husband/other man
 must produce a different night, and a drastically different persona a drastically different night.
 
@@ -33,7 +40,10 @@ decide to confront or join later. Her risk and thrill read only her **believed**
 never his hidden knowledge, private stance or hidden location. Explicit nudity in a display is bounded by the display's
 own visible-audience rule, not by the encounter's exposure cap. The frame's start-rung mode is legacy plan metadata
 (D-462 removed its ranking); it never suppresses a legal display entry for the agent who has one — the display is the
-seduction, not an act.
+seduction, not an act. Each viewer has an independent `display-answered` response and display-response debt; one
+viewer's owed overture must not block another viewer's proposals. A taken display grants no contact consent.
+When the husband knows but the wife does not, that knowledge remains explicit in the journal even when his response is
+thrill, indifference, or delayed confrontation.
 
 ## Encounter exposure is authored and live
 
@@ -49,6 +59,9 @@ over-the-clothes grope, while the kiss, neck and hold are face-level and need a 
 A kiss or hold in plain sight of the husband and the other people is not a facade act. (D-460, corrected by D-462 for the
 hold.)
 
+Exposure legality and any route decision are resolved before the director's pick. An unsafe act is not selected and
+then replaced by a route; the director chooses among legal acts and route beats, and the chosen beat is committed.
+
 The room's **real cover counts for the pair** (D-463): the garden bench under the wisteria pergola is a pair cover read from
 the room graph's own `garden.pergola`/`garden.bench`, not only a cover fact the pair chose; the path still sees the bench, so
 the band is partly, not hidden. The concealed watcher's cover names the residue he actually sees (D-464): on the facial eat
@@ -62,6 +75,12 @@ facial feed's cock, and not "it"/"the wet"/"the mess".
 - `advance-started` records **his initiative only**. The act that follows must still receive its own target-state
   accept (`advance-answered`, band-adjusted) before it renders. `PhysicalContact` is the one contact classifier: the
   ladder tag or any top-level/check-outcome `intimacy-step`, so `om.touch` cannot bypass the gate through its outcome.
+- Join consent is only the wife's and the joining man's response; it does not ask an existing participant to vote.
+  The join storylet authors its `joinPath`; the accepted response records the durable encounter id, concrete joining
+  agent, wife, and that path in `encounter-joined`. Refusal, compromise, and defer retain their response effects and do
+  not add membership. Per-act consent is evaluated independently for every non-initiator bound to that act, including
+  a husband participant, at that act's band. Finish permission is a separate, per-finishing-man menu and never follows
+  automatically from an earlier act acceptance.
 - Selection has exactly one scheduler: phase/opening/contact eligibility first, then the one-reaction round, then
   `TurnScheduler` utility. **D-294 `ServingAct` is removed.** A ladder/finish act does not outrank a display or
   approach by category; contact legality comes from the opening gate, not an act-priority override. A display answer is
@@ -69,6 +88,9 @@ facial feed's cock, and not "it"/"the wet"/"the mess".
   excludes `kind: display` by default.
 - `om.touch` is a later physical-contact beat gated by `advance-started`; it does not own `display-answered`. The
   display-response exchange owns that fact.
+- Exposure treats the complete active encounter inner circle as participants, not outsiders to hide from. Every visible
+  principal outside that circle remains in the contact audience (mapped through the room's authored vantage model);
+  the same participant set is projected to candidate route destinations before selection.
 
 ## The writer gets wants, not the selector's table
 

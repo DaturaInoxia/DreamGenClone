@@ -216,48 +216,115 @@ public static class RoomGraph
     }
 
     /// <summary>
-    /// D-460 (2026-12-18, operator: "kissing in plain sight of the husband and other people"): the facade cover reading
-    /// for the WHOLE visible audience. The husband is the main risk, but a room full of other people is an audience too;
-    /// each role must have a cover that hides the act's family, and the reading returned is the LEAST occluded of them
-    /// (a partial line from the guests wins over a blocked line from the husband, so the writer stages the weaker cover).
-    /// A null means the room cannot hide the act from at least one audience role; an empty role list means there is no
-    /// audience and the caller must not ask for a cover. The caller reads the role presence; this reader never guesses a
-    /// seat or invents an audience.
+    /// Reads one shared cover zone for the whole visible audience. Every authored vantage for every role must have an
+    /// occluding sightline to that same zone; missing vantages or sightlines do not prove cover. Capacity must also fit
+    /// the participant set. Ties are resolved by authored zone order.
     /// </summary>
     public static RoomSightline? ReadFacadeForAudience(
-        LocationDefinition place, IReadOnlyList<string> roles, string? actFamily)
+        LocationDefinition place, IReadOnlyList<string> roles, string? actFamily) =>
+        ReadFacadeForAudience(place, roles, actFamily, coveredParticipantCount: 2);
+
+    /// <summary>
+    /// D-527: the pair's existing call path uses two covered participants. Multi-participant callers must provide their
+    /// actual required count through this overload; an under-capacity or unauthored zone is not a cover.
+    /// </summary>
+    public static RoomSightline? ReadFacadeForAudience(
+        LocationDefinition place,
+        IReadOnlyList<string> roles,
+        string? actFamily,
+        int coveredParticipantCount)
     {
         ArgumentNullException.ThrowIfNull(place);
         ArgumentNullException.ThrowIfNull(roles);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(coveredParticipantCount);
         if (roles.Count == 0)
         {
             return null;
         }
 
-        RoomSightline? worst = null;
-        var worstScore = int.MaxValue;
-        foreach (var role in roles)
+        if (!IsComplete(place) || place.CoverZones is null)
         {
-            var reading = ReadFacade(place, role, actFamily);
-            if (reading is null)
+            return null;
+        }
+
+        var wanted = HidingPartsOf(actFamily);
+        if (wanted is null)
+        {
+            return null;
+        }
+
+        RoomSightline? best = null;
+        var bestScore = 0;
+        foreach (var zone in place.CoverZones)
+        {
+            if (zone.MaxCoveredParticipants is not int capacity
+                || capacity < coveredParticipantCount
+                || !zone.Covers.Any(part => wanted.Contains(part, StringComparer.Ordinal)))
             {
-                return null;
+                continue;
             }
 
-            var score = reading.State switch
+            var candidateScore = int.MaxValue;
+            RoomSightline? candidateWorst = null;
+            var provenForEveryVantage = true;
+            foreach (var role in roles)
             {
-                "blocked" => 2,
-                "partial" => 1,
-                _ => 0,
-            };
-            if (score < worstScore)
+                var vantages = VantagesOf(place, role);
+                if (vantages.Count == 0)
+                {
+                    provenForEveryVantage = false;
+                    break;
+                }
+
+                foreach (var vantage in vantages)
+                {
+                    var sightline = Between(place, vantage.Id, zone.Id);
+                    if (sightline is null)
+                    {
+                        provenForEveryVantage = false;
+                        break;
+                    }
+
+                    var score = sightline.State switch
+                    {
+                        "blocked" => 2,
+                        "partial" => 1,
+                        _ => 0,
+                    };
+                    if (score == 0)
+                    {
+                        provenForEveryVantage = false;
+                        break;
+                    }
+
+                    if (score < candidateScore)
+                    {
+                        candidateScore = score;
+                        candidateWorst = new RoomSightline(
+                            vantage.Id,
+                            vantage.Label,
+                            zone.Id,
+                            zone.Label,
+                            zone.Kind,
+                            sightline.State,
+                            sightline.Reveals);
+                    }
+                }
+
+                if (!provenForEveryVantage)
+                {
+                    break;
+                }
+            }
+
+            if (provenForEveryVantage && candidateScore > bestScore)
             {
-                worst = reading;
-                worstScore = score;
+                best = candidateWorst;
+                bestScore = candidateScore;
             }
         }
 
-        return worst;
+        return best;
     }
 
     /// <summary>

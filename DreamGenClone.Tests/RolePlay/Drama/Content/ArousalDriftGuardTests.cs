@@ -7,11 +7,8 @@ using DreamGenClone.Tests.Architecture;
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 
 /// <summary>
-/// D-498 (operator, 2026-12-19): the arousal fade must not run for either participant of a live intimacy-step. The old
-/// rule guarded only <c>intimacy-step {a: self}</c>; the committed fact is <c>{a: wife, b: other}</c>, so the other man
-/// was not protected and his arousal fell during the encounter (session 933d9c50 step 40.2: 35.2 in the last committed
-/// state, 34.77 after the 13-minute drift, which crossed the old 35/34 AffectMood/D-169 band boundary). The rule now
-/// requires the last intimacy-step with <c>a: self</c> AND the last with <c>b: self</c> to be at least 60 minutes old.
+/// D-064/D-498: arousal is a proportional pull toward each character's stat-derived resting point. Participants do not
+/// receive a special flat suppression branch; missing required resting-point dimensions fails configuration explicitly.
 /// </summary>
 public sealed class ArousalDriftGuardTests
 {
@@ -22,6 +19,12 @@ public sealed class ArousalDriftGuardTests
         var wife = DramaFixtures.Agent("becky", "wife", arousal: 35.2m);
         var other = DramaFixtures.Agent("dean", "other", arousal: 35.2m);
         var guest = DramaFixtures.Agent("guest", "background", arousal: 35.2m, principal: false);
+        foreach (var agent in new[] { wife, other, guest })
+        {
+            agent.Dims["sex.libido"] = 50m;
+            agent.Dims["disposition.receptivity"] = 50m;
+            agent.Dims["disposition.attachment"] = 40m;
+        }
         var step = DramaFixtures.MakeFact(
             "intimacy-1",
             "intimacy-step",
@@ -48,13 +51,15 @@ public sealed class ArousalDriftGuardTests
             state.Clock.Minute,
             DramaFixtures.FactIds());
 
-        Assert.DoesNotContain(result.DimensionUpdates, update => update.Path == "agent.becky.affect.arousal");
-        Assert.DoesNotContain(result.DimensionUpdates, update => update.Path == "agent.dean.affect.arousal");
+        Assert.Contains(result.DimensionUpdates, update => update.Path == "agent.becky.affect.arousal");
+        Assert.Contains(result.DimensionUpdates, update => update.Path == "agent.dean.affect.arousal");
 
         var guestUpdate = Assert.Single(
             result.DimensionUpdates,
             update => update.Path == "agent.guest.affect.arousal");
-        Assert.Equal(35.2m - (2m * 13m / 60m), guestUpdate.After, 2);
+        var resting = 5m + (0.33m * 50m) + (0.30m * 50m) - (0.10m * 40m);
+        var expected = 35.2m - (0.15m * (35.2m - resting) * 13m / 60m);
+        Assert.Equal(expected, guestUpdate.After, 2);
     }
 
     private static DriftRuleEntry LoadArousalDriftRule()

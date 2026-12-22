@@ -628,7 +628,8 @@ public static class DramaSessionCreation
             null,
             now,
             now,
-            resolvedSetupJson is null ? string.Empty : resolvedSetupJson);
+            resolvedSetupJson is null ? string.Empty : resolvedSetupJson,
+            EngineSchemaVersion: 2);
 
         await dramaSessions.UpsertSessionAsync(record, cancellationToken);
 

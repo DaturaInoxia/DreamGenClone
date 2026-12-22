@@ -12,6 +12,7 @@ public static class PurposeBuiltCardIds
 {
     public const string WhoStarts = "who-starts";
     public const string Roles = "roles";
+    public const string ParticipantPolicy = "participant-policy";
     public const string Situation = "situation";
     public const string Tags = "tags";
     public const string Checks = "checks";
@@ -250,6 +251,11 @@ public static class PurposeBuiltEditors
                 "Who takes part",
                 "Every role is a local binding name. Eligibility is CEL over the agent bound to that name; the order sets the reading order of positions.",
                 ["roles"]),
+            new PurposeBuiltCard(
+                PurposeBuiltCardIds.ParticipantPolicy,
+                "Participant policy",
+                "The authored other-man cardinality, pool scope, husband requirement, and encounter-budget policy. This persisted metadata is not yet consumed by the current binder.",
+                ["participantSpec"]),
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.Situation,
                 "When it can happen",

@@ -33,6 +33,43 @@ public sealed class DramaStepOrchestratorTests
     private const string VerifierPass = "{\"violations\":[]}";
     private const string ExtractionEmpty = "{\"facts\":[]}";
 
+    [Theory]
+    [InlineData("ReadPlanSituationKind", "PlanJson")]
+    [InlineData("PlanEncounterNumber", "PlanJson")]
+    [InlineData("WatcherAgentIdsFromPlan", "PlanJson")]
+    [InlineData("PlanWatchesAsPov", "PlanJson")]
+    [InlineData("ActInProgressWhat", "FactsJson")]
+    public void CorruptJournalJson_ReportsColumnAndStep(string method, string column)
+    {
+        var target = typeof(DramaStepOrchestrator).GetMethod(
+            method, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        object?[] args = method == "PlanWatchesAsPov"
+            ? ["{", "husband", 17, null]
+            : ["{", 17];
+        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => target.Invoke(null, args));
+        var error = Assert.IsType<DramaConfigurationException>(thrown.InnerException);
+        Assert.Equal("DRAMA-JRN-001", error.Code);
+        Assert.Contains("17", error.Message);
+        Assert.Contains(column, error.Message);
+    }
+
+    [Fact]
+    public void CorruptPreviousScenePlan_ReportsColumnAndStep()
+    {
+        var target = typeof(DramaStepOrchestrator).GetMethod(
+            "PreviousCommittedSceneLocation",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var row = new DramaStepRecord(
+            "step", "session", 18, 1, DramaStepStatus.Committed, DramaStepKind.Moment, null, "{}",
+            "{", null, null, "[]", null, null, null, null, null, null, null, null, null, null, DateTime.UtcNow);
+        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(
+            () => target.Invoke(null, [new[] { row }]));
+        var error = Assert.IsType<DramaConfigurationException>(thrown.InnerException);
+        Assert.Equal("DRAMA-JRN-001", error.Code);
+        Assert.Contains("18", error.Message);
+        Assert.Contains("PlanJson", error.Message);
+    }
+
     [Fact]
     public async Task PlayStep_EqualSalienceTie_IsDrawnByTheWeightedSelectorAndReplayable()
     {
@@ -99,31 +136,27 @@ public sealed class DramaStepOrchestratorTests
     }
 
     /// <summary>
-    /// D-223 (2026-12-07): the plan records THE encounter identity the selection ran in. The round and the inspector read
-    /// this record, never the bound pair's <c>brief.sceneNumber</c> (which is the husband-wife pair's number on a husband
-    /// beat). Before the night's first scene the identity is the zero one.
+    /// A non-encounter social beat allocates neither a legacy encounter ordinal nor a durable v2 encounter id.
     /// </summary>
     [Fact]
-    public async Task PlayStep_RecordsTheEncounterIdentity_FromTheSelectionContext()
+    public async Task PlayStep_WithoutAnEncounter_DoesNotAllocateEncounterIdentity()
     {
-        await using var harness = await DramaStepHarness.CreateAsync(
+        await using var harness = await Harness.CreateAsync(
             maxRepairs: 0,
-            [DramaStepHarness.SmallTalk()],
-            DramaStepHarness.RenderText,
-            DramaStepHarness.VerifierPass,
-            DramaStepHarness.ExtractionEmpty,
-            DramaStepHarness.CloseText);
+            [SmallTalk()],
+            RenderText,
+            VerifierPass,
+            ExtractionEmpty,
+            CloseText);
 
-        var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
+        var result = await harness.Orchestrator.PlayStepAsync(SessionId);
         Assert.Equal(DramaStepStatus.Committed, result.Status);
 
-        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(SessionId));
         var plan = JsonSerializer.Deserialize<StepPlan>(step.PlanJson!, DramaJson.Options);
         Assert.NotNull(plan);
-        Assert.NotNull(plan!.Encounter);
-        Assert.False(plan.Encounter!.IsOpen);
-        Assert.Equal(0, plan.Encounter.Number);
-        Assert.Equal(0, plan.Encounter.Epoch);
+        Assert.Null(plan!.Encounter);
+        Assert.Null(plan.EncounterId);
     }
 
     [Fact]
@@ -667,7 +700,8 @@ public sealed class DramaStepOrchestratorTests
                 1,
                 null,
                 now,
-                now);
+                now,
+                EngineSchemaVersion: 2);
             await db.Sessions.UpsertSessionAsync(session);
 
             // B-193 section 8.2 / I-19: the step prompt states the genesis-selected preset, so the fixture carries an
@@ -871,7 +905,9 @@ public sealed class DramaStepOrchestratorTests
                     Sound: "muffled",
                     WalkIn: true,
                     Opportunity: "some",
-                    OwnerRole: "shared"),
+                    OwnerRole: "shared",
+                    EncounterRisk: 20m,
+                    RiskNote: "A familiar shared room is plausibly occupied."),
                 new LocationDefinition(
                     "kitchen", "Kitchen", null, 60m, [], "A room used by the tests.",
                     Surfaces: ["counter", "floor", "wall"],
@@ -905,7 +941,8 @@ public sealed class DramaStepOrchestratorTests
             [
                 new ScenarioEnvironment("party", "The party", "high", "critical", "long", "true"),
             ],
-            DefaultEnvironmentId: "party");
+            DefaultEnvironmentId: "party",
+            MaxOtherMen: 1);
 
     private static CharacterDefinition BuildCharacterDefinition(string id, string voice)
         => new(

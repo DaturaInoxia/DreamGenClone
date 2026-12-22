@@ -2795,6 +2795,7 @@ public sealed class SqlitePersistence : ISqlitePersistence
                 CompletionJson TEXT NULL,
                 ResolvedSetupJson TEXT NOT NULL DEFAULT '',
                 CompletionCleared INTEGER NOT NULL DEFAULT 0,
+                EngineSchemaVersion INTEGER NOT NULL DEFAULT 1,
                 CreatedUtc TEXT NOT NULL,
                 UpdatedUtc TEXT NOT NULL
             );
@@ -2933,6 +2934,19 @@ public sealed class SqlitePersistence : ISqlitePersistence
                 addCompletionCleared.CommandText =
                     "ALTER TABLE DramaSessions ADD COLUMN CompletionCleared INTEGER NOT NULL DEFAULT 0";
                 await addCompletionCleared.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
+
+        await using (var ensureEngineSchemaVersion = connection.CreateCommand())
+        {
+            ensureEngineSchemaVersion.CommandText =
+                "SELECT COUNT(*) FROM pragma_table_info('DramaSessions') WHERE name = 'EngineSchemaVersion'";
+            if (Convert.ToInt32(await ensureEngineSchemaVersion.ExecuteScalarAsync(cancellationToken)) == 0)
+            {
+                await using var addEngineSchemaVersion = connection.CreateCommand();
+                addEngineSchemaVersion.CommandText =
+                    "ALTER TABLE DramaSessions ADD COLUMN EngineSchemaVersion INTEGER NOT NULL DEFAULT 1";
+                await addEngineSchemaVersion.ExecuteNonQueryAsync(cancellationToken);
             }
         }
 

@@ -51,6 +51,28 @@ public sealed class StoryletSelectorTests
         Assert.Empty(eligibleRow.Failed);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Select_NoOtherManSlots_PreservesCoupleAndWorldStorylets(bool world)
+    {
+        var storylet = world
+            ? DramaFixtures.MakeStorylet(
+                "world.moment",
+                initiatorRole: null,
+                world: true,
+                roles: [DramaFixtures.Role("wife")])
+            : DramaFixtures.MakeStorylet(
+                "couple.moment",
+                roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("husband", order: 1)]);
+
+        var result = TrySelect([storylet]);
+
+        Assert.NotNull(result.Result);
+        Assert.True(Assert.Single(result.Report.Candidates).Eligible);
+        Assert.DoesNotContain("other", result.Result!.Bindings.Keys);
+    }
+
     [Fact]
     public void Select_SalienceIsTheProductOfItsTerms()
     {

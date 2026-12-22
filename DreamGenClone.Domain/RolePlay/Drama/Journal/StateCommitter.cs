@@ -59,7 +59,8 @@ public sealed record CommitInput(
     /// never mentions <c>intimacy-step</c> itself. When false the executor skips <c>fact('intimacy-step', ...)</c> - the page
     /// happened, the rung was not earned - and every other effect still applies. Default true keeps every older caller identical.
     /// </summary>
-    bool Verified = true);
+    bool Verified = true,
+    EncounterPolicyContext? EncounterPolicyContext = null);
 
 /// <summary>One entry of the ordered commit log, so the fixed ARCH-7 order is observable and testable.</summary>
 public sealed record CommitStep(string Stage, string Detail);
@@ -1151,7 +1152,18 @@ public static class StateCommitter
             input.Plan.RouteRelocation,
             input.Plan.RouteApplied,
             // D-437: the opening beat's per-actor speech modes, written beside the scene-open this pass may write.
-            input.Plan.SpeechModes));
+            input.Plan.SpeechModes,
+            MaterialChangeFrames: input.Plan.MaterialChangeFrames,
+            EncounterId: input.Plan.EncounterId,
+            AgentRuntimes: intermediate.Agents,
+            MaxOtherMen: input.Plan.MaxOtherMen,
+            PolicyContext: input.EncounterPolicyContext is { } policyContext
+                ? policyContext with { State = intermediate with { Agents = new SortedDictionary<string, AgentRuntime>(intermediate.Agents.ToDictionary(
+                    pair => pair.Key,
+                    pair => boundaryLocations.TryGetValue(pair.Key, out var location)
+                        ? pair.Value with { LocationId = location } : pair.Value,
+                    StringComparer.Ordinal), StringComparer.Ordinal) } }
+                : null));
 
         // The stamp REPLACES the step's fact list (a stamped fact is a new record with the same id and channel), so the
         // journaled facts and the state agree on the scene every scene-scoped fact happened in.

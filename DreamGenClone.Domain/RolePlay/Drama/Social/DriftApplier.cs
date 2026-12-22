@@ -155,18 +155,24 @@ public static class DriftApplier
         {
             case DriftOwner.Agent:
                 var otherMan = PrimaryOtherManId(agents);
+                if (otherMan is null && ReferencesOtherAgent(rule))
+                {
+                    yield break;
+                }
                 foreach (var agent in agents)
                 {
+                    var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["self"] = agent.AgentId,
+                    };
+                    if (otherMan is not null)
+                    {
+                        bindings["other"] = otherMan;
+                    }
                     yield return new DriftBinding(
                         rule.Id,
                         agent.AgentId,
-                        new SortedDictionary<string, object>(StringComparer.Ordinal)
-                        {
-                            ["self"] = agent.AgentId,
-                            // D-293: `other` is the primary other man, or the agent itself when the cast has none, so a
-                            // predicate naming the pair is false (never an unbound identifier) for every such state.
-                            ["other"] = otherMan ?? agent.AgentId,
-                        });
+                        bindings);
                 }
 
                 break;
@@ -216,6 +222,45 @@ public static class DriftApplier
         }
 
         return null;
+    }
+
+    private static bool ReferencesOtherAgent(DriftRuleEntry rule)
+    {
+        if (ContainsOtherReference(CelParser.Parse(rule.Payload.Applies)))
+        {
+            return true;
+        }
+
+        foreach (var expression in rule.Payload.PerHour)
+        {
+            if (ContainsOtherReference(CelParser.Parse(expression)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ContainsOtherReference(CelExpression expression)
+    {
+        return expression switch
+        {
+            CelCall call => ContainsOtherReference(call.Target)
+                || call.Arguments.Any(argument => ContainsOtherReference(argument.Value)),
+            CelMember member => string.Equals(member.Name, "other", StringComparison.Ordinal)
+                || ContainsOtherReference(member.Target),
+            CelUnary unary => ContainsOtherReference(unary.Operand),
+            CelBinary binary => ContainsOtherReference(binary.Left)
+                || ContainsOtherReference(binary.Right),
+            CelConditional conditional => ContainsOtherReference(conditional.Condition)
+                || ContainsOtherReference(conditional.WhenTrue)
+                || ContainsOtherReference(conditional.WhenFalse),
+            CelList list => list.Items.Any(ContainsOtherReference),
+            CelObject obj => obj.Fields.Any(field => ContainsOtherReference(field.Value)),
+            CelIdentifier identifier => string.Equals(identifier.Name, "other", StringComparison.Ordinal),
+            _ => false,
+        };
     }
 
     private static bool Applies(DriftRuleEntry rule, DriftBinding binding, ICelState state)

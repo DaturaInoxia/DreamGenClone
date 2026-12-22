@@ -340,7 +340,10 @@ public static class DramaNightViewBuilder
 
             var clockEnd = step.ClockEnd.Value;
             // The elapsed is the ROW's own arithmetic (clockStart..clockEnd) — the journal's fact, not a re-derivation.
-            var elapsed = step.ClockStart is { } clockStart ? clockEnd - clockStart : plan.Time?.ElapsedMinutes ?? 0;
+            var elapsed = V1JournalProjectionReader.ReadPreD006ElapsedMinutes(
+                step.ClockStart,
+                clockEnd,
+                plan.Time?.ElapsedMinutes);
             totalMinutes += elapsed;
             if (elapsed < fastestMinutes)
             {

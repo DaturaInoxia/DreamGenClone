@@ -151,9 +151,9 @@ public sealed class ExposureRoutePlannerTests
             act,
             current,
             [
-                new ExposureRouteCandidate("act.undress", "garden", Gate(act, allowed: true, requiredCap: 3, placeCap: 3)),
-                new ExposureRouteCandidate("display.kneel", "garden", Gate(act, allowed: true, requiredCap: 3, placeCap: 3)),
-                new ExposureRouteCandidate("brief.slip-away", "garden", Gate(act, allowed: true, requiredCap: 3, placeCap: 3)),
+                new ExposureRouteCandidate("act.undress", "garden", Gate(act, allowed: true, requiredCap: 3, placeCap: 3), ProducerAllowed: false),
+                new ExposureRouteCandidate("display.kneel", "garden", Gate(act, allowed: true, requiredCap: 3, placeCap: 3), ProducerAllowed: false),
+                new ExposureRouteCandidate("brief.slip-away", "garden", Gate(act, allowed: true, requiredCap: 3, placeCap: 3), ProducerAllowed: true),
             ]);
 
         Assert.Equal("brief.slip-away", plan.RouteStoryletId);

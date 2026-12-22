@@ -1,8 +1,29 @@
 # D-527 Specialist Handoff 07 — Content Migration, Operator-Edited DB Rows, Guided Editors & `HeadlessSimulator` Parity
 
-**Status:** PROPOSED (second-pass red-team handoff; no implementation authorised).
+**Status:** PROPOSED (second-pass red-team handoff). [code] A separately scoped schema/editor slice has been
+implemented; [inference] content migration and new beats remain blocked pending the authored-value ruling below.
+Operator-row migration and headless-simulator work remain outside that scope.
 **Addresses:** Finding E (`I-527-E` — live multi-man proof absent!), Finding F (`I-527-G` — preserving the 2 active
 operator-edited DB rows!), Challenge #10 (`HeadlessSimulator` operator-path parity), and `I-51`, `I-52`.
+
+### Scoped schema/editor implementation record
+
+[code] `Storylet.ParticipantSpec` now has a typed, validated payload shape and the existing Storylet editor exposes its
+fields through the shared descriptor renderer. [code] The Scenario Setup descriptor exposes its existing required
+`maxOtherMen` capacity field. [code] The current `EncounterBinder` still reads roles and group declarations, not
+`ParticipantSpec`; these editor fields do not claim to enable dynamic binding. [code] No storylet/FactType content,
+operator DB row, pack manifest, app, or harness was changed.
+
+[inference] The remaining content portion is not safely authorable from this proposal alone: exact participant policies
+per family and the group acts' standard intimacy-step/exposure mapping are not specified. Resolve those values against
+an operator-approved content decision before migrating existing storylets or adding the proposed beats.
+
+`[code; test]` `StoryletEditorTests` and `ScenarioSetupTests` pass 5/5. The requested combined filter ran 124 tests:
+121 passed and 3 failed outside the new schema/editor tests:
+`GroupCollectionCompleteTests.LevelProofE_CollectionActsWorkWithoutAnyGroupScene_TwoMenSeparateBeats`,
+`MultiOtherMenCompleteTests.LevelProofB_AnOtherBoundBeatBindsBySlotIndex_AndNeverMixesTheTwo`, and
+`GroupCollectionCompleteTests.TheGroupSceneBoundary_OpensOneEncounterForTheGroup_NotOnePerPair`. Those reds were not
+changed or repaired in this scope; their baseline status was not rechecked.
 
 ---
 

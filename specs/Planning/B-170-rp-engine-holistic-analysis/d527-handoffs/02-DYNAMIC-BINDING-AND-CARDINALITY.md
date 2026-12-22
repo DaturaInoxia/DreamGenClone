@@ -1,6 +1,6 @@
 # D-527 Specialist Handoff 02 — Dynamic Binding, Cardinality Bounds & `other2` Identity
 
-**Status:** PROPOSED (second-pass red-team handoff; no implementation authorised).
+**Status:** Phase 4 existing-schema compatibility slice implemented (2026-12-21); the broader participant-spec redesign remains proposed.
 **Addresses:** Findings A (`I-527-A` / `I-39`), C (`I-527-C` / `I-42`), Challenge #4 (bounded cardinality without
 N!/Cartesian explosion), and `I-527-E` / `I-52` (pre-binding gates & 1-evaluation-per-storylet).
 
@@ -105,3 +105,24 @@ For each `StoryletEntry`, `EncounterBinder.Enumerate` executes in strict ascendi
    *(Code note `[code: StoryletSelector.cs:6237-6315]`: in current code `RoleBinder.Enumerate` returns 1 positional result so `RankPoolBindings` returns early; once multi-candidate enumeration is enabled, `RankPoolBindings` activates and must be owned/replaced by per-`(Storylet, Binding)` evaluation in `EncounterBinder` — deleting only the `:1334` sort is insufficient!)*
 2. **`EncounterBinderTests.DynamicPool_BindsSamAlone_BothOrderedCompetitionPairs_AndSymmetricGroupDedupe`** (Phase 4): asserts with real Party GUIDs + a 3rd man GUID: (a) Sam-only room binds Sam on `display.kneel` / `act.touch.clothed` / `om.flirt`; (b) `compete.chooses` emits BOTH `(Dean, Sam)` and `(Sam, Dean)`; (c) symmetric 2-man group beat with 3 men emits exactly `3` canonical bindings (`C(3,2)`); (d) `AllCurrent` emits `1` binding; (e) `Exact(3)` fails `PayloadSchemaValidator` with `DRAMA-CFG-002`.
 3. **`AgentDirectorMultiManTests.SamBoundProposal_IsFiledToSam_WithPursueSexGoal_EqualToDean`** (Phase 0A RED → Phase 0B GREEN for `I-527-C`): with identical dimensions for Dean & Sam, asserts Sam-bound `other` candidate files proposal to `SamId`, `other2`-initiated candidate is NOT dropped on Party `role:"other"` cast, Sam with `role:"other2"` gets `PursueSex` and identical utility (`0.765 == 0.765`) to Dean, and display debt stays per man (Phase 3)!
+
+## 4. Phase 4 — compatibility on the current Storylet schema
+
+The operator-approved Phase 4 slice uses the existing `roles`, `groupScene`, and `groupParticipants` fields; it does not
+add `ParticipantSpec` or rewrite content. `[code]` `EncounterBinder.Project` maps no other-man role to `None`, one
+other-man slot to `Exact1`, two slots to ordered `Exact2`, and a declared group with other-man slots to `AllCurrent`.
+Exact1 candidates and both positions of each Exact2 tuple are traversed in scenario-cast order; Exact2 emits ordered
+distinct pairs (`N * (N - 1)`, at most 72 with the authored 1–9 cast bound), not factorial permutations. Three or more
+non-group other-man slots fail `DRAMA-CFG-002`. `AllCurrent` seeds only concrete
+`EncounterParticipantSet.ActiveOtherManIds`; its set must exactly fit the declared other-man slots, so pre-join,
+finished, departed, and otherwise inactive men cannot fill a gap. If no active set exists or cardinality differs, the
+group binding is ineligible instead of substituting another cast member.
+
+`StoryletSelector.ChooseBinding` supplies the open encounter's participant set to `EncounterBinder`. Couple/world
+storylets with no other-man slots continue through `RoleBinder` unchanged. Evidence: `EncounterBinderTests`,
+`RoleBinderRealGuidTests`, and `StoryletSelectorTests.Select_NoOtherManSlots_PreservesCoupleAndWorldStorylets` passed
+**19/19**; `PackValidityTests` passed **9/9**, confirming the unchanged pack still validates. The requested combined
+filter returned **46 passed / 5 failed**; the five failures are the existing
+`Select_InterestExpressionIsEvaluatedPerCandidateUnderItsBindings` (four cases) and
+`Select_InterestExpressionBelowZeroIsClampedToZero`, which currently fail in the strict `AdvanceResponse.BandOf` path
+because their synthetic ladder entries have no `intimacy-step` code. No content, DB, application, or harness change was made.

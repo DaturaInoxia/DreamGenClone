@@ -47,6 +47,16 @@ internal static class DramaFixtures
                 "The content pack's engine settings declare no advanceResponse band table.");
     }
 
+    internal static FinishSettings FinishPolicy()
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "EngineSettings", "engine.md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        var settings = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson)
+            as EngineSettings;
+        return settings?.Finish
+            ?? throw new InvalidOperationException("The content pack's engine settings declare no finish policy.");
+    }
+
     /// <summary>
     /// The exposure-gate fixture scenario: the same rooms, but two authored environments so a test can prove the
     /// 8PM/high-traffic and 3AM/quiet readings are the live environment, not the place's cap alone.
@@ -279,6 +289,7 @@ internal static class DramaFixtures
         var dims = new SortedDictionary<string, decimal>(StringComparer.Ordinal)
         {
             ["need.attention"] = attention,
+            ["need.sexual"] = 50m,
             ["need.intimacy"] = 40m,
             ["affect.arousal"] = arousal,
             ["affect.guilt"] = 0m,
@@ -393,6 +404,7 @@ internal static class DramaFixtures
             {
                 ["trust"] = trust,
                 ["attraction"] = attraction,
+                ["stakes"] = 0m,
                 // STAG COMPLETE (2026-11-23): the stag spark's wife half reads the MARRIAGE dyad's own `love`. The
                 // fixture dyad carries it so a fixture that binds the husband to a dyad is total (a missing dimension is a
                 // CEL runtime error, not a low score); genesis seeds `love` from the marriage preset in every session.
@@ -779,11 +791,14 @@ internal static class DramaFixtures
     internal static IReadOnlyList<LocationDefinition> Locations() =>
     [
         new LocationDefinition(LivingRoom, "Living room", null, 40m, [Kitchen, Garden], "A long low room with the good sofa at one end.",
-            UndressLimit: "none", Facilities: [], WalkIn: true, Surfaces: ["floor", "seat", "wall"]),
+            UndressLimit: "none", Facilities: [], WalkIn: true, Surfaces: ["floor", "seat", "wall"],
+            EncounterRisk: 20m, RiskNote: "Fixture public room."),
         new LocationDefinition(Kitchen, "Kitchen", null, 15m, [LivingRoom], "Bright, tiled, bottles in ranks on the counter.",
-            UndressLimit: "none", Facilities: ["water"], WalkIn: true, Surfaces: ["counter", "floor", "wall"]),
+            UndressLimit: "none", Facilities: ["water"], WalkIn: true, Surfaces: ["counter", "floor", "wall"],
+            EncounterRisk: 25m, RiskNote: "Fixture shared kitchen."),
         new LocationDefinition(Garden, "Garden", null, 80m, [LivingRoom], "Gravel, a lit path, and the cold coming up off the ground.",
-            UndressLimit: "full", Facilities: ["lock"], WalkIn: false, Surfaces: ["bench", "floor", "tree", "wall"]),
+            UndressLimit: "full", Facilities: ["lock"], WalkIn: false, Surfaces: ["bench", "floor", "tree", "wall"],
+            EncounterRisk: 10m, RiskNote: "Fixture secluded garden."),
     ];
 
     /// <summary>The same declaration as the committer's map, which presence validation reads.</summary>

@@ -415,7 +415,7 @@ public sealed class FinishOutcomeSpaceTests
         decimal finishMemory,
         double draw)
     {
-        var request = FinishMoveSelector.ForState(Agents(intensity, finishMemory), "6b", moves, draw);
+        var request = FinishMoveSelector.ForState(Agents(intensity, finishMemory), Wife, Dean, "6b", moves, draw);
         return request is not null && IsFacial(FinishMoveSelector.Select(request).Move.Key);
     }
 

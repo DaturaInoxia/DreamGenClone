@@ -55,10 +55,11 @@ public sealed class SecretMeetingTests
         var decided = Fact("becky", "decided", ("a", "dean"), ("b", "becky"),
             ("answer", "deferred"), ("mode", "secret"), ("until", "when the house is quiet and she's had an hour to think"));
 
-        var added = SecretMeeting.Fold([decided], [], clockMinute: 226);
+        var minutes = DramaFixtures.AdvanceResponsePolicy().RequireDeferralMinutes();
+        var added = SecretMeeting.Fold([decided], [], clockMinute: 226, deferralMinutes: minutes);
 
         var meeting = Assert.Single(added);
-        Assert.Equal(226 + SecretMeeting.DeferralMinutes, Assert.IsType<int>(meeting.Args["atMinute"]));
+        Assert.Equal(226 + minutes, Assert.IsType<int>(meeting.Args["atMinute"]));
     }
 
     [Fact]

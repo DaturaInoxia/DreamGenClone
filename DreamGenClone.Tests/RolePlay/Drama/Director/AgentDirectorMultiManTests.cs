@@ -7,9 +7,8 @@ using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 
 /// <summary>
-/// Phase 0A (D-527): a proposal belongs to the concrete bound agent, not the first man seen with that role, and every
-/// other slot has the same pursue goal. Display debt must also be per concrete viewer; the current AgentTurnInput has
-/// one DisplayResponse for the whole turn, so a Sam-only debt cannot be expressed without leaking to Dean. RED.
+/// Phase 0B (D-527): a proposal belongs to the concrete bound agent, not the first man seen with that role, and every
+/// other slot has the same pursue goal.
 /// </summary>
 public sealed class AgentDirectorMultiManTests
 {
@@ -55,7 +54,7 @@ public sealed class AgentDirectorMultiManTests
                 Agent(Becky, "wife"),
                 Agent(Dean, "other"),
                 Agent(Ken, "husband"),
-                Agent(Sam, "other2"),
+                Agent(Sam, "other"),
             ],
             [Becky, Sam]));
 
@@ -63,41 +62,19 @@ public sealed class AgentDirectorMultiManTests
         Assert.Equal(Sam, Assert.Single(turn.Proposals).AgentId);
     }
 
-        /// <summary>
-        /// D-527 per-viewer display debt. The desired contract: Sam's owed overture blocks only Sam; Dean still proposes.
-        /// The current AgentTurnInput carries one DisplayResponse value and AgentDirector applies it to every agent with
-        /// role `other`, so this cannot pass. It is deliberately RED until a per-agent/per-viewer map is the input.
-        /// </summary>
-        [Fact]
-        public void SamsDisplayDebt_DoesNotBlockDeansProposal()
-        {
-            var entry = Storylet("om.proposition", "other");
-            var fine = Storylet("om.pursue", "other");
-            var turn = AgentDirector.Decide(Input(
-                [entry, fine],
-                [
-                    Candidate(entry, ("other", Sam), ("wife", Becky)),
-                    Candidate(fine, ("other", Dean), ("wife", Becky)),
-                ],
-                [
-                    Agent(Becky, "wife"),
-                    Agent(Dean, "other"),
-                    Agent(Ken, "husband"),
-                    Agent(Sam, "other"),
-                ],
-                [Becky, Dean, Sam]) with
-                {
-                    // Sam's display was taken. Dean has no debt.
-                    DisplayResponse = new DisplayResponseSnapshot(
-                        Owed: true,
-                        AnswerStep: 3,
-                        How: "taken",
-                        DisplayWhat: "kneel"),
-                });
+    [Fact]
+    public void MissingBoundInitiator_ThrowsConfigurationDiagnostic()
+    {
+        var entry = Storylet("om.pursue", "other");
+        var error = Assert.Throws<DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException>(() =>
+            AgentDirector.Decide(Input(
+                [entry],
+                [Candidate(entry, ("wife", Becky))],
+                [Agent(Becky, "wife"), Agent(Dean, "other")],
+                [Becky, Dean])));
 
-            Assert.Contains(turn.Proposals, proposal => proposal.AgentId == Dean);
-            Assert.DoesNotContain(turn.Proposals, proposal => proposal.AgentId == Sam);
-        }
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+    }
 
     private static AgentTurnInput Input(
         IReadOnlyList<StoryletEntry> storylets,

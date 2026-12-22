@@ -1,5 +1,61 @@
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
+/// <summary>The durable key for one committed encounter opening.</summary>
+public sealed record EncounterId
+{
+    private EncounterId(string value) => Value = value;
+
+    public string Value { get; }
+
+    public static EncounterId ForOpening(int openedAtStep, int sceneNumber)
+    {
+        if (openedAtStep < 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Encounter opening step '{openedAtStep}' must be non-negative.");
+        }
+
+        if (sceneNumber < 1)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Encounter scene number '{sceneNumber}' must be positive.");
+        }
+
+        return new EncounterId(
+            $"enc:{openedAtStep.ToString(System.Globalization.CultureInfo.InvariantCulture)}:"
+            + sceneNumber.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    public static EncounterId Parse(string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        var parts = value.Split(':');
+        if (parts.Length != 3
+            || !string.Equals(parts[0], "enc", StringComparison.Ordinal)
+            || !int.TryParse(parts[1], System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var openedAtStep)
+            || !int.TryParse(parts[2], System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var sceneNumber))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Encounter id '{value}' must use the canonical 'enc:<openedAtStep>:<sceneNumber>' format.");
+        }
+
+        var parsed = ForOpening(openedAtStep, sceneNumber);
+        if (!string.Equals(parsed.Value, value, StringComparison.Ordinal))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Encounter id '{value}' is not in canonical form '{parsed.Value}'.");
+        }
+
+        return parsed;
+    }
+}
+
 /// <summary>
 /// D-223 (2026-12-07): THE NIGHT'S ENCOUNTER IDENTITY — one value every consumer reads instead of re-deriving "which
 /// scene is this" from a pair's scene number plus an open flag.

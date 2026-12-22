@@ -58,6 +58,7 @@ public static class DramaKindDescriptors
         Add(descriptors, ActSituation());
         Add(descriptors, ActBudgetPolicy());
         Add(descriptors, ActBudgetPolicyPacket());
+        Add(descriptors, EncounterPolicy());
         Add(descriptors, VerifierPolicy());
         Add(descriptors, TendencyBundle());
         Add(descriptors, EngineSettings());
@@ -155,6 +156,16 @@ public static class DramaKindDescriptors
                     CelField("eligibility", "Eligibility", "A CEL predicate the bound agent must satisfy to take this role.", "agent(wife).need.attention > 40", DramaCelContext.Storylet),
                     BoolField("renders", "Renders", "True when this role gets prose of its own in the rendered moment.", "true"),
                     NumberField("order", "Order", "Reading order of this role's position, starting at 1.", "1"))),
+            Section("Participant policy", "The authored participant/cardinality contract. This metadata is persisted for the planned dynamic binder; current binding still follows the storylet's roles and group declarations.",
+                EnumField<OtherManParticipantMode>("participantSpec.otherMen.mode", "Other-man mode", "None, an exact count, a minimum count, or all current encounter participants.", "Exact"),
+                NumberField("participantSpec.otherMen.min", "Minimum other men", "The minimum number of other men this beat requires (0..9).", "1", true, 0m, 9m),
+                NumberField("participantSpec.otherMen.max", "Maximum other men", "The maximum number of other men this beat permits (0..9). Exact mode supports one or two.", "1", true, 0m, 9m),
+                EnumField<OtherManParticipantScope>("participantSpec.otherMen.scope", "Other-man scope", "Any eligible pool, the current encounter only, or men outside the current encounter.", "AnyEligiblePool"),
+                BoolField("participantSpec.otherMen.symmetricSlots", "Symmetric slots", "True only when the two exact other-man slots are interchangeable.", "false"),
+                BoolField("participantSpec.otherMen.requiresJoinConsent", "Requires join consent", "True when bringing an outside man into an encounter requires the authored join-consent path.", "false"),
+                EnumField<HusbandParticipantRequirement>("participantSpec.husband", "Husband requirement", "The husband's required relationship to this beat.", "Optional"),
+                BoolField("participantSpec.allowInSharedEncounter", "Allowed in shared encounter", "Whether this storylet may be used within an already shared encounter.", "true"),
+                NumberField("participantSpec.budgetCost", "Encounter budget cost", "The authored cost this beat contributes to its encounter budget.", "1", true, 0m)),
             Section("When it can happen", "Only state and committed facts. Counts, phases, and arc positions are not eligible evidence.",
                 CelField("preconditions", "Preconditions", "A CEL predicate over state and facts that must hold before the storylet is eligible.", "agent(wife).affect.intoxication > 20 and together(wife, dean)", DramaCelContext.Storylet),
                 CelField("interest", "Interest", "A CEL decimal that ranks eligible storylets. recent.* is allowed here and only here.", "recent.tension > 0.4", DramaCelContext.Storylet),
@@ -533,6 +544,32 @@ public static class DramaKindDescriptors
         [DramaPreviewKinds.ResolvedValue],
         ["budgetpacket.brief", "budgetpacket.private", "budgetpacket.facade", "budgetpacket.open"]);
 
+    private static DramaKindDescriptor EncounterPolicy() => new(
+        CatalogKinds.EncounterPolicy, "Encounter policy",
+        "D-527 participant-aware policy. V-015 requires a unique highest-priority row for all 132 reachable cells.",
+        typeof(PayloadTypes.EncounterPolicy),
+        [
+            Section("Identity", "Enabled rows participate in the unique highest-priority selection.",
+                TextField("id", "Id", "Must match the entry id.", "policy.private.some.one"),
+                BoolField("active", "Active", "Whether this policy participates in resolution.", "true"),
+                NumberField("priority", "Priority", "Highest matching priority wins; ties fail.", "100")),
+            Section("Axes", "Private means no visible outsider. Hidden observers never enter company. Time is the live narrower place/environment opportunity; Open folds into Long.",
+                EnumField<PayloadTypes.EncounterSetting>("match.setting", "Setting", "Private or Public.", "Private"),
+                EnumField<PayloadTypes.EncounterExposure>("match.exposure", "Exposure", "Private requires None; Public requires Covered or Exposed.", "None"),
+                TagsField("match.husbandRoles", "Husband roles", "Absent, Outsider, KnownWatcher, Participant.", "Absent, KnownWatcher, Participant"),
+                TagsField("match.times", "Time", "Brief, Some, Long.", "Some"),
+                TagsField("match.origins", "Origin", "Spontaneous, Planned.", "Spontaneous, Planned"),
+                TagsField("match.otherManBands", "Other men", "One or Multiple.", "One")),
+            Section("Behavior", "One selected policy owns budget, finish, route and privacy; no code fallback.",
+                EnumField<PayloadTypes.EncounterDisposition>("disposition", "Disposition", "An explicit routed/blocked row carries zero budget and no finish.", "Active"),
+                NumberField("actBudget", "Act budget", "Shared landed-act cost budget; upper bound is EngineSettings.encounter.maxActBudget.", "3", true, 0m),
+                BoolField("finishAllowed", "Finish allowed", "Whether the budget promotes finish.", "true"),
+                EnumField<PayloadTypes.EncounterFinishPolicy>("finishPolicy", "Finish policy", "Shared encounters require every non-departed active other man to finish.", "AllActiveMenMustFinish"),
+                EnumField<PayloadTypes.EncounterLocationPolicy>("locationPolicy", "Route", "Uses the existing one-time private route machinery.", "RouteIfNeeded"),
+                NumberField("privacyFloor", "Privacy floor", "Route/exposure floor; never determines Setting.", "67", true, 0m, 100m),
+                BoolField("allowPartialDepartureContinuation", "Partial departure", "Continue with remaining participants and a successor policy frame.", "true")),
+        ], [DramaPreviewKinds.ResolvedValue], ["policy.private.some.one", "policy.public.covered.husband-joins"]);
+
     private static DramaKindDescriptor VerifierPolicy() => new(        CatalogKinds.VerifierPolicy,
         "Verifier policy",
         "The repair limit, the acceptance policy per violation class, and the deterministic checks.",
@@ -594,6 +631,8 @@ public static class DramaKindDescriptors
         "Engine-wide settings: snapshot cadence, prompt budgets, channel format, model seeds, auto-play, and session defaults.",
         typeof(PayloadTypes.EngineSettings),
         [
+            Section("Encounter policy", "D-527: the sole live policy budget ceiling.",
+                NumberField("encounter.maxActBudget", "Maximum act budget", "Every EncounterPolicy budget must fit this persisted bound.", "8", true, 1m)),
             Section("Cadence and limits", "These values shape the journal and the repair loop; they never gate selection.",
                 NumberField("snapshotEveryK", "Snapshot every K steps", "Write a state snapshot every K committed steps.", "4", true, 1m, 1000m),
                 NumberField("promptRetentionSteps", "Prompt retention steps", "Keep full prompts for this many steps, then compact them.", "20", true, 0m, 10000m),
@@ -618,8 +657,10 @@ public static class DramaKindDescriptors
                 NumberField("sectionBudgets.format", "Format", "Budget for the channel-format section.", "300", true, 0m, 100000m),
                 NumberField("sectionBudgets.anchor", "Setting and time", "Budget for the setting-anchor and story-time section every render prompt carries.", "800", true, 0m, 100000m),
                 NumberField("sectionBudgets.speech", "Speech", "Budget for the D-437 SPEECH section of the scene prompt.", "2000", true, 0m, 100000m)),
-            Section("Advance response floors", "D-513: how a target's raw, uncapped willingness answers each act band. One row per band, contiguous from 1. Floors must be 0 <= defer < compromise < accept and monotonic across bands; a missing or invalid row fails the beat by name. Willingness is not capped at 1: a strongly willing target can clear a floor above 1. Example: {\"bands\":[{\"band\":1,\"acceptFloor\":0.55,\"compromiseFloor\":0.35,\"deferFloor\":0.20},{\"band\":2,\"acceptFloor\":0.65,\"compromiseFloor\":0.45,\"deferFloor\":0.30}]}",
-                JsonField("advanceResponse", "Advance response policy", "bands is one required row per act band. accept is the floor that lets this act render; compromise and defer are the alternative answers. Non-act advances read band 1. A band with no row is DRAMA-CFG-002, never a default.", "{\"bands\":[{\"band\":1,\"acceptFloor\":0.55,\"compromiseFloor\":0.35,\"deferFloor\":0.20}]}", true)),
+            Section("Advance response", "D-513/D-527: the raw willingness formula, per-band verdict floors, and deferral clock are authored EngineSettings data. Missing inputs fail the beat; there is no code formula or interval.",
+                JsonField("advanceResponse", "Advance response policy", "bands is one required row per act band; formula contains every coefficient used by the raw willingness expression; deferralMinutes is added to the current story clock for a defer. Non-act advances read band 1. A missing row or formula is DRAMA-CFG-002.", "{\"bands\":[{\"band\":1,\"acceptFloor\":0.55,\"compromiseFloor\":0.35,\"deferFloor\":0.20}],\"formula\":{\"baseScore\":0.5,\"differenceScale\":1.15,\"libidoWeight\":0.45,\"arousalWeight\":0.35,\"attractionWeight\":0.2,\"conscienceWeight\":0.4,\"boundaryWeight\":0.25,\"privacyWeight\":0.2,\"guiltWeight\":0.15,\"wifeReceptivityWeight\":0.15,\"wifeAttentionWeight\":0.1,\"wifeMarriageDissatisfactionWeight\":0.2,\"otherPursuitWeight\":0.2,\"otherTrustWeight\":0.15,\"otherStakesWeight\":0.1,\"otherAttentionWeight\":0.05},\"deferralMinutes\":60}", true)),
+            Section("Finish menu", "D-527: the intense-finish gate uses the wife's computed heat and this required authored threshold.",
+                NumberField("finish.intenseWifeHeatThreshold", "Intense finish heat threshold", "Minimum wife heat required by moves marked Intense in finish-locations.", "0.65", true, 0m, 1m)),
             Section("Speech progression", "D-437 / D-512 / D-525: how a character's dialogue bands move inside an encounter. Every value is authored; a missing or invalid block fails the beat by name. arousalLow/high are the 0-100 thresholds; mid/highClimb are the band steps between and above them; hesitantPull only holds a band down; finishClimb lifts a finish toward the top of the range; adorationArousalFloor is the shared content floor from which the role-relative adoration allowance and (D-525) the other man's husband-reference allowance may activate.",
                 NumberField("speech.arousalLow", "Arousal low", "At or below this arousal a beat climbs nothing.", "30", true, 0m, 100m),
                 NumberField("speech.arousalHigh", "Arousal high", "At or above this arousal the high climb applies.", "70", true, 0m, 100m),
@@ -925,7 +966,8 @@ public static class DramaKindDescriptors
                 EnumFieldValues("cheatingLine", "Cheating line", "Where cheating begins for this marriage: flirt, kiss, manual, oral or penetrative. Unset means manual.", "manual", ["flirt", "kiss", "manual", "oral", "penetrative"])),
             Section("Opening wardrobe", "D-166: the occasion the session OPENS on (a dinner party: Formal; a pool day: Swimwear). It ranks the cast's garments when genesis chooses the starting outfit, so a character dressing in a bedroom is dressed for the occasion and not for the room. It is read ONLY at the start — arriving somewhere later re-dresses from that place's own garment hints. Leave unset to read the start place's hints, as before.",
                 EnumField<DreamGenClone.Domain.RolePlay.WardrobeGarmentHint>("startingGarmentHints", "Starting occasion", "What the cast is dressing FOR when the session opens. Unset reads the start place's hints.", "Formal", false)),
-            Section("Cast", "Every principal and background agent the scenario places. Control decides who plays the character; hard limits stay on the character definition. Removing a cast member also removes the relationship, marriage and start-presence rows that name them, because a row that names an uncast agent can never be read.",
+            Section("Cast", "Every principal and background agent the scenario places. Control decides who plays the character; hard limits stay on the character definition. The other-man capacity is explicit and never truncates an over-capacity cast. Removing a cast member also removes the relationship, marriage and start-presence rows that name them, because a row that names an uncast agent can never be read.",
+                NumberField("maxOtherMen", "Maximum other men", "The scenario-authored other-man cast capacity (1..9). A cast above this limit fails validation; it is never truncated.", "2", true, 1m, 9m),
                 ListField("cast", "Cast", "One row per agent in the scenario.", "Cast member",
                     TextField("agentId", "Agent", "The scenario agent this row binds.", "becky"),
                     PickerField("characterDefinitionId", "Character definition", "The CharacterDefinition that gives the agent its presets and hard limits.", "char.becky", CatalogKinds.CharacterDefinition),

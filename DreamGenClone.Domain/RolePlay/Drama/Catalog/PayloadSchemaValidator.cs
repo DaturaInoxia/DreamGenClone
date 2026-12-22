@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ActExposure = DreamGenClone.Domain.RolePlay.Drama.Director.ActExposure;
+using EncounterBinder = DreamGenClone.Domain.RolePlay.Drama.Director.EncounterBinder;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.World;
@@ -11,6 +12,7 @@ using OpportunityBand = DreamGenClone.Domain.RolePlay.Drama.Director.Opportunity
 using TrafficBand = DreamGenClone.Domain.RolePlay.Drama.Director.TrafficBand;
 using DiscretionLevel = DreamGenClone.Domain.RolePlay.Drama.Director.DiscretionLevel;
 using Range = DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Range;
+using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Catalog;
 
@@ -64,6 +66,7 @@ public static class CatalogKinds
     /// and carries the kind's one visible, persisted selector; the selector picks exactly one cell for the frame.
     /// </summary>
     public const string ActBudgetPolicyPacket = "ActBudgetPolicyPacket";
+    public const string EncounterPolicy = "EncounterPolicy";
 }
 
 /// <summary>
@@ -75,6 +78,8 @@ public static class CatalogKinds
 /// </summary>
 public static class PayloadSchemaValidator
 {
+    private const int ActBudgetCeiling = 8;
+
     private static readonly string[] VerifierClasses =
     {
         "Crossing", "Disclosure", "Perception", "Commitment", "Presence",
@@ -120,6 +125,7 @@ public static class PayloadSchemaValidator
                 CatalogKinds.ActSituation => Deserialize<ActSituation>(payloadJson),
                 CatalogKinds.ActBudgetPolicy => Deserialize<ActBudgetPolicy>(payloadJson),
                 CatalogKinds.ActBudgetPolicyPacket => Deserialize<ActBudgetPolicyPacket>(payloadJson),
+                CatalogKinds.EncounterPolicy => Deserialize<EncounterPolicy>(payloadJson),
                 _ => throw Invalid(kind, entryId, null, $"unknown catalog kind '{kind}'."),
             };
         }
@@ -264,6 +270,11 @@ public static class PayloadSchemaValidator
                 break;
             case ActBudgetPolicy p:
                 ValidateActBudgetPolicy(kind, entryId, p);
+                break;
+            case EncounterPolicy p:
+                if (!string.Equals(entryId, p.Id, StringComparison.Ordinal))
+                    throw Invalid(kind, entryId, "id", "must match the catalog entry id.");
+                DreamGenClone.Domain.RolePlay.Drama.Director.EncounterPolicyResolver.ValidateRow(p);
                 break;
             case ActBudgetPolicyPacket p:
                 ValidateActBudgetPolicyPacket(kind, entryId, p);
@@ -427,6 +438,8 @@ public static class PayloadSchemaValidator
             RequireString(kind, entryId, $"roles[{i}].name", role.Name);
             RequireString(kind, entryId, $"roles[{i}].eligibility", role.Eligibility);
         });
+        EncounterBinder.Project(entryId, p);
+        ValidateParticipantSpec(kind, entryId, p.ParticipantSpec);
 
         RequireString(kind, entryId, "preconditions", p.Preconditions);
 
@@ -440,6 +453,30 @@ public static class PayloadSchemaValidator
         // both to the non-empty CEL source text checked here and type-checked by CatalogValidator (V-002/V-003).
         RequireString(kind, entryId, "interest", p.Interest);
         RequireStringList(kind, entryId, "tags", p.Tags);
+
+        var isJoinBeat = p.Tags.Contains("advance:join", StringComparer.Ordinal);
+        if (isJoinBeat)
+        {
+            if (string.IsNullOrWhiteSpace(p.JoinPath))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Kind='{kind}', EntryId='{entryId}', Field='joinPath': is required on an advance:join storylet.");
+            }
+
+            if (p.JoinPath.Any(char.IsWhiteSpace) || p.JoinPath.Contains('\''))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Kind='{kind}', EntryId='{entryId}', Field='joinPath': must be an authored token without whitespace or a single quote.");
+            }
+        }
+        else if (p.JoinPath is not null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{kind}', EntryId='{entryId}', Field='joinPath': is only allowed on an advance:join storylet.");
+        }
 
         // Slice 2: encounter exposure metadata is required on encounter acts and forbidden everywhere else (display
         // especially). The runtime reader is ActExposure; this load check keeps a missing/misplaced field from reaching it.
@@ -770,6 +807,83 @@ public static class PayloadSchemaValidator
             throw Invalid(kind, entryId, $"{field}.scope", "is required.");
         if (cooldown.Scope is TagScope { Tag: var tag })
             RequireString(kind, entryId, $"{field}.scope.tag", tag);
+    }
+
+    private static void ValidateParticipantSpec(string kind, string entryId, StoryletParticipantSpec? participantSpec)
+    {
+        if (participantSpec is null)
+        {
+            return;
+        }
+
+        var otherMen = participantSpec.OtherMen;
+        if (otherMen is null)
+        {
+            throw Invalid(kind, entryId, "participantSpec.otherMen", "is required when participantSpec is present.");
+        }
+
+        if (otherMen.Mode is null || !Enum.IsDefined(otherMen.Mode.Value))
+        {
+            throw Invalid(kind, entryId, "participantSpec.otherMen.mode", "is required and must be a supported mode.");
+        }
+
+        if (otherMen.Scope is null || !Enum.IsDefined(otherMen.Scope.Value))
+        {
+            throw Invalid(kind, entryId, "participantSpec.otherMen.scope", "is required and must be a supported scope.");
+        }
+
+        if (otherMen.Min is null || otherMen.Max is null)
+        {
+            throw Invalid(kind, entryId, "participantSpec.otherMen.min", "both min and max are required.");
+        }
+
+        if (otherMen.SymmetricSlots is null)
+        {
+            throw Invalid(kind, entryId, "participantSpec.otherMen.symmetricSlots", "is required.");
+        }
+
+        if (otherMen.RequiresJoinConsent is null)
+        {
+            throw Invalid(kind, entryId, "participantSpec.otherMen.requiresJoinConsent", "is required.");
+        }
+
+        var min = otherMen.Min.Value;
+        var max = otherMen.Max.Value;
+        if (min < 0 || max < min || max > 9)
+        {
+            throw Invalid(kind, entryId, "participantSpec.otherMen.max", "must satisfy 0 <= min <= max <= 9.");
+        }
+
+        switch (otherMen.Mode.Value)
+        {
+            case OtherManParticipantMode.None when min != 0 || max != 0:
+                throw Invalid(kind, entryId, "participantSpec.otherMen", "mode None requires min=0 and max=0.");
+            case OtherManParticipantMode.Exact when min != max || min is < 1 or > 2:
+                throw Invalid(kind, entryId, "participantSpec.otherMen", "mode Exact requires min=max and a cardinality of 1 or 2.");
+            case OtherManParticipantMode.AtLeast or OtherManParticipantMode.AllCurrent when min < 1:
+                throw Invalid(kind, entryId, "participantSpec.otherMen.min", "must be at least 1 for AtLeast and AllCurrent modes.");
+        }
+
+        if (otherMen.SymmetricSlots is true
+            && (otherMen.Mode != OtherManParticipantMode.Exact || min != 2))
+        {
+            throw Invalid(kind, entryId, "participantSpec.otherMen.symmetricSlots", "is only valid for Exact(2).");
+        }
+
+        if (participantSpec.Husband is null || !Enum.IsDefined(participantSpec.Husband.Value))
+        {
+            throw Invalid(kind, entryId, "participantSpec.husband", "is required and must be a supported requirement.");
+        }
+
+        if (participantSpec.AllowInSharedEncounter is null)
+        {
+            throw Invalid(kind, entryId, "participantSpec.allowInSharedEncounter", "is required.");
+        }
+
+        if (participantSpec.BudgetCost is null || participantSpec.BudgetCost < 0)
+        {
+            throw Invalid(kind, entryId, "participantSpec.budgetCost", "is required and must be non-negative.");
+        }
     }
 
     private static void ValidateArcRecognizer(string kind, string entryId, ArcRecognizer p)
@@ -1104,6 +1218,14 @@ public static class PayloadSchemaValidator
                 "advanceResponse.bands",
                 "is required: one verdict-floor row per act band; there is no calculated fallback.");
         ValidateAdvanceResponseBands(kind, entryId, p.AdvanceResponse.Bands);
+        if (p.AdvanceResponse.Formula is null)
+            throw Invalid(kind, entryId, "advanceResponse.formula", "is required; willingness has no code formula.");
+        if (p.AdvanceResponse.DeferralMinutes is null or <= 0)
+            throw Invalid(kind, entryId, "advanceResponse.deferralMinutes", "must be greater than zero; no code interval is used.");
+
+        if (p.Finish is null)
+            throw Invalid(kind, entryId, "finish", "is required; the intense-finish heat threshold has no code default.");
+        RequireUnitInterval(kind, entryId, "finish.intenseWifeHeatThreshold", p.Finish.IntenseWifeHeatThreshold);
 
         if (p.ExposureRisk is null)
             throw Invalid(
@@ -1456,7 +1578,6 @@ public static class PayloadSchemaValidator
                 ValidatePropositionSeed(kind, entryId, $"cast[{i}].statedFacts[{j}]", seed);
             });
         });
-
         RequireItems(kind, entryId, "pairs", p.Pairs, (i, pair) =>
         {
             RequireString(kind, entryId, $"pairs[{i}].a", pair.A);
@@ -1563,6 +1684,8 @@ public static class PayloadSchemaValidator
         // timetable, and then nothing about arenas exists), but a declared one is fully checked Ã¢â‚¬â€ an arena with a blank
         // id, an equal open/close pair or a draw outside 0..1 would make "is this live?" ambiguous at play time.
         ValidateActivities(kind, entryId, p);
+
+        ScenarioCastValidator.Validate(p, entryId);
     }
 
     /// <summary>
@@ -1795,6 +1918,13 @@ public static class PayloadSchemaValidator
             if (zone.Covers is null || zone.Covers.Count == 0)
             {
                 throw invalid($"{field}.covers", "must name at least one part it hides.");
+            }
+
+            if (zone.MaxCoveredParticipants is null or <= 0)
+            {
+                throw invalid(
+                    $"{field}.maxCoveredParticipants",
+                    "is required and must be greater than zero.");
             }
 
             for (var j = 0; j < zone.Covers.Count; j++)
@@ -2145,10 +2275,7 @@ public static class PayloadSchemaValidator
                 $"the entry id must be '{expectedId}' for situation '{p.SituationKind}' and variation '{p.Variation}'.");
         }
 
-        if (p.ActBudget < 0 || p.ActBudget > 8)
-        {
-            throw Invalid(kind, entryId, "actBudget", $"budget {p.ActBudget} is outside 0..8.");
-        }
+        ValidateActBudgetCeiling(kind, entryId, p.ActBudget);
 
         if (p.PrivacyFloor < 0 || p.PrivacyFloor > 100)
         {
@@ -2225,10 +2352,7 @@ public static class PayloadSchemaValidator
                 $"'{p.Kind}' must be the entry '{expectedId}': the table is read by kind, so the id and the kind cannot disagree.");
         }
 
-        if (p.ActBudget < 0 || p.ActBudget > 6)
-        {
-            throw Invalid(kind, entryId, "actBudget", $"{p.ActBudget} is outside 0..6 (the scene allows at most six act beats).");
-        }
+        ValidateActBudgetCeiling(kind, entryId, p.ActBudget);
 
         if (p.PrivacyFloor < 0 || p.PrivacyFloor > 100)
         {
@@ -2248,6 +2372,15 @@ public static class PayloadSchemaValidator
 
     private delegate bool BandParser<T>(string? value, out T parsed)
         where T : struct, Enum;
+
+    private static void ValidateActBudgetCeiling(string kind, string entryId, int actBudget)
+    {
+        if (actBudget < 0 || actBudget > ActBudgetCeiling)
+        {
+            throw Invalid(kind, entryId, "actBudget", $"budget {actBudget} is outside 0..{ActBudgetCeiling}.");
+        }
+    }
+
     private static void RequireBand<T>(string kind, string entryId, string field, string? value, BandParser<T> parse)
         where T : struct, Enum
     {
