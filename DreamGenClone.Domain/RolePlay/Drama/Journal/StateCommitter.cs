@@ -59,7 +59,8 @@ public sealed record CommitInput(
     /// never mentions <c>intimacy-step</c> itself. When false the executor skips <c>fact('intimacy-step', ...)</c> - the page
     /// happened, the rung was not earned - and every other effect still applies. Default true keeps every older caller identical.
     /// </summary>
-    bool Verified = true);
+    bool Verified = true,
+    EncounterPolicyContext? EncounterPolicyContext = null);
 
 /// <summary>One entry of the ordered commit log, so the fixed ARCH-7 order is observable and testable.</summary>
 public sealed record CommitStep(string Stage, string Detail);
@@ -1151,7 +1152,18 @@ public static class StateCommitter
             input.Plan.RouteRelocation,
             input.Plan.RouteApplied,
             // D-437: the opening beat's per-actor speech modes, written beside the scene-open this pass may write.
-            input.Plan.SpeechModes));
+            input.Plan.SpeechModes,
+            MaterialChangeFrames: input.Plan.MaterialChangeFrames,
+            EncounterId: input.Plan.EncounterId,
+            AgentRuntimes: intermediate.Agents,
+            MaxOtherMen: input.Plan.MaxOtherMen,
+            PolicyContext: input.EncounterPolicyContext is { } policyContext
+                ? policyContext with { State = intermediate with { Agents = new SortedDictionary<string, AgentRuntime>(intermediate.Agents.ToDictionary(
+                    pair => pair.Key,
+                    pair => boundaryLocations.TryGetValue(pair.Key, out var location)
+                        ? pair.Value with { LocationId = location } : pair.Value,
+                    StringComparer.Ordinal), StringComparer.Ordinal) } }
+                : null));
 
         // The stamp REPLACES the step's fact list (a stamped fact is a new record with the same id and channel), so the
         // journaled facts and the state agree on the scene every scene-scoped fact happened in.
@@ -1204,40 +1216,47 @@ public static class StateCommitter
             }
         }
 
-        // --- Stage 6a: THE RELEASE IS THE PACING (POST-CROSSING, 2026-12-09). ---
-        // The finish that landed THIS step moves the actors (Ã‚Â§4): her arousal down (less when she did not come Ã¢â‚¬â€ the
-        // frustration leaves it high), her thrill up, her guilt up when she carries the conscience boundary; his arousal
-        // and tension down; the husband's tension up when he saw or nearly saw and his attentiveness up when she was away.
-        // No cooldown, no counter and no timer is written: the stats are the pacing. It runs AFTER the boundary so the
-        // scene's own satiety reading is the pre-release one (the finish is what closes the encounter, not her arousal on
-        // the same step), and its updates join the same journaled delta as every other effect.
-        var release = PostCrossing.Release(input.State, newFacts, postBoundaryLocations, input.Plan.ClockEnd);
-        if (release.Moves.Count > 0)
+        // --- Stage 6a: split per-finisher and encounter-end release (POST-CROSSING). ---
+        // Each finisher's own arousal/tension release is committed immediately. The wife's and husband's release waits
+        // until SceneBoundary closes the encounter with all active other men finished.
+        foreach (var otherMan in input.State.Agents.Values
+                     .Where(agent => DramaRoles.IsOtherMan(agent.Role))
+                     .OrderBy(agent => agent.AgentId, StringComparer.Ordinal))
         {
-            // The pair the FINISH named, not the first other man in the cast: a multi-man party must move the man the beat
-            // finished with.
-            var releaseWife = release.WifeId;
-            var releaseOther = release.OtherId;
-            var releaseHusband = PostCrossing.AgentForRole(input.State, DramaRoles.Husband);
-            if (releaseWife is not null && releaseOther is not null)
-            {
-                var releaseEffects = new List<CelExpression>(release.Moves.Count);
-                foreach (var move in release.Moves)
-                {
-                    releaseEffects.Add(CelParser.Parse(PostCrossing.EffectSource(move)));
-                }
+            ApplyRelease(PostCrossing.ReleaseFinisher(
+                input.State,
+                newFacts,
+                otherMan.AgentId));
+        }
 
-                Absorb(CelEffects.Apply(
-                    releaseEffects,
-                    view,
-                    PostCrossing.ReleaseBindings(releaseWife, releaseOther, releaseHusband),
-                    context,
-                    DimensionRegistry.ResolveNumericSpec));
-                mergedDimensions = DeltaPaths.Merge(dimensionUpdates);
-                foreach (var detail in release.Details)
-                {
-                    steps.Add(new CommitStep("release", detail));
-                }
+        ApplyRelease(PostCrossing.ReleaseEncounterEnd(
+            input.State,
+            newFacts,
+            postBoundaryLocations));
+
+        void ApplyRelease(PostCrossing.ReleaseResult release)
+        {
+            if (release.Moves.Count == 0 || release.WifeId is null)
+            {
+                return;
+            }
+
+            var releaseEffects = release.Moves
+                .Select(move => CelParser.Parse(PostCrossing.EffectSource(move)))
+                .ToList();
+            Absorb(CelEffects.Apply(
+                releaseEffects,
+                view,
+                PostCrossing.ReleaseBindings(
+                    release.WifeId,
+                    release.OtherId,
+                    PostCrossing.AgentForRole(input.State, DramaRoles.Husband)),
+                context,
+                DimensionRegistry.ResolveNumericSpec));
+            mergedDimensions = DeltaPaths.Merge(dimensionUpdates);
+            foreach (var detail in release.Details)
+            {
+                steps.Add(new CommitStep("release", detail));
             }
         }
 

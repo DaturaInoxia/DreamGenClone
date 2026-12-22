@@ -1,5 +1,16 @@
 # Act Budget and Encounter Frame — design
 
+## D-527 policy-source override (2026-12-21)
+
+`[code]` Production opening frames use `EncounterPolicyResolver`, not `ActBudgetPolicyTable`: the exact ten authored
+`content/drama/EncounterPolicy` rows select budgets/finish/routes from participant-aware axes. Time is the existing
+place/environment `OpportunityBand` narrowed by `FrameBands.Narrower`, with `Open` folded into `Long`; no time matrix
+or new threshold exists. Required maximum budget comes from UI-backed `EngineSettings.encounter.maxActBudget`.
+`[code]` `SceneBoundary` re-resolves material successors after presence/membership changes; `EncounterPolicyContext`
+keeps ordinary unchanged frames frozen. Identity, opening location and landed intimacy-step history survive a revision.
+`[code]` This slice preserves distinct landed-step accounting, not DQ-2's unimplemented weighted `storylet.budgetCost`
+accountant. See handoff 01 §6 and `EncounterPolicyResolverTests`; no night acceptance is claimed.
+
 **Status: planning contracts locked 2026-12-14; S1 and S2 landed 2026-12-14/15; S3 (start-rung preference and state-aware exposure) landed 2026-12-15; S4 (failed-act consistency) landed 2026-12-15; the D-382 finish-promotion ordering fix landed in the S2 pass (2026-12-15); the D-379 correction after the failed night `1e56d413` is source + targeted-tested (2026-12-15, §13.15); D-379 is not accepted and the fresh non-harness night is still owed.** This is the design for the
 encounter's budget and placement. It supersedes the implementation choice in D-227 that made `OpportunityActBudget` the
 primary budget source over the situation. It does not supersede D-226's ruling that a short budget may start high and a

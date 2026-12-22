@@ -10,6 +10,33 @@ using Microsoft.Extensions.Options;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Persistence;
 
+public sealed class DramaPersistenceTests
+{
+    [Fact]
+    public async Task SchemaVersion_MigratesExistingRowsAndRoundTrips()
+    {
+        await using var db = await DramaTestDb.CreateAsync();
+        var now = DateTime.UtcNow;
+        await db.Sessions.UpsertSessionAsync(new DramaSessionRecord(
+            "old", "scenario", DramaSessionStatus.Ready, 42, "{}", "{}",
+            0, null, 0, null, now, now));
+        await using (var connection = db.OpenConnection())
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "ALTER TABLE DramaSessions DROP COLUMN EngineSchemaVersion;";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        await db.Persistence.InitializeAsync();
+        await db.Persistence.InitializeAsync();
+        var old = await db.Sessions.GetSessionAsync("old");
+        Assert.Equal(1, old!.EngineSchemaVersion);
+        await db.Sessions.UpsertSessionAsync(old with { EngineSchemaVersion = 2 });
+        Assert.Equal(2, (await db.Sessions.GetSessionAsync("old"))!.EngineSchemaVersion);
+    }
+}
+
 public sealed class DramaDdlTests
 {
     [Fact]

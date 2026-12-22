@@ -1,6 +1,7 @@
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Web.Application.RolePlay.Drama.Editors.Previews;
@@ -34,6 +35,7 @@ public sealed record DramaPreviewSnapshot(
     SessionSettings Settings,
     IReadOnlyDictionary<string, decimal> LocationPrivacy,
     IReadOnlyList<LocationDefinition> Locations,
+    ScenarioSetup Setup,
     RecentBeatWindow Recent,
     TimeframeProfile Timeframe,
     IReadOnlyList<DramaPreviewEntry> Entries,
@@ -51,7 +53,9 @@ public sealed record DramaPreviewSnapshot(
     /// D-513: the pinned EngineSettings advance-response table used by eligibility previews. A preview missing it
     /// fails <c>DRAMA-CFG-002</c> when a response is evaluated; it never guesses a threshold.
     /// </summary>
-    AdvanceResponseSettings AdvanceResponsePolicy)
+    AdvanceResponseSettings AdvanceResponsePolicy,
+    ActSituationTable? ActSituations = null,
+    ActBudgetPolicyTable? ActBudgetPolicies = null)
 {
     /// <summary>The read adapter the selector, the checks, and the evaluator run against.</summary>
     public StateCelView View() => new(State, Settings, LocationPrivacy, Recent);

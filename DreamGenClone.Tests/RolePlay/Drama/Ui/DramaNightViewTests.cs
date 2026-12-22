@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Components.Shared.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.World;
@@ -120,6 +121,26 @@ public sealed class DramaNightViewTests
         var unrecorded = Assert.IsType<NightBeatView>(night.ForBeat(4));
         Assert.Null(unrecorded.Time.Record);
         Assert.Equal("+58 min (unrecorded source)", unrecorded.Time.Line);
+    }
+
+    [Fact]
+    public void Builder_ReadsHistoricalElapsedOnlyWhenRowClockStartIsMissing()
+    {
+        var recorded = Step(3, DramaStepKind.Moment, 40, 54, PlanIgnition());
+        var planTime = recorded with { ClockStart = null };
+        var unrecorded = Step(4, DramaStepKind.Montage, 54, 112, PlanMontage()) with { ClockStart = null };
+
+        var night = DramaNightViewBuilder.Build([recorded, planTime with { StepIndex = 6 }, unrecorded], Timeframe());
+
+        Assert.Equal(14, night.ForBeat(3)!.Time.ElapsedMinutes);
+        Assert.Equal(17, night.ForBeat(6)!.Time.ElapsedMinutes);
+        Assert.Equal(0, night.ForBeat(4)!.Time.ElapsedMinutes);
+
+        var missingEnd = recorded with { ClockEnd = null };
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => DramaNightViewBuilder.Build([missingEnd], Timeframe()));
+        Assert.Equal("DRAMA-JRN-001", error.Code);
+        Assert.Contains("ClockEnd", error.Message);
     }
 
     [Fact]

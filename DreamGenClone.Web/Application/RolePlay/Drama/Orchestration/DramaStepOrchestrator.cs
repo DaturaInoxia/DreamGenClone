@@ -187,6 +187,7 @@ public sealed partial class DramaStepOrchestrator
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SessionId);
 
         var session = await RequireSessionAsync(request.SessionId, cancellationToken);
+        RequireLiveSchema(session);
         RequirePlayable(session);
 
         var settings = ParseSettings(session);
@@ -720,7 +721,7 @@ public sealed partial class DramaStepOrchestrator
         // --- Stage 1: drift, then derived intentions from each agent's own state. ---
         journal.Stage = "drift";
         var advancedState = head with { Clock = new WorldClock(clockEnd) };
-        var agents = new List<AgentRuntime>(advancedState.Agents.Values);
+        var agents = CastOrderedAgents(catalog.Setup.Cast, advancedState.Agents.Values);
         var locationPrivacy = catalog.LocationPrivacy;
         var driftView = new StateCelView(advancedState, settings, locationPrivacy, recent);
         var driftBindings = DriftApplier.BindingsFor(
@@ -795,6 +796,7 @@ public sealed partial class DramaStepOrchestrator
         // D-368 (2026-12-14): the open encounter's single resolved frame. Selection and the brief both consume it; the
         // selected beat's own place stays a separate thing. Null for the prologue/montage/closing (no selector context).
         SceneSelectionContext? sceneContext = null;
+        DramaStepCommitPreparation? selectionCommitPreparation = null;
         IReadOnlyList<string> arrivedAgentIds = [];
         // S2: the storylets the selector ADMITTED for this beat. The scene brief reads its allowed set from them and never
         // re-evaluates willingness (SCENE-FRAMING A.2); the prologue admits nothing, because it is scheduled, not drawn.
@@ -996,14 +998,25 @@ public sealed partial class DramaStepOrchestrator
                 // D-513: the authored per-band response table, required wherever an advance's target response is
                 // evaluated during selection. There is no code default.
                 AdvanceResponsePolicy: RequireAdvanceResponsePolicy(catalog.Engine),
-                RouteExposureBlockedActs: request.AgentDirected,
+                FinishPolicy: catalog.Engine.Finish,
                 // D-458: the seeded equal-utility tiebreak stream the agent director draws from (one draw per agent per
                 // agent-directed beat). It is a separate stream from the selector's select/tiebreak streams.
                 AgentTiebreakDrawIndex: NextIndex(driftState, AgentPolicy.TiebreakStream));
-            // D-168: one reaction per round; D-012: the display is the encounter's entry, not the loop.
-            var selection = request.AgentDirected
-                ? AgentDirectedSelection(selectionRequest, agents, catalog, roundActed, displayConsumedFamilies)
-                : StoryletSelector.Select(selectionRequest);
+            // D-168 / D-527 Phase 7: live selection enters the same scenario-aware planner as headless and previews.
+            var selectionPlan = DramaStepPlanner.PlanStep(new DramaStepPlanningInput(
+                selectionRequest,
+                catalog.Storylets,
+                catalog.Setup,
+                request.AgentDirected,
+                roundActed,
+                displayConsumedFamilies));
+            var selection = selectionPlan.Selection.Result
+                ?? StoryletSelector.Select(selectionRequest);
+            selectionPlan = selectionPlan with
+            {
+                Selection = selectionPlan.Selection with { Result = selection },
+            };
+            selectionCommitPreparation = selectionPlan.CommitPreparation;
 
             journal.AgentDirection = selection.AgentDirection;
             journal.Draws.AddRange(selection.Draws);
@@ -1105,16 +1118,17 @@ public sealed partial class DramaStepOrchestrator
             }
         }
 
-        // D-446 (operator ruling, 2026-12-18): a selected advance (formal proposition or display offer) is answered from
+        // D-446 / D-527: a selected advance (formal proposition, display offer, or join) is answered from
         // the target's own state here - once, before the contracts - so the writer renders the verdict and the commit
         // writes the same advance-answered fact on the retry. Null on every non-advance beat.
         // D-513: the same persisted per-band table that selection used owns the floors; missing configuration fails by
         // name rather than resolving against a code default.
-        advanceResponse = AdvanceResponse.Resolve(
+        advanceResponse = AdvanceMatrix.Resolve(
             storylet,
             bindings,
             driftCel,
-            RequireAdvanceResponsePolicy(catalog.Engine));
+            RequireAdvanceResponsePolicy(catalog.Engine),
+            encounterId: sceneContext?.Frame?.EncounterId);
 
         // LIVENESS (2026-11-23): a CLOSING step is scheduled, not drawn, so it runs no spark test and its plan carried no
         // ignition report Ã¢â‚¬â€ which meant a live theme whose dud deadline fell on the night's last beat was never released
@@ -1341,13 +1355,8 @@ public sealed partial class DramaStepOrchestrator
         // opens the scene; a beat that cannot open one (a world beat) resolves nothing, so a world beat never mints a
         // budget.
         var pendingFrame = sceneBrief.SceneOpens
-            ? EncounterFrameResolver.Resolve(
-                catalog.ActBudgetPolicies,
-                sceneSituation.Kind,
-                sceneBrief.SceneNumber,
-                sceneBrief.SceneNumber,
-                sceneLocation,
-                sceneLocation)
+            ? PolicyContext(catalog, driftState, settings, recent).Open(bindings, sceneBrief.SceneNumber, sceneLocation,
+                husbandParticipates: storylet.Payload.GroupParticipants?.Contains(DramaRoles.Husband, StringComparer.Ordinal) == true)
             : null;
 
         // D-437 (§0 ruling 5): the beat that OPENS the encounter also draws each bound principal's speech mode — the
@@ -1368,7 +1377,7 @@ public sealed partial class DramaStepOrchestrator
         // disagree about which act is open. The pair is the career's, not this beat's: the record is keyed on the two
         // people it belongs to, and a beat that binds neither simply has no act beat to suppress.
         var contractWife = WifeAgentId(driftState);
-        var contractOther = FirstOtherAgentId(driftState);
+        var contractOther = BoundOtherAgentId(bindings);
         var openAct = contractWife is not null && contractOther is not null
             ? ActContinuity.Open(driftState.Facts, contractWife, contractOther)
             : null;
@@ -1513,14 +1522,14 @@ public sealed partial class DramaStepOrchestrator
         // with the act its own `act-in-progress` fact recorded. Empty on any beat before he has watched anything.
         var watchedActs = situationHusbandId is null
             ? []
-            : WatchedActsFor(committedSteps.Select(step => (step.PlanJson, step.FactsJson)), situationHusbandId);
+            : WatchedActsFor(committedSteps.Select(step => (step.PlanJson, step.FactsJson, (int?)step.StepIndex)), situationHusbandId);
         // D-393: watch memory is evidence, not any Secret knowledge state. The display witness's hides-knows makes the
         // husband Secret long before this point, but only a WatcherPov committed for him is encounter watch memory. A
         // finish-only watcher has no act list, so check the committed plans as well as the act list.
         var watchedEncounter = situationHusbandId is not null
             && (watchedActs.Count > 0
                 || WatchedEncounterFor(
-                    committedSteps.Select(step => (step.PlanJson, step.FactsJson)),
+                    committedSteps.Select(step => (step.PlanJson, step.FactsJson, (int?)step.StepIndex)),
                     situationHusbandId));
         // D-432: first watch is per ENCOUNTER, not per beat. While this is the first encounter he has watched, every
         // step of it is still his first time; a later watched encounter is recognition, not discovery. The current
@@ -1529,17 +1538,25 @@ public sealed partial class DramaStepOrchestrator
         EncounterIdentity? currentEncounter = encounterIdentity is null
             ? null
             : sceneBrief.SceneOpens ? encounterIdentity.Opening() : encounterIdentity;
+        var currentEncounterId = sceneBrief.SceneOpens
+            ? EncounterId.ForOpening(
+                journal.StepIndex,
+                currentEncounter?.Number
+                    ?? throw new DramaConfigurationException(
+                        "DRAMA-CFG-003",
+                        $"Step {journal.StepIndex} opens an encounter without a selection identity."))
+            : sceneContext?.EncounterId;
         bool? firstWatchedEncounter = situationHusbandId is not null
             && currentEncounter is { Number: > 0 } currentWatchEncounter
                 ? !WatchedEarlierEncounterFor(
-                    committedSteps.Select(step => (step.PlanJson, step.FactsJson)),
+                    committedSteps.Select(step => (step.PlanJson, step.FactsJson, (int?)step.StepIndex)),
                     situationHusbandId,
                     currentWatchEncounter.Number)
                 : null;
         // D-434: the wife's own two novelty axes, both per encounter. "First with this man" also respects the dyad's
         // lovers-before history; "first cheating" is the first other-man intimacy in this run. A prior-history
         // lovers-before fact is not, by itself, evidence of a prior affair: it can be a pre-marriage romance.
-        var situationOtherId = bindings.TryGetValue(DramaRoles.Other, out var boundOther) ? boundOther : null;
+        var situationOtherId = BoundOtherAgentId(bindings);
         bool? firstTimeWithThisMan = situationWifeId is not null
             && situationOtherId is not null
             && currentEncounter is { Number: > 0 } currentManEncounter
@@ -1572,6 +1589,7 @@ public sealed partial class DramaStepOrchestrator
             driftState,
             driftCel,
             agents,
+            bindings,
             journal,
             sessionId,
             sceneLocation,
@@ -1612,7 +1630,8 @@ public sealed partial class DramaStepOrchestrator
             pendingSpeechModes,
             speechPins,
             RequireRung(catalog, intensity.Rung),
-            IsFinishBeat(storylet));
+            IsFinishBeat(storylet),
+            encounterId: currentEncounterId);
 
         // Ruling 3C, first pass: the stance is DERIVED from state that already exists Ã¢â‚¬â€ knowledge, co-location, and
         // whether the beat binds him into the act. A transition beat can move it later; nothing is stored yet.
@@ -1687,7 +1706,7 @@ public sealed partial class DramaStepOrchestrator
         // newest finish and its resolve, so the page can say "two minutes ago he finished on her face" instead of
         // letting the party resume as if nothing had.
         var finishMemory = storylet.Payload.Tags.Contains("content:finish-return", StringComparer.Ordinal)
-            ? FinishMemoryFor(driftState, situationWifeId, FirstOtherAgentId(driftState))
+            ? FinishMemoryFor(driftState, situationWifeId, situationOtherId)
             : null;
         var recentFinishDetail = finishMemory is null
             ? null
@@ -1909,7 +1928,11 @@ public sealed partial class DramaStepOrchestrator
             // D-437: the opening beat's drawn per-actor speech modes — plan data, committed beside the scene-open.
             SpeechModes: pendingSpeechModes,
             // D-446: the advance answer is plan data so the inspect panel shows the path and a retry re-commits it.
-            AdvanceResponse: advanceResponse);
+            AdvanceResponse: advanceResponse,
+            EncounterId: currentEncounterId,
+            MaxOtherMen: currentEncounterId is null ? null : catalog.Setup.MaxOtherMen,
+            MaterialChangeFrames: null,
+            AdvanceDeferralMinutes: RequireAdvanceResponsePolicy(catalog.Engine).RequireDeferralMinutes());
         journal.Plan = plan;
 
         foreach (var check in checks.Checks)
@@ -2424,9 +2447,19 @@ public sealed partial class DramaStepOrchestrator
         if (advanceResponse is not null)
         {
             advanceResponseEffects.AddRange(advanceResponse.Effects);
+            if (advanceResponse.AdditionalTargets is { } additionalTargets)
+            {
+                foreach (var target in additionalTargets)
+                {
+                    advanceResponseEffects.AddRange(target.Effects);
+                }
+            }
         }
 
-        var commit = StateCommitter.Commit(
+        var commitPreparation = selectionCommitPreparation
+            ?? DramaStepPlanner.PrepareScheduledCommit(storylet, plan);
+        var commit = DramaStepPlanner.PrepareCommit(
+            commitPreparation,
             new CommitInput(
                 driftState,
                 plan,
@@ -2457,7 +2490,8 @@ public sealed partial class DramaStepOrchestrator
                 // journal line can say the day ended on the night rather than on the clock's own end.
                 nightSkip,
                 // D-122 change 4: the last attempt's verification record, so the rung is earned rather than assumed.
-                Verified: rungEarned),
+                Verified: rungEarned,
+                EncounterPolicyContext: PolicyContext(catalog, driftState, settings, recent)),
             acceptedProseFacts);
 
         // THE ACT CHAIN, emitted after the commit so the record carries the rung's verdict and the encounter's number.
@@ -3227,7 +3261,8 @@ public sealed partial class DramaStepOrchestrator
         IReadOnlyList<SpeechMode>? pendingModes,
         IReadOnlyDictionary<string, SpeechSessionPin> speechPins,
         IntensityRung rung,
-        bool isFinish)
+        bool isFinish,
+        EncounterId? encounterId = null)
     {
         if (encounter is not { Number: > 0, IsOpen: true } open)
         {
@@ -3241,6 +3276,7 @@ public sealed partial class DramaStepOrchestrator
 
         var settings = RequireSpeechSettings(catalog);
         var register = ContractBuilder.RegisterKindOf(storylet);
+        var durableEncounterId = encounterId ?? DurableEncounterIdForScene(state.Facts, open.Number);
         var bands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal);
         foreach (var agentId in bindings.Values
                      .Where(agentId => state.Agents.TryGetValue(agentId, out var agent) && agent.Principal)
@@ -3248,7 +3284,9 @@ public sealed partial class DramaStepOrchestrator
                      .OrderBy(agentId => agentId, StringComparer.Ordinal))
         {
             var agent = state.Agents[agentId];
-            var mode = SpeechMode.LatestFor(state.Facts, open.Number, agentId)
+            var mode = (durableEncounterId is { } durableId
+                ? SpeechMode.LatestFor(state.Facts, durableId, agentId)
+                : SpeechMode.LatestFor(state.Facts, open.Number, agentId))
                 ?? pendingModes?.FirstOrDefault(candidate =>
                     string.Equals(candidate.AgentId, agentId, StringComparison.Ordinal));
             if (mode is null)
@@ -3272,6 +3310,23 @@ public sealed partial class DramaStepOrchestrator
         }
 
         return bands.Count > 0 ? bands : null;
+    }
+
+    private static EncounterId? DurableEncounterIdForScene(IReadOnlyList<Fact> facts, int sceneNumber)
+    {
+        var opening = facts.LastOrDefault(fact =>
+            string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal)
+            && fact.Args.TryGetValue(EncounterFrame.Args.Scene, out var rawScene)
+            && rawScene is decimal scene
+            && scene == sceneNumber);
+        if (opening is null
+            || !opening.Args.TryGetValue(EncounterFrame.Args.Encounter, out var rawEncounter)
+            || rawEncounter is not string encounterId)
+        {
+            return null;
+        }
+
+        return EncounterId.Parse(encounterId);
     }
 
     /// <summary>
@@ -3686,7 +3741,7 @@ public sealed partial class DramaStepOrchestrator
     }
 
     /// <summary>The plan's scene kind (<c>brief.situation.kind</c>), or null when the plan carries none.</summary>
-    private static string? ReadPlanSituationKind(string planJson)
+    private static string? ReadPlanSituationKind(string planJson, int stepIndex)
     {
         try
         {
@@ -3701,10 +3756,9 @@ public sealed partial class DramaStepOrchestrator
                 return kind.GetString();
             }
         }
-        catch (JsonException)
+        catch (JsonException exception)
         {
-            // A committed plan the journal could not parse is the journal's problem, not the budget's: no kind means
-            // the fact keeps the old count.
+            throw JournalJsonError(stepIndex, "PlanJson", exception);
         }
 
         return null;
@@ -3847,22 +3901,21 @@ public sealed partial class DramaStepOrchestrator
         var situation = ActSituationDerivation.Resolve(
             catalog.ActSituations,
             SceneSituationFacts(state, catalog, placeId, presence));
-        var prospective = EncounterFrameResolver.Resolve(
-            catalog.ActBudgetPolicies,
-            situation.Kind,
-            encounterNumber: Math.Max(1, scene.Encounter.Number + 1),
-            sceneNumber: Math.Max(1, scene.Encounter.Number + 1),
-            openSceneLocationId: placeId,
-            currentLocationId: placeId);
-        return prospective.StartRungMode;
+        return null; // D-462 retired start-rung ranking; policy does not select or order acts.
     }
+
+    private static EncounterPolicyContext PolicyContext(DramaStepCatalog catalog, DramaState state,
+        SessionSettings settings, RecentBeatWindow recent)
+        => new(catalog.EncounterPolicies
+            ?? throw new DramaConfigurationException("DRAMA-CFG-002", "Pinned EncounterPolicy catalog is required."),
+            catalog.Setup, state, settings, catalog.LocationPrivacy, recent);
 
     /// <summary>
     /// D-325 (2026-12-13, operator: "he should have full memory of what he saw each act"): what the concealed watcher has
     /// already watched, in journal order. A step counts when its plan carried a <see cref="PositionKind.WatcherPov"/>
     /// position for him; the act is the step's own <c>act-in-progress</c> fact ("his mouth on her breast"), the same record
     /// the engine used to open the act. Deduped. Never fabricated: a step with no act record contributes nothing, and an
-    /// unreadable journal row is skipped rather than failing the beat.
+    /// malformed journal JSON fails the beat with a named diagnostic.
     /// </summary>
     /// <summary>
     /// D-393: true only when a committed plan actually staged a <see cref="PositionKind.WatcherPov"/> for the husband.
@@ -3872,11 +3925,16 @@ public sealed partial class DramaStepOrchestrator
     internal static bool WatchedEncounterFor(
         IEnumerable<(string? PlanJson, string? FactsJson)> committedSteps,
         string husbandId)
+        => WatchedEncounterFor(committedSteps.Select(step => (step.PlanJson, step.FactsJson, (int?)null)), husbandId);
+
+    private static bool WatchedEncounterFor(
+        IEnumerable<(string? PlanJson, string? FactsJson, int? StepIndex)> committedSteps,
+        string husbandId)
     {
         foreach (var step in committedSteps)
         {
             if (step.PlanJson is { Length: > 0 } planJson
-                && PlanWatchesAsPov(planJson, husbandId, out _))
+                && PlanWatchesAsPov(planJson, husbandId, step.StepIndex, out _))
             {
                 return true;
             }
@@ -3909,12 +3967,19 @@ public sealed partial class DramaStepOrchestrator
         IEnumerable<(string? PlanJson, string? FactsJson)> committedSteps,
         string husbandId,
         int currentEncounter)
+        => WatchedEarlierEncounterFor(
+            committedSteps.Select(step => (step.PlanJson, step.FactsJson, (int?)null)), husbandId, currentEncounter);
+
+    private static bool WatchedEarlierEncounterFor(
+        IEnumerable<(string? PlanJson, string? FactsJson, int? StepIndex)> committedSteps,
+        string husbandId,
+        int currentEncounter)
     {
         foreach (var step in committedSteps)
         {
             if (step.PlanJson is { Length: > 0 } planJson
-                && PlanWatchesAsPov(planJson, husbandId, out _)
-                && PlanEncounterNumber(planJson) is { } encounter
+                && PlanWatchesAsPov(planJson, husbandId, step.StepIndex, out _)
+                && PlanEncounterNumber(planJson, step.StepIndex) is { } encounter
                 && encounter < currentEncounter)
             {
                 return true;
@@ -3924,7 +3989,7 @@ public sealed partial class DramaStepOrchestrator
         return false;
     }
 
-    private static int? PlanEncounterNumber(string planJson)
+    private static int? PlanEncounterNumber(string planJson, int? stepIndex)
     {
         try
         {
@@ -3937,9 +4002,9 @@ public sealed partial class DramaStepOrchestrator
                 return value;
             }
         }
-        catch (JsonException)
+        catch (JsonException exception)
         {
-            // An unreadable old plan is not evidence of an earlier watch.
+            throw JournalJsonError(stepIndex, "PlanJson", exception);
         }
 
         return null;
@@ -3947,6 +4012,11 @@ public sealed partial class DramaStepOrchestrator
 
     internal static IReadOnlyList<string> WatchedActsFor(
         IEnumerable<(string? PlanJson, string? FactsJson)> committedSteps,
+        string husbandId)
+        => WatchedActsFor(committedSteps.Select(step => (step.PlanJson, step.FactsJson, (int?)null)), husbandId);
+
+    private static IReadOnlyList<string> WatchedActsFor(
+        IEnumerable<(string? PlanJson, string? FactsJson, int? StepIndex)> committedSteps,
         string husbandId)
     {
         var acts = new List<string>();
@@ -3958,13 +4028,13 @@ public sealed partial class DramaStepOrchestrator
                 continue;
             }
 
-            if (!PlanWatchesAsPov(planJson, husbandId, out var storyletId))
+            if (!PlanWatchesAsPov(planJson, husbandId, step.StepIndex, out var storyletId))
             {
                 continue;
             }
 
             var what = step.FactsJson is { Length: > 0 } factsJson
-                ? ActInProgressWhat(factsJson)
+                ? ActInProgressWhat(factsJson, step.StepIndex)
                 : null;
             // D-378: the terminal finish and its resolve carry no `act-in-progress`. Their authoritative memory is the
             // finish/finish-resolved facts, passed separately to the return contracts. Never substitute a storylet id
@@ -4108,9 +4178,9 @@ public sealed partial class DramaStepOrchestrator
     /// <summary>
     /// D-419: the concealed watcher position(s) a committed plan carried — an appended <see cref="PositionKind.WatcherPov"/>
     /// for an act, or the watcher's own <see cref="PositionKind.Scene"/> concealed beat with the watch covert action.
-    /// A display witness or an open watcher is not this hidden view. Null when the plan has none or cannot be read.
+    /// A display witness or an open watcher is not this hidden view. Null when the plan has none.
     /// </summary>
-    internal static IReadOnlyList<string>? WatcherAgentIdsFromPlan(string? planJson)
+    internal static IReadOnlyList<string>? WatcherAgentIdsFromPlan(string? planJson, int? stepIndex = null)
     {
         if (string.IsNullOrWhiteSpace(planJson))
         {
@@ -4170,13 +4240,13 @@ public sealed partial class DramaStepOrchestrator
 
             return ids.Count > 0 ? ids : null;
         }
-        catch (JsonException)
+        catch (JsonException exception)
         {
-            return null;
+            throw JournalJsonError(stepIndex, "PlanJson", exception);
         }
     }
 
-    private static bool PlanWatchesAsPov(string planJson, string husbandId, out string? storyletId)
+    private static bool PlanWatchesAsPov(string planJson, string husbandId, int? stepIndex, out string? storyletId)
     {
         storyletId = null;
         try
@@ -4208,13 +4278,13 @@ public sealed partial class DramaStepOrchestrator
 
             return false;
         }
-        catch (JsonException)
+        catch (JsonException exception)
         {
-            return false;
+            throw JournalJsonError(stepIndex, "PlanJson", exception);
         }
     }
 
-    private static string? ActInProgressWhat(string factsJson)
+    private static string? ActInProgressWhat(string factsJson, int? stepIndex)
     {
         try
         {
@@ -4240,11 +4310,17 @@ public sealed partial class DramaStepOrchestrator
 
             return null;
         }
-        catch (JsonException)
+        catch (JsonException exception)
         {
-            return null;
+            throw JournalJsonError(stepIndex, "FactsJson", exception);
         }
     }
+
+    private static DramaConfigurationException JournalJsonError(int? stepIndex, string column, JsonException exception)
+        => new(
+            "DRAMA-JRN-001",
+            $"Step {(stepIndex.HasValue ? stepIndex.Value.ToString() : "unknown")} has unreadable {column} "
+            + $"({exception.Message}) (DRAMA-JRN-001).");
 
     /// <summary>
     /// D-142 spec v2 Ã‚Â§4/Ã‚Â§5: the selector's scene context with the scene KIND's act budget attached, so a budget-spent beat
@@ -4265,18 +4341,36 @@ public sealed partial class DramaStepOrchestrator
         }
 
         var wife = WifeAgentId(state);
-        if (wife is null || !state.Agents.TryGetValue(wife, out var wifeRuntime) || wifeRuntime.LocationId is null)
+        if (wife is null || !state.Agents.TryGetValue(wife, out var wifeRuntime))
         {
             return scene;
         }
 
-        // D-368 (2026-12-14, session 668beaf9 steps 15-16): the KIND and the BUDGET belong to the scene's own place, not
-        // to wherever an interrupting world beat happens. A world beat bound only to `husband` is selected in the
-        // living-room while the pair's open den scene continues, so reading the wife's *current* location made the brief
-        // and the selector print a different budget (8 -> 2) on the same encounter. Resolve the scene-open's recorded
-        // place once; both paths consume it. The fallback is the pair's current place for journals that predate `loc`.
-        var sceneLocation = OpenSceneLocation(state.Facts, wife, scene.Encounter.Number)
-            ?? wifeRuntime.LocationId;
+        // D-527 Phase 2: v2 resolves the current place from the latest frame for the durable encounter. A missing frame
+        // is corrupt state, not permission to fall back to the opening location. The scene-number path and its
+        // opening-location behavior remain only for v1 journals that have no durable encounter id.
+        EncounterFrame? frame;
+        string sceneLocation;
+        if (scene.EncounterId is { } encounterId)
+        {
+            frame = EncounterFrame.LatestFor(state.Facts, encounterId)
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Open encounter '{encounterId.Value}' has no '{EncounterFrame.FactType}' frame.");
+            sceneLocation = frame.CurrentLocationId;
+        }
+        else
+        {
+            if (wifeRuntime.LocationId is null)
+            {
+                return scene;
+            }
+
+            frame = EncounterFrame.LatestFor(state.Facts, scene.Encounter.Number);
+            sceneLocation = OpenSceneLocation(state.Facts, wife, scene.Encounter.Number)
+                ?? wifeRuntime.LocationId;
+        }
+
         var presence = AgentPresence.ForState(state, sceneLocation);
         var situation = ActSituationDerivation.Resolve(
             catalog.ActSituations,
@@ -4299,29 +4393,32 @@ public sealed partial class DramaStepOrchestrator
         var kindByStep = new Dictionary<int, string>();
         foreach (var step in committedSteps)
         {
-            if (step.PlanJson is not null && ReadPlanSituationKind(step.PlanJson) is { } stepKind)
+            if (step.PlanJson is not null && ReadPlanSituationKind(step.PlanJson, step.StepIndex) is { } stepKind)
             {
                 kindByStep[step.StepIndex] = stepKind;
             }
         }
 
-        var actsLanded = ActsLandedInKind(
-            state,
-            scene.Encounter.Number,
-            situation.Kind.ToString(),
-            kindByStep);
+        var actsLanded = scene.EncounterId is { } budgetEncounterId
+            ? state.Facts.Where(fact => fact.FactTypeId == SceneBoundary.IntimacyStepFactType
+                && fact.Provenance == "Engine" && fact.Truth
+                && fact.Args.TryGetValue("encounter", out var id) && id is string text && text == budgetEncounterId.Value)
+                .Select(fact => fact.StepIndex).Distinct().Count()
+            : ActsLandedInKind(state, scene.Encounter.Number, situation.Kind.ToString(), kindByStep);
 
         // D-379/D-379B (2026-12-14): the open encounter's budget and finish permission are the FROZEN FRAME's — the
         // per-kind packet's selected cell, resolved once when the encounter opened and persisted as the sibling
         // `encounter-frame` fact. The opportunity window never overrides the situation (the D-227 correction; its
         // `OpportunityActBudget(...)` primary path is deleted, not wrapped in a new fallback). The LIVE kind stays the
         // legality/contract/accounting reading (design §2B.3); only the budget and the finish permission are frozen.
-        var frame = EncounterFrame.LatestFor(state.Facts, scene.Encounter.Number)
-            ?? throw new DramaConfigurationException(
+        if (frame is null)
+        {
+            throw new DramaConfigurationException(
                 "DRAMA-CFG-003",
                 $"No '{EncounterFrame.FactType}' fact names the open scene {scene.Encounter.Number}. An open "
                 + "encounter must carry the frame its opening beat resolved (D-379 design §2B.5); no budget default is "
                 + "substituted.");
+        }
 
         return scene with
         {
@@ -4350,8 +4447,18 @@ public sealed partial class DramaStepOrchestrator
             FinishPending = frame.FinishAllowed
                 && frame.ActBudget > 0
                 && actsLanded >= frame.ActBudget
-                && !HasHisFinish(state.Facts, wife, scene.Encounter.Number),
+                && (scene.EncounterId is { } finishEncounterId && frame.FinishPolicy is not null
+                    ? HasUnfinishedEncounterMan(state, frame, catalog.Setup)
+                    : !HasHisFinish(state.Facts, wife, scene.Encounter.Number)),
         };
+    }
+
+    private static bool HasUnfinishedEncounterMan(DramaState state, EncounterFrame frame, ScenarioSetup setup)
+    {
+        var members = EncounterPolicyContext.ParticipantsFor(frame, state.Facts, state,
+            setup.MaxOtherMen ?? throw new DramaConfigurationException("DRAMA-CFG-002", "ScenarioSetup.maxOtherMen is required."));
+        return frame.FinishPolicy == EncounterFinishPolicy.SingleFinishEnds
+            ? members.FinishedOtherManIds.Count == 0 : members.ActiveOtherManIds.Count > 0;
     }
 
     /// <summary>
@@ -4463,9 +4570,9 @@ public sealed partial class DramaStepOrchestrator
                 ? location.GetString()
                 : null;
         }
-        catch (System.Text.Json.JsonException)
+        catch (JsonException exception)
         {
-            return null;
+            throw JournalJsonError(committedSteps[^1].StepIndex, "PlanJson", exception);
         }
     }
 
@@ -4691,6 +4798,24 @@ public sealed partial class DramaStepOrchestrator
 
         // D-385 Slice 2: the same live exposure reading the gate uses; the brief consumes its environment, traffic,
         // walk-in, cover and pair-concealment instead of resolving those a second time.
+        var exposureInnerCircle = new HashSet<string>(principals, StringComparer.Ordinal);
+        if (openEncounter is not null)
+        {
+            var encounterFrame = openEncounter.Frame
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Open encounter at step {stepIndex} has no policy frame for exposure projection.");
+            var maxOtherMen = catalog.Setup.MaxOtherMen
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    "ScenarioSetup.maxOtherMen is required to project the open encounter exposure audience.");
+            exposureInnerCircle.UnionWith(EncounterPolicyContext.ParticipantsFor(
+                encounterFrame,
+                state.Facts,
+                state,
+                maxOtherMen).InnerCircleAgentIds);
+        }
+
         var exposureContext = principals.Count >= 2
             ? ExposureContextReader.Read(
                 view,
@@ -4699,6 +4824,7 @@ public sealed partial class DramaStepOrchestrator
                 sceneLocation,
                 principals[0],
                 principals[1],
+                exposureInnerCircle,
                 openFrame: pair.IsOpen,
                 framePrivacyFloor: encounter?.Frame?.PrivacyFloor,
                 environment: environment)
@@ -5047,6 +5173,28 @@ public sealed partial class DramaStepOrchestrator
         return false;
     }
 
+    private static string? BoundOtherAgentId(IReadOnlyDictionary<string, string> bindings)
+    {
+        ArgumentNullException.ThrowIfNull(bindings);
+
+        foreach (var role in bindings.Keys
+                     .Where(DramaRoles.IsOtherMan)
+                     .OrderBy(role => role, StringComparer.Ordinal))
+        {
+            if (!string.IsNullOrWhiteSpace(bindings[role]))
+            {
+                return bindings[role];
+            }
+        }
+
+        return null;
+    }
+
+    internal static List<AgentRuntime> CastOrderedAgents(
+        IReadOnlyList<CastMember> cast,
+        IEnumerable<AgentRuntime> stateAgents)
+        => RoleBinder.CastOrderedAgents(cast, stateAgents);
+
     /// <summary>The first other man in pool order (the same order the act record's pair uses), or null.</summary>
     private static string? FirstOtherAgentId(DramaState state)
     {
@@ -5080,6 +5228,7 @@ public sealed partial class DramaStepOrchestrator
         DramaState state,
         ICelState celState,
         IReadOnlyList<AgentRuntime> agents,
+        IReadOnlyDictionary<string, string> bindings,
         StepAttempt journal,
         string sessionId,
         string sceneLocation,
@@ -5098,8 +5247,13 @@ public sealed partial class DramaStepOrchestrator
             return null;
         }
 
-        var wife = WifeAgentId(state);
-        var other = FirstOtherAgentId(state);
+        var wife = bindings.TryGetValue(DramaRoles.Wife, out var boundWife) ? boundWife : null;
+        var initiatorRole = storylet.Payload.Initiator?.Role;
+        var other = initiatorRole is not null
+            && DramaRoles.IsOtherMan(initiatorRole)
+            && bindings.TryGetValue(initiatorRole, out var boundFinisher)
+                ? boundFinisher
+                : DramaRoles.OtherBinding(bindings)?.Value;
         if (wife is null || other is null)
         {
             return null;
@@ -5109,7 +5263,7 @@ public sealed partial class DramaStepOrchestrator
             ? ActContinuity.Open(state.Facts, wife, other)?.Code
             : ActRungs.CodeOf(storylet.Payload);
         var ownerMoves = FinishMoveSelector.ForOwner(storylet.Id, catalog.FinishMoves);
-        var request = FinishMoveSelector.ForState(agents, openCode, ownerMoves);
+        var request = FinishMoveSelector.ForState(agents, wife, other, openCode, ownerMoves);
         if (request is null)
         {
             return null;
@@ -5119,8 +5273,12 @@ public sealed partial class DramaStepOrchestrator
             ?? throw new DramaConfigurationException(
                 "DRAMA-FINISH-001",
                 $"The finish scene '{sceneLocation}' has no authored privacy; the wife-heat gate has no default.");
-        var wifeHeat = FinishSelectionPolicy.WifeHeat(celState, agents, scenePrivacy);
-        var allowed = FinishSelectionPolicy.PermittedMoves(request, wifeHeat);
+        var wifeHeat = FinishSelectionPolicy.WifeHeat(celState, wife, other, scenePrivacy);
+        var finishSettings = catalog.Engine.Finish
+            ?? throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.finish is required to evaluate the intense-finish menu; there is no code threshold.");
+        var allowed = FinishSelectionPolicy.PermittedMoves(request, wifeHeat, finishSettings);
         if (allowed.Count == 0)
         {
             throw new DramaConfigurationException(
@@ -5179,7 +5337,7 @@ public sealed partial class DramaStepOrchestrator
                 + (result.Error ?? "no move key"));
         }
 
-        return FinishSelectionPolicy.ChoiceFor(request, allowed, result.MoveKey);
+        return FinishSelectionPolicy.ChoiceFor(request, allowed, result.MoveKey, finishSettings);
     }
 
     internal static string? FirstTimeNoteFor(bool? firstTimeWithThisMan, bool? firstTimeCheating)
@@ -5669,7 +5827,7 @@ public sealed partial class DramaStepOrchestrator
             return new SceneMemory(
                 prose.Scene,
                 prose.Summary,
-                WatcherAgentIdsFromPlan(step.PlanJson));
+                WatcherAgentIdsFromPlan(step.PlanJson, step.StepIndex));
         }
 
         return null;
@@ -6960,7 +7118,11 @@ public sealed partial class DramaStepOrchestrator
         // attempt. The fold drops it when the prose shows no advance, so the arcs do not read a rebuff nobody saw.
         // D-063 Q3 (2026-11-26): her SECRET choice commits a pair-level secret-meeting, so discovery risk is computable from the
         // state instead of waiting for a later beat to stage the hiding. See SecretMeeting for why this is not `concealed`.
-        var secretMeetings = SecretMeeting.Fold(facts, state.Facts, plan.ClockEnd);
+        var secretMeetings = SecretMeeting.Fold(
+            facts,
+            state.Facts,
+            plan.ClockEnd,
+            plan.AdvanceDeferralMinutes);
         if (secretMeetings.Count > 0)
         {
             facts = [.. facts, .. secretMeetings];
@@ -7479,284 +7641,12 @@ public sealed partial class DramaStepOrchestrator
         DramaStepCatalog catalog,
         IReadOnlySet<string>? agentsActedThisRound = null,
         IReadOnlySet<string>? displayConsumedFamilies = null)
-    {
-        var selected = AgentDirectedSelectionCore(
+        => AgentDirectedSelectionCore(
             selectionRequest,
             agents,
             catalog,
             agentsActedThisRound,
             displayConsumedFamilies);
-        return ResolveExposureSelection(selected, selectionRequest, agents, catalog);
-    }
-
-    /// <summary>
-    /// ENCOUNTER EXPOSURE Slice 2: after the manager's pick is law, the selected encounter act's real exposure need is
-    /// judged live. When the live gate refuses it, the shared <see cref="ExposureRoutePlanner"/> offers the one eligible
-    /// route whose destination satisfies both the place and actor caps. A raised act that cannot be hosted is re-selected
-    /// without the unsafe act (named failure in the direction note); the act is never played unsafe.
-    /// </summary>
-    internal static SelectionResult ResolveExposureSelection(
-        SelectionResult selected,
-        SelectionRequest request,
-        IReadOnlyList<AgentRuntime> agents,
-        DramaStepCatalog catalog)
-    {
-        var current = selected;
-
-        // The core returns a reserved, pinned or opening-arrival beat without an agent-direction journal. Those are
-        // not exposure decisions; return them untouched before asking for a route record. Only an actual exposure act
-        // needs the gate/route below, and a pinned/reserved exposure act without a direction gets the minimal route
-        // record when it is routed.
-        if (ExposurePolicy.RequiredCap(current.Storylet) is null)
-        {
-            return current;
-        }
-
-        var direction = selected.AgentDirection;
-        var excluded = new List<string>(request.ExcludedStoryletIds ?? []);
-        for (var attempt = 0; attempt < 16; attempt++)
-        {
-            if (ExposurePolicy.RequiredCap(current.Storylet) is null)
-            {
-                return current;
-            }
-
-            var currentGate = EvaluateExposureGate(current, request, agents);
-            if (currentGate is null || currentGate.Allowed)
-            {
-                return current;
-            }
-
-            var plan = PlanExposureRoute(current, currentGate, request, agents);
-            if (plan.Routed && plan.RouteStoryletId is not null)
-            {
-                var routed = StoryletSelector.TrySelect(request with { PickedStoryletId = plan.RouteStoryletId });
-                if (routed.Result is not { } routedResult)
-                {
-                    throw new DramaConfigurationException(
-                        "DRAMA-CFG-002",
-                        $"Exposure route: the planner named '{plan.RouteStoryletId}' but the selector could not resolve "
-                        + "it; the unsafe act cannot stand and no default route is invented.");
-                }
-
-                return routedResult with
-                {
-                    AgentDirection = DirectionWithNote(direction, current, plan.Reason),
-                    // D-444: the routed beat is a pinned re-selection and skips the thread pass. Keep the pass the
-                    // manager saw so the inspect page's thread record is not erased by the route substitution.
-                    Thread = routedResult.Thread ?? current.Thread,
-                };
-            }
-
-            excluded.Add(current.Storylet.Id);
-
-            // The picked act could not be routed. Re-select with the ordinary exposure gate ON: it excludes every act the
-            // live place/actor cannot host in one pass, BEFORE the open-act ownership decides whether the ladder owns the
-            // beat. With the agent-path flag still true the gate would skip every exposure act and the selector would
-            // keep handing back one blocked act after another (session 8ea8c5b2: sixteen re-selections, hot-tub).
-            var next = StoryletSelector.TrySelect(request with
-            {
-                PickedStoryletId = null,
-                ExcludedStoryletIds = excluded,
-                RouteExposureBlockedActs = false,
-            });
-            if (next.Result is null)
-            {
-                // The ordinary selector throws DRAMA-SEL-001 with the report; this keeps the failure named and the
-                // direction available instead of silently playing the refused act.
-                var afterAll = StoryletSelector.Select(request with
-                {
-                    PickedStoryletId = null,
-                    ExcludedStoryletIds = excluded,
-                    RouteExposureBlockedActs = false,
-                });
-                return afterAll with
-                {
-                    AgentDirection = DirectionWithNote(
-                        direction,
-                        current,
-                        plan.Failure ?? ExposureRoutePlanner.NoEligibleRouteFailure),
-                };
-            }
-
-            current = next.Result with { AgentDirection = direction };
-        }
-
-        throw new DramaConfigurationException(
-            "DRAMA-CFG-002",
-            "Exposure route: sixteen re-selections did not resolve the selected act's exposure requirement; the planner "
-            + "cannot keep substituting defaults.");
-    }
-
-    /// <summary>
-    /// The route note on the existing direction, or a minimal direction record for a pinned/reserved/opening beat the
-    /// core returned without one. The minimal record names the act being replaced and the planner's reason; it invents
-    /// no proposal, manager verdict or intent.
-    /// </summary>
-    internal static AgentTurnJournal DirectionWithNote(
-        AgentTurnJournal? direction,
-        SelectionResult current,
-        string note)
-        => direction is { } existing
-            ? existing with { Note = note }
-            : new AgentTurnJournal(
-                Proposals: [],
-                ChosenAgentId: null,
-                ChosenStoryletId: current.Storylet.Id,
-                ManagerAllowed: null,
-                ManagerFailedCondition: null,
-                Note: note,
-                Blocked: []);
-
-    private static ExposurePolicy.ExposureGateResult? EvaluateExposureGate(
-        SelectionResult result,
-        SelectionRequest request,
-        IReadOnlyList<AgentRuntime> agents)
-    {
-        if (ExposurePolicy.RequiredCap(result.Storylet) is null)
-        {
-            return null;
-        }
-
-        if (request.Setup is null || request.ExposureRisk is null)
-        {
-            throw new DramaConfigurationException(
-                "DRAMA-CFG-002",
-                $"Exposure route: '{result.Storylet.Id}' has no scenario setup or exposureRisk block; the live gate has "
-                + "no default.");
-        }
-
-        if (!result.Bindings.TryGetValue(DramaRoles.Wife, out var wifeId)
-            || !result.Bindings.TryGetValue(DramaRoles.Other, out var otherId))
-        {
-            throw new DramaConfigurationException(
-                "DRAMA-CFG-002",
-                $"Exposure route: '{result.Storylet.Id}' is an exposure act but its binding lacks the wife/other pair.");
-        }
-
-        var husband = agents.FirstOrDefault(agent =>
-            string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal));
-        if (husband is null)
-        {
-            throw new DramaConfigurationException(
-                "DRAMA-CFG-002",
-                $"Exposure route: '{result.Storylet.Id}' is an exposure act but the cast has no husband; the "
-                + "husband-caution term has no default.");
-        }
-
-        var place = request.Places.Require(
-            result.SceneLocationId,
-            $"the exposure route gate of '{result.Storylet.Id}'");
-        var openKnowledge = SituationKnowledge.Of(request.State.AllFacts(), husband.AgentId, wifeId)
-            == KnowledgeState.Open;
-        var frame = request.Scene?.Frame;
-        return ExposurePolicy.Evaluate(
-            request.State,
-            request.Setup,
-            place,
-            result.SceneLocationId,
-            result.Storylet,
-            request.ExposureRisk,
-            wifeId,
-            otherId,
-            husband.AgentId,
-            openKnowledge,
-            openFrame: frame is not null,
-            framePrivacyFloor: frame?.PrivacyFloor);
-    }
-
-    private static ExposureRoutePlan PlanExposureRoute(
-        SelectionResult current,
-        ExposurePolicy.ExposureGateResult currentGate,
-        SelectionRequest request,
-        IReadOnlyList<AgentRuntime> agents)
-    {
-        if (request.Setup is null || request.ExposureRisk is null)
-        {
-            throw new DramaConfigurationException(
-                "DRAMA-CFG-002",
-                $"Exposure route: '{current.Storylet.Id}' has no scenario setup or exposureRisk block; the route "
-                + "planner has no default.");
-        }
-
-        if (!current.Bindings.TryGetValue(DramaRoles.Wife, out var wifeId)
-            || !current.Bindings.TryGetValue(DramaRoles.Other, out var otherId))
-        {
-            throw new DramaConfigurationException(
-                "DRAMA-CFG-002",
-                $"Exposure route: '{current.Storylet.Id}' is an exposure act but its binding lacks the wife/other pair.");
-        }
-
-        var husband = agents.FirstOrDefault(agent =>
-            string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal))
-            ?? throw new DramaConfigurationException(
-                "DRAMA-CFG-002",
-                $"Exposure route: '{current.Storylet.Id}' is an exposure act but the cast has no husband.");
-        var openKnowledge = SituationKnowledge.Of(request.State.AllFacts(), husband.AgentId, wifeId)
-            == KnowledgeState.Open;
-        var frame = request.Scene?.Frame;
-        var candidates = new List<ExposureRouteCandidate>();
-        foreach (var candidate in current.Report.Candidates)
-        {
-            if (!candidate.Eligible || !ExposureRoutePlanner.IsRouteProducer(candidate.StoryletId))
-            {
-                continue;
-            }
-
-            var routeSelection = StoryletSelector.TrySelect(request with { PickedStoryletId = candidate.StoryletId });
-            if (routeSelection.Result is not { } routeResult
-                || string.IsNullOrWhiteSpace(routeResult.SceneLocationId))
-            {
-                continue;
-            }
-
-            var destination = request.Places.Require(
-                routeResult.SceneLocationId,
-                $"the exposure route destination of '{candidate.StoryletId}'");
-            var projected = ProjectPairTo(request.State, routeResult.SceneLocationId, wifeId, otherId);
-            var destinationGate = ExposurePolicy.Evaluate(
-                projected,
-                request.Setup,
-                destination,
-                routeResult.SceneLocationId,
-                current.Storylet,
-                request.ExposureRisk,
-                wifeId,
-                otherId,
-                husband.AgentId,
-                openKnowledge,
-                openFrame: frame is not null,
-                framePrivacyFloor: frame?.PrivacyFloor);
-            candidates.Add(new ExposureRouteCandidate(
-                candidate.StoryletId,
-                routeResult.SceneLocationId,
-                destinationGate,
-                ProducerAllowed: true));
-        }
-
-        return ExposureRoutePlanner.Plan(
-            current.Storylet,
-            currentGate,
-            candidates,
-            routeAlreadyUsed: frame?.RouteCompletedAtStep is not null);
-    }
-
-    private static ICelState ProjectPairTo(ICelState state, string location, string wifeId, string otherId)
-    {
-        if (state is StateCelView view)
-        {
-            return view.WithAgentsAt(new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [wifeId] = location,
-                [otherId] = location,
-            });
-        }
-
-        throw new DramaConfigurationException(
-            "DRAMA-CFG-002",
-            "Exposure route: the destination projection needs the live StateCelView; the route planner cannot judge a "
-            + "destination against a state it cannot project.");
-    }
 
     private static SelectionResult AgentDirectedSelectionCore(
         SelectionRequest selectionRequest,
@@ -7765,6 +7655,16 @@ public sealed partial class DramaStepOrchestrator
         IReadOnlySet<string>? agentsActedThisRound = null,
         IReadOnlySet<string>? displayConsumedFamilies = null)
     {
+        return DramaStepPlanner.PlanStep(new DramaStepPlanningInput(
+            selectionRequest,
+            catalog.Storylets,
+            catalog.Setup,
+            AgentDirected: true,
+            AgentsActedThisRound: agentsActedThisRound,
+            DisplayConsumedFamilies: displayConsumedFamilies)).Selection.Result
+            ?? StoryletSelector.Select(selectionRequest);
+
+#pragma warning disable CS0162
         var outcome = StoryletSelector.TrySelect(selectionRequest);
         if (outcome.Result is null)
         {
@@ -7912,6 +7812,7 @@ public sealed partial class DramaStepOrchestrator
             OpenActRegister: selectionRequest.Scene?.OpenActRegister,
             OtherManAway: selectionRequest.Scene?.PostEncounter?.OtherManAway ?? false,
                         DisplayResponse: selectionRequest.Scene?.DisplayResponse,
+                        DisplayResponses: selectionRequest.Scene?.DisplayResponses,
                         MayPreferAct: selectionRequest.Scene?.MayPreferAct ?? false),
             agentsActedThisRound: agentsActedThisRound,
             displayConsumedFamilies: displayConsumedFamilies,
@@ -7919,9 +7820,8 @@ public sealed partial class DramaStepOrchestrator
 
         var blocked = ManagerBlockedIds(turn);
 
-        // D-385: the manager's soft privacy/cast/cover unmet is retired. The exposure route is owned by the shared
-        // ExposureRoutePlanner after the pick (ResolveExposureSelection); the old D-189 manager-unmet substitution is
-        // gone.
+        // D-385: the manager's soft privacy/cast/cover unmet is retired. Exposure eligibility and any authored route
+        // substitution are resolved by StoryletSelector before proposals reach the manager.
 
         if (turn.Proposal is null)
         {
@@ -7937,7 +7837,7 @@ public sealed partial class DramaStepOrchestrator
                 : StoryletSelector.Select(selectionRequest with { ExcludedStoryletIds = blocked });
             return WithAgentTiebreaks(WithIgnition(afterBlocks, result) with
             {
-                AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound, selectionRequest.Scene?.DisplayResponse) with
+                AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound, selectionRequest.Scene?.DisplayResponse, selectionRequest.Scene?.DisplayResponses) with
                 {
                     Note = blocked.Count == 0
                         ? null
@@ -7952,7 +7852,7 @@ public sealed partial class DramaStepOrchestrator
             var afterVeto = StoryletSelector.Select(selectionRequest with { ExcludedStoryletIds = excluded });
             return WithAgentTiebreaks(WithIgnition(afterVeto, result) with
             {
-                AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound, selectionRequest.Scene?.DisplayResponse) with { Note = "vetoed; re-selected without the proposal" },
+                AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound, selectionRequest.Scene?.DisplayResponse, selectionRequest.Scene?.DisplayResponses) with { Note = "vetoed; re-selected without the proposal" },
             });
         }
 
@@ -7960,7 +7860,7 @@ public sealed partial class DramaStepOrchestrator
         {
             return WithAgentTiebreaks(result with
                         {
-                            AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound, selectionRequest.Scene?.DisplayResponse),
+                            AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound, selectionRequest.Scene?.DisplayResponse, selectionRequest.Scene?.DisplayResponses),
                         });
         }
 
@@ -7992,13 +7892,14 @@ public sealed partial class DramaStepOrchestrator
         }
         return WithAgentTiebreaks(WithIgnition(chosenIsThePick ? chosen.Result! : result, result) with
         {
-            AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound, selectionRequest.Scene?.DisplayResponse) with
+            AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound, selectionRequest.Scene?.DisplayResponse, selectionRequest.Scene?.DisplayResponses) with
             {
                 Note = chosenIsThePick
                     ? "re-selected the director's pick"
                     : "the pick could not be re-selected; the baseline beat stands",
             },
         });
+#pragma warning restore CS0162
     }
 
     /// <summary>

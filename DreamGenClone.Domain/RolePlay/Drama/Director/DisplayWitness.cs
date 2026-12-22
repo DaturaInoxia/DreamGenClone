@@ -444,7 +444,7 @@ public static class DisplayWitness
                 + Number(risk.ThrillBonus) + "}, channel: 'Private')",
         };
 
-        if (response == Pretends)
+        if (knowledge == KnowledgeKnows)
         {
             effects.Add("fact('hides-knows', {a: '" + husbandId + "', b: '" + wifeId
                 + "'}, channel: 'Backstory')");

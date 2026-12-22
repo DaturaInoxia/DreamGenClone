@@ -4,9 +4,39 @@
 
 **Closed sections and session history are not here.** They live in `DRAMA-BACKLOG-ARCHIVE-2026-Q4.md` (~227694 tokens). Read this file; open the archive only when chasing history.
 
-## Status at 2026-12-13 - read this before anything below
+## Status at 2026-12-22 - read this before anything below
 
-- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team + Review-2 Entry Gate C1–C6 reconciled; DQ-1..DQ-13 + D-209 RULED; Phase 0A RED proofs EXECUTED; NOT implemented — Phase 0B needs explicit go).**
+- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team + Review-2 Entry Gate C1–C6 reconciled; DQ-1..DQ-13 + D-209 RULED; Phase 0A RED proofs EXECUTED; Phase 6 minimal participantSpec/content/editor slice approved and landed; Phase 7 `I-527-I` separately approved and in progress; remaining Phase 6 operator-row migration and other phases remain proposed).**
+
+**Historical D-527 implementation detail (2026-12-21):**
+- **D-527 policy-resolution slice (2026-12-21):** `[code]` the exact ten authored policy rows, production
+  participant-aware axes, live `FrameBands.Narrower` opportunity source (`Open` -> `Long`), V-015 and material
+  successor wiring landed. The requested policy/axes/frame/boundary/registry filter passed **48/48**;
+  `EncounterAxesDerivationTests` executes **132 reachable / 156 impossible** production tuples.
+  `EncounterPolicyResolverTests` proves exact budgets/finish/routes, missing/tied policy diagnostics, shared
+  finishes, joined-member finishes, partial departure, audience change and committed routing.
+  **Next:** weighted `storylet.budgetCost` accounting and remaining D-527 lifecycle/content acceptance are separate
+  requirements; do not report this slice as the whole refactor or a night fix. No DB/app/harness/debt change occurred.
+
+- **D-527 Phase 4 existing-schema binder compatibility (2026-12-21):** `[code]` `EncounterBinder` projects current
+  Storylet role slots and group declarations to `None`/`Exact1`/ordered `Exact2`/`AllCurrent`; exact tuples are
+  scenario-cast ordered and bounded to at most 72 ordered pairs at the configured 1–9 cast limit. Exact non-group
+  cardinality above two fails `DRAMA-CFG-002`. `AllCurrent` binds only active encounter members and never substitutes a
+  pre-join/inactive man. Evidence: `EncounterBinderTests`, `RoleBinderRealGuidTests`, and the couple/world selector
+  compatibility tests pass **19/19** and `PackValidityTests` passed **9/9** with no content rewrite. The combined
+  requested filter is **46/51** because five existing
+  `StoryletSelectorTests` fail in `AdvanceResponse.BandOf` on synthetic ladder rows with no `intimacy-step` code; this
+  is outside the binder change and remains an explicit pre-existing red. No content, DB, app, harness, or debt work.
+
+- **In progress (2026-12-21) — D-527 Window 1:** Phase 0B green; Phase 0C partial; Phase 1 cast/participant groundwork
+  landed with live encounter transport still open. An approved Phase 3 slice now separates join/per-act/finish consent,
+  adds viewer-specific display debt and pre-pick exposure routing, and moves advance-response weights/deferral into
+  required UI-backed `EngineSettings`. The Phase 3 join-path/`encounter-joined` lifecycle, bound-participant consent,
+  complete inner-circle exposure projection, and visible-principal audience routing are now implemented; the focused
+  Phase 3 plus pack-validity/catalog filter passed **279/279**. The pack is `drama-core@1.9.180` (972 entries). Unit/orchestrator proof does not
+  replace operator-session acceptance, which remains open; do not run the session harness without operator request.
+  See handoffs 03/04,
+  `ENCOUNTER-ENGINE-REFERENCE.md`, and the D-527 verification entry.
   Demoted core architecture in [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md) backed by
   [00-IMPLEMENTATION-ENTRY-GATE.md](d527-handoffs/00-IMPLEMENTATION-ENTRY-GATE.md) and **8 focused specialist handoffs**
   in [d527-handoffs/](d527-handoffs/) (`01` through `08`), aligned with
@@ -15,9 +45,23 @@
   `arc.affair`/`arc.discovery`/`arc.sanctioned` are `ContentPack` v1.6.27 rows, not operator edits), and classified in
   [ISSUES.md](ISSUES.md) (`I-527-A..H` + `I-39..I-54`). Reconciled C1–C6: explicit 4-row structural invariant table
   (`156` impossible, `132` reachable) separating **Static Policy Coverage (`132/132`)** from **Content Reachability**
-  (`Public+Exposed` has `0` legitimate exhibitionist sex acts once `I-51` fixes `group.*`), 5 `EncounterId` proof cases
+  (`Public+Exposed` still has `0` legitimate exhibitionist sex acts after the Phase 6 I-51 content correction), 5 `EncounterId` proof cases
   (C4), 6-case `RoleBinderRealGuidTests` + `RankPoolBindings` mechanism (C2), C6 guard discipline, and **Phase 0 split
   into 0A (rulings + RED proofs) / 0B (safe defect fixes) / 0C (isolated guard cleanup)** ahead of Phases 1–8.
+  **D-527 Phase 6 minimal slice `[code]`:** `participantSpec` is authored on the group/compete/rival families; I-51's
+  group codes and exposure/contact metadata are corrected; six requested semantic storylets and `encounter-joined`
+  exist; the schema, validator, and Storylet Editor expose the binding contract. Its Phase 6 snapshot
+  `pack-manifest` produced `drama-core@2.0.0` (968 entries, `293bd0191ceef41bd7a99469b7cdbea539bce0908602e0902bcc7c0dbfeb8634`).
+  Focused content/schema/editor tests passed **113/113**, plus purpose-built editor contract/layout tests **6/6**.
+  The current integrated pack includes the ten authored `EncounterPolicy` rows: **978 entries**,
+  `d64261cb590f5a7353303be70a7f172afb85ac5a318e8edd9e1731d7a3d939cb`. Its focused merged regression filter passed
+  **231/231**; the orchestrator fixture loads the authored engine encounter settings and policy rows rather than
+  supplying defaults. No live-night acceptance is implied.
+  **Separately approved shared lifecycle slice `[code/test]` (2026-12-22):** I-48's lifecycle behavior is implemented
+  and the focused registry/boundary/release suite passed **64/64**, with `PostCrossingFactsTests` **30/30**. The slice
+  uses one durable encounter identity and participant set, partial leave plus successor-frame revisions,
+  `AllActiveMenMustFinish`, all-pair act closure, and separate per-finisher/encounter-end release. Night acceptance is
+  still owed; this does not migrate all 503 storylets, mutate operator DB rows, or complete the broader D-527 phases.
     **All product decisions are now ruled** (single authoritative answer key: `DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md` §6):
     DQ-1 max N = required configurable 1–9; DQ-2 one shared act-step/budgetCost budget; DQ-3 shared finish =
     `AllActiveMenMustFinish`; DQ-4 join = **wife + joining man only (NO existing-man vote)**; DQ-5 one shared
@@ -33,8 +77,8 @@
     EncounterIdentityGapTests 4F/1P), plus the retry-step test timed out on the gate deadlock. Real Party room
     baseline = 13 rooms / 43 cover / 50 vantages / 70 sightlines; conservative all-vantage audit leaves only
     `kitchen.counter` currently cover-legal for husband+guests (living-room/game-room need authored content). Results
-    and missing proof surfaces: [00-PHASE-0A-RESULTS.md](d527-handoffs/00-PHASE-0A-RESULTS.md). **No runtime/content/DB
-    changes; Phase 0B requires a separate explicit go.**
+    and missing proof surfaces: [00-PHASE-0A-RESULTS.md](d527-handoffs/00-PHASE-0A-RESULTS.md). Phase 0A was tests-only;
+    subsequent approved Window 1 runtime changes and scoped verification are recorded in the handoffs and verification log.
 - The newest ruling is the **2026-12-11 re-stamp** at the end of `HOLISTIC-STATE-2026-11-29.md` (~450 tokens).
   D-303 to D-308 **landed**: the opening predicate is the scene position, the near-catch is of the act, `discovered` requires `what`, near-catch adjacency is a preference, the verifier sees the previous page,
   and the policy editor offers thirteen classes.

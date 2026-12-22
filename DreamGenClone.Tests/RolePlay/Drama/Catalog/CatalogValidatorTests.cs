@@ -171,6 +171,22 @@ public sealed class CatalogValidatorTests
         Assert.Contains("V-004", ex.Message);
     }
 
+    [Fact]
+    public void JoinStorylet_RequiresPinnedEncounterJoinedFactType()
+    {
+        var storylet = RoleStorylet("wife") with
+        {
+            Tags = ["advance:join"],
+            JoinPath = "invitation",
+        };
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => Validate(Entry(CatalogKinds.Storylet, "group.invite-join", storylet)));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("encounter-joined", error.Message, StringComparison.Ordinal);
+    }
+
     // V-005: arc recognizer with fewer than two basins.
     [Fact]
     public void V005_ArcRecognizerWithFewerThanTwoBasins_Throws()

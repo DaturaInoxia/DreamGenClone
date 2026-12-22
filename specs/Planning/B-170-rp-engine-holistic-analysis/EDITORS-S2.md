@@ -69,6 +69,7 @@ Purpose-built kinds first; the rest use the framework with the listed sections.
 |---|---|---|
 | Who starts it | Initiator: role picker or "The world"; intention predicate and strength (`CelExpressionEditor`, context Storylet, self = initiator) | "A situation happens because someone wants it" (A-39); no arc reads |
 | Who takes part | Roles list: name, eligibility (CEL), renders toggle, order | Role binding |
+| Participant policy | Other-man mode/min/max/scope, symmetric-slot and join-consent toggles, husband requirement, shared-encounter allowance, budget cost | Authored policy metadata; [code] current binder still reads roles and group declarations |
 | When it can happen | Preconditions (CEL); plain-language rendering always visible | State and facts only; no counts, phases, or arcs (the validator explains a V-003 failure in plain words) |
 | How interesting | Interest (CEL; `recent.*` allowed here only) | Rhythm, not plot |
 | What can happen | Checks list: class picker, subject role, propensity (CEL) with the propensity preview, outcomes (id, effects via an effect builder, contract clauses, ends-encounter toggle) | Outcomes are decided before prose |
@@ -136,7 +137,7 @@ A `<details>` card "Drama Engine" bound to the scenario's `ScenarioSetup` entry 
 |---|---|
 | Status | Setup version, origin (`ContentPack` / `Operator`), validation summary (V-012, V-013, GEN-001..006 for the setup) |
 | Timeline | Timeframe picker + envelope summary; writing style picker |
-| Cast | Table of the scenario's characters, the persona slot, and background agents: role, principal, control, character definition picker (with "open definition"); add background agent |
+| Cast | Explicit other-man capacity (1..9; over-capacity casts fail without truncation); table of the scenario's characters, the persona slot, and background agents: role, principal, control, character definition picker (with "open definition"); add background agent |
 | Relationships | Each principal pair: origin-type picker or "genesis decides" (explicit choice); stated facts |
 | Couples | Marriage preset options with weights; stated sex-life values |
 | Places | The scenario's linked locations: privacy slider, adjacency picker; added Drama-only places. **Bridge amendment (2026-11-09):** every new session projects the scenario-linked `SceneAssets` nodes; this table remains the authored base/legacy list and drama-only entries. Asset-backed prose/voyeur text is edited in `LocationStudio`. |

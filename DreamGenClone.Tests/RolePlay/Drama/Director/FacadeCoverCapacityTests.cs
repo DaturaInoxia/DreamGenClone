@@ -148,6 +148,50 @@ public sealed class FacadeCoverCapacityTests
         Assert.Contains("contact:no-cover", row.Failed);
     }
 
+    [Fact]
+    public void ContactAudience_ExcludesBoundParticipantsAndIncludesVisiblePrincipalOtherMen()
+    {
+        var room = Room(withCover: false, withHusbandVantage: false);
+        var pairOnly = Select(
+            [Act()],
+            [room],
+            facade: true,
+            withHusband: false);
+        var pairAct = pairOnly.Report.Candidates.Single(candidate => candidate.StoryletId == "act.touch.clothed");
+        Assert.True(pairAct.Eligible, string.Join(",", pairAct.Failed));
+
+        var withOutsidePrincipal = Select(
+            [Act()],
+            [room],
+            facade: true,
+            withHusband: false,
+            withPrincipalOtherOutsider: true);
+        var blocked = withOutsidePrincipal.Report.Candidates.Single(candidate => candidate.StoryletId == "act.touch.clothed");
+        Assert.False(blocked.Eligible, string.Join(",", blocked.Failed));
+        Assert.Contains("facade:no-cover", blocked.Failed);
+    }
+
+    [Fact]
+    public void MissingOrZeroCoverCapacity_IsInvalidConfiguration()
+    {
+        foreach (var capacity in new int?[] { null, 0 })
+        {
+            var original = Room(withCover: true);
+            var room = original with
+            {
+                CoverZones = [original.CoverZones![0] with { MaxCoveredParticipants = capacity }],
+            };
+
+            Assert.Throws<DramaConfigurationException>(() =>
+                PayloadSchemaValidator.ValidateRoomGraph(
+                    "living-room",
+                    room,
+                    (field, reason) => new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"living-room: {field} {reason}")));
+        }
+    }
+
     private static StoryletEntry Act()
         => DramaFixtures.MakeStorylet(
             "act.touch.clothed",
@@ -190,7 +234,8 @@ public sealed class FacadeCoverCapacityTests
             "opaque",
             "fixed",
             faceCover ? ["faces", "whole-body"] : ["standing-grope", "lap", "lower-body"],
-            "behind the bar");
+            "behind the bar",
+            MaxCoveredParticipants: 2);
         var vantages = new List<Vantage>();
         var sightlines = new List<Sightline>();
         if (withHusbandVantage)
@@ -236,7 +281,8 @@ public sealed class FacadeCoverCapacityTests
         bool facade,
         string? actKind = null,
         bool withGuests = false,
-        bool withHusband = true)
+        bool withHusband = true,
+        bool withPrincipalOtherOutsider = false)
     {
         var agents = new List<AgentRuntime>
         {
@@ -253,11 +299,32 @@ public sealed class FacadeCoverCapacityTests
             agents.Add(DramaFixtures.Agent("priya", "background", principal: false));
         }
 
-        var state = DramaFixtures.State(agents: agents);
+        if (withPrincipalOtherOutsider)
+        {
+            agents.Add(DramaFixtures.Agent("sam", "other2"));
+        }
+
+        var state = DramaFixtures.State(
+            agents: agents,
+            dyads:
+            [
+                new DyadRuntime(
+                    "becky",
+                    "dean",
+                    null,
+                    new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+                    {
+                        ["trust"] = 50m,
+                        ["stakes"] = 50m,
+                        ["attraction"] = 50m,
+                        ["guilt"] = 50m,
+                    }),
+            ]);
         var view = DramaFixtures.View(state);
         var intentions = IntentionCalculator.Compute(agents, candidates, view);
+        var advanceResponse = DramaFixtures.AdvanceResponsePolicy();
 
-        return StoryletSelector.TrySelect(new SelectionRequest(
+        var request = new SelectionRequest(
             candidates,
             agents,
             intentions,
@@ -275,10 +342,14 @@ public sealed class FacadeCoverCapacityTests
             0,
             0,
             locations,
-            Scene: new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+            Scene: new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false)
             {
                 ActKind = actKind ?? (facade ? "facade" : "private"),
                 BeatsInScene = 2,
-            }));
+            },
+            AdvanceResponsePolicy: advanceResponse);
+
+        Assert.Same(advanceResponse, request.AdvanceResponsePolicy);
+        return StoryletSelector.TrySelect(request);
     }
 }

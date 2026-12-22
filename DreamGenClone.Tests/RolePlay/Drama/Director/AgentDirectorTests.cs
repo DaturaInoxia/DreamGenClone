@@ -24,7 +24,7 @@ public sealed class AgentDirectorTests
             [Entry("om.pursue"), Entry("wife.conceal")],
             [Candidate("om.pursue", ("other", Other)), Candidate("wife.conceal", ("wife", Wife))],
             [
-                Agent(Wife, "wife", ("affect.arousal", 20m)),
+                Agent(Wife, "wife", ("affect.arousal", 20m), ("need.climax", 0m)),
                 Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m)),
                 Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
             ],
@@ -68,7 +68,7 @@ public sealed class AgentDirectorTests
             [Entry("om.pursue"), Entry("wife.conceal")],
             [Candidate("om.pursue", ("other", Other)), Candidate("wife.conceal", ("wife", Wife))],
             [
-                Agent(Wife, "wife", ("affect.arousal", 10m)),
+                Agent(Wife, "wife", ("affect.arousal", 10m), ("need.climax", 0m)),
                 Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m)),
                 Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
             ],
@@ -98,7 +98,7 @@ public sealed class AgentDirectorTests
                 Candidate("om.proposition", ("other", Other), ("wife", Wife)),
             ],
             [
-                Agent(Wife, "wife", ("affect.arousal", 80m)),
+                Agent(Wife, "wife", ("affect.arousal", 80m), ("need.climax", 0m), ("disposition.riskTolerance", 50m)),
                 Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m), ("need.attention", 80m)),
                 Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
             ],
@@ -279,7 +279,7 @@ public sealed class AgentDirectorTests
                 Candidate("om.pursue", ("other", Other), ("wife", Wife)),
             ],
             [
-                Agent(Wife, "wife", ("affect.arousal", 30m), ("need.climax", 60m)),
+                Agent(Wife, "wife", ("affect.arousal", 30m), ("need.climax", 60m), ("disposition.riskTolerance", 50m)),
                 Agent(Other, "other", ("drive.pursuit", 100m), ("need.sexual", 100m)),
                 Agent(Husband, "husband", ("disposition.attentiveness", 15m)),
             ],
@@ -404,7 +404,9 @@ public sealed class AgentDirectorTests
             CoLocatedAgentIds: [Wife, Other],
             Intent([EncounterManager.Privacy]),
             Phase: EncounterPhase.None,
-            DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel")),
+            DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"),
+            DisplayResponses: new DisplayResponseMap([new DisplayResponseEntry(
+                Wife, Other, new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"))])),
             agentsActedThisRound: new HashSet<string>(StringComparer.Ordinal));
 
         Assert.NotNull(turn.Proposal);
@@ -431,7 +433,9 @@ public sealed class AgentDirectorTests
             CoLocatedAgentIds: [Wife, Other],
             Intent([EncounterManager.Privacy]),
             Phase: EncounterPhase.None,
-            DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel")),
+            DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"),
+            DisplayResponses: new DisplayResponseMap([new DisplayResponseEntry(
+                Wife, Other, new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"))])),
             agentsActedThisRound: new HashSet<string>(StringComparer.Ordinal));
 
         Assert.Null(turn.Proposal);
@@ -461,7 +465,9 @@ public sealed class AgentDirectorTests
                 CoLocatedAgentIds: [Wife, Other],
                 Intent([EncounterManager.Privacy]),
                 Phase: EncounterPhase.None,
-                DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel")),
+                DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"),
+                DisplayResponses: new DisplayResponseMap([new DisplayResponseEntry(
+                    Wife, Other, new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"))])),
             agentsActedThisRound: new HashSet<string>([Wife], StringComparer.Ordinal));
 
         Assert.NotNull(turn.Proposal);

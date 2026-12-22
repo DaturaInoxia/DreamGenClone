@@ -2,7 +2,7 @@
 @using DreamGenClone.Web.Application.RolePlay.Drama.Editors
 
 <input type="number"
-       step="any"
+       step="@(Field.IsInteger ? "1" : "any")"
        class="form-control form-control-sm"
        min="@Field.Min"
        max="@Field.Max"
@@ -28,6 +28,13 @@
     private void OnChanged(ChangeEventArgs args)
     {
         var text = args.Value?.ToString();
+        if (Field.IsInteger)
+        {
+            Model.SetIntegerInput(Path, text ?? string.Empty);
+            _error = Model.IntegerError(Field, Path);
+            return;
+        }
+
         if (text is null || text.Trim().Length == 0)
         {
             _error = null;

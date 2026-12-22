@@ -65,6 +65,45 @@ public sealed record StoryletMechanics(
     string? Pacing = null,
     string? StopHint = null);
 
+public enum ParticipantBindingMode
+{
+    None,
+    Exact,
+    AtLeast,
+    AllCurrent,
+}
+
+public enum ParticipantPoolScope
+{
+    AnyEligiblePool,
+    CurrentEncounterOnly,
+    OutsideCurrentEncounter,
+}
+
+public enum ParticipantHusbandRole
+{
+    Optional,
+    RequiredAbsent,
+    RequiredOutsider,
+    RequiredKnownWatcher,
+    RequiredParticipant,
+    RequiredPresent,
+}
+
+public sealed record StoryletOtherMenSpec(
+    ParticipantBindingMode? Mode,
+    int? Min,
+    int? Max,
+    ParticipantPoolScope? Scope,
+    bool? SymmetricSlots,
+    bool? RequiresJoinConsent);
+
+public sealed record StoryletParticipantSpec(
+    StoryletOtherMenSpec? OtherMen,
+    ParticipantHusbandRole? Husband,
+    bool? AllowInSharedEncounter,
+    int? BudgetCost);
+
 /// <summary>B-170 DATA-MODEL 3.2 <c>Storylet.cooldown.scope</c>: <c>Storylet | Binding | { tag: string }</c>.</summary>
 [JsonConverter(typeof(CooldownScopeJsonConverter))]
 public abstract record CooldownScope;
@@ -396,7 +435,20 @@ public sealed record Storylet(
     /// rather than infer it from the prose.
     /// </summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? StopPoint = null);
+    string? StopPoint = null,
+    /// <summary>
+    /// D-527 Phase 3: the authored route by which this join storylet adds its bound joining man to the open encounter.
+    /// It is required only when the storylet carries <c>advance:join</c>; it is recorded on the membership fact and is
+    /// never inferred from prose or replaced with a code default.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? JoinPath = null,
+    /// <summary>
+    /// D-527 Phase 6: the authored participant/cardinality policy. It is metadata only until the dynamic binder consumes
+    /// this field; current binding continues to use the existing roles and group-scene declarations.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    StoryletParticipantSpec? ParticipantSpec = null);
 
 /// <summary>
 /// W7 Option A payload converter for <see cref="Storylet.Interest"/>: accepts the constant form (a JSON number) or the

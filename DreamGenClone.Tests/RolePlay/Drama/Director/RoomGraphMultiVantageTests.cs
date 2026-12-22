@@ -14,12 +14,12 @@ public sealed class RoomGraphMultiVantageTests
 
     [Fact]
     public void SplitZones_DoNotCombineIntoCover() =>
-        Assert.Null(RoomGraph.ReadFacadeForAudience(SplitZoneRoom(), ["husband", "guests"], WarmUp));
+        Assert.Null(RoomGraph.ReadFacadeForAudience(SplitZoneRoom(), ["husband", "guests"], WarmUp, 2));
 
     [Fact]
     public void ASharedZone_AuthoredAfterSplitZones_Wins()
     {
-        var reading = RoomGraph.ReadFacadeForAudience(SharedZoneRoom(), ["husband", "guests"], WarmUp);
+        var reading = RoomGraph.ReadFacadeForAudience(SharedZoneRoom(), ["husband", "guests"], WarmUp, 2);
 
         Assert.NotNull(reading);
         Assert.Equal("shared", reading!.ZoneId);
@@ -28,44 +28,61 @@ public sealed class RoomGraphMultiVantageTests
     [Fact]
     public void OneClearVantage_DisqualifiesTheZone()
     {
-            var shared = SharedZoneRoom();
-            var room = shared with
+        var shared = SharedZoneRoom();
+        var room = shared with
         {
-                Sightlines = shared.Sightlines!
-                    .Select(line => line.Id == "husband-lounge-shared"
-                        ? line with { State = "clear", Reveals = "the whole couch" }
-                        : line)
-                    .ToList(),
+            Sightlines = shared.Sightlines!
+                .Select(line => line.Id == "husband-lounge-shared"
+                    ? line with { State = "clear", Reveals = "the whole couch" }
+                    : line)
+                .ToList(),
         };
 
-        Assert.Null(RoomGraph.ReadFacadeForAudience(room, ["husband", "guests"], WarmUp));
+        Assert.Null(RoomGraph.ReadFacadeForAudience(room, ["husband", "guests"], WarmUp, 2));
     }
 
     [Fact]
     public void MissingSightlineForASecondVantage_IsNotAssumedCovered()
     {
-            var shared = SharedZoneRoom();
-            var room = shared with
+        var shared = SharedZoneRoom();
+        var room = shared with
         {
-                Sightlines = shared.Sightlines!
+            Sightlines = shared.Sightlines!
                 .Where(line => line.Id != "husband-lounge-shared")
                 .ToList(),
         };
 
-        Assert.Null(RoomGraph.ReadFacadeForAudience(room, ["husband", "guests"], WarmUp));
+        Assert.Null(RoomGraph.ReadFacadeForAudience(room, ["husband", "guests"], WarmUp, 2));
     }
 
+    [Fact]
+    public void MissingRoleVantage_IsNotAssumedCovered() =>
+        Assert.Null(RoomGraph.ReadFacadeForAudience(
+            SharedZoneRoom(),
+            ["husband", "unmapped-outsider"],
+            WarmUp,
+            2));
+
     /// <summary>
-    /// <summary>
-        /// Capacity is target DQ-9 behavior, not yet present on the real DTO/config path. This test must fail on the current
-        /// DTO: an authored zone has no maximum. The implementation must add required `MaxCoveredParticipants` to the
-        /// payload/validator/projection rather than inferring capacity in code or silently treating it as unlimited.
+    /// DQ-9b requires capacity to be authored and honored for the entire covered participant set.
     /// </summary>
     [Fact]
-        public void RequiredCoverCapacity_IsExplicitConfiguration() =>
-            Assert.NotNull(typeof(CoverZone).GetProperty("MaxCoveredParticipants"));
+    public void RequiredCoverCapacity_IsExplicitConfiguration() =>
+        Assert.NotNull(typeof(CoverZone).GetProperty("MaxCoveredParticipants"));
 
-    private static LocationDefinition SharedZoneRoom()
+    [Fact]
+    public void AZoneMustHaveCapacityForEveryCoveredParticipant()
+    {
+        var tooSmall = SharedZoneRoom(sharedCapacity: 2);
+        var enough = SharedZoneRoom(sharedCapacity: 3);
+
+        Assert.Null(RoomGraph.ReadFacadeForAudience(tooSmall, ["husband", "guests"], WarmUp, 3));
+        Assert.Equal(
+            "shared",
+            RoomGraph.ReadFacadeForAudience(enough, ["husband", "guests"], WarmUp, 3)?.ZoneId);
+    }
+
+    private static LocationDefinition SharedZoneRoom(int sharedCapacity = 3)
     {
         var split = SplitZoneRoom();
         return split with
@@ -73,7 +90,16 @@ public sealed class RoomGraphMultiVantageTests
             CoverZones =
             [
                 ..split.CoverZones!,
-                new CoverZone("shared", "the long booth", "booth", "chest", "opaque", "fixed", ["lap", "lower-body"], "south wall"),
+                new CoverZone(
+                    "shared",
+                    "the long booth",
+                    "booth",
+                    "chest",
+                    "opaque",
+                    "fixed",
+                    ["lap", "lower-body"],
+                    "south wall",
+                    MaxCoveredParticipants: sharedCapacity),
             ],
             Vantages =
             [
@@ -106,8 +132,26 @@ public sealed class RoomGraphMultiVantageTests
         OwnerRole: "shared",
         CoverZones:
         [
-            new CoverZone("husband-only", "husband cover", "sofa", "waist", "opaque", "fixed", ["lap", "lower-body"], "east"),
-            new CoverZone("guests-only", "guest cover", "bar", "waist", "opaque", "fixed", ["lap", "lower-body"], "west"),
+            new CoverZone(
+                "husband-only",
+                "husband cover",
+                "sofa",
+                "waist",
+                "opaque",
+                "fixed",
+                ["lap", "lower-body"],
+                "east",
+                MaxCoveredParticipants: 2),
+            new CoverZone(
+                "guests-only",
+                "guest cover",
+                "bar",
+                "waist",
+                "opaque",
+                "fixed",
+                ["lap", "lower-body"],
+                "west",
+                MaxCoveredParticipants: 2),
         ],
         Vantages:
         [

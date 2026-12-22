@@ -107,6 +107,7 @@ public sealed record HeadlessRunConfig(
     SessionSettings Settings,
     IReadOnlyDictionary<string, decimal> LocationPrivacy,
     IReadOnlyList<LocationDefinition> Locations,
+    ScenarioSetup Setup,
     decimal TendencyInfluenceCap,
     /// <summary>
     /// D-513: the engine's per-band advance-response policy. The headless run uses the same table as the live
@@ -118,7 +119,9 @@ public sealed record HeadlessRunConfig(
     /// declares none. The run then reads the same live arenas the real orchestrator reads — the bias, the per-step
     /// journal and the commit's room pass are all the same code — so a headless night is not a different schedule.
     /// </summary>
-    IReadOnlyList<ActivityArena>? Activities = null);
+    IReadOnlyList<ActivityArena>? Activities = null,
+    ActSituationTable? ActSituations = null,
+    ActBudgetPolicyTable? ActBudgetPolicies = null);
 
 /// <summary>
 /// B-170 T-S2-44 / A-44: the headless simulator. It runs Layers 1-2 of the Drama Engine (world advance, drift,
@@ -245,6 +248,9 @@ public static class HeadlessSimulator
         var recent = new List<RecentBeat>();
         var selectedIds = new HashSet<string>(StringComparer.Ordinal);
         var advanceTempoId = config.OpeningTempoId;
+        var agentsActedThisRound = new HashSet<string>(StringComparer.Ordinal);
+        var reactionRoundEpoch = (int?)null;
+        var principalCount = config.Setup.Cast.Count(member => member.Principal);
         // LIVENESS (2026-11-22): the running theme counters. The simulator owns its whole beat sequence in one loop, so it
         // carries them in a local instead of re-reading a journal; a real session continues them from its last committed
         // plan (<see cref="ThemeCounters.ReadFromPlan"/>).
@@ -342,7 +348,7 @@ public static class HeadlessSimulator
                 }
             }
 
-            var agents = new List<AgentRuntime>(state.Agents.Values);
+            var agents = DramaStepPlanner.OrderParticipants(config.Setup, state.Agents.Values.ToList());
             var intentions = IntentionCalculator.Compute(agents, config.Storylets, view);
             var intensityWindow = IntensityExecutor.PermittedWindow(config.Timeframe, clockEnd, config.Settings.Intensity);
 
@@ -360,7 +366,7 @@ public static class HeadlessSimulator
             var liveArenas = ArenaSchedule.LiveAt(
                 config.Activities,
                 ArenaSchedule.MinuteOfDay(config.Timeframe, clockEnd));
-            var selection = StoryletSelector.TrySelect(new SelectionRequest(
+            var selectionRequest = new SelectionRequest(
                 candidates,
                 agents,
                 intentions,
@@ -388,7 +394,25 @@ public static class HeadlessSimulator
                 threadState,
                 liveArenas,
                 AdvanceResponsePolicy: config.AdvanceResponsePolicy,
-                WatcherTrailPending: WatcherTrailCue.Pending(state.Facts, agents, stepIndex)));
+                WatcherTrailPending: WatcherTrailCue.Pending(state.Facts, agents, stepIndex),
+                Setup: config.Setup,
+                AgentTiebreakDrawIndex: StreamIndex(state, AgentPolicy.TiebreakStream),
+                DisplayConsumedFamilies: DramaStepPlanner.DisplayFamiliesConsumedThisEncounter(state.Facts, agents));
+            var encounterEpoch = selectionRequest.Scene?.Encounter.Epoch;
+            if (encounterEpoch is { } currentEpoch && reactionRoundEpoch != currentEpoch)
+            {
+                agentsActedThisRound.Clear();
+                reactionRoundEpoch = currentEpoch;
+            }
+
+            var stepPlan = DramaStepPlanner.PlanStep(new DramaStepPlanningInput(
+                selectionRequest,
+                config.Storylets,
+                config.Setup,
+                AgentDirected: true,
+                AgentsActedThisRound: agentsActedThisRound,
+                DisplayConsumedFamilies: selectionRequest.DisplayConsumedFamilies));
+            var selection = stepPlan.Selection;
 
             if (selection.Result is null)
             {
@@ -401,6 +425,18 @@ public static class HeadlessSimulator
             }
 
             var chosen = selection.Result;
+            if (chosen.AgentDirection?.ChosenAgentId is { } chosenAgentId)
+            {
+                agentsActedThisRound.Add(chosenAgentId);
+                if (agentsActedThisRound.Count >= principalCount)
+                {
+                    agentsActedThisRound.Clear();
+                }
+            }
+            else
+            {
+                agentsActedThisRound.Clear();
+            }
             selectedIds.Add(chosen.Storylet.Id);
             // LIVENESS: the counters the beat's report journaled become the next beat's starting totals. A beat whose
             // report is null (a pinned closing) carries no theme model reading, so the totals stay where they were.
@@ -524,11 +560,22 @@ public static class HeadlessSimulator
                 draws,
                 // COHESION STAGE 1: a scheduled closing beat is a pin, not a drawn thread beat.
                 Picked: picked is not null,
+                AgentDirection: chosen.AgentDirection,
+                Encounter: selectionRequest.Scene?.Encounter,
                 // THE PARTY AS CONCURRENT ARENAS: the live timetable, journaled with the plan (the same reading the
                 // orchestrator records).
                 Arenas: ArenaSchedule.Read(liveArenas, agents),
                 // TIME-SYSTEM-DESIGN (D-006 Phase A): the beat's time record, in the same shape the live orchestrator writes.
                 Time: new BeatTime(clockEnd - clockStart, advanceBandMin, advanceBandMax, timeSource, null, nightSkip),
+                EncounterFrame: DramaStepPlanner.ResolvePendingFrame(
+                    chosen,
+                    selectionRequest.Scene,
+                    state,
+                    config.Setup,
+                    agents,
+                    sceneLocationId,
+                    config.ActSituations,
+                    config.ActBudgetPolicies),
                 // D-379 S2: the committed route's plan record, the same decision the live orchestrator journals — the
                 // beat's private relocation policy and whether it fired, W6b's act rule included (an act never moves
                 // the pair, so an act's declared policy is never a route). The boundary writes the successor frame from it.
@@ -539,7 +586,7 @@ public static class HeadlessSimulator
                     && relocationApplied
                     && !StoryletRelocations.IsActThatNeverMoves(chosen.Storylet.Payload));
 
-            var commit = StateCommitter.Commit(new CommitInput(
+            var commit = DramaStepPlanner.PrepareCommit(stepPlan.CommitPreparation, new CommitInput(
                 state,
                 plan,
                 chosen.Storylet,
@@ -673,6 +720,7 @@ public static class HeadlessSimulator
         ArgumentNullException.ThrowIfNull(config.Tempos);
         ArgumentNullException.ThrowIfNull(config.Settings);
         ArgumentNullException.ThrowIfNull(config.LocationPrivacy);
+        ArgumentNullException.ThrowIfNull(config.Setup);
 
         if (config.MaxSteps <= 0)
         {

@@ -93,7 +93,10 @@ public sealed record EngineSettings(
     /// read against the raw, UNCAPPED willingness. A non-act offer reads band 1's row. There is no code default or
     /// calculated fallback: a band with no row fails <c>DRAMA-CFG-002</c> by name.
     /// </summary>
-    AdvanceResponseSettings? AdvanceResponse = null);
+    AdvanceResponseSettings? AdvanceResponse = null,
+    /// <summary>D-527/Handoff 04: the finish menu's wife-heat gate is authored, persisted engine policy.</summary>
+    FinishSettings? Finish = null,
+    EncounterSettings? Encounter = null);
 
 /// <summary>
 /// D-513: the authored per-band advance-response table. Each row names one act band's accept/compromise/defer floors on
@@ -101,7 +104,10 @@ public sealed record EngineSettings(
 /// contiguous bands starting at 1, ordered floors in each row, and monotonic floors across bands. No stage, counter or
 /// turn count is read; a missing row is a configuration failure, never a substitute threshold.
 /// </summary>
-public sealed record AdvanceResponseSettings(IReadOnlyList<AdvanceResponseBand> Bands)
+public sealed record AdvanceResponseSettings(
+    IReadOnlyList<AdvanceResponseBand> Bands,
+    AdvanceResponseFormula? Formula = null,
+    int? DeferralMinutes = null)
 {
     /// <summary>
     /// The one row for <paramref name="band"/>. D-513: a missing/duplicate row or a non-positive band is an explicit
@@ -174,7 +180,44 @@ public sealed record AdvanceResponseSettings(IReadOnlyList<AdvanceResponseBand> 
             $"EngineSettings.advanceResponse.bands has no row for band {band}; the response policy has no "
             + "calculated fallback.");
     }
+
+    public AdvanceResponseFormula RequireFormula()
+        => Formula ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.advanceResponse.formula is required; willingness has no code formula.");
+
+    public int RequireDeferralMinutes()
+        => DeferralMinutes is > 0
+            ? DeferralMinutes.Value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.advanceResponse.deferralMinutes must be greater than zero; no code interval is used.");
 }
+
+/// <summary>
+/// Authored coefficients for the raw willingness expression. The formula's structure is stable; every scalar used by it
+/// is persisted in the EngineSettings catalog and has no runtime substitute.
+/// </summary>
+public sealed record AdvanceResponseFormula(
+    decimal BaseScore,
+    decimal DifferenceScale,
+    decimal LibidoWeight,
+    decimal ArousalWeight,
+    decimal AttractionWeight,
+    decimal ConscienceWeight,
+    decimal BoundaryWeight,
+    decimal PrivacyWeight,
+    decimal GuiltWeight,
+    decimal WifeReceptivityWeight,
+    decimal WifeAttentionWeight,
+    decimal WifeMarriageDissatisfactionWeight,
+    decimal OtherPursuitWeight,
+    decimal OtherTrustWeight,
+    decimal OtherStakesWeight,
+    decimal OtherAttentionWeight);
+
+/// <summary>D-527/Handoff 04: the authored cutoff for intense finish landings.</summary>
+public sealed record FinishSettings(decimal IntenseWifeHeatThreshold);
 
 /// <summary>
 /// D-513: one act band's persisted response floors on the raw willingness scale. Floors are monotonic non-decreasing

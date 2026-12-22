@@ -47,6 +47,7 @@ public static class ExposureContextReader
         string locationId,
         string wifeId,
         string otherId,
+        IReadOnlySet<string> innerCircleAgentIds,
         bool openFrame = false,
         decimal? framePrivacyFloor = null,
         ScenarioEnvironment? environment = null)
@@ -57,6 +58,23 @@ public static class ExposureContextReader
         ArgumentException.ThrowIfNullOrWhiteSpace(locationId);
         ArgumentException.ThrowIfNullOrWhiteSpace(wifeId);
         ArgumentException.ThrowIfNullOrWhiteSpace(otherId);
+        ArgumentNullException.ThrowIfNull(innerCircleAgentIds);
+        if (!innerCircleAgentIds.Contains(wifeId) || !innerCircleAgentIds.Contains(otherId))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Exposure context for pair '{wifeId}|{otherId}' requires both concrete agents in its encounter inner circle.");
+        }
+
+        foreach (var agentId in innerCircleAgentIds)
+        {
+            if (!state.HasAgent(agentId))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Exposure context inner circle names missing agent '{agentId}'.");
+            }
+        }
 
         environment ??= SceneBriefBuilder.SelectEnvironment(setup, state);
         if (!FrameBands.TryParseTraffic(environment.Traffic, out var traffic))
@@ -91,8 +109,7 @@ public static class ExposureContextReader
         var visibleBystander = false;
         foreach (var present in state.PresentAt(locationId))
         {
-            if (string.Equals(present, wifeId, StringComparison.Ordinal)
-                || string.Equals(present, otherId, StringComparison.Ordinal))
+            if (innerCircleAgentIds.Contains(present))
             {
                 continue;
             }

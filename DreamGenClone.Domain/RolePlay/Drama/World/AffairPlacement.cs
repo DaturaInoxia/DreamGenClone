@@ -167,17 +167,16 @@ public static class AffairPlacement
         ArgumentNullException.ThrowIfNull(locations);
 
         var owner = string.IsNullOrWhiteSpace(place.OwnerRole) ? PlaceOwner.Unknown : ParseOwner(place);
-        // A shipped place always authors the risk (the projection and the pack validator refuse a private place without
-        // it). A fixture or a legacy in-memory place may not; it ranks as 0 with the absence stated, never silently.
-        var authoredRisk = place.EncounterRisk ?? 0m;
+        if (place.EncounterRisk is not decimal authoredRisk)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Place '{place.Id}' is missing required EncounterRisk.");
+        }
         var reasons = new List<string>(5)
         {
             $"privacy {place.Privacy} ({place.Id})",
         };
-        if (place.EncounterRisk is null)
-        {
-            reasons.Add("no encounterRisk authored (a fixture or legacy place): ranked as 0");
-        }
 
         // D-263 (2026-12-08): the ranking is privacy MINUS the cost of being caught. The old owner bonuses were a proxy
         // for this one fact (the operator's own note: they existed to stop the pair going to the spare room); the risk

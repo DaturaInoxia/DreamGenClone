@@ -62,13 +62,62 @@ public sealed class AdvanceResponseTests
     }
 
     [Fact]
+    public void LadderActWithoutCode_FailsInsteadOfUsingBandOne()
+    {
+        var act = DramaFixtures.MakeStorylet(
+            "test.missing-code", initiatorRole: "wife", tags: ["ladder"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => AdvanceResponse.Resolve(act, Bindings(), View(HighWillingOther()), Settings()));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("band", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MissingDyadDimension_FailsInsteadOfScoringZero()
+    {
+        var dyad = DramaFixtures.Dyad(Wife, Other);
+        dyad.Dims.Remove("stakes");
+        var state = DramaFixtures.State(
+            agents: [DramaFixtures.Agent(Wife, "wife"), HighWillingOther()],
+            dyads: [dyad]);
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => AdvanceResponse.Willingness(DramaFixtures.View(state), Other, Wife, "other", Settings()));
+
+        Assert.Equal("DRAMA-CEL-003", error.Code);
+        Assert.Contains("stakes", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MissingCoupleSatisfaction_FailsInsteadOfIgnoringMarriage()
+    {
+        var couple = DramaFixtures.Couple(Wife, "ken") with
+        {
+            Satisfaction = new SortedDictionary<string, decimal>(StringComparer.Ordinal),
+        };
+        var state = DramaFixtures.State(
+            agents: [DramaFixtures.Agent(Wife, "wife"), DramaFixtures.Agent(Other, "other")],
+            dyads: [DramaFixtures.Dyad(Wife, Other)],
+            couples: [couple]);
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => AdvanceResponse.Willingness(DramaFixtures.View(state), Wife, Other, "wife", Settings()));
+
+        Assert.Equal("DRAMA-CEL-003", error.Code);
+        Assert.Contains("satisfaction", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Willingness_RisesWithTheTargetsState()
     {
         var willing = View(HighWillingOther(), privacy: 20m);
         var unwilling = View(LowWillingOther(), privacy: 20m);
 
-        var willingScore = AdvanceResponse.Willingness(willing, Other, Wife, "other");
-        var unwillingScore = AdvanceResponse.Willingness(unwilling, Other, Wife, "other");
+        var willingScore = AdvanceResponse.Willingness(willing, Other, Wife, "other", Settings());
+        var unwillingScore = AdvanceResponse.Willingness(unwilling, Other, Wife, "other", Settings());
 
         Assert.True(willingScore > unwillingScore);
         Assert.Equal(AdvanceResponse.Accept, AdvanceResponse.VerdictForScore(willingScore, Settings()));
@@ -124,6 +173,91 @@ public sealed class AdvanceResponseTests
     }
 
     [Fact]
+    public void JoinAcceptance_WritesEncounterScopedAnswerAndAuthoredMembershipPath()
+    {
+        var encounterId = EncounterId.ForOpening(3, 1);
+
+        var decision = AdvanceResponse.Resolve(
+            Join("test.join"),
+            Bindings(),
+            View(HighWillingOther()),
+            Settings(),
+            encounterId,
+            encounterSceneNumber: 1);
+
+        Assert.NotNull(decision);
+        Assert.Equal(AdvanceResponse.Join, decision!.Kind);
+        Assert.Equal(AdvanceResponse.Accept, decision.Verdict);
+        Assert.Contains(decision.Effects, effect => effect.Contains("advance-answered", StringComparison.Ordinal)
+            && effect.Contains("encounter: 'enc:3:1'", StringComparison.Ordinal)
+            && effect.Contains("verdict: 'accept'", StringComparison.Ordinal));
+        Assert.Contains(decision.Effects, effect => effect.Contains("encounter-joined", StringComparison.Ordinal)
+            && effect.Contains("scene: 1", StringComparison.Ordinal)
+            && effect.Contains("agent: 'dean'", StringComparison.Ordinal)
+            && effect.Contains("by: 'becky'", StringComparison.Ordinal)
+            && effect.Contains("path: 'invitation'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void JoinRefusalCompromiseAndDefer_AreRecordedWithoutJoining()
+    {
+        var encounterId = EncounterId.ForOpening(3, 1);
+        var cases = new[]
+        {
+            (View(LowWillingOther(), privacy: 0m), AdvanceResponse.Refuse),
+            (View(CompromiseOther(), privacy: 20m, trust: 60m), AdvanceResponse.Compromise),
+            (View(DeferOther(), privacy: 20m, trust: 20m), AdvanceResponse.Defer),
+        };
+
+        foreach (var (state, expectedVerdict) in cases)
+        {
+            var decision = AdvanceResponse.Resolve(
+                Join("test.join"),
+                Bindings(),
+                state,
+                Settings(),
+                encounterId,
+                encounterSceneNumber: 1);
+
+            Assert.NotNull(decision);
+            Assert.Equal(expectedVerdict, decision!.Verdict);
+            Assert.Contains(decision.Effects, effect => effect.Contains("advance-answered", StringComparison.Ordinal)
+                && effect.Contains("encounter: 'enc:3:1'", StringComparison.Ordinal)
+                && effect.Contains("verdict: '" + expectedVerdict + "'", StringComparison.Ordinal));
+            Assert.DoesNotContain(decision.Effects, effect => effect.Contains("encounter-joined", StringComparison.Ordinal));
+            if (expectedVerdict == AdvanceResponse.Refuse)
+            {
+                Assert.Contains(decision.Effects, effect => effect.Contains("advance-refused", StringComparison.Ordinal));
+            }
+            else
+            {
+                Assert.DoesNotContain(decision.Effects, effect => effect.Contains("advance-refused", StringComparison.Ordinal));
+            }
+        }
+    }
+
+    [Fact]
+    public void JoinRequiresAuthoredPathAndDurableEncounterIdentity()
+    {
+        var validJoin = Join("test.join");
+        var missingPath = validJoin with
+        {
+            Payload = validJoin.Payload with { JoinPath = null },
+        };
+        var pathError = Assert.Throws<DramaConfigurationException>(() =>
+            AdvanceResponse.KindOf(missingPath.Payload));
+        Assert.Equal("DRAMA-CFG-002", pathError.Code);
+
+        var encounterError = Assert.Throws<DramaConfigurationException>(() =>
+            AdvanceResponse.Resolve(
+                Join("test.join"),
+                Bindings(),
+                View(HighWillingOther()),
+                Settings()));
+        Assert.Equal("DRAMA-CFG-003", encounterError.Code);
+    }
+
+    [Fact]
     public void DisplayAdvance_TakenAndRefused_WriteTheOtherMansAnswer()
     {
         var accepting = View(DramaFixtures.Agent(Other, "other"));
@@ -176,24 +310,24 @@ public sealed class AdvanceResponseTests
     }
 
     [Fact]
-    public void Gate_AcceptsAnEngineAcceptOrCompromise_AndRefusesRefuseOrDefer()
+    public void FormalGate_AcceptsAnEngineAcceptOrCompromise_AndRefusesRefuseOrDefer()
     {
         foreach (var verdict in new[] { AdvanceResponse.Accept, AdvanceResponse.Compromise })
         {
             var facts = new[] { Answer(verdict: verdict) };
-            Assert.Null(AcceptedAdvanceGate.Fail(facts, Wife, Other, BandAct("2a").Payload));
+            Assert.Null(AcceptedAdvanceGate.Fail(facts, Wife, Other, Formal("test.formal", "wife").Payload));
         }
 
         foreach (var verdict in new[] { AdvanceResponse.Refuse, AdvanceResponse.Defer })
         {
             var facts = new[] { Answer(verdict: verdict) };
             Assert.Equal(AcceptedAdvanceGate.NoAcceptedAdvance,
-                AcceptedAdvanceGate.Fail(facts, Wife, Other, BandAct("2a").Payload));
+                AcceptedAdvanceGate.Fail(facts, Wife, Other, Formal("test.formal", "wife").Payload));
         }
     }
 
     [Fact]
-    public void Gate_ALaterRefusalOverridesAnOlderLegacyFormalPair()
+    public void FormalGate_LaterRefusalOverridesAnOlderLegacyFormalPair()
     {
         var accepted = DramaFixtures.MakeFact("f1", "asked", 1, ("a", Other), ("b", Wife));
         var desire = DramaFixtures.MakeFact("f2", "desire-spoken", 1, ("a", Wife), ("b", Other));
@@ -201,22 +335,24 @@ public sealed class AdvanceResponseTests
         var facts = new[] { accepted, desire, refused };
 
         Assert.Equal(AcceptedAdvanceGate.NoAcceptedAdvance,
-            AcceptedAdvanceGate.Fail(facts, Wife, Other, BandAct("2a").Payload));
+            AcceptedAdvanceGate.Fail(facts, Wife, Other, Formal("test.formal", "wife").Payload));
     }
 
     [Fact]
-    public void Gate_AnImmediateBandOneOfferNeedsTheTargetsAccept()
+    public void ActMatrix_RequiresCurrentAcceptForEveryBoundTarget()
     {
         var accepting = View(DramaFixtures.Agent(Other, "other"));
-        Assert.Null(AcceptedAdvanceGate.Fail([], Wife, Other, BandAct("1c").Payload, accepting, Settings()));
+        Assert.Empty(AdvanceMatrix.ActFailures(BandAct("1c"), Bindings(), [], accepting, Settings()));
 
         var deferring = View(DeferOther(), privacy: 20m, trust: 20m);
-        Assert.Equal(AcceptedAdvanceGate.ResponseFailurePrefix + AdvanceResponse.Defer,
-            AcceptedAdvanceGate.Fail([], Wife, Other, BandAct("1c").Payload, deferring, Settings()));
+        Assert.Contains(
+            AdvanceMatrix.ResponseFailurePrefix + AdvanceResponse.Defer + ":" + Other,
+            AdvanceMatrix.ActFailures(BandAct("1c"), Bindings(), [], deferring, Settings()));
 
         var refusing = View(LowWillingOther(), privacy: 0m);
-        Assert.Equal(AcceptedAdvanceGate.ResponseFailurePrefix + AdvanceResponse.Refuse,
-            AcceptedAdvanceGate.Fail([], Wife, Other, BandAct("1c").Payload, refusing, Settings()));
+        Assert.Contains(
+            AdvanceMatrix.ResponseFailurePrefix + AdvanceResponse.Refuse + ":" + Other,
+            AdvanceMatrix.ActFailures(BandAct("1c"), Bindings(), [], refusing, Settings()));
     }
 
     [Fact]
@@ -284,16 +420,16 @@ public sealed class AdvanceResponseTests
         };
         var refusing = View(LowWillingOther(), privacy: 0m);
 
-        Assert.Equal(
-            AcceptedAdvanceGate.ResponseFailurePrefix + AdvanceResponse.Refuse,
-            AcceptedAdvanceGate.Fail(facts, Wife, Other, BandAct("1c").Payload, refusing, Settings()));
+        Assert.Contains(
+            AdvanceMatrix.ResponseFailurePrefix + AdvanceResponse.Refuse + ":" + Other,
+            AdvanceMatrix.ActFailures(BandAct("1c"), Bindings(), facts, refusing, Settings()));
     }
 
     [Fact]
     public void HigherAct_NeedsItsOwnBandWillingness()
     {
         var accepting = View(HighWillingOther(), privacy: 20m);
-        var score = AdvanceResponse.Willingness(accepting, Other, Wife, "other", band: 1);
+        var score = AdvanceResponse.Willingness(accepting, Other, Wife, "other", Settings(), band: 1);
         Assert.Equal(AdvanceResponse.Accept, AdvanceResponse.VerdictForScore(score, Settings(), band: 1));
 
         // D-513: floors rise per authored band. Find the first band this score cannot accept, then prove a target
@@ -306,7 +442,7 @@ public sealed class AdvanceResponseTests
         Assert.True(decision!.Willingness > 1m);
         Assert.Equal(AdvanceResponse.Accept, decision.Verdict);
         Assert.Equal(AdvanceResponse.Accept, AdvanceResponse.VerdictForScore(decision.Willingness, Settings(), band: 8));
-        Assert.Null(AcceptedAdvanceGate.Fail([], Wife, Other, BandAct("8a").Payload, accepting, Settings()));
+        Assert.Empty(AdvanceMatrix.ActFailures(BandAct("8a"), Bindings(), [], accepting, Settings()));
     }
 
     [Fact]
@@ -314,7 +450,7 @@ public sealed class AdvanceResponseTests
     {
         Assert.Equal(AdvanceResponse.Accept, AdvanceResponse.VerdictForScore(1.485995m, Settings(), band: 8));
 
-        var score = AdvanceResponse.Willingness(View(HighWillingOther()), Other, Wife, "other");
+        var score = AdvanceResponse.Willingness(View(HighWillingOther()), Other, Wife, "other", Settings());
         Assert.True(score > 1m);
         Assert.Equal(AdvanceResponse.Accept, AdvanceResponse.VerdictForScore(score, Settings(), band: 8));
     }
@@ -365,7 +501,7 @@ public sealed class AdvanceResponseTests
                 [DramaFixtures.Garden] = 80m,
             });
 
-        var score = AdvanceResponse.Willingness(view, Wife, Other, "wife");
+        var score = AdvanceResponse.Willingness(view, Wife, Other, "wife", Settings());
 
         Assert.Equal(1.462995m, score);
         Assert.Equal(AdvanceResponse.Accept, AdvanceResponse.VerdictForScore(score, Settings(), band: 7));
@@ -389,7 +525,7 @@ public sealed class AdvanceResponseTests
     }
 
     [Fact]
-    public void RefusalIsACurrentVerdict_NotAPermanentWithdrawal()
+    public void EarlierAnswerDoesNotReplaceCurrentPerActConsent()
     {
         var refusal = new[]
         {
@@ -398,9 +534,13 @@ public sealed class AdvanceResponseTests
         };
         var laterAccepting = View(HighWillingOther(), privacy: 20m);
 
-        // The prior refusal is a state answer, not a permanent no: when the target's current state accepts, the act can
-        // be offered again. The north star's engine-keeps-trying rule wins over a stale refusal fact.
-        Assert.Null(AcceptedAdvanceGate.Fail(refusal, Wife, Other, BandAct("1c").Payload, laterAccepting, Settings()));
+        // A prior refusal is not an act-wide gate; the current target state is evaluated for this concrete act.
+        Assert.Empty(AdvanceMatrix.ActFailures(
+            BandAct("1c"),
+            Bindings(),
+            refusal,
+            laterAccepting,
+            Settings()));
     }
 
     [Fact]
@@ -432,9 +572,11 @@ public sealed class AdvanceResponseTests
             other,
             DramaFixtures.Agent("ken", "husband", control: AgentControl.Operator),
         };
+        var dyad = DramaFixtures.Dyad(Wife, Other, trust: trust, attraction: 30m);
+        dyad.Dims["stakes"] = 0m;
         var state = DramaFixtures.State(
             agents: cast,
-            dyads: [DramaFixtures.Dyad(Wife, Other, trust: trust, attraction: 30m)],
+            dyads: [dyad],
             couples: [DramaFixtures.Couple(Wife, "ken")],
             clockMinute: 300,
             stepIndex: 1);
@@ -512,6 +654,16 @@ public sealed class AdvanceResponseTests
             tags: [AdvanceResponse.FormalTag],
             roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
             effects: ["fact('asked', {a: wife, b: other}, channel: 'Private')"]);
+
+    private static StoryletEntry Join(string id)
+    {
+        var entry = DramaFixtures.MakeStorylet(
+            id,
+            initiatorRole: "wife",
+            tags: ["advance:join"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        return entry with { Payload = entry.Payload with { JoinPath = "invitation" } };
+    }
 
     private static StoryletEntry Display(string id)
         => DramaFixtures.MakeStorylet(

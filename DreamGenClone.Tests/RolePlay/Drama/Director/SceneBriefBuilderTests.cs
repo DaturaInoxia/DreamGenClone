@@ -459,7 +459,8 @@ public sealed class SceneBriefBuilderTests
                 "fixed",
                 ["lap", "lower-body", "seated-act"],
                 "by the window",
-                "Thirty inches; the pair on its far side is hidden to the waist."),
+                "Thirty inches; the pair on its far side is hidden to the waist.",
+                MaxCoveredParticipants: 2),
         ],
         Vantages:
         [
@@ -561,7 +562,8 @@ public sealed class SceneBriefBuilderTests
                     "opaque",
                     "fixed",
                     ["lap", "lower-body", "standing-grope", "seated-act"],
-                    "behind the counter"),
+                    "behind the counter",
+                    MaxCoveredParticipants: 2),
             ],
             Vantages:
             [

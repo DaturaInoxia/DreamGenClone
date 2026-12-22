@@ -47,7 +47,7 @@ public sealed class DisplayResponseSelectionTests
                 var act = selection.Report.Candidates.Single(
                     candidate => candidate.StoryletId == "act.grind.through-cloth.other.hesitant");
                 Assert.False(act.Eligible);
-                Assert.Contains(AcceptedAdvanceGate.DisplayResponseFailure, act.Failed);
+                Assert.Contains(AdvanceMatrix.DisplayDebtFailurePrefix + "dean", act.Failed);
 
                 // The director receives only the drawable candidates the selector admitted, so the ineligible act is absent.
                 var drawable = selection.Report.Candidates
@@ -62,7 +62,9 @@ public sealed class DisplayResponseSelectionTests
                 CoLocatedAgentIds: ["becky", "dean", "ken"],
                 Intent: intent,
                 Phase: EncounterPhase.None,
-                DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel")),
+                DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"),
+                DisplayResponses: new DisplayResponseMap([new DisplayResponseEntry(
+                    "becky", "dean", new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"))])),
             agentsActedThisRound: new HashSet<string>(["becky"], StringComparer.Ordinal));
 
         Assert.NotNull(turn.Proposal);
@@ -84,7 +86,7 @@ public sealed class DisplayResponseSelectionTests
         var flirt = result.Report.Candidates.Single(candidate => candidate.StoryletId == "om.flirt");
 
         Assert.False(act.Eligible);
-        Assert.Contains(AcceptedAdvanceGate.DisplayResponseFailure, act.Failed);
+        Assert.Contains(AdvanceMatrix.DisplayDebtFailurePrefix + "dean", act.Failed);
         Assert.True(flirt.Eligible);
     }
 
@@ -201,13 +203,22 @@ public sealed class DisplayResponseSelectionTests
     [Fact]
     public void OutcomeEffectContact_CannotBypassTheGate()
     {
-        var result = Select(
-            [ContactFromOutcome("om.touch")],
-            [Displayed(step: 2), Answer("taken", step: 2)]);
+        var entry = ContactFromOutcome("om.touch");
+        var facts = new[] { Displayed(step: 2), Answer("taken", step: 2) };
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife"] = "becky",
+            ["other"] = "dean",
+        };
+        Assert.True(DisplayResponseState.Read(facts, "becky", "dean").Owed);
+        Assert.Equal(
+            AdvanceMatrix.DisplayDebtFailurePrefix + "dean",
+            AdvanceMatrix.DisplayDebtFailure(entry, bindings, facts));
+        var result = Select([entry], facts);
 
         var touch = result.Report.Candidates.Single(candidate => candidate.StoryletId == "om.touch");
         Assert.False(touch.Eligible);
-        Assert.Contains(AcceptedAdvanceGate.DisplayResponseFailure, touch.Failed);
+        Assert.Contains(AdvanceMatrix.DisplayDebtFailurePrefix + "dean", touch.Failed);
     }
 
     [Fact]
@@ -223,6 +234,8 @@ public sealed class DisplayResponseSelectionTests
     {
         Assert.True(PhysicalContact.IsContact(Act("act.kiss.other").Payload));
         Assert.True(PhysicalContact.IsContact(ContactFromOutcome("om.touch").Payload));
+        Assert.Equal(AdvanceResponse.Act, AdvanceResponse.KindOf(ContactFromOutcome("om.touch").Payload));
+        Assert.Equal("1f", ActRungs.CodeOf(ContactFromOutcome("om.touch").Payload));
         Assert.False(PhysicalContact.IsContact(Overture("om.flirt").Payload));
     }
 
@@ -295,7 +308,7 @@ public sealed class DisplayResponseSelectionTests
         Assert.False(candidate.Eligible);
         Assert.Contains(
             candidate.Failed,
-            failure => failure.StartsWith(AcceptedAdvanceGate.ResponseFailurePrefix, StringComparison.Ordinal));
+            failure => failure.StartsWith(AdvanceMatrix.ResponseFailurePrefix, StringComparison.Ordinal));
         Assert.Null(result.Result);
     }
 

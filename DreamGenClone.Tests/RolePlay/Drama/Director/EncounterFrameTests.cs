@@ -16,6 +16,28 @@ public sealed class EncounterFrameTests
 {
     private static readonly ActBudgetPolicyTable Table = DramaFixtures.BudgetPolicyTable();
 
+    [Fact]
+    public void ParticipantAwareFrame_RoundTripsAxesFinishAndMaterialRevision()
+    {
+        var axes = new EncounterAxes(EncounterSetting.Private, EncounterExposure.None, EncounterHusbandRole.Participant,
+            EncounterTime.Some, EncounterOrigin.Planned, EncounterOtherManBand.Multiple);
+        var frame = EncounterFrameResolver.Resolve(EncounterPolicyResolverTests.Resolver(),
+            new EncounterAxesReading(axes, "place|wife;dean;sam;husband"), 1, 1, "garden", "bunkie-one") with
+        {
+            EncounterId = EncounterId.ForOpening(5, 1), MaterialChangeSeq = 2,
+        };
+        var fact = EncounterFrame.ToFact("policy-frame", frame, 1m, "Engine", 300, 7);
+        Assert.Equal(frame, EncounterFrame.FromFact(fact));
+        Assert.Equal(4, frame.ActBudget);
+        Assert.Equal(EncounterFinishPolicy.AllActiveMenMustFinish, frame.FinishPolicy);
+        Assert.Equal(EncounterDisposition.Active, frame.Disposition);
+        var args = new SortedDictionary<string, object>(fact.Args, StringComparer.Ordinal);
+        args.Remove("finishPolicy");
+        var error = Assert.Throws<DramaConfigurationException>(() => EncounterFrame.FromFact(fact with { Args = args }));
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains("finishPolicy", error.Message);
+    }
+
     private static EncounterFrame Frame(
         ActSituationKind kind,
         int sceneNumber = 1,
@@ -158,6 +180,39 @@ public sealed class EncounterFrameTests
         var error = Assert.Throws<DramaConfigurationException>(() => EncounterFrame.FromFact(malformed));
         Assert.Equal("DRAMA-CFG-003", error.Code);
         Assert.Contains("'situation'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFrameFactWithANonBooleanFlagOrFractionalInteger_IsCfg003()
+    {
+        var frame = EncounterFrameResolver.Resolve(EncounterPolicyResolverTests.Resolver(),
+            new EncounterAxesReading(
+                new EncounterAxes(EncounterSetting.Private, EncounterExposure.None, EncounterHusbandRole.Absent,
+                    EncounterTime.Some, EncounterOrigin.Spontaneous, EncounterOtherManBand.One),
+                "room|wife;dean"),
+            1, 1, "room", "room") with
+        {
+            EncounterId = EncounterId.ForOpening(2, 1),
+            MaterialChangeSeq = 0,
+        };
+        var fact = EncounterFrame.ToFact("f-invalid-value", frame, 1m, "Engine", 120, 2);
+
+        var args = new SortedDictionary<string, object>(fact.Args, StringComparer.Ordinal)
+        {
+            [EncounterFrame.Args.FinishAllowed] = 2m,
+        };
+        var error = Assert.Throws<DramaConfigurationException>(() =>
+            EncounterFrame.FromFact(fact with { Args = args }));
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains(EncounterFrame.Args.FinishAllowed, error.Message, StringComparison.Ordinal);
+
+        args = new SortedDictionary<string, object>(fact.Args, StringComparer.Ordinal)
+        {
+            [EncounterFrame.Args.Scene] = 1.5m,
+        };
+        error = Assert.Throws<DramaConfigurationException>(() => EncounterFrame.FromFact(fact with { Args = args }));
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains(EncounterFrame.Args.Scene, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Components.Pages;
 using DreamGenClone.Components.Shared.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -288,6 +289,49 @@ public sealed class DramaSessionInspectorDirectorPanelTests
         Assert.False(clearedView.Owed);
         Assert.Equal(4, clearedView.OvertureStep);
         Assert.Equal("om.flirt", clearedView.OvertureBeat);
+    }
+
+    [Fact]
+    public void Builder_ProjectsHistoricalAndRecordedBlockedCandidates()
+    {
+        const string plan = """
+            {"stepId":"step-1","stepIndex":1,"clockStart":0,"clockEnd":19,"storyletId":"om.flirt",
+             "storyletVersion":1,"sceneLocationId":"living-room","arrivedAgentIds":[],"roleBindings":{},
+             "checks":[],"positions":[],"rung":1,"tempoId":"tempo.steady","draws":[],
+             "agentDirection":{"proposals":[],"chosenAgentId":null,"chosenStoryletId":null,"managerAllowed":null}}
+            """;
+        var historical = StepWithIds() with { PlanJson = plan };
+        var oldDirection = Assert.IsType<DirectorAgentDirectionView>(DirectorPanelViewBuilder.Build(historical).AgentDirection);
+        Assert.Empty(oldDirection.Blocked);
+
+        var json = JsonNode.Parse(plan)!;
+        json["agentDirection"]!["blocked"] = JsonNode.Parse(
+            """[{"agentId":"agent-wife","storyletId":"wife.flirt","condition":"too-far"}]""");
+        var recorded = historical with { PlanJson = json.ToJsonString() };
+        var direction = Assert.IsType<DirectorAgentDirectionView>(DirectorPanelViewBuilder.Build(recorded).AgentDirection);
+        var blocked = Assert.Single(direction.Blocked);
+        Assert.Equal("agent-wife", blocked.AgentId);
+        Assert.Equal("wife.flirt", blocked.StoryletId);
+        Assert.Equal("too-far", blocked.Condition);
+    }
+
+    [Theory]
+    [InlineData("PlanJson")]
+    [InlineData("VerificationJson")]
+    public void Builder_ReportsMalformedJournalJsonWithStepAndColumn(string column)
+    {
+        var step = StepWithIds() with { StepIndex = 42 };
+        step = column switch
+        {
+            "PlanJson" => step with { PlanJson = "{" },
+            "VerificationJson" => step with { VerificationJson = "{" },
+            _ => throw new ArgumentOutOfRangeException(nameof(column), column, null),
+        };
+
+        var error = Assert.Throws<DramaConfigurationException>(() => DirectorPanelViewBuilder.Build(step));
+
+        Assert.Equal("DRAMA-JRN-001", error.Code);
+        Assert.Contains("Step 42 column " + column, error.Message);
     }
 
     [Fact]
@@ -740,6 +784,8 @@ public sealed class DramaSessionInspectorDirectorPanelTests
 
         try
         {
+            var session = await harness.Db.Sessions.GetSessionAsync(DramaStepHarness.SessionId);
+            await harness.Db.Sessions.UpsertSessionAsync(session! with { EngineSchemaVersion = 2 });
             var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
             Assert.Equal(DramaStepStatus.Committed, result.Status);
             return harness;

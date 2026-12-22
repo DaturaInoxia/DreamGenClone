@@ -3,6 +3,66 @@
 > made during Pass 4; where they disagree, the session file is authoritative for Pass 4.
 # DRAMA â€” VERIFICATION LOG
 
+## D-527 integrated pack + focused regression filter - 2026-12-22
+
+**Pack [content].** The integrated `drama-core@2.0.0` manifest contains **978 entries**, SHA-256
+`d64261cb590f5a7353303be70a7f172afb85ac5a318e8edd9e1731d7a3d939cb`; the ten authored `EncounterPolicy` entries
+are included. The earlier 968-entry hash documented for Phase 6 remains a historical pre-policy snapshot.
+
+**Fixture [code].** `DramaStepOrchestratorTests` loads the authored `EngineSettings.encounter` configuration and all
+authored `EncounterPolicy` payloads into its in-memory catalog, so coverage validation exercises the configured source
+and does not substitute a default policy.
+
+**Targeted tests [test].** The focused D-527 regression filter covering encounter registry/boundary, role binding,
+selection, payload schemas, editors, encounter policy resolution, pack validity, and orchestration passed **231/231**
+with zero failures. No full test suite, SessionHarness, DB mutation, app publish/restart, commit, or push was performed.
+Operator-session/live-night acceptance remains open.
+
+## D-527 shared encounter lifecycle slice - 2026-12-22
+
+**Scope.** Approved lifecycle implementation and direct regression tests only. No DB/dev-DB mutation, app
+publish/restart, SessionHarness, or `rp-fallback-debt` update.
+
+**Implementation [code].** `SceneBoundary` opens/joins/closes under one durable `EncounterId` and participant set;
+partial departures append `encounter-left` and a sequential successor `encounter-frame`; finish-driven close waits for
+all active other men to terminally finish; close writes `act-closed` for every open participant pair.
+`ActiveEncounterRegistry` reconstructs and validates membership and frame revisions. `PostCrossing` and
+`StateCommitter` separate each finisher's release from wife/husband release at encounter end.
+
+**Targeted tests [test].** The approved filter
+(`SceneBoundaryTests|ActiveEncounterRegistryTests|PostEncounterTests|FinishReservationTests|FinishMoveSelectorTests|EncounterIdentityGapTests`)
+passed **64/64** on the rebuilt test project. The additional `PostCrossingFactsTests` focused run passed **30/30**.
+Regressions cover join/partial leave/close, revision sequencing, first-finisher non-closure, all-participant act
+closure, and immediate per-finisher versus gated encounter-end release.
+
+**Status.** The targeted implementation proof is green. No live-night acceptance was run; broader D-527 Phase 4 work
+and live-night validation remain open.
+
+## D-527 Window 1 - 2026-12-21
+
+- **Policy-resolution slice:** `[code]` `dotnet build DreamGenClone.Tests --no-restore --nologo -v:q` succeeded;
+  `dotnet test DreamGenClone.Tests --no-build --nologo --filter
+  "FullyQualifiedName~EncounterPolicyResolverTests|FullyQualifiedName~EncounterAxesDerivationTests|FullyQualifiedName~EncounterFrameTests|FullyQualifiedName~SceneBoundaryTests|FullyQualifiedName~ActiveEncounterRegistryTests"`
+  passed **48/48**. Before this slice the same filter passed **38/38**.
+- `[code]` Production axes: **132 reachable / 156 impossible**; V-015 checks all reachable cells. The ten real
+  content rows match exact table budgets, finish policy, routing and floors. Missing policies fail CFG-002;
+  highest-priority ties fail CFG-003, with tuple and IDs in diagnostics.
+- `[code]` Boundary/registry proof covers shared terminal finishes, a later joined-man finish, partial departure,
+  audience change, committed route, canonical membership, frame round-trip and missing persisted policy axes.
+  Ordinary unchanged state retains the existing frame. No DB mutation, publish/restart, harness, debt movement
+  or real-night acceptance; weighted `storylet.budgetCost` remains outside this implemented slice.
+
+- **Phase 0B combined proof:** 142/142 passed; post-review rerun remained 142/142. `[test]`
+- **Phase 0B coverage:** binding 6/6, shared cover 71/71, retry/schema 23/23 or 53/53 slices, raw `party.json` 43/43 cover capacities. `[code; test]`
+- **Pre-existing baselines:** Replay Legacy Step 15 remains separately red (`5560b9ed` vs `b1577e`); `EncounterIdentityGapTests` remains red until Phase 2. Missing party sightlines remain Phase 6 content. `[code; test]`
+- **Phase 0C:** drift and arousal guard focused tests passed; full no-fallback guard remains red and no hit was moved to `rp-fallback-debt.json`. `[test]`
+- **Phase 1:** participant derivation 13/13; available cast/payload/cover/occupancy union 110/110; orchestration/binding/drift union 46/46. Live participant registry/transport remains open. `[code; test]`
+- **Production cast-order proof:** sorted-state `Sam,Dean` input is reordered by scenario cast to `Dean,Sam` before selection; real-GUID, orchestrator, and agent-director union passed 29/29. `[code; test]`
+- **Seeded-slot proof:** seeded `other2=Sam` does not reverse `other=Dean`; live cast-ordered input plus binder/orchestrator proof passed 26/26. `[code; test]`
+- **Approved Phase 3 slice:** join, per-act and finish consent are separate; per-target act/join failures and viewer-specific display debt are applied before selection; `DisplayWitness` writes the husband's known-but-hidden fact. Advance-response formula/bands/deferral are required `EngineSettings.advanceResponse` values. Exposure routing is pre-pick and the post-pick resolver is absent. The prescribed filter plus `AgentDirectorTests` passed **184/184**. `[code; test]`
+- **Still open:** no real-night acceptance. `EncounterManager.Check` is still used by `AgentDirector` for encounter-intent evaluation, so only its post-pick exposure role is retired. `[code; test]`
+- **Phase 4 existing-schema binder compatibility:** `[code]` `EncounterBinder` projects existing role/group declarations to `None`, `Exact1`, ordered `Exact2`, and `AllCurrent`; ordered tuple traversal follows scenario cast order and Exact(>2) fails `DRAMA-CFG-002`. `AllCurrent` binds only active encounter members, with no inactive-member substitution. `EncounterBinderTests`, `RoleBinderRealGuidTests`, and couple/world selector compatibility tests passed **19/19**; unchanged-content `PackValidityTests` passed **9/9**. `[test]` The requested combined filter returned **46 passed / 5 failed**; the five red cases are the existing `StoryletSelectorTests` interest tests, failing in `AdvanceResponse.BandOf` because their synthetic ladder entries have no `intimacy-step` code. No content, DB, app, harness, or debt work.
+
 ## D-379 correction verification - 2026-12-15 (session 1e56d413 failed acceptance)
 
 **Scope.** Source + targeted tests only; no publish/restart/reseed/harness/new session. The night itself is recorded in
@@ -3131,3 +3191,11 @@ After the D-468 targeted run above, unrelated concurrent edits changed `DreamGen
 - [journal/code] Pre-step state (snapshot 5): Becky arousal 35.83, Dean arousal 37.83. With the authored engine speech block (`arousalLow:30`, `arousalHigh:70`, `midClimb:1`, `adorationArousalFloor:45`), rung 5 ceiling X3, and the non-hesitant `performative` register, the planner yields climb 1: Becky V4/X3, Dean V5/X3; both content allowances are below their 45 floor and inactive. The actual SPEECH section sent in the scene render matches: Becky `V4 - explicit`/`X3 - crude and obscene`/`Cock adoration (Adore, inactive)`; Dean `V5 - unrestrained`/`X3`/`Pussy adoration (Praise, inactive)`/`Husband reference (None, inactive)`; no separate Husband-reference bullet for the wife; audibility line "They are loud: the words carry past the room plainly." No leak of the standing Dean Compare/Adore values into the prompt.
 - [test] New `TheSpeechSection_CarriesEveryIndividualSpeechSettingIntoThePrompt` loops V0-V5, X0-X3, wife adoration None/Praise/Adore/Compare/Claim, other-man and husband adoration None/Praise/Adore, and other-man husband reference None/Mention/Compare/Claim through the real `DramaScenePromptBuilder` SPEECH section; passed. The D-525 speech/pack union is **182/182** (170 speech/planner/prompt/session/genesis/creation/converter/orchestrator/watcher + 12 pack validity/catalog); build 0 errors.
 - [open] This live session pinned Dean's husband reference to None, so it does not exercise an active husband-reference instruction; to see Compare/Claim in a live prompt, create a session with that pin (or leave "(Character's setting)" for the standing Compare) and reach arousal >= 45. The step-6 prompt itself is consistent with its pins and state; no defect found in the prompt path.
+
+## 2026-12-22 - D-527 Phase 3 join lifecycle and participant-aware exposure
+
+- [code] `AdvanceMatrix` evaluates all bound non-initiators for per-act consent; join consent is limited to the wife and joining man. Accepted joins emit `encounter-joined` with durable encounter identity, concrete joining agent, wife, and authored `joinPath`. Non-accept answers retain their verdict effects without membership. Catalog/path/lifecycle validation fails explicitly (`DRAMA-CFG-002/003`).
+- [code] `StoryletSelector` projects the encounter inner circle and bound act participants through exposure, whole-audience cover, and route destinations; `ContactAudienceRoles` excludes those participants and retains visible principal outsiders. Per-viewer display debt and `DisplayWitness` knowledge behavior remain unchanged and are covered by targeted tests.
+- [pack] `pack-manifest --dir content/drama --version 1.9.180`: **972 entries**, hash `ebfb376c989a53db53317587824677b18e95cb722d346d693126e2049629db5e`; no DB seed/mutation.
+- [test] Targeted Phase 3 filter (advance matrix/response, accepted gate, display response/perception, exposure, contact audience, private/encounter routes, catalog/schema, encounter identity, facade capacity, active registry, `PackValidityTests`, `PackCatalogValidationTests`): **279 passed / 0 failed / 0 skipped**. No full suite or harness run.
+- [open] Unit/orchestrator tests are not operator-session acceptance. Run one operator session only when requested; do not run the SessionHarness by default.

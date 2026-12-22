@@ -1,5 +1,18 @@
 # B-170 - Drama Engine Data Model (planning deliverable P1)
 
+## D-527 Window 1 implementation re-stamp - 2026-12-21
+
+- `[code]` `ScenarioSetup.MaxOtherMen` is a required 1..9 persisted scenario field.
+- `[code]` `CoverZone.MaxCoveredParticipants` is required positive capacity.
+- `[code]` `DramaSessionRecord.EngineSchemaVersion` gates live continuation; v1 remains replay/inspect-only.
+- `[code]` `EncounterParticipantSet` and `EncounterParticipantDeriver` provide explicit membership/observer primitives; live registry transport remains Phase 2.
+- `[code; test]` Phase 3 adds the pinned `encounter-joined` FactType (`encounter`, `scene`, concrete `agent`, wife `by`,
+  authored `path`). An `advance:join` storylet must author a non-empty `joinPath` (`DRAMA-CFG-002`); committed join
+  facts must name the encounter wife and a path (`DRAMA-CFG-003`). Refusal/defer/compromise answers remain
+  `advance-answered` facts and do not create membership. Evidence: `CatalogValidatorTests`,
+  `PayloadSchemaValidatorTests`, `AdvanceResponseTests`, `EncounterIdentityGapTests`; pack `drama-core@1.9.180`
+  (972 entries, hash `ebfb376c989a53db53317587824677b18e95cb722d346d693126e2049629db5e`).
+
 | Field | Value |
 |---|---|
 | Status | **DRAFT 2026-11-03.** The operator accepted the B-193 spec the same day (O-19), so sections 4-7 follow it. The S2 subset (marked **[S2]**) freezes at gate G1, once the V1 verdict is known. Everything else is entity-level and is detailed by the slice that introduces it |
@@ -325,6 +338,17 @@ Storylet {
   initiator: { role: string } | { world: true }
   intention?: { predicate: Cel<bool>, strength: Cel<decimal> }   // required unless initiator.world
   roles: { name: string, eligibility: Cel<bool>, renders: bool, order: int }[]
+  participantSpec?: {
+    otherMen: {
+      mode: None | Exact | AtLeast | AllCurrent
+      min: int, max?: int
+      scope: AnyEligiblePool | CurrentEncounterOnly | OutsideCurrentEncounter
+      symmetricSlots: bool, requiresJoinConsent: bool
+    }
+    husband: Optional | RequiredAbsent | RequiredOutsider | RequiredKnownWatcher | RequiredParticipant | RequiredPresent
+    allowInSharedEncounter: bool
+    budgetCost: int
+  }   // D-527 Phase 6: required by validation for group.*, compete.*, rival.*, act.group.*, display.multi-viewer, and om.ask-to-join; also required when groupScene = true
   preconditions: Cel<bool>
   interest: Cel<decimal>                              // may read recent.* (only here)
   tags: string[]                                      // tendency:*, agenda:*, content:*, class:*
@@ -344,6 +368,18 @@ Storylet {
   cooldown: { minutes?: int, steps?: int, scope: Storylet | Binding | { tag: string } }   // at least one of minutes / steps
   milestones: { recognizerId: string, milestoneId: string, onOutcome?: string }[]
   closesBasins?: string[]                             // closing storylets only: "<recognizerId>:<basinId>" or "<recognizerId>:unnamed"
+  participantSpec?: {                                 // D-527 Phase 6: authored metadata; [code] current binder does not consume it
+    otherMen: {
+      mode: None | Exact | AtLeast | AllCurrent
+      min: int, max: int                               // 0..9; None = 0/0; Exact = 1 or 2; AtLeast/AllCurrent = 1..max
+      scope: AnyEligiblePool | CurrentEncounterOnly | OutsideCurrentEncounter
+      symmetricSlots: bool                             // true only for Exact(2)
+      requiresJoinConsent: bool
+    }
+    husband: Optional | RequiredAbsent | RequiredOutsider | RequiredKnownWatcher | RequiredParticipant | RequiredPresent
+    allowInSharedEncounter: bool
+    budgetCost: int
+  }
 }
 
 ArcRecognizer {
@@ -425,6 +461,15 @@ EngineSettings {                                      // one Global entry 'engin
   autoPlay: { maxSteps: int }
   sessionDefaults: { tendencyInfluence: decimal, crossingPropensityScale: decimal, intensityFloor: int, intensityCeiling: int,
                      genesisMode: Review | AutoAccept }                     // pre-fills on session creation; seeded genesisMode = Review (O-12)
+  advanceResponse: {                                                        // required for advances; no runtime formula/floor/interval fallback
+    bands: { band: int, acceptFloor: decimal, compromiseFloor: decimal, deferFloor: decimal }[]  // contiguous, monotonic floors
+    formula: { baseScore: decimal, differenceScale: decimal, libidoWeight: decimal, arousalWeight: decimal,
+               attractionWeight: decimal, conscienceWeight: decimal, boundaryWeight: decimal, privacyWeight: decimal,
+               guiltWeight: decimal, wifeReceptivityWeight: decimal, wifeAttentionWeight: decimal,
+               wifeMarriageDissatisfactionWeight: decimal, otherPursuitWeight: decimal, otherTrustWeight: decimal,
+               otherStakesWeight: decimal, otherAttentionWeight: decimal }
+    deferralMinutes: int                                                     // required positive story-clock interval
+  }
 }
 
 WritingStyle { directives: string[], perspective: string, tense: string, avoid: string[] }
@@ -480,6 +525,7 @@ Vocabulary { listId: string, entries: { key: string, label: string, description:
 
 ScenarioSetup {                                       // scope Scenario:<id>; one entry per scenario
   timeframeId: string, writingStyleId: string
+  maxOtherMen: int                                    // required 1..9; cast above capacity fails and is never truncated
   cast: { agentId: string, characterDefinitionId: string, role: string,
           control: Engine | OperatorChoice, principal: bool, statedFacts: PropositionSeed[],
           voyeur?: bool }[]                           // voyeur is set on the resolved session snapshot, not authored
@@ -495,6 +541,13 @@ ScenarioSetup {                                       // scope Scenario:<id>; on
   sessionDefaults?: { intensityFloor?: int, intensityCeiling?: int }             // scenario override of EngineSettings.sessionDefaults (A-20)
 }
 ```
+
+**D-527 Phase 6 participant binding rules (operator-approved 2026-12-22).** `participantSpec` is optional on
+unrelated storylets; on the families listed above, every nested field except `otherMen.max` is required. `None` uses
+`min: 0, max: 0`; `Exact` uses `min >= 1` and `max = min`, and supports at most two other men; `AtLeast` and
+`AllCurrent` use `min >= 1` and may omit `max` for an unbounded authored scope. If `max` is present on either, it must
+be at least `min`. `budgetCost` must be positive. These are payload/schema constraints; they do not claim that runtime
+dynamic binding, join lifecycle, or participant-wide response has been implemented.
 
 `CastMember.voyeur` is derived at session creation from the scenario character's encounter profile
 (`HiddenVoyeur` or `EncounterStats["Voyeurism"] > 45`) and stored in `ResolvedSetupJson`; it is not

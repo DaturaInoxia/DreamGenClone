@@ -369,7 +369,26 @@ public static class EngineContentConverter
                 new AdvanceResponseBand(6, AcceptFloor: 1.05m, CompromiseFloor: 0.85m, DeferFloor: 0.70m),
                 new AdvanceResponseBand(7, AcceptFloor: 1.15m, CompromiseFloor: 0.95m, DeferFloor: 0.80m),
                 new AdvanceResponseBand(8, AcceptFloor: 1.25m, CompromiseFloor: 1.05m, DeferFloor: 0.90m),
-            ]));
+            ],
+            Formula: new AdvanceResponseFormula(
+                BaseScore: 0.5m,
+                DifferenceScale: 1.15m,
+                LibidoWeight: 0.45m,
+                ArousalWeight: 0.35m,
+                AttractionWeight: 0.20m,
+                ConscienceWeight: 0.40m,
+                BoundaryWeight: 0.25m,
+                PrivacyWeight: 0.20m,
+                GuiltWeight: 0.15m,
+                WifeReceptivityWeight: 0.15m,
+                WifeAttentionWeight: 0.10m,
+                WifeMarriageDissatisfactionWeight: 0.20m,
+                OtherPursuitWeight: 0.20m,
+                OtherTrustWeight: 0.15m,
+                OtherStakesWeight: 0.10m,
+                OtherAttentionWeight: 0.05m),
+            DeferralMinutes: 60),
+            Finish: new FinishSettings(IntenseWifeHeatThreshold: 0.65m));
 
         return Entry(
             CatalogKinds.EngineSettings,

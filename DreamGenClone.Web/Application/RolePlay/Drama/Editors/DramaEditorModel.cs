@@ -18,6 +18,7 @@ public sealed class DramaEditorModel
 {
     private DramaCatalogEntry _baseEntry;
     private readonly JsonObject _payload;
+    private readonly Dictionary<string, string> _invalidIntegerInputs = new(StringComparer.Ordinal);
 
     private DramaEditorModel(
         DramaKindDescriptor descriptor,
@@ -108,6 +109,17 @@ public sealed class DramaEditorModel
     public object Validate()
     {
         RequireMetadata();
+        foreach (var field in Descriptor.Sections.SelectMany(section => section.Fields).Where(field => field.IsInteger))
+        {
+            if (!_invalidIntegerInputs.ContainsKey(field.JsonPath)
+                && !TryGetNode(DramaFieldPath.Root(field.JsonPath), out _))
+                continue;
+
+            var error = IntegerError(field, field.JsonPath);
+            if (error is not null)
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002", $"Kind='{Kind}', EntryId='{EntryId}', Field='{field.JsonPath}': {error}");
+        }
         return PayloadSchemaValidator.Validate(Kind, EntryId, PayloadJson);
     }
 
@@ -176,6 +188,9 @@ public sealed class DramaEditorModel
     /// <summary>Reads a number for display in invariant form, or an empty string when the field is absent.</summary>
     public string GetNumberText(string path)
     {
+        if (_invalidIntegerInputs.TryGetValue(path, out var input))
+            return input;
+
         if (!TryGetNode(path, out var node))
         {
             return string.Empty;
@@ -186,7 +201,43 @@ public sealed class DramaEditorModel
 
     /// <summary>Writes a decimal number.</summary>
     public void SetNumber(string path, decimal value)
-        => SetValue(path, JsonValue.Create(value)!);
+    {
+        _invalidIntegerInputs.Remove(path);
+        SetValue(path, JsonValue.Create(value)!);
+    }
+
+    /// <summary>Retains invalid integer input so it cannot silently save the previous value.</summary>
+    public void SetIntegerInput(string path, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            Clear(path);
+            return;
+        }
+
+        if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+        {
+            _invalidIntegerInputs.Remove(path);
+            SetValue(path, JsonValue.Create(value)!);
+        }
+        else
+        {
+            _invalidIntegerInputs[path] = text;
+        }
+    }
+
+    public string? IntegerError(DramaFieldDescriptor field, string path)
+    {
+        if (_invalidIntegerInputs.ContainsKey(path))
+            return "must be a 32-bit integer.";
+        if (!TryGetNode(path, out var node))
+            return field.Required ? "is required." : null;
+        if (!int.TryParse(node!.ToJsonString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+            return "must be a 32-bit integer.";
+        if (value < field.Min || value > field.Max)
+            return $"must be between {field.Min} and {field.Max}.";
+        return null;
+    }
 
     /// <summary>Reads a boolean; an absent toggle reads as off.</summary>
     public bool GetBool(string path)
@@ -331,6 +382,7 @@ public sealed class DramaEditorModel
     /// <summary>Removes a field so required-field validation reports it instead of accepting a blank value.</summary>
     public void Clear(string path)
     {
+        _invalidIntegerInputs.Remove(path);
         var segments = ParsePath(path);
         JsonNode? node = _payload;
         for (var index = 0; index < segments.Count - 1; index++)

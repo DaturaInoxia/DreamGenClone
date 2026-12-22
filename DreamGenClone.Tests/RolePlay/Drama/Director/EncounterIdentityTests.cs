@@ -38,6 +38,27 @@ public sealed class EncounterIdentityTests
     }
 
     [Fact]
+    public void AnOpenV2Scene_CarriesItsDurableEncounterId()
+    {
+        var id = EncounterId.ForOpening(1, 1);
+        var facts = new List<Fact>
+        {
+            Fact(
+                "scene-open",
+                1,
+                (EncounterFrame.Args.Encounter, id.Value),
+                ("a", "w"),
+                ("b", "o"),
+                ("scene", 1m)),
+        };
+
+        var context = SceneSelectionContext.For(facts, [Wife(), Other()], stepIndex: 2);
+
+        Assert.NotNull(context);
+        Assert.Equal(id, context!.EncounterId);
+    }
+
+    [Fact]
     public void AClosedScene_KeepsTheLastNumberAndTheSameEpoch()
     {
         // D-223's exact shape: the close ends the scene, not the encounter run. The epoch must NOT fall back to 0 here —

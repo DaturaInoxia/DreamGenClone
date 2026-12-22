@@ -30,7 +30,7 @@ public sealed class DramaSessionStore : IDramaSessionStore
         command.CommandText = """
             SELECT SessionId, ScenarioId, Status, SeedValue, PinnedCatalogJson, SettingsJson,
                    HeadStepIndex, HeadStateHash, ProjectionStepIndex, CompletionJson, CreatedUtc, UpdatedUtc,
-                   ResolvedSetupJson, CompletionCleared
+                   ResolvedSetupJson, CompletionCleared, EngineSchemaVersion
             FROM DramaSessions
             WHERE SessionId = $sessionId;
             """;
@@ -50,11 +50,11 @@ public sealed class DramaSessionStore : IDramaSessionStore
             INSERT INTO DramaSessions (
                 SessionId, ScenarioId, Status, SeedValue, PinnedCatalogJson, SettingsJson,
                 HeadStepIndex, HeadStateHash, ProjectionStepIndex, CompletionJson, CreatedUtc, UpdatedUtc,
-                ResolvedSetupJson, CompletionCleared)
+                ResolvedSetupJson, CompletionCleared, EngineSchemaVersion)
             VALUES (
                 $sessionId, $scenarioId, $status, $seedValue, $pinnedCatalogJson, $settingsJson,
                 $headStepIndex, $headStateHash, $projectionStepIndex, $completionJson, $createdUtc, $updatedUtc,
-                $resolvedSetupJson, $completionCleared)
+                $resolvedSetupJson, $completionCleared, $engineSchemaVersion)
             ON CONFLICT(SessionId) DO UPDATE SET
                 ScenarioId = $scenarioId,
                 Status = $status,
@@ -67,7 +67,8 @@ public sealed class DramaSessionStore : IDramaSessionStore
                 CompletionJson = $completionJson,
                 UpdatedUtc = $updatedUtc,
                 ResolvedSetupJson = $resolvedSetupJson,
-                CompletionCleared = $completionCleared;
+                CompletionCleared = $completionCleared,
+                EngineSchemaVersion = $engineSchemaVersion;
             """;
         command.Parameters.AddWithValue("$sessionId", session.SessionId);
         command.Parameters.AddWithValue("$scenarioId", session.ScenarioId);
@@ -83,6 +84,7 @@ public sealed class DramaSessionStore : IDramaSessionStore
             "$resolvedSetupJson",
             session.ResolvedSetupJson is null ? string.Empty : session.ResolvedSetupJson);
         command.Parameters.AddWithValue("$completionCleared", Convert.ToInt32(session.CompletionCleared));
+        command.Parameters.AddWithValue("$engineSchemaVersion", session.EngineSchemaVersion);
         command.Parameters.AddWithValue("$createdUtc", session.CreatedUtc.ToString("o"));
         command.Parameters.AddWithValue("$updatedUtc", session.UpdatedUtc.ToString("o"));
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -196,7 +198,8 @@ public sealed class DramaSessionStore : IDramaSessionStore
         DateTime.Parse(reader.GetString(10), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
         DateTime.Parse(reader.GetString(11), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
         reader.IsDBNull(12) ? string.Empty : reader.GetString(12),
-        !reader.IsDBNull(13) && reader.GetInt64(13) != 0);
+        !reader.IsDBNull(13) && reader.GetInt64(13) != 0,
+        reader.GetInt32(14));
 
     private static DramaGenesisSeedRecord ReadSeed(SqliteDataReader reader) => new(
         reader.GetString(0),

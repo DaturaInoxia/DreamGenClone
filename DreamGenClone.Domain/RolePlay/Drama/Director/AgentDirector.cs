@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -29,6 +30,8 @@ public sealed record AgentTurnInput(
     bool OtherManAway = false,
     /// <summary>D-508: derived display-response state for the selected pair; null for callers that do not assemble it.</summary>
     DisplayResponseSnapshot? DisplayResponse = null,
+    /// <summary>D-527: per-viewer display debt; proposal restrictions read only this viewer-keyed map.</summary>
+    DisplayResponseMap? DisplayResponses = null,
     /// <summary>D-508: whether the pair's advance state permits preferring an act over another approach.</summary>
     bool MayPreferAct = false);
 
@@ -56,7 +59,8 @@ public static class AgentDirector
     public static AgentTurnJournal Journal(
         AgentTurn turn,
         IReadOnlySet<string>? roundActed = null,
-        DisplayResponseSnapshot? display = null)
+        DisplayResponseSnapshot? display = null,
+        DisplayResponseMap? displayResponses = null)
     {
         ArgumentNullException.ThrowIfNull(turn);
         return new AgentTurnJournal(
@@ -81,7 +85,8 @@ public static class AgentDirector
             // D-223: the round the scheduler excluded from, so the panel can show why this agent played. An EMPTY list is
             // meaningful (the round reset); null means the caller did not supply one (a pre-D-223 caller).
             RoundActed: roundActed?.OrderBy(id => id, StringComparer.Ordinal).ToList(),
-            DisplayResponse: display ?? turn.Display);
+            DisplayResponse: display ?? turn.Display,
+            DisplayResponses: displayResponses);
     }
 
     public static AgentTurn Decide(
@@ -129,6 +134,8 @@ public static class AgentDirector
         }
 
         var state = new EncounterState(input.Phase, actAvailable, input.Intent);
+        var wifeId = input.Agents.FirstOrDefault(agent =>
+            string.Equals(agent.Role, DramaRoleNames.Wife, StringComparison.Ordinal))?.AgentId;
         var phaseNeedsTheAct = state.Phase is EncounterPhase.Act or EncounterPhase.Finished or EncounterPhase.Resolved
             || (state.Phase is EncounterPhase.None && state.ActAvailable);
         // D-298/D-299: in the deferred/rebuffed phases the filter is INVERTED - the ordinary party/husband beats are what
@@ -163,15 +170,19 @@ public static class AgentDirector
                 continue;
             }
 
-            // The initiator is the role that starts the beat, and the agent who holds that role owns the proposal.
-            // Resolve it from the agents by role name (the candidate's bindings can be incomplete, which is why the
-            // other man's acts were skipped), so a beat he starts is filed to him.
-            var agentId = agents.Values
-                .FirstOrDefault(agent => string.Equals(agent.Role, initiatorRole, StringComparison.Ordinal))
-                ?.AgentId;
-            if (agentId is null || !agents.ContainsKey(agentId))
+            // Authored pool slots are semantic names; the candidate's concrete binding identifies the initiator.
+            if (!candidate.Bindings.TryGetValue(initiatorRole, out var agentId))
             {
-                continue;
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"AgentDirector: storylet '{entry.Id}' has no binding for initiator role '{initiatorRole}'.");
+            }
+
+            if (!agents.ContainsKey(agentId))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"AgentDirector: storylet '{entry.Id}' binds initiator role '{initiatorRole}' to missing agent '{agentId}'.");
             }
 
             // D-466 (operator scope correction): while the other man is away for the return/compose part, no
@@ -198,7 +209,8 @@ public static class AgentDirector
                 bindings,
                 candidate.Interest,
                 candidate.IntentionStrength,
-                candidate.Salience);
+                candidate.Salience,
+                ServesRouteForBlockedAct: candidate.ServesRouteForBlockedAct);
 
             // D-177: the manager's hard conditions filter the CANDIDATES, before the policy proposes. A storylet the
             // manager would veto is never offered, so the scheduler never picks it and no veto/re-selection is needed.
@@ -215,13 +227,18 @@ public static class AgentDirector
 
             // Â§12: the manager's match is a phase filter, not a note. When the phase expects the act, a non-serving
             // proposal is not offered, so the scheduler cannot pick it. The hard boundary stays the only veto.
-            if ((phaseNeedsTheAct || approachOverPhase || postEncounterPhase) && verdict.IntentMatch == false)
+            if ((phaseNeedsTheAct || approachOverPhase || postEncounterPhase)
+                && verdict.IntentMatch == false
+                && !candidate.ServesRouteForBlockedAct)
             {
                 blockedCandidates.Add(new AgentBlocked(agentId, entry.Id, "phase:not-the-encounter"));
                 continue;
             }
 
-            list.Add(agentCandidate with { ServesIntent = verdict.IntentMatch == true });
+            list.Add(agentCandidate with
+            {
+                ServesIntent = verdict.IntentMatch == true || candidate.ServesRouteForBlockedAct,
+            });
         }
 
         var acted = agentsActedThisRound ?? new HashSet<string>(StringComparer.Ordinal);
@@ -242,8 +259,9 @@ public static class AgentDirector
                     OpenActCode: input.OpenActCode,
                     OpenActRegister: input.OpenActRegister,
                     MayPreferAct: input.MayPreferAct,
-                    MayAnswerDisplayResponse: input.DisplayResponse?.Owed == true
-                        && string.Equals(agent.Role, DramaRoleNames.Other, StringComparison.Ordinal)),
+                    MayAnswerDisplayResponse: wifeId is not null
+                        && DramaRoles.IsOtherMan(agent.Role)
+                        && input.DisplayResponses?.IsOwed(wifeId, agentId) == true),
                 managerBias);
             if (proposal is not null)
             {

@@ -27,7 +27,8 @@ public sealed record SpeechMode(
     SpeechAdoration Adoration,
     SpeechHusbandReference HusbandReference,
     decimal VocalDraw,
-    decimal ExplicitDraw)
+    decimal ExplicitDraw,
+    EncounterId? EncounterId = null)
 {
     public const string FactType = "speech-mode";
 
@@ -35,6 +36,7 @@ public sealed record SpeechMode(
     public static class Args
     {
         public const string Scene = "scene";
+        public const string Encounter = "encounter";
         public const string Agent = "agent";
         public const string Vocal = "vocal";
         public const string Explicit = "explicit";
@@ -64,6 +66,10 @@ public sealed record SpeechMode(
             [Args.VocalDraw] = mode.VocalDraw,
             [Args.ExplicitDraw] = mode.ExplicitDraw,
         };
+        if (mode.EncounterId is { } encounterId)
+        {
+            args[Args.Encounter] = encounterId.Value;
+        }
 
         return new Fact(
             factId,
@@ -95,6 +101,9 @@ public sealed record SpeechMode(
         decimal Decimal(string key) => fact.Args.TryGetValue(key, out var raw) && raw is decimal value
             ? value
             : throw Missing(fact.FactId, key);
+        EncounterId? encounterId = fact.Args.TryGetValue(Args.Encounter, out var rawId) && rawId is string id
+            ? EncounterId.Parse(id)
+            : null;
 
         return new SpeechMode(
             Number(Args.Scene),
@@ -104,12 +113,13 @@ public sealed record SpeechMode(
             Parse<SpeechAdoration>(Text(Args.Adoration), fact, Args.Adoration),
             Parse<SpeechHusbandReference>(Text(Args.HusbandReference), fact, Args.HusbandReference),
             Decimal(Args.VocalDraw),
-            Decimal(Args.ExplicitDraw));
+            Decimal(Args.ExplicitDraw),
+            encounterId);
     }
 
     /// <summary>
-    /// The LATEST mode fact for the open scene and this actor, read backwards through the journal. Null when no fact
-    /// carries that pair — the caller decides what a missing mode means; this reader never invents one.
+    /// V1 compatibility reader only: selects a legacy mode without a durable <see cref="EncounterId"/>. V2 callers
+    /// must use <see cref="LatestFor(IReadOnlyList{Fact}, EncounterId, string)"/> to avoid scene-number collisions.
     /// </summary>
     public static SpeechMode? LatestFor(IReadOnlyList<Fact> facts, int sceneNumber, string agentId)
     {
@@ -124,6 +134,12 @@ public sealed record SpeechMode(
                 continue;
             }
 
+            if (fact.Args.TryGetValue(Args.Encounter, out var encounter)
+                && encounter is string)
+            {
+                continue;
+            }
+
             if (!fact.Args.TryGetValue(Args.Scene, out var scene) || scene is not decimal sceneValue
                 || (int)sceneValue != sceneNumber)
             {
@@ -132,6 +148,32 @@ public sealed record SpeechMode(
 
             if (!fact.Args.TryGetValue(Args.Agent, out var agent) || agent is not string agentValue
                 || !string.Equals(agentValue, agentId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            return FromFact(fact);
+        }
+
+        return null;
+    }
+
+    public static SpeechMode? LatestFor(IReadOnlyList<Fact> facts, EncounterId encounterId, string agentId)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        ArgumentNullException.ThrowIfNull(encounterId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
+
+        for (var index = facts.Count - 1; index >= 0; index--)
+        {
+            var fact = facts[index];
+            if (!string.Equals(fact.FactTypeId, FactType, StringComparison.Ordinal)
+                || !fact.Args.TryGetValue(Args.Encounter, out var rawId)
+                || rawId is not string id
+                || !string.Equals(id, encounterId.Value, StringComparison.Ordinal)
+                || !fact.Args.TryGetValue(Args.Agent, out var agent)
+                || agent is not string agentIdValue
+                || !string.Equals(agentIdValue, agentId, StringComparison.Ordinal))
             {
                 continue;
             }

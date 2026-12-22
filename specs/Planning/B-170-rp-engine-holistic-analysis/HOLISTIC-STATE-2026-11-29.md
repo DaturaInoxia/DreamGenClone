@@ -1856,10 +1856,20 @@ Session `9d5555aa` step 8:1 (`display.pretends`, pack 1.9.173) emptied the room 
 
 ## D-527 addendum (2026-12-21, second-pass red-team) - proposed architecture core + 8 specialist handoffs (§2/§4 re-stamp)
 
-**Status: PROPOSED ARCHITECTURE CORE (NOT implementation-ready) — no runtime code, content, pack, DB, or publish
-changes.** Second-pass red-team verified against commit `151a8f34` / pack `drama-core@1.9.178`, compiled
+**Status: PROPOSED ARCHITECTURE CORE (NOT implementation-ready) — D-527 Phase 6's minimal participantSpec/content/editor
+slice is separately authorized and landed; `I-527-I` Phase 7 is separately authorized and in progress; remaining phases
+and Phase 6 operator-row migration remain proposed.** The Phase 7 work makes no content, pack, dev-DB, app, or publish
+changes. Second-pass red-team verified against commit `151a8f34` / pack `drama-core@1.9.178`, compiled
 `DreamGenClone.Domain.dll`, live `RolePlayNoFallbackGuardTests.DramaFolders_HaveNoFallbacks` run, and compact DB
 package [evidence-d527/](evidence-d527/README.md). `[code; journal]`
+
+**D-527 Phase 7 implementation status `[code]`.** `DramaStepPlanner.OrderParticipants` and `PlanStep` now route live
+selection, headless selection, and selection-based previews through scenario-cast ordering and shared agent direction;
+`ActiveEncounterRegistry` supplies the current frame, and `PrepareCommit` validates selection identity before using the
+shared `StateCommitter`. Preview snapshots carry `ScenarioSetup`. These are partial Phase 7 seams, not complete parity:
+the bounded `EncounterBinder`, shared encounter-policy/legality and exposure-routing path, deterministic headless
+finish-menu choice, and shared complete step-plan assembly remain outstanding. The exact approved targeted filter is
+`HeadlessSimulatorTests|NoScriptChecksTests|HeadlessWhatIfPreviewTests|SelectionSimulatorPreviewTests|EligibleNowPreviewTests|PropensityPreviewTests|ProfileDrivenDivergenceTests` and passed **25/25** `[code]`. This focused proof does not close the remaining parity gaps, so Phase 7 remains in progress.
 
 **Executed second-pass proof (classified in `ISSUES.md` as `I-527-A..H` + `I-39..I-54`):**
 - **Live-reproduced `[code]`:** Finding A (Party GUID-sort inversion: `StoryletSelector.TrySelect:1329` bound Sam
@@ -1925,3 +1935,62 @@ receives an explicit **go**.
 **Content/DB [content; journal].** All 13 CharacterDefinition standing profiles and all speechOptions entries add `husbandReference`: both Deans `Compare`, all others `None`. The operator-edited `char.becky` active row (Operator v8, adoration Compare) migrated to Operator v9 + `husbandReference: None` (payload hash `138f007fa483a8aecc04870491ea719926d0ddd444e5cc4d5c289cd52cadcc22`; old/new payload and SQL in `artifacts/d525-becky-operator-migration-20261221/`). Shared pack `drama-core@1.9.178` (961 entries, hash `3bd7c0e197d68577ee8887acf777691b28063c64b109179dd8d10cfadd353ccf`; includes concurrent act/facade/touch content); `drama-seed --check` 961; seed `unchanged=959 skippedOperatorEdited=2` after the concurrent re-manifest. Active profiles verified: Deans Compare, all others None.
 
 **Tests [test].** New `SpeechHusbandReferenceRulesTests`; extended `SpeechBandsTests`, `DialoguePlannerTests`, `SpeechModeFactTests`, `DramaScenePromptBuilderTests.TheSpeechSection*` (other-man bullet, wife/husband absent, three-speaker budget with Claim active), `GenesisSpeechProfileTests`, `DramaSessionCreationTests` (offer/pin validation + UI source), `PayloadSchemaValidatorTests`, `CharacterDefinitionConverterTests`, `DramaGenesisPresetChangeTests` (including `CreationStepHusbandReferencePin_ReachesTheDraft`), `DramaStepOrchestratorTests`, `WatcherPovContractTests`; targeted union **170/170**; pack validity/catalog **12/12**; schema/editor **95 passed / 1 pre-existing red** (`PurposeBuiltEditorWiringTests.EngineCap...`, fixture EngineSettings lacks D-513 `advanceResponse`); `PackMappingAuditTests` **6/8** with the two known pre-existing content reds. Build 0 errors. No harness/publish/restart; a new operator session is the acceptance (old `speech-mode` facts fail by name).
+
+## §2/§4 re-stamp (2026-12-22) — D-527 Phase 6 minimal participantSpec/content/editor slice
+
+**Landed scope `[code]`.** `Storylet.ParticipantSpec` now has typed mode/scope/cardinality/husband/shared-encounter
+fields; `PayloadSchemaValidator` requires and validates the contract on group, compete, rival, shared-group-act,
+multi-viewer, and outside-join storylets; `StoryletEditor.razor` exposes the authored fields in “Participants & Binding”.
+The content pack has participantSpec on the group/compete/rival families, six minimal acceptance storylets, the
+engine-authored `encounter-joined` FactType, standard `2a`/`2b` codes and `ladder` tag on `group.takes-two*`, plus
+corrected exposure/contact metadata on the affected group acts.
+
+**Manifest and focused proof `[code]`.** The existing `pack-manifest` tool produced `drama-core@2.0.0`, 968 entries,
+SHA-256 `293bd0191ceef41bd7a99469b7cdbea539bce0908602e0902bcc7c0dbfeb8634`. The approved focused filter
+(`PartyRoomGraphContentTests`, `PayloadSchemaValidatorTests`, `CatalogValidatorTests`, `StoryletEditorTests`,
+`ScenarioSetupTests`, `GroupCollectionCompleteTests`, `MultiOtherMenCompleteTests`) passed **113/113**; the
+purpose-built editor contract/layout filter passed **6/6**.
+
+**I-51 and boundary `[code]`.** `ISSUES.md` records the content correction and retains runtime/night acceptance as open.
+No all-503 migration, operator-row DB mutation, SessionHarness session/night, app publish/restart, route-producer tagging, or
+`rp-fallback-debt` edit was included. The content/schema/editor proof alone did not establish runtime lifecycle behavior;
+see the subsequent lifecycle re-stamp below. Dynamic multi-man binding, per-viewer response, and live-night acceptance
+remain separate open work.
+
+## §2/§4 re-stamp (2026-12-22) — approved shared encounter lifecycle slice
+
+**Landed scope `[code]`.** `SceneBoundary` opens and joins under one deterministic durable `EncounterId`, retains the
+complete participant set through partial departures and close, records `encounter-joined` / `encounter-left`, and
+appends a sequential successor `encounter-frame` revision for each membership change. Finish-driven close follows the
+DQ-3 `AllActiveMenMustFinish` ruling: one man's finish does not close while another active other man remains unfinished;
+departed men no longer block. Explicit end/interruption remain close triggers. Encounter close writes `act-closed` for
+every open participant pair. `ActiveEncounterRegistry` enforces active membership exclusivity and sequential frame
+revisions. `PostCrossing.ReleaseFinisher` applies each man's release on his terminal finish; wife/husband encounter-end
+release waits for close and all non-departed other men's terminal finishes, through `StateCommitter`.
+
+**Targeted proof `[test]`.** The approved focused filter
+(`SceneBoundaryTests|ActiveEncounterRegistryTests|PostEncounterTests|FinishReservationTests|FinishMoveSelectorTests|EncounterIdentityGapTests`)
+passed **64/64** after rebuilding the affected test project; `PostCrossingFactsTests` passed **30/30** separately.
+The new direct tests cover stable identity across join/leave/close, partial departure, revision progression, first-finisher
+non-closure, all-pair act closure, and split release. `ISSUES.md` I-48 and `DRAMA-BACKLOG.md` now record the evidence.
+
+**Limit [inference].** These targeted tests do not establish live-night behavior. No DB/dev-DB mutation, app
+publish/restart, SessionHarness, or `rp-fallback-debt` update was performed; broader D-527 Phase 4 parity work and
+operator night acceptance remain open.
+
+## §2/§4 re-stamp (2026-12-22) — D-527 integrated pack and focused regression filter
+
+**Pack `[content]`.** The Phase 6 handoff's 968-entry manifest was a snapshot before the ten authored
+`EncounterPolicy` rows were included. The current `drama-core@2.0.0` pack has **978 entries**, SHA-256
+`d64261cb590f5a7353303be70a7f172afb85ac5a318e8edd9e1731d7a3d939cb`. Schema-valid content also carries the authored
+`joinPath` values for `group.invite-join` and `om.ask-to-join`, plus `symmetricSlots: false` for
+`act.group.shared-intimacy`, `act.group.shared-touch`, and `display.multi-viewer`, whose participant cardinalities are
+not `Exact(2)`.
+
+**Focused regression proof `[test]`.** The combined D-527 regression filter passed **231/231**. The orchestrator's
+in-memory catalog fixture now loads `EngineSettings.encounter` and all authored `EncounterPolicy` entries from
+`content/drama`; missing policies remain errors rather than being hidden by test defaults.
+
+**Limit [inference].** This is focused unit/pack validation, not live-night acceptance. No DB mutation, app
+publish/restart, SessionHarness run, commit, or push was performed; operator-row migration and live-night acceptance
+remain open.

@@ -23,6 +23,7 @@ public sealed class FinishMoveSelectorTests
 {
     private const string Wife = "becky";
     private const string Dean = "dean";
+    private static readonly FinishSettings FinishPolicy = DramaFixtures.FinishPolicy();
 
     /// <summary>The draw space the D-219 facts walk (the landing is a tier-weighted draw over the permitted set).</summary>
     private static readonly double[] Draws =
@@ -258,25 +259,25 @@ public sealed class FinishMoveSelectorTests
         Assert.False(ground.Intense);
 
         var manual = Request(his, "manual", 0.5, [], hisAssertiveness: 100m);
-        var manualLow = FinishSelectionPolicy.PermittedMoves(manual, 0.20m);
+        var manualLow = FinishSelectionPolicy.PermittedMoves(manual, 0.20m, FinishPolicy);
         Assert.Contains(manualLow, move => move.Key == "On Hand");
         Assert.Contains(manualLow, move => move.Key == "On Ground");
         Assert.Contains(manualLow, move => move.Key == "In Mouth Swallow");
         Assert.DoesNotContain(manualLow, move => move.Intense);
-        Assert.DoesNotContain(FinishSelectionPolicy.PermittedMoves(manual, 0.99m), move => move.Intense);
+        Assert.DoesNotContain(FinishSelectionPolicy.PermittedMoves(manual, 0.99m, FinishPolicy), move => move.Intense);
 
         var oral = Request(his, "oral", 0.5, [], hisAssertiveness: 100m);
-        var oralCold = FinishSelectionPolicy.PermittedMoves(oral, FinishSelectionPolicy.IntenseWifeHeatThreshold - 0.01m);
+        var oralCold = FinishSelectionPolicy.PermittedMoves(oral, FinishPolicy.IntenseWifeHeatThreshold - 0.01m, FinishPolicy);
         Assert.Contains(oralCold, move => move.Key == "In Mouth Swallow");
         Assert.DoesNotContain(oralCold, move => move.Intense);
-        var oralAtThreshold = FinishSelectionPolicy.PermittedMoves(oral, FinishSelectionPolicy.IntenseWifeHeatThreshold);
+        var oralAtThreshold = FinishSelectionPolicy.PermittedMoves(oral, FinishPolicy.IntenseWifeHeatThreshold, FinishPolicy);
         Assert.Contains(oralAtThreshold, move => move.Key == "On Face");
         Assert.Contains(oralAtThreshold, move => move.Key == "Facial Open Mouth");
         Assert.Contains(oralAtThreshold, move => move.Key == "Pearl Necklace");
 
         var penetrative = Request(his, "penetrative", 0.5, [], hisAssertiveness: 100m);
-        Assert.Contains(FinishSelectionPolicy.PermittedMoves(penetrative, 0.99m), move => move.Intense);
-        Assert.DoesNotContain(FinishSelectionPolicy.PermittedMoves(penetrative, 0.20m), move => move.Intense);
+        Assert.Contains(FinishSelectionPolicy.PermittedMoves(penetrative, 0.99m, FinishPolicy), move => move.Intense);
+        Assert.DoesNotContain(FinishSelectionPolicy.PermittedMoves(penetrative, 0.20m, FinishPolicy), move => move.Intense);
     }
 
     /// <summary>
@@ -304,7 +305,7 @@ public sealed class FinishMoveSelectorTests
         var other = DramaFixtures.Agent(Dean, DramaRoles.Other);
         const decimal recordedScenePrivacy = 80m;
 
-        var heat = FinishSelectionPolicy.WifeHeat(state, [wife, other], recordedScenePrivacy);
+        var heat = FinishSelectionPolicy.WifeHeat(state, Wife, Dean, recordedScenePrivacy);
         var expected = IntensityExecutor.Heat(IntensityExecutor.ReadContext(state, Wife, Dean, recordedScenePrivacy));
         var otherActor = IntensityExecutor.Heat(IntensityExecutor.ReadContext(state, Dean, Wife, recordedScenePrivacy));
         var atWifesCurrentPlace = IntensityExecutor.Heat(IntensityExecutor.ReadContext(state, Wife, Dean, 10m));
@@ -319,15 +320,15 @@ public sealed class FinishMoveSelectorTests
     {
         var his = HisMoves();
         var oral = Request(his, "oral", 0.5, [], hisAssertiveness: 100m);
-        var low = FinishSelectionPolicy.PermittedMoves(oral, 0.20m);
+        var low = FinishSelectionPolicy.PermittedMoves(oral, 0.20m, FinishPolicy);
 
         var error = Assert.Throws<DramaConfigurationException>(
-            () => FinishSelectionPolicy.ChoiceFor(oral, low, "On Face"));
+            () => FinishSelectionPolicy.ChoiceFor(oral, low, "On Face", FinishPolicy));
         Assert.Equal("DRAMA-FINISH-001", error.Code);
         Assert.Contains("not in the allowed menu", error.Message, StringComparison.Ordinal);
 
-        var high = FinishSelectionPolicy.PermittedMoves(oral, 0.90m);
-        var chosen = FinishSelectionPolicy.ChoiceFor(oral, high, "On Face");
+        var high = FinishSelectionPolicy.PermittedMoves(oral, 0.90m, FinishPolicy);
+        var chosen = FinishSelectionPolicy.ChoiceFor(oral, high, "On Face", FinishPolicy);
         Assert.Equal("On Face", chosen.Move.Key);
         Assert.Equal("oral", chosen.ActFamily);
     }

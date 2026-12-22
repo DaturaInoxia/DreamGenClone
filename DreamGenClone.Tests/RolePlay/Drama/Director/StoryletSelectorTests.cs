@@ -51,6 +51,28 @@ public sealed class StoryletSelectorTests
         Assert.Empty(eligibleRow.Failed);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Select_NoOtherManSlots_PreservesCoupleAndWorldStorylets(bool world)
+    {
+        var storylet = world
+            ? DramaFixtures.MakeStorylet(
+                "world.moment",
+                initiatorRole: null,
+                world: true,
+                roles: [DramaFixtures.Role("wife")])
+            : DramaFixtures.MakeStorylet(
+                "couple.moment",
+                roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("husband", order: 1)]);
+
+        var result = TrySelect([storylet]);
+
+        Assert.NotNull(result.Result);
+        Assert.True(Assert.Single(result.Report.Candidates).Eligible);
+        Assert.DoesNotContain("other", result.Result!.Bindings.Keys);
+    }
+
     [Fact]
     public void Select_SalienceIsTheProductOfItsTerms()
     {
@@ -83,7 +105,7 @@ public sealed class StoryletSelectorTests
         var storylet = DramaFixtures.MakeStorylet(
             "ladder.1a",
             interest: RungInterest,
-            tags: ["ladder", "agenda:intimacy"],
+            tags: ["agenda:intimacy"],
             roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
 
         var result = Select([storylet], agents: AgentsWithIntimacy(intimacy));
@@ -102,7 +124,7 @@ public sealed class StoryletSelectorTests
         var storylet = DramaFixtures.MakeStorylet(
             "ladder.1a",
             interest: RungInterest,
-            tags: ["ladder", "agenda:intimacy"],
+            tags: ["agenda:intimacy"],
             roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
 
         // 8 + (0 - 50) / 2 = -17: the clamp keeps the expression total instead of failing the whole selection.

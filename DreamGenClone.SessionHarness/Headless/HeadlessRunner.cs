@@ -69,10 +69,14 @@ internal static class HeadlessRunner
                 recipe.Settings,
                 recipe.LocationPrivacy,
                 recipe.Locations,
+                catalog.Setup,
                 recipe.TendencyInfluenceCap,
                 catalog.Engine.AdvanceResponse ?? throw new DramaConfigurationException(
                     "DRAMA-CFG-002",
-                    "Kind='EngineSettings', EntryId='engine' field 'advanceResponse': one authored verdict-floor row per act band is required; there is no code default."));
+                    "Kind='EngineSettings', EntryId='engine' field 'advanceResponse': one authored verdict-floor row per act band is required; there is no code default."),
+                Activities: catalog.Setup.Activities,
+                ActSituations: catalog.ActSituations,
+                ActBudgetPolicies: catalog.ActBudgetPolicies);
 
             return HeadlessSimulator.RunBatch(config, runs);
         }

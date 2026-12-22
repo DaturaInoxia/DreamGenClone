@@ -1,8 +1,29 @@
 # D-527 Specialist Handoff 07 — Content Migration, Operator-Edited DB Rows, Guided Editors & `HeadlessSimulator` Parity
 
-**Status:** PROPOSED (second-pass red-team handoff; no implementation authorised).
+**Status:** Phase 7 headless/preview parity is approved and in progress. The minimal Phase 6 participantSpec/content/editor
+slice in §3 is separately operator-approved and implemented. Operator-row migration, the broader editor work, and
+live-night acceptance remain unimplemented.
 **Addresses:** Finding E (`I-527-E` — live multi-man proof absent!), Finding F (`I-527-G` — preserving the 2 active
 operator-edited DB rows!), Challenge #10 (`HeadlessSimulator` operator-path parity), and `I-51`, `I-52`.
+
+### Scoped schema/editor implementation record
+
+[code] `Storylet.ParticipantSpec` now has a typed, validated payload shape and the existing Storylet editor exposes its
+fields through the shared descriptor renderer. [code] The Scenario Setup descriptor exposes its existing required
+`maxOtherMen` capacity field. [code] The current `EncounterBinder` still reads roles and group declarations, not
+`ParticipantSpec`; these editor fields do not claim to enable dynamic binding. [code] No storylet/FactType content,
+operator DB row, pack manifest, app, or harness was changed.
+
+[inference] The remaining content portion is not safely authorable from this proposal alone: exact participant policies
+per family and the group acts' standard intimacy-step/exposure mapping are not specified. Resolve those values against
+an operator-approved content decision before migrating existing storylets or adding the proposed beats.
+
+`[code; test]` `StoryletEditorTests` and `ScenarioSetupTests` pass 5/5. The requested combined filter ran 124 tests:
+121 passed and 3 failed outside the new schema/editor tests:
+`GroupCollectionCompleteTests.LevelProofE_CollectionActsWorkWithoutAnyGroupScene_TwoMenSeparateBeats`,
+`MultiOtherMenCompleteTests.LevelProofB_AnOtherBoundBeatBindsBySlotIndex_AndNeverMixesTheTwo`, and
+`GroupCollectionCompleteTests.TheGroupSceneBoundary_OpensOneEncounterForTheGroup_NotOnePerPair`. Those reds were not
+changed or repaired in this scope; their baseline status was not rechecked.
 
 ---
 
@@ -39,25 +60,52 @@ Party `ScenarioSetup` v25 structure using `evidence-d527/generator/operator-scen
 
 ## 3. Semantic Content Migration & Guided Editors (Zero N-Fold Duplication)
 
-### Content changes (authoritative `content/drama/**` only; migration converters untouched per D-002!)
-1. **All 503 existing storylets:** deterministic script adds required `participantSpec` (`None` for world/couple/solo, `Exact(1)` for single-man families, `Exact(2)` for `compete.*`/`rival.*`/`group.*`, `budgetCost: 1`).
-2. **`compete.*` & `rival.*`:** `symmetricSlots: false`, dynamic `other` (active/winning suitor) & `other2` (rival/unchosen) — Sam can now court, rival, and win `compete.chooses`!
-3. **`group.*` (8 files, fixing `I-51`):**
-   - Replace `exposureTier: "None"`, `publicContact: "Open"` on sex acts (`group.takes-two.md` etc.) with real authored exposure tiers (`Bare`/`Undressed`, `Covered`/`Private`).
-   - Replace stag-only `offer-answered` precondition with general shared-encounter / participant-consent gate (retaining stag `offer-answered` as a valid join path!).
-   - Map `group-2a`/`group-2b` to standard act-family metadata so `AdvanceResponse`, `ExposurePolicy`, `RoomGraph`, and `FinishMoveSelector` work uniformly.
-4. **Minimal new semantic acceptance beats (NO per-man copies):**
-   - `group.invite-join` (`advance:join`, `scope: OutsideCurrentEncounter`, wife or active man invites co-located outside man)
+### Phase 6 minimal participantSpec/content/editor slice (operator-approved)
+
+Authoritative edits are limited to `content/drama/**` and the participantSpec schema/validator/editor plumbing; migration
+converters and the dev DB are untouched.
+
+1. **Existing multi-man families:** added `participantSpec` to the 14 existing `group.*`, 10 `compete.*`, and 9
+   `rival.*` storylets. The remaining catalog storylets were not bulk-rewritten.
+2. **I-51 content correction:** the three `group.takes-two*` variants now write standard `2a`/`2b` intimacy-step codes
+   and carry the `ladder` tag; their stag-only `offer-answered` prerequisite is removed. The stag `offer-answered` route
+   remains in `group.husband-joins` and the stag storylets. Ten affected group storylets now declare `Undressed`/`Private`
+   exposure/contact metadata. This is a content correction, not proof of multi-participant response: `[code:
+   AdvanceResponse.TargetRoleOf]` currently resolves a wife-initiated act's target as `other`, not every bound man.
+3. **Minimal semantic acceptance beats (no per-man copies):**
+   - `group.invite-join` (`advance:join`, `scope: OutsideCurrentEncounter`, wife invites a co-located outside man)
    - `om.ask-to-join` (`advance:join`, `scope: OutsideCurrentEncounter`, outside man asks to join open encounter)
-   - `group.leave-early` (one active man departs while encounter continues)
-   - `display.multi-viewer` (wife displays with 2+ men visible, independent per-viewer `display-answered`)
-   - `act.group.shared-touch` (`AllCurrent` `min: 2`, `publicContact: Covered`, lap-level — proves Public+Covered with 2 and 3+ men!)
-   - `act.group.shared-intimacy` (`AllCurrent` `min: 2`, `exposureTier: Bare`/`Undressed`, Private shared act for 2..N men!)
-5. **Route producer tagging:** tag all 6 route families with `content:route` (replacing `ExposureRoutePlanner.IsRouteProducer` prefix list).
-6. **Clean up touched pack mojibake & pre-existing `PackMappingAuditTests` reds**, then regenerate `content/drama/pack.json` ONLY via `pack-manifest` as **`drama-core@2.0.0`** (P9).
+   - `group.leave-early` (content records one active man departing; continuation after partial departure remains engine acceptance)
+   - `display.multi-viewer` (wife displays with 2+ men visible and writes per-viewer `displayed` effects; response remains engine-authored)
+   - `act.group.shared-touch` (`AllCurrent` `min: 2`, `publicContact: Covered`, lap-level; content declares the 2..N binding)
+   - `act.group.shared-intimacy` (`AllCurrent` `min: 2`, `exposureTier: Undressed`, private shared-act content for 2..N men)
+4. Added the engine-authored `encounter-joined` FactType contract. This does not claim that lifecycle production or
+   partial-departure handling is implemented.
+5. Added typed `participantSpec` payload records and validation, required-field/cardinality checks, guided descriptor
+   fields, and the Storylet Editor's “Participants & Binding” card.
+6. Regenerated the Phase 6 snapshot manifest only with the existing `pack-manifest` command as `drama-core@2.0.0`:
+   968 entries, SHA-256 `293bd0191ceef41bd7a99469b7cdbea539bce0908602e0902bcc7c0dbfeb8634`.
+7. Focused validation: the approved content/schema/editor filter passed **113/113**; the purpose-built editor contract
+   and layout filter passed **6/6**.
+
+### Current integrated pack verification (2026-12-22)
+
+The Phase 6 manifest above is a historical snapshot from before the ten authored `EncounterPolicy` entries were
+included in the integrated pack. The current `drama-core@2.0.0` manifest has **978 entries** and SHA-256
+`d64261cb590f5a7353303be70a7f172afb85ac5a318e8edd9e1731d7a3d939cb`. The integration also supplies the authored
+`joinPath` values for `group.invite-join` and `om.ask-to-join`, and sets `symmetricSlots: false` for
+`act.group.shared-intimacy`, `act.group.shared-touch`, and `display.multi-viewer`, whose participant cardinalities are
+not `Exact(2)`. The focused merged regression filter passed **231/231**. This remains unit/pack evidence only; it does
+not establish operator-row migration, app-session, or live-night acceptance.
+
+**Not part of this approved slice:** migrating all 503 storylets, tagging route producers, cleaning unrelated pack
+mojibake or pre-existing `PackMappingAuditTests` failures, migrating operator-edited DB rows, changing other editors,
+running a SessionHarness session/night, or publishing/restarting the app. A passing schema/content test is not a live-night acceptance.
 
 ### Guided editors (I-16, `CommittedTextInput` mandatory on every text box)
-- `StoryletEditor.razor`: guided "Participants & Binding" card (`mode`, `min`, `max`, `scope`, `symmetricSlots`, `requiresJoinConsent`, `husband`, `allowInSharedEncounter`, `budgetCost`).
+- **Implemented in this slice:** `StoryletEditor.razor` guided "Participants & Binding" card (`mode`, `min`, `max`, `scope`, `symmetricSlots`, `requiresJoinConsent`, `husband`, `allowInSharedEncounter`, `budgetCost`).
+- The guided editor requires integer `min` and `max` (0–9) and integer `budgetCost` (1–2,147,483,647) when a participant specification exists; invalid inputs block saving with `DRAMA-CFG-002`. The underlying payload schema still allows an omitted `max` for unbounded AtLeast/AllCurrent entries.
+- **Still proposed:** `ScenarioDramaSetupCard.razor` `maxOtherMen` control, `EncounterPolicy` editor/coverage preview, the other `EngineSettings` editor subsections, and the `DirectorPanel` rendering work below.
 - `ScenarioDramaSetupCard.razor`: required `maxOtherMen` control + live `ScenarioCastValidator` error banner + pair helper for multi-man casts.
 - New `EncounterPolicy` guided editor (`DramaKindDescriptors.cs`) with axis multi-select pickers, CEL `when` builder, priority, and **V-015 live 132-cell coverage matrix preview** highlighting any gap or priority tie!
 - `DramaKindDescriptors.cs`: guided editors for all new `EngineSettings` subsections (`cast`, `encounter`, `director`, `advanceResponse` weights, `finish`, `postEncounter`, `commit`, `selector`).
@@ -67,14 +115,32 @@ Party `ScenarioSetup` v25 structure using `evidence-d527/generator/operator-scen
 
 ## 4. `HeadlessSimulator` Operator-Path Parity (Challenge #10)
 
-### Current gap `[code: HeadlessSimulator.cs:350-550]`
-`HeadlessSimulator.Run` calls `StoryletSelector.TrySelect` directly and **skips**: `AgentDirector`, `AgentPolicy`,
-`TurnScheduler`, `EncounterFrameResolver`, `EncounterPolicyResolver`, `SceneBudget`, `ExposurePolicy`,
-`ExposureRoutePlanner`, `AdvanceResponse.Resolve`, `DisplayWitness.Resolve`, `DialoguePlanner`, `FacadeCover`, and
-`FinishSelectionPolicy`! Thus `NoScriptChecksTests` and `HeadlessWhatIfPreview` exercise a stripped-down toy loop.
+### Phase 7 shared-planner status `[code]`
+`DramaStepPlanner` now routes live selection, headless selection, and the selection-based editor previews through the
+same scenario-aware entry point. `OrderParticipants` validates state against `ScenarioSetup.cast` and preserves that
+order; `PlanStep` applies `StoryletSelector.TrySelect` and, when enabled, `AgentDirector` with the seeded `AgentPolicy`
+tiebreak stream. The current active encounter frame is read through `ActiveEncounterRegistry`; opening-frame resolution
+and finish-menu filtering/choice validation are exposed as shared planner operations. The headless loop commits through
+the same planner-owned `PrepareCommit` boundary as live orchestration. Preview snapshots now carry scenario setup and
+participants, and preview selection uses the cast order. These changes do not alter prompt, memory, speech, catalog,
+database, app, harness, or live-night behavior.
+
+This is **not yet complete parity**. The live exposure-route resolution remains in the web orchestrator; the shared
+planner does not yet own the full encounter-policy/legality and finish-choice pipeline; headless does not yet make the
+same deterministic finish-menu choice as live; and the rest of the step (checks, response/witness/dialogue/facade passes,
+complete `StepPlan` construction, and commit inputs) is still assembled separately by each caller. The existing
+`RoleBinder` preserves scenario ordering for selector bindings, but the planned bounded `EncounterBinder` is not yet
+implemented. No claim of complete operator-path parity is made until those seams share one configuration-backed,
+replay-stable path and the required tests pass.
+
+**Focused verification `[code]`.** The approved test filter covering `HeadlessSimulatorTests`,
+`NoScriptChecksTests`, the four preview test families, and `ProfileDrivenDivergenceTests` passed **25/25** after the
+planner commit-preparation integration. This verifies the current targeted behavior only; it does not close the
+outstanding parity items above or replace Phase 8's operator-session acceptance.
 
 ### Target unified pure `DramaStepPlanner` (Domain layer)
-Extract the pure, LLM-free planning pipeline into **`DreamGenClone.Domain/RolePlay/Drama/Director/DramaStepPlanner.cs`**:
+The approved completion target remains the pure, LLM-free planning pipeline in
+**`DreamGenClone.Domain/RolePlay/Drama/Director/DramaStepPlanner.cs`**:
 ```text
 DramaStepPlanner.PlanStep(PlanStepInput) -> PlanStepOutput:
   1. WorldAdvancer + DriftApplier + IntentionCalculator
@@ -84,8 +150,12 @@ DramaStepPlanner.PlanStep(PlanStepInput) -> PlanStepOutput:
   5. CheckResolver.Resolve + AdvanceResponseResolver.ResolveAll + DisplayWitness.Resolve
   6. EncounterFrameResolver (if opening) + DialoguePlanner.Baseline (if opening/joining) + FacadeCover.Effects
   7. FinishSelectionPolicy.PermittedMoves (live uses IFinishMoveChooser LLM; headless uses deterministic seeded chooser over the EXACT SAME permitted menu!)
-  8. Build StepPlan + PlanCommitDirective + ContractSet
+  8. Build StepPlan + PlanCommitDirective + ContractSet, then prepare the deterministic state commit
 ```
-- **Live `DramaStepOrchestrator`** calls `DramaStepPlanner.PlanStep` → renders/verifies/extracts → calls `StateCommitter.Commit`!
-- **`HeadlessSimulator`** calls the **EXACT SAME `DramaStepPlanner.PlanStep`** (with seeded finish-menu chooser) → treats plan as verified → calls the **EXACT SAME `StateCommitter.Commit`**!
+- **Live `DramaStepOrchestrator`** calls `DramaStepPlanner.PlanStep` → renders/verifies/extracts → uses the shared commit-preparation boundary.
+- **`HeadlessSimulator`** calls the same planning and commit-preparation entry points, with the still-required deterministic finish-menu chooser.
 - **Result:** headless tests (`NoScriptChecksTests`, `HeadlessWhatIfPreview`, `ProfileDrivenDivergenceTests`) test the **real** director, policy, binder, legality, consent, frame, budget, finish, and commit pipeline — zero silent divergence! (Still NOT a substitute for Phase 8 operator app-session acceptance per P5.)
+
+The result paragraph above is the acceptance target, not the current state. Phase 7 remains in progress until the
+remaining parity items above are implemented and the exact approved test filter is green. The separate Phase 8 live
+operator-session acceptance remains required.

@@ -50,6 +50,59 @@ public sealed class SceneBoundaryTests
     }
 
     [Fact]
+    public void SharedEncounter_EndingClosesEveryOpenPairAct()
+    {
+        const string sam = "sam";
+        var roles = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [Wife] = "wife",
+            [Other] = "other",
+            [sam] = "other2",
+        };
+        var locations = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [Wife] = GuestRoom,
+            [Other] = GuestRoom,
+            [sam] = GuestRoom,
+        };
+        var opened = Apply(
+            [
+                Fact("group-open", SceneBoundary.GroupFactType, ("a", Wife), ("b", Other), ("c", sam)),
+                Fact("act-open", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")),
+                Fact(
+                    "act-dean",
+                    ActContinuity.InProgressFactType,
+                    ("a", Wife),
+                    ("b", Other),
+                    ("code", "kiss"),
+                    ("what", "a kiss"),
+                    ("started", 1m)),
+                Fact(
+                    "act-sam",
+                    ActContinuity.InProgressFactType,
+                    ("a", Wife),
+                    ("b", sam),
+                    ("code", "kiss"),
+                    ("what", "a kiss"),
+                    ("started", 1m)),
+            ],
+            locations: locations,
+            agentRoles: roles,
+            pendingFrame: TestFrame());
+        var ended = Apply(
+            [],
+            prior: [.. opened.NewFacts, .. opened.StepFacts],
+            locations: locations,
+            agentRoles: roles,
+            endsEncounter: true,
+            stepIndex: 2);
+
+        var close = Assert.Single(ended.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(SceneBoundary.DeclaredReason, close.Args["reason"]);
+        Assert.Equal(2, ended.NewFacts.Count(fact => fact.FactTypeId == ActContinuity.ClosedFactType));
+    }
+
+    [Fact]
     public void GazeAndHandBrush_PlayButDoNotOpenTheEncounter_KissOpensIt()
     {
         // Slice 1 (operator, 2026-12-18): 1a/1b are still playable acts, but they do not open the scene.
@@ -556,7 +609,13 @@ public sealed class SceneBoundaryTests
     {
         var prior = new List<Fact>
         {
-            Fact("open", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("loc", GuestRoom), ("scene", 1)),
+            Fact(
+                "open",
+                SceneBoundary.OpenFactType,
+                ("a", Wife),
+                ("b", Other),
+                ("loc", GuestRoom),
+                ("scene", 1m)),
             Fact("cover", "cover", ("a", Wife), ("b", Other), ("kind", "table")),
         };
 
@@ -578,7 +637,13 @@ public sealed class SceneBoundaryTests
     {
         var prior = new List<Fact>
         {
-            Fact("open", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("loc", GuestRoom), ("scene", 1)),
+            Fact(
+                "open",
+                SceneBoundary.OpenFactType,
+                ("a", Wife),
+                ("b", Other),
+                ("loc", GuestRoom),
+                ("scene", 1m)),
             Fact("cover", "cover", ("a", Wife), ("b", Other), ("kind", "table")),
         };
 
@@ -636,8 +701,22 @@ public sealed class SceneBoundaryTests
     {
         var facts = new List<Fact>
         {
-            Fact("open", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("loc", GuestRoom), ("scene", 1)),
-            Fact("act", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"), ("scene", 1)),
+            Fact(
+                "open",
+                SceneBoundary.OpenFactType,
+                ("a", Wife),
+                ("b", Other),
+                ("loc", GuestRoom),
+                ("scene", 1m),
+                (EncounterFrame.Args.Encounter, "enc:1:1")),
+            Fact(
+                "act",
+                SceneBoundary.IntimacyStepFactType,
+                ("a", Wife),
+                ("b", Other),
+                ("code", "1c"),
+                ("scene", 1m),
+                (EncounterFrame.Args.Encounter, "enc:1:1")),
             Fact("frame", "opportunity-change", ("a", Wife), ("b", Other), ("to", "open")),
         };
 
@@ -658,7 +737,8 @@ public sealed class SceneBoundaryTests
         string? sceneLocation = null,
         LocationDefinition? scenePlace = null,
         IReadOnlyDictionary<string, string>? agentRoles = null,
-        EncounterFrame? pendingFrame = null)
+        EncounterFrame? pendingFrame = null,
+        int stepIndex = 1)
     {
         var factId = 0;
         return SceneBoundary.Apply(new SceneBoundaryRequest(
@@ -670,14 +750,28 @@ public sealed class SceneBoundaryTests
             satiety,
             view,
             endsEncounter,
-            StepIndex: 1,
-            ClockMinute: 300,
+            StepIndex: stepIndex,
+            ClockMinute: 300 + stepIndex,
             NextFactId: () => "boundary-" + (++factId),
             SceneLocationId: sceneLocation,
             ScenePlace: scenePlace,
-            AgentRoles: agentRoles,
+            AgentRoles: agentRoles ?? new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [Wife] = "wife",
+                [Other] = "other",
+                [Ken] = "husband",
+            },
             PendingFrame: pendingFrame));
     }
+
+    private static EncounterFrame TestFrame()
+        => EncounterFrameResolver.Resolve(
+            DramaFixtures.BudgetPolicyTable(),
+            ActSituationKind.Brief,
+            encounterNumber: 1,
+            sceneNumber: 1,
+            openSceneLocationId: GuestRoom,
+            currentLocationId: GuestRoom);
 
     private static FakeCelState SatietyView(decimal arousal, decimal oversensitivity)
     {

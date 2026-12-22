@@ -618,7 +618,8 @@ internal sealed class DramaStepHarness : IAsyncDisposable
                     Sound: "muffled",
                     WalkIn: true,
                     Opportunity: "some",
-                    OwnerRole: "shared"),
+                    OwnerRole: "shared",
+                    EncounterRisk: 35m),
                 new LocationDefinition(
                     "kitchen", "Kitchen", null, 60m, ["living-room"], "A room used by the tests.",
                     Surfaces: ["counter", "floor", "wall"],
@@ -627,7 +628,8 @@ internal sealed class DramaStepHarness : IAsyncDisposable
                     Sound: "carries",
                     WalkIn: true,
                     Opportunity: "brief",
-                    OwnerRole: "shared"),
+                    OwnerRole: "shared",
+                    EncounterRisk: 45m),
             ],
             StartPresence:
             [
@@ -653,7 +655,8 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             [
                 new ScenarioEnvironment("party", "The party", "high", "critical", "long", "true"),
             ],
-            DefaultEnvironmentId: "party");
+            DefaultEnvironmentId: "party",
+            MaxOtherMen: 1);
 
     private static CharacterDefinition BuildCharacterDefinition(string id, string voice)
         => new(

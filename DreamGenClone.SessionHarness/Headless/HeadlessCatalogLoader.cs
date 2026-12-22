@@ -2,6 +2,8 @@ using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using ActBudgetPolicyTable = DreamGenClone.Domain.RolePlay.Drama.Director.ActBudgetPolicyTable;
+using ActSituationTable = DreamGenClone.Domain.RolePlay.Drama.Director.ActSituationTable;
 
 namespace DreamGenClone.SessionHarness.Headless;
 
@@ -14,6 +16,9 @@ internal sealed record HeadlessCatalog(
     IReadOnlyList<TendencyBundleEntry> Tendencies,
     IReadOnlyList<IntensityRungEntry> Rungs,
     IReadOnlyList<DriftRuleEntry> DriftRules,
+    ScenarioSetup Setup,
+    ActSituationTable ActSituations,
+    ActBudgetPolicyTable ActBudgetPolicies,
     TimeframeProfile Timeframe,
     IReadOnlyDictionary<string, TempoBounds> Tempos,
     EngineSettings Engine);
@@ -45,6 +50,10 @@ internal static class HeadlessCatalogLoader
         var timeframes = await LoadAsync<TimeframeProfile>(store, CatalogKinds.TimeframeProfile, recipe.ScenarioId, ct).ConfigureAwait(false);
         var tempos = await LoadAsync<TempoBounds>(store, CatalogKinds.TempoBounds, recipe.ScenarioId, ct).ConfigureAwait(false);
         var engineSettings = await LoadAsync<EngineSettings>(store, CatalogKinds.EngineSettings, recipe.ScenarioId, ct).ConfigureAwait(false);
+        var setups = await LoadAsync<ScenarioSetup>(store, CatalogKinds.ScenarioSetup, recipe.ScenarioId, ct).ConfigureAwait(false);
+        var actSituations = await LoadAsync<ActSituation>(store, CatalogKinds.ActSituation, recipe.ScenarioId, ct).ConfigureAwait(false);
+        var budgetPolicies = await LoadAsync<ActBudgetPolicy>(store, CatalogKinds.ActBudgetPolicy, recipe.ScenarioId, ct).ConfigureAwait(false);
+        var budgetPackets = await LoadAsync<ActBudgetPolicyPacket>(store, CatalogKinds.ActBudgetPolicyPacket, recipe.ScenarioId, ct).ConfigureAwait(false);
 
         if (!timeframes.TryGetValue(recipe.TimeframeId, out var timeframe))
         {
@@ -67,6 +76,16 @@ internal static class HeadlessCatalogLoader
                 $"Required catalog entry is missing: Kind='{CatalogKinds.EngineSettings}', EntryId='engine'.");
         }
 
+        if (!setups.TryGetValue(recipe.ScenarioId, out var setup))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Required catalog entry is missing: Kind='{CatalogKinds.ScenarioSetup}', EntryId='{recipe.ScenarioId}'.");
+        }
+
+        var situationTable = ActSituationTable.From(PayloadMap(actSituations));
+        var budgetPolicyTable = ActBudgetPolicyTable.From(PayloadMap(budgetPolicies), PayloadMap(budgetPackets));
+
         var tempoMap = new SortedDictionary<string, TempoBounds>(StringComparer.Ordinal);
         foreach (var pair in tempos)
         {
@@ -81,6 +100,9 @@ internal static class HeadlessCatalogLoader
             Build(tendencies, payload => new TendencyBundleEntry(payload.EntryId, payload.Payload)),
             Build(rungs, payload => new IntensityRungEntry(payload.Payload.Rung, payload.Payload)),
             Build(driftRules, payload => new DriftRuleEntry(payload.EntryId, payload.Payload)),
+            setup.Payload,
+            situationTable,
+            budgetPolicyTable,
             timeframe.Payload,
             tempoMap,
             engine.Payload);
@@ -95,6 +117,18 @@ internal static class HeadlessCatalogLoader
         foreach (var payload in source.Values)
         {
             result.Add(factory(payload));
+        }
+
+        return result;
+    }
+
+    private static IReadOnlyDictionary<string, T> PayloadMap<T>(SortedDictionary<string, Resolved<T>> source)
+        where T : class
+    {
+        var result = new SortedDictionary<string, T>(StringComparer.Ordinal);
+        foreach (var pair in source)
+        {
+            result.Add(pair.Key, pair.Value.Payload);
         }
 
         return result;

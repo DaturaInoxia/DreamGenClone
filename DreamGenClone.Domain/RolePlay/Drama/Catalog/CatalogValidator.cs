@@ -29,6 +29,7 @@ public static class CatalogValidator
 
         var catalog = new Catalog(entries);
         catalog.ValidateStructure();
+        catalog.ValidateEncounterPolicies();
         catalog.ValidateCel();
         catalog.ValidateProvenance();
         catalog.ValidateContractLexicon();
@@ -76,6 +77,7 @@ public static class CatalogValidator
         private readonly SortedDictionary<string, GenesisRule> _genesisRules = new(StringComparer.Ordinal);
         private readonly SortedDictionary<string, Vocabulary> _vocabularies = new(StringComparer.Ordinal);
         private readonly SortedDictionary<string, ScenarioSetup> _scenarios = new(StringComparer.Ordinal);
+        private readonly SortedDictionary<string, EncounterPolicy> _encounterPolicies = new(StringComparer.Ordinal);
 
         public Catalog(IReadOnlyList<CatalogEntryPayload> entries)
         {
@@ -96,6 +98,9 @@ public static class CatalogValidator
                     // resolver, not by cross-entry catalog rules.
                     case CatalogKinds.ActBudgetPolicy:
                     case CatalogKinds.ActBudgetPolicyPacket:
+                        break;
+                    case CatalogKinds.EncounterPolicy:
+                        Add(_encounterPolicies, entry);
                         break;
                     case CatalogKinds.FactType:
                         Add(_factTypes, entry);
@@ -171,6 +176,32 @@ public static class CatalogValidator
                 ValidateStoryletStructure(pair.Key, pair.Value);
             foreach (var pair in _recognizers)
                 ValidateRecognizerStructure(pair.Key, pair.Value);
+
+            var joiningStorylet = _storylets.FirstOrDefault(pair =>
+                pair.Value.Tags.Contains("advance:join", StringComparer.Ordinal));
+            if (joiningStorylet.Key is not null && !_factTypes.ContainsKey("encounter-joined"))
+            {
+                throw ConfigError(
+                    "CFG-002",
+                    CatalogKinds.Storylet,
+                    joiningStorylet.Key,
+                    "tags",
+                    "advance:join requires the pinned FactType 'encounter-joined'.");
+            }
+        }
+
+        public void ValidateEncounterPolicies()
+        {
+            var engine = _entries.Where(entry => entry.Kind == CatalogKinds.EngineSettings)
+                .Select(entry => (EngineSettings)entry.Payload).ToList();
+            if (_encounterPolicies.Count == 0 && engine.All(settings => settings.Encounter is null))
+                return; // Explicit pre-D-527 catalogs have no encounter-policy contract.
+            var settings = engine.SingleOrDefault(value => value.Encounter is not null)?.Encounter
+                ?? throw new DramaConfigurationException("DRAMA-CFG-002",
+                    "V-015: EngineSettings.encounter.maxActBudget is required.");
+            var resolver = new DreamGenClone.Domain.RolePlay.Drama.Director.EncounterPolicyResolver(
+                _encounterPolicies.Values.ToList(), settings);
+            resolver.ValidateCoverage();
         }
 
         private static void ValidateStoryletStructure(string id, Storylet s)

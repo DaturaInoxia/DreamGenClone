@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Journal;
@@ -217,13 +218,17 @@ public static class PostCrossing
     public sealed record ReleaseResult(string? WifeId, string? OtherId, IReadOnlyList<ReleaseMove> Moves, IReadOnlyList<string> Details);
 
     /// <summary>The role bindings a release's CEL effects run under.</summary>
-    public static SortedDictionary<string, object> ReleaseBindings(string wifeId, string otherId, string? husbandId)
+    public static SortedDictionary<string, object> ReleaseBindings(string wifeId, string? otherId, string? husbandId)
     {
         var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
         {
             [DramaRoles.Wife] = wifeId,
-            [DramaRoles.Other] = otherId,
         };
+        if (otherId is not null)
+        {
+            bindings[DramaRoles.Other] = otherId;
+        }
+
         if (husbandId is not null)
         {
             bindings[DramaRoles.Husband] = husbandId;
@@ -238,6 +243,140 @@ public static class PostCrossing
         ArgumentNullException.ThrowIfNull(move);
         var amount = move.Delta.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return "add(agent(" + move.Role + ")." + move.Dimension + ", " + amount + ")";
+    }
+
+    /// <summary>Applies only the finishing man's release; the shared encounter's wife/husband release is separate.</summary>
+    public static ReleaseResult ReleaseFinisher(
+        DramaState state,
+        IReadOnlyList<Fact> newFacts,
+        string finishingManId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(newFacts);
+        ArgumentException.ThrowIfNullOrWhiteSpace(finishingManId);
+
+        var wife = FindRole(state, DramaRoles.Wife);
+        if (wife is null || !IsOtherMan(state, finishingManId))
+        {
+            return new ReleaseResult(null, null, [], []);
+        }
+
+        var landed = newFacts.Any(fact =>
+            string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
+            && !FinishTerminal.IsInAct(fact)
+            && TryPair(fact, out var a, out var b)
+            && string.Equals(a, finishingManId, StringComparison.Ordinal)
+            && string.Equals(b, wife, StringComparison.Ordinal));
+        if (!landed)
+        {
+            return new ReleaseResult(null, null, [], []);
+        }
+
+        var moves = new[]
+        {
+            new ReleaseMove(DramaRoles.Other, "affect.arousal", ReleaseArousalHim),
+            new ReleaseMove(DramaRoles.Other, "affect.tension", ReleaseTensionHim),
+        };
+        return new ReleaseResult(
+            wife,
+            finishingManId,
+            moves,
+            [$"finisher-release: {finishingManId}"]);
+    }
+
+    /// <summary>
+    /// Releases the wife and husband only when the closed encounter's non-departed other men all have terminal finishes.
+    /// Each finisher's own release is handled independently by <see cref="ReleaseFinisher"/>.
+    /// </summary>
+    public static ReleaseResult ReleaseEncounterEnd(
+        DramaState state,
+        IReadOnlyList<Fact> newFacts,
+        IReadOnlyDictionary<string, string?> locations)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(newFacts);
+        ArgumentNullException.ThrowIfNull(locations);
+
+        var closes = newFacts.Where(fact =>
+                string.Equals(fact.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal)
+                && fact.Args.TryGetValue(EncounterFrame.Args.Encounter, out var id)
+                && id is string)
+            .ToList();
+        if (closes.Count == 0)
+        {
+            return new ReleaseResult(null, null, [], []);
+        }
+
+        var wife = FindRole(state, DramaRoles.Wife);
+        if (wife is null)
+        {
+            return new ReleaseResult(null, null, [], []);
+        }
+
+        var facts = state.Facts.Concat(newFacts).ToList();
+        var husband = FindRole(state, DramaRoles.Husband);
+        var moves = new List<ReleaseMove>();
+        var reasonIds = new List<string>();
+        var anyRelease = false;
+
+        foreach (var close in closes)
+        {
+            var encounterId = (string)close.Args[EncounterFrame.Args.Encounter];
+            var scene = SceneArg(close)
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Encounter close '{close.FactId}' has no scene number for its end release.");
+
+            var participants = EncounterParticipants(facts, encounterId);
+            var departed = facts
+                .Where(fact =>
+                    string.Equals(fact.FactTypeId, ActiveEncounterRegistry.LeftFactType, StringComparison.Ordinal)
+                    && HasText(fact, EncounterFrame.Args.Encounter, encounterId))
+                .Select(fact => fact.Args.TryGetValue("agent", out var agent) ? agent as string : null)
+                .Where(agent => agent is not null)
+                .ToHashSet(StringComparer.Ordinal);
+            var activeMen = participants
+                .Where(agent => !departed.Contains(agent) && IsOtherMan(state, agent))
+                .ToList();
+            if (activeMen.Count == 0
+                || activeMen.Any(man => !HasTerminalFinishInScene(facts, wife, man, scene)))
+            {
+                continue;
+            }
+
+            anyRelease = true;
+            var came = facts.Any(fact =>
+                SceneArg(fact) == scene
+                && (activeMen.Any(other => FinishOf(fact, wife, other))
+                    || IsOrgasmOf(fact, wife)));
+            moves.Add(new ReleaseMove(DramaRoles.Wife, "affect.arousal", came ? ReleaseArousalHer : ReleaseArousalHerUnfinished));
+            moves.Add(new ReleaseMove(DramaRoles.Wife, "affect.thrill", ReleaseThrillHer));
+
+            if (state.Agents.TryGetValue(wife, out var wifeAgent)
+                && Dim(wifeAgent, "disposition.conscience") >= ConscienceBoundary)
+            {
+                moves.Add(new ReleaseMove(DramaRoles.Wife, "affect.guilt", ReleaseGuiltHer));
+            }
+
+            if (husband is not null)
+            {
+                if (activeMen.Any(other => HusbandSawThisEncounter(state.Facts, newFacts, husband, wife, other)))
+                {
+                    moves.Add(new ReleaseMove(DramaRoles.Husband, "affect.tension", ReleaseTensionHusband));
+                }
+
+                if (WasAway(locations, wife, husband))
+                {
+                    moves.Add(new ReleaseMove(DramaRoles.Husband, "disposition.attentiveness", ReleaseAttentivenessHusband));
+                }
+            }
+
+            reasonIds.Add($"encounter-end-release: {encounterId}:scene={scene}");
+        }
+
+        return anyRelease
+            ? new ReleaseResult(wife, null, moves, reasonIds)
+            : new ReleaseResult(null, null, [], []);
     }
 
     /// <summary>
@@ -548,6 +687,81 @@ public static class PostCrossing
             && TryPair(fact, out var first, out var second)
             && string.Equals(first, a, StringComparison.Ordinal)
             && string.Equals(second, b, StringComparison.Ordinal);
+
+    private static bool HasTerminalFinishInScene(
+        IReadOnlyList<Fact> facts,
+        string wifeId,
+        string otherId,
+        decimal scene)
+        => facts.Any(fact =>
+            string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
+            && !FinishTerminal.IsInAct(fact)
+            && SceneArg(fact) == scene
+            && FinishOf(fact, otherId, wifeId));
+
+    private static IReadOnlySet<string> EncounterParticipants(IReadOnlyList<Fact> facts, string encounterId)
+    {
+        var openingFacts = facts.Where(fact =>
+                string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal)
+                && HasText(fact, EncounterFrame.Args.Encounter, encounterId))
+            .ToList();
+        if (openingFacts.Count != 1)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Encounter '{encounterId}' requires exactly one scene-open fact; found {openingFacts.Count}.");
+        }
+
+        var participants = new HashSet<string>(StringComparer.Ordinal);
+        AddParticipants(openingFacts[0], participants);
+        foreach (var joined in facts.Where(fact =>
+                     string.Equals(fact.FactTypeId, ActiveEncounterRegistry.JoinedFactType, StringComparison.Ordinal)
+                     && HasText(fact, EncounterFrame.Args.Encounter, encounterId)))
+        {
+            var agent = joined.Args.TryGetValue("agent", out var raw) ? raw as string : null;
+            if (string.IsNullOrWhiteSpace(agent))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Encounter '{encounterId}' has a join fact without an agent id.");
+            }
+
+            participants.Add(agent);
+        }
+
+        return participants;
+    }
+
+    private static void AddParticipants(Fact fact, ISet<string> participants)
+    {
+        for (var index = 0; index < 26; index++)
+        {
+            var key = ((char)('a' + index)).ToString();
+            if (!fact.Args.TryGetValue(key, out var raw))
+            {
+                if (index < 2)
+                {
+                    continue;
+                }
+
+                break;
+            }
+
+            if (raw is not string participant || string.IsNullOrWhiteSpace(participant))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Encounter open '{fact.FactId}' has an invalid participant in '{key}'.");
+            }
+
+            participants.Add(participant);
+        }
+    }
+
+    private static bool HasText(Fact fact, string key, string expected)
+        => fact.Args.TryGetValue(key, out var value)
+            && value is string text
+            && string.Equals(text, expected, StringComparison.Ordinal);
 
     private static bool IsOrgasmOf(Fact fact, string agentId)
         => (string.Equals(fact.FactTypeId, "wife-orgasm", StringComparison.Ordinal)

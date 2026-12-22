@@ -282,7 +282,8 @@ internal static class GenesisTestData
             [
                 new ScenarioEnvironment("party", "The party", "high", "critical", "long", "true"),
             ],
-            DefaultEnvironmentId: "party");
+            DefaultEnvironmentId: "party",
+            MaxOtherMen: 1);
 
     public static TimeframeProfile Timeframe()
         => new(

@@ -371,6 +371,7 @@ public sealed class NoScriptChecksTests
             Pack.Settings,
             Pack.LocationPrivacy,
             PartyPack.LocationDefinitions(),
+            Pack.Setup,
             PartyPack.TendencyInfluenceCap,
             Pack.AdvanceResponsePolicy);
 

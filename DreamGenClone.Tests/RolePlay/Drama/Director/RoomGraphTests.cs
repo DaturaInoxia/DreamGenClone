@@ -4,10 +4,8 @@ using DreamGenClone.Domain.RolePlay.Drama.Director;
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 
 /// <summary>
-/// D-239 (2026-12-08): the room graph's pure readings. These pin the three things the readers rely on: a facade reading
-/// picks the most occluded cover zone from the role's own vantage (never a guessed seat), a clear room is NOT a facade
-/// spot, and the writer-facing description names the cover and the lines. The data is authored per place; these tests use
-/// a small game-room-shaped fixture, not the content file, so they stay fast and independent of the pack.
+/// D-239/D-527: the room graph's pure readings. These pin the cover-zone and sightline behavior, including the shared
+/// audience reader's conservative all-vantage selection, and the writer-facing room description.
 /// </summary>
 public sealed class RoomGraphTests
 {
@@ -61,11 +59,11 @@ public sealed class RoomGraphTests
     [Fact]
     public void ReadFacadeForAudience_ReturnsNull_WhenAnyAudienceRoleHasAClearLine()
     {
-        Assert.Null(RoomGraph.ReadFacadeForAudience(Place(), ["husband", "guests"], "warm-up"));
+        Assert.Null(RoomGraph.ReadFacadeForAudience(Place(), ["husband", "guests"], "warm-up", 2));
         Assert.NotNull(RoomGraph.ReadFacade(Place(), "husband", "warm-up"));
     }
 
-    /// <summary>D-460: the audience reading is the least occluded role's line, not the husband's best line.</summary>
+    /// <summary>D-527: one shared zone is evaluated against every authored vantage in the visible audience.</summary>
     [Fact]
     public void ReadFacadeForAudience_ReturnsTheWorstVisibleRoleReading()
     {
@@ -79,7 +77,7 @@ public sealed class RoomGraphTests
             ],
         };
 
-        var reading = RoomGraph.ReadFacadeForAudience(place, ["husband", "guests"], "warm-up");
+        var reading = RoomGraph.ReadFacadeForAudience(place, ["husband", "guests"], "warm-up", 2);
 
         Assert.NotNull(reading);
         Assert.Equal("game-room.pool-side", reading!.VantageId);
@@ -187,7 +185,8 @@ public sealed class RoomGraphTests
                 "opaque",
                 "fixed",
                 ["lap", "lower-body", "seated-act"],
-                "by the window"),
+                "by the window",
+                MaxCoveredParticipants: 2),
             new CoverZone(
                 "game-room.couch",
                 "the low couch",
@@ -196,7 +195,8 @@ public sealed class RoomGraphTests
                 "opaque",
                 "fixed",
                 ["lap", "lower-body", "seated-act"],
-                "against the south wall"),
+                "against the south wall",
+                MaxCoveredParticipants: 2),
         ],
         Vantages:
         [

@@ -143,30 +143,26 @@ public static class FinishMoveSelector
     /// </summary>
     public static FinishMoveRequest? ForState(
         IReadOnlyList<AgentRuntime> agents,
+        string wifeAgentId,
+        string finishingManId,
         string? openActCode,
         IReadOnlyList<FinishMove> moves,
         double draw)
     {
         ArgumentNullException.ThrowIfNull(agents);
         ArgumentNullException.ThrowIfNull(moves);
-
-        AgentRuntime? wife = null;
-        AgentRuntime? other = null;
-        foreach (var agent in agents)
+        ArgumentException.ThrowIfNullOrWhiteSpace(wifeAgentId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(finishingManId);
+        var wife = agents.FirstOrDefault(agent =>
+            string.Equals(agent.AgentId, wifeAgentId, StringComparison.Ordinal));
+        var other = agents.FirstOrDefault(agent =>
+            string.Equals(agent.AgentId, finishingManId, StringComparison.Ordinal));
+        if (wife is null || !string.Equals(wife.Role, DramaRoles.Wife, StringComparison.Ordinal)
+            || other is null || !DramaRoles.IsOtherMan(other.Role))
         {
-            if (string.Equals(agent.Role, "wife", StringComparison.Ordinal))
-            {
-                wife = agent;
-            }
-            else if (other is null && DramaRoles.IsOtherMan(agent.Role))
-            {
-                other = agent;
-            }
-        }
-
-        if (wife is null || other is null)
-        {
-            return null;
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Finish menu requires bound wife '{wifeAgentId}' and finishing man '{finishingManId}' from the other-man pool.");
         }
 
         return new FinishMoveRequest(
@@ -189,9 +185,11 @@ public static class FinishMoveSelector
     /// </summary>
     public static FinishMoveRequest? ForState(
         IReadOnlyList<AgentRuntime> agents,
+        string wifeAgentId,
+        string finishingManId,
         string? openActCode,
         IReadOnlyList<FinishMove> moves)
-        => ForState(agents, openActCode, moves, draw: 0.0);
+        => ForState(agents, wifeAgentId, finishingManId, openActCode, moves, draw: 0.0);
 
     /// <summary>A required dimension, read loudly. <c>DRAMA-CFG-005</c> when the cast lacks it.</summary>
     private static decimal Dim(AgentRuntime agent, string name)

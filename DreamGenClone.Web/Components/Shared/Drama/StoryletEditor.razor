@@ -138,6 +138,41 @@
                             }
                         }
                     }
+                    else if (string.Equals(card.Id, PurposeBuiltCardIds.Participants, StringComparison.Ordinal))
+                    {
+                        @foreach (var field in FieldsFor(PurposeBuiltCardIds.Participants))
+                        {
+                            @if (field.Editor == DramaFieldEditor.Bool)
+                            {
+                                <div class="mb-3 drama-field" data-field="@field.JsonPath">
+                                    <label class="form-label small fw-semibold">
+                                        @field.Label
+                                        @if (field.Required)
+                                        {
+                                            <span class="text-danger" title="Required">*</span>
+                                        }
+                                    </label>
+                                    <select class="form-select form-select-sm"
+                                            value="@ParticipantFlagValue(field.JsonPath)"
+                                            @onchange="@(args => OnParticipantFlagChanged(field.JsonPath, args))">
+                                        <option value="">(choose true or false)</option>
+                                        <option value="true">Yes</option>
+                                        <option value="false">No</option>
+                                    </select>
+                                    <div class="form-text">@field.Help</div>
+                                    <div class="form-text"><span class="fw-semibold">Example:</span> <code>@field.Example</code></div>
+                                </div>
+                            }
+                            else
+                            {
+                                <DramaField Model="_model"
+                                            Field="field"
+                                            Path="@field.JsonPath"
+                                            Scope="@_model.Scope"
+                                            Bindings="RoleNames" />
+                            }
+                        }
+                    }
                     else if (string.Equals(card.Id, PurposeBuiltCardIds.Tags, StringComparison.Ordinal))
                     {
                         @foreach (var field in FieldsFor(PurposeBuiltCardIds.Tags))
@@ -581,6 +616,35 @@
     private string CooldownScopeKind => PurposeBuiltEditorControls.CooldownScopeKind(_model!);
 
     private string CooldownScopeTag => PurposeBuiltEditorControls.CooldownScopeTag(_model!);
+
+    private string ParticipantFlagValue(string path)
+    {
+        return _model!.TryGetNode(path, out var node) ? node!.ToJsonString() : string.Empty;
+    }
+
+    private void OnParticipantFlagChanged(string path, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        if (string.IsNullOrEmpty(value))
+        {
+            _model.Clear(path);
+            return;
+        }
+
+        if (!bool.TryParse(value, out var parsed))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{CatalogKinds.Storylet}', Field='{path}': '{value}' is not a boolean selection.");
+        }
+
+        _model.SetBool(path, parsed);
+    }
 
     protected override async Task OnParametersSetAsync()
     {

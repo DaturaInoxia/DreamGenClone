@@ -171,4 +171,8 @@ public sealed class FakeCelState : ICelState
     }
 
     public string? SpouseOf(string agentId) => _spouse.TryGetValue(agentId, out var spouse) ? spouse : null;
+
+    public bool HasCouple(string a, string b)
+        => string.Equals(SpouseOf(a), b, StringComparison.Ordinal)
+            || string.Equals(SpouseOf(b), a, StringComparison.Ordinal);
 }

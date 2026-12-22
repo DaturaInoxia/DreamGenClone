@@ -98,7 +98,8 @@ public sealed record DramaStepCatalog(
     /// (operator request 2026-12-19). Optional because a caller that assembles no catalog rows (a fixture) has no names;
     /// a page that finds no title prints the id exactly as the journal wrote it, never a guessed name.
     /// </summary>
-    IReadOnlyDictionary<string, string>? StoryletTitles = null)
+    IReadOnlyDictionary<string, string>? StoryletTitles = null,
+    EncounterPolicyResolver? EncounterPolicies = null)
 {
     /// <summary>The storylet with <paramref name="storyletId"/>, or a <c>DRAMA-CFG-001</c> diagnostic.</summary>
     public StoryletEntry RequireStorylet(string storyletId)
@@ -340,6 +341,14 @@ public sealed class DramaStepCatalogBuilder
         var budgetPolicyTable = ActBudgetPolicyTable.From(
             BuildActBudgetPolicies(budgetPolicyEntries),
             BuildActBudgetPolicyPackets(budgetPacketEntries));
+        var encounterPolicyEntries = await LoadScopedAsync(CatalogKinds.EncounterPolicy, scenarioId, cancellationToken);
+        RequirePinned(pinned, CatalogKinds.EncounterPolicy, encounterPolicyEntries.Values);
+        RequirePinnedKind(pinned, CatalogKinds.EncounterPolicy);
+        var encounterPolicies = new EncounterPolicyResolver(
+            ParseAll<EncounterPolicy>(CatalogKinds.EncounterPolicy, encounterPolicyEntries).Values.ToList(),
+            engine.Encounter ?? throw new DramaConfigurationException("DRAMA-CFG-002",
+                "EngineSettings.encounter.maxActBudget is required."));
+        encounterPolicies.ValidateCoverage();
         foreach (var kind in new[] { ActSituationKind.Facade, ActSituationKind.Brief, ActSituationKind.Private, ActSituationKind.Open })
         {
             if (!budgetPacketEntries.ContainsKey(ActBudgetPolicyPacket.EntryIdOf(kind)))
@@ -480,7 +489,8 @@ public sealed class DramaStepCatalogBuilder
             prologue,
             LocationMap.From(setup.Locations),
             CharacterDefinitions: characterDefinitions,
-            StoryletTitles: storyletTitles);
+            StoryletTitles: storyletTitles,
+            EncounterPolicies: encounterPolicies);
     }
 
     private async Task<ScenarioSetup> LoadScenarioSetupAsync(

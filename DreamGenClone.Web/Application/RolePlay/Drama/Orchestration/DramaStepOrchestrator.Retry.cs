@@ -62,6 +62,7 @@ public sealed partial class DramaStepOrchestrator
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
 
         var session = await RequireSessionAsync(sessionId, cancellationToken);
+        RequireLiveSchema(session);
         RequireRetryable(session, stepIndex);
 
         var settings = ParseSettings(session);
@@ -701,6 +702,7 @@ public sealed partial class DramaStepOrchestrator
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
 
         var session = await RequireSessionAsync(sessionId, cancellationToken);
+        RequireLiveSchema(session);
         RequireRetryable(session, stepIndex);
 
         var committed = await _journal.LoadCommittedStepsAsync(sessionId, cancellationToken);
@@ -730,7 +732,18 @@ public sealed partial class DramaStepOrchestrator
             },
             cancellationToken);
 
-        return await PlayStepAsync(request, cancellationToken);
+        return await PlayStepCoreAsync(request, cancellationToken);
+    }
+
+    private static void RequireLiveSchema(DramaSessionRecord session)
+    {
+        if (session.EngineSchemaVersion != 2)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-MIG-001",
+                $"Session '{session.SessionId}' has EngineSchemaVersion {session.EngineSchemaVersion}; "
+                + "only version 2 permits live play. Historical sessions remain replay/inspect-only (DRAMA-MIG-001).");
+        }
     }
 
     /// <summary>

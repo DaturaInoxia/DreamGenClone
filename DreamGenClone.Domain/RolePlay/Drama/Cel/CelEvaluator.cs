@@ -77,6 +77,8 @@ public interface ICelState
     IReadOnlyList<string> PresentAt(string locationId);
 
     string? SpouseOf(string agentId);
+
+    bool HasCouple(string a, string b);
 }
 
 /// <summary>
