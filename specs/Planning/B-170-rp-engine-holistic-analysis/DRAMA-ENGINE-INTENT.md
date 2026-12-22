@@ -22,7 +22,9 @@ determine its authored policy; a hidden observer is not outside company. Time us
 place/environment opportunity (`Open` folds into `Long`), not a new pacing threshold or script. Material changes
 replace the frame without replacing the encounter or resetting its landed-act history; unchanged beats keep it frozen.
 The exact budgets, finish rules and routes live in `content/drama/EncounterPolicy` (handoff 01); no missing policy is
-silently substituted. `[code: EncounterAxesDerivation, EncounterPolicyResolver, EncounterPolicyContext, SceneBoundary]`
+silently substituted. Genesis pins the scope-resolved `EncounterPolicy` versions with the session; a missing pin fails
+explicitly rather than reading a replacement from the active catalog.
+`[code: EncounterAxesDerivation, EncounterPolicyResolver, EncounterPolicyContext, SceneBoundary, GenesisCatalogBuilder, DramaStepCatalog]`
 
 The **characters and their state** decide what is possible. A persona is causal: a different wife/husband/other man
 must produce a different night, and a drastically different persona a drastically different night.

@@ -100,6 +100,7 @@ public sealed class GenesisCatalogBuilder
         // tables itself, but it must pin them so a step cannot resolve a different cell after the pack changes.
         var budgetPolicyEntries = await LoadScopedAsync(CatalogKinds.ActBudgetPolicy, scenarioId, cancellationToken);
         var budgetPacketEntries = await LoadScopedAsync(CatalogKinds.ActBudgetPolicyPacket, scenarioId, cancellationToken);
+        var encounterPolicyEntries = await LoadScopedAsync(CatalogKinds.EncounterPolicy, scenarioId, cancellationToken);
 
         var setupEntry = FindScenarioSetup(setupEntries, scenarioId);
         var setup = string.IsNullOrWhiteSpace(session.ResolvedSetupJson)
@@ -153,7 +154,8 @@ public sealed class GenesisCatalogBuilder
             (CatalogKinds.TimeframeProfile, timeframeEntries),
             (CatalogKinds.EngineSettings, engineEntries),
             (CatalogKinds.ActBudgetPolicy, budgetPolicyEntries),
-            (CatalogKinds.ActBudgetPolicyPacket, budgetPacketEntries));
+            (CatalogKinds.ActBudgetPolicyPacket, budgetPacketEntries),
+            (CatalogKinds.EncounterPolicy, encounterPolicyEntries));
 
         var input = new GenesisInput(
             session.SessionId,

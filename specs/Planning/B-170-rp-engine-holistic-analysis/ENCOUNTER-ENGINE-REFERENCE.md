@@ -368,10 +368,11 @@ budget) is retired; do not re-implement it.
    `DRAMA-CFG-003`; a missing/ambiguous packet, selector or cell is `DRAMA-CFG-002`. No fallback exists; the D-227
    `OpportunityActBudget(...) ?? situation.ActBudget` line is deleted, not wrapped.
    `[code: DramaStepOrchestrator.SceneBudget; EncounterFrameResolver; ActBudgetPolicyTable; SceneBoundary.FrameFact]`
-   The opening session's pin now includes `ActBudgetPolicy` and `ActBudgetPolicyPacket` (`GenesisCatalogBuilder.BuildPinned`);
-   a non-empty session pin that lacks either kind fails `DRAMA-CFG-001` instead of letting the active catalog replace the
-   session's budget authority. The empty `{}` pin is the test harness's no-pin fixture only. `[code: GenesisCatalogBuilder;
-   DramaStepCatalog.RequirePinnedKind; test: DramaGenesisServiceTests.AcceptedSessionPin_ContainsBudgetPoliciesAndPackets]`
+   The opening session's pin includes `ActBudgetPolicy`, `ActBudgetPolicyPacket`, and the scope-resolved
+   `EncounterPolicy` rows (`GenesisCatalogBuilder.LoadAsync` / `BuildPinned`); a non-empty session pin that lacks any
+   required kind fails `DRAMA-CFG-001` instead of letting the active catalog replace the session's authority. The empty
+   `{}` pin is the test harness's no-pin fixture only.
+   `[code: GenesisCatalogBuilder; DramaStepCatalog.RequirePinnedKind; test: DramaGenesisServiceTests.AutoAccept_PersistsEncounterConfigurationPinsInSessionAndSeed]`
 
 **What counts as acts landed.** `ActsLandedInKind` counts distinct `StepIndex` values with `intimacy-step` facts for
 the scene, filtered by the kind recorded on that step's plan. World frames, watcher-only beats, and multiple rung

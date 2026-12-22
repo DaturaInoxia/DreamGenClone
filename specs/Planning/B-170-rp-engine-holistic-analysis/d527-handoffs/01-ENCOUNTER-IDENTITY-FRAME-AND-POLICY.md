@@ -183,6 +183,8 @@ range in `PayloadSchemaValidator.ValidateEncounterPolicy`: `0 <= ActBudget <= En
   `EncounterPolicyResolver` owns selection and V-015. The ten `content/drama/EncounterPolicy` rows above are the
   runtime budget, finish and route source. `EngineSettings.encounter.maxActBudget` is persisted and exposed by
   `DramaKindDescriptors`; missing/invalid configuration has explicit diagnostics.
+- `[code]` Genesis pins every active scope-resolved `EncounterPolicy` version with the session. A non-empty session
+  missing the policy kind fails `DRAMA-CFG-001`; the active catalog cannot replace a missing session pin.
 - `[code]` `EncounterPolicyContext` resolves openings and material successors. `SceneBoundary` writes append-only
   successors after committed presence/membership changes, preserving the durable ID, opening location and landed
   intimacy-step history. An unchanged material signature returns the existing frame without selecting another policy.

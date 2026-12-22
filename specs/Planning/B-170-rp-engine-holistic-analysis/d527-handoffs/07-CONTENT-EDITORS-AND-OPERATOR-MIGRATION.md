@@ -92,11 +92,18 @@ converters and the dev DB are untouched.
 
 The Phase 6 manifest above is a historical snapshot from before the ten authored `EncounterPolicy` entries were
 included in the integrated pack. The current `drama-core@2.0.0` manifest has **978 entries** and SHA-256
-`d64261cb590f5a7353303be70a7f172afb85ac5a318e8edd9e1731d7a3d939cb`. The integration also supplies the authored
+`6ec7d7d9a067d00b7df7be537907dd9f1b9c4558fc03639b31d4efb8068b1c64`. The integration also supplies the authored
 `joinPath` values for `group.invite-join` and `om.ask-to-join`, and sets `symmetricSlots: false` for
 `act.group.shared-intimacy`, `act.group.shared-touch`, and `display.multi-viewer`, whose participant cardinalities are
 not `Exact(2)`. The focused merged regression filter passed **231/231**. This remains unit/pack evidence only; it does
 not establish operator-row migration, app-session, or live-night acceptance.
+
+**I-58 agenda correction (2026-12-22) `[journal; code; test]`:** session `ff03136f-f533-4bc2-946f-85e7bd8a8577`
+pinned the original v1 of three character-initiated Phase 6 storylets without the `agenda:*` tags required by
+`IntentionCalculator.AgendaTags`. The operator selected `agenda:intimacy` for `group.invite-join`,
+`agenda:pursue` for `om.ask-to-join`, and `agenda:back-off` for `group.leave-early`. The actual pack agenda and
+manifest regressions passed 6/6. The live catalog and pinned session remain unchanged; seeding and operator-session
+acceptance are separate steps.
 
 **Not part of this approved slice:** migrating all 503 storylets, tagging route producers, cleaning unrelated pack
 mojibake or pre-existing `PackMappingAuditTests` failures, migrating operator-edited DB rows, changing other editors,

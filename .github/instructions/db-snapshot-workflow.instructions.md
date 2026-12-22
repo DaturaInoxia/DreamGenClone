@@ -26,7 +26,10 @@ The committed `snapshot.db` is a separate point-in-time copy, NOT the live DB. `
 5. Never point the app at `snapshot.db` as its working DB; the snapshot is only for cloning/restoring on a fresh machine.
 
 ## Refreshing the snapshot
-There is currently no supported snapshot-refresh command. Do not copy `dev.db` over `snapshot.db`: the live database contains encrypted provider keys and session/debug data.
+The supported snapshot-refresh command is `dotnet run --project DreamGenClone.DbQuery -- content-export`, run from the
+repository root while the Development working database exists. It builds the sanitized tracked snapshot and refreshes
+`model-manager.export.json`; verify it with `dotnet run --project DreamGenClone.DbQuery -- content-verify`. Never
+hand-copy `dev.db` over `snapshot.db`: the live database contains encrypted provider keys and session/debug data.
 
 Share portable configuration as reviewed, idempotent named commands in `DreamGenClone.DbQuery`, then run those commands on each host after copying the sanitized base snapshot. Named commands that must be run on every host after a clone:
 - `helpers/dbq.ps1 b100-analyzer-configure` (B-100 scene-beat analyzer model)
@@ -34,18 +37,21 @@ Share portable configuration as reviewed, idempotent named commands in `DreamGen
 
 Commands like these exist because an ad-hoc `.sql` seed is not portable: it is not in git, it is not reviewed, and it cannot be re-run safely. When a feature needs data on every host, add a named idempotent command rather than a query file.
 
+For authored Party room-graph changes, apply `content/drama/room-graph/party.json` to the source dev DB with
+`helpers/dbq.ps1 drama-room-graph` before `content-export`. The command backs up and validates the data; `--force`
+replaces non-empty graph data that differs from the pack, so review those differences before using it. The snapshot
+copies `SceneAssets`, which means new hosts receive the imported graph without a per-host force import. Existing
+working databases do not receive snapshot changes through `git pull` and need a one-time migration when stale.
+
 ## Pruning the dev DB (only when explicitly asked)
 - Stop the web app first (it locks the DB).
 - Prune session tables: `helpers/dbq.ps1 exec artifacts/tmp/dbquery/queries/prune_sessions.sql`, then `VACUUM`.
 - Content tables (characters/scenarios/themes/profiles/config/story) are never touched by the prune.
 
 ## Other machine setup
-See `docs/db-snapshot-setup.md` (ships in the repo). Short version:
-1. `git clone <repo>` (gets `snapshot.db` + full content)
-2. `copy DreamGenClone.Web\data\dreamgenclone.snapshot.db DreamGenClone.Web\data\dreamgenclone.dev.db`
-3. Run `powershell -ExecutionPolicy Bypass -File helpers/dbq.ps1 b100-analyzer-configure`
-4. Start via `helpers/publish-and-run.ps1` (runs the app from `artifacts\runtime\web\<release>`, so `bin`/`obj` stay free for builds)
-5. Re-enter provider API keys once (Settings → Providers)
+Follow `docs/setup-other-machine.md` for the complete, current procedure, including the guarded snapshot copy,
+required host-local configuration, optional key-free Model Manager synchronization, encrypted secrets import, and
+Development-profile debugging. Never overwrite an existing `dreamgenclone.dev.db` as part of setup.
 
 ## Tooling
 - Use `helpers/dbq.ps1` / `helpers/dbq-session.ps1` for all DB queries against `dreamgenclone.dev.db`. See `dbquery-reference.instructions.md`.

@@ -6,6 +6,8 @@
 `content/drama/EncounterPolicy` rows select budgets/finish/routes from participant-aware axes. Time is the existing
 place/environment `OpportunityBand` narrowed by `FrameBands.Narrower`, with `Open` folded into `Long`; no time matrix
 or new threshold exists. Required maximum budget comes from UI-backed `EngineSettings.encounter.maxActBudget`.
+Genesis records the scope-resolved `EncounterPolicy` versions in the session pin; the runtime does not substitute
+active-catalog policy rows when the session pin is absent.
 `[code]` `SceneBoundary` re-resolves material successors after presence/membership changes; `EncounterPolicyContext`
 keeps ordinary unchanged frames frozen. Identity, opening location and landed intimacy-step history survive a revision.
 `[code]` This slice preserves distinct landed-step accounting, not DQ-2's unimplemented weighted `storylet.budgetCost`
@@ -1335,6 +1337,13 @@ The live place `undressLimit`, visible occupancy/cover, frame privacy floor and 
 `DRAMA-CFG-001` (the empty-pin test fixture remains the harness's no-pin path). The selected cell remains frozen on the
 frame. Test: `DramaGenesisServiceTests.AcceptedSessionPin_ContainsBudgetPoliciesAndPackets_WithOneSelectedCellPerKind`.
 [code; test]
+
+**EncounterPolicy pin correction (2026-12-22).** Genesis now also pins every active scope-resolved `EncounterPolicy`
+version. The step catalog requires that kind and fails a non-empty session pin that omits it; it cannot silently read
+the current active policy in place of a session pin. Regression:
+`DramaGenesisServiceTests.AutoAccept_PersistsEncounterConfigurationPinsInSessionAndSeed` proves the accepted seed and
+session record carry the authored budget-policy, packet, and encounter-policy IDs and versions. The reported session
+`ccb0dd46-2dcb-4707-b09d-6cafb1265fbd` remains unchanged and is not live-session acceptance. `[code; test; journal]`
 
 **Pack.** Re-manifested with the approved `pack-manifest` tool to `drama-core@1.9.132`, 893 entries, hash
 `ec02f8d8430d00c6acd8d5d54364e353271271e7abe0659b0df54d22a25377d8`; no migration converter was edited. `[content/test]`

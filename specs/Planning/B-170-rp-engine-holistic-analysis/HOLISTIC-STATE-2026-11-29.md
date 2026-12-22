@@ -37,6 +37,8 @@ state ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â is downstream of that chain and is 
 
 | change | what it does | where | status |
 |---|---|---|---|
+| **I-59 - pre-encounter route fails at commit (2026-12-22)** | Step 3's slip-away was treated as a policy route before an encounter existed. | `DramaStepOrchestrator`, `StateCommitter`, `SceneBoundary.ValidateRouteRequest`; session `ff03136f-f533-4bc2-946f-85e7bd8a8577` step 3 | **open; diagnosis only**; see the I-59 backlog handoff; no fix approved or implemented |
+| **I-58 - missing participant-storylet agendas (2026-12-22)** | Operator-selected agendas added to three character-initiated Phase 6 storylets; the real pack now has a regression for the agenda requirement. | `content/drama/Storylet/group.invite-join.md`, `om.ask-to-join.md`, `group.leave-early.md`; `PackValidityTests` targeted filter 6/6 | content + tests; the live catalog and session remain unchanged, so seeding and operator-session acceptance are still owed |
 | **D-525 - the other man's husband-reference ladder is restored as a fourth speech axis (2026-12-21, operator)** | The other man's lost husband mention/compare ("your husband can't make you cum like this, can he") returns as its own axis, independent of pussy adoration: `SpeechProfile.HusbandReference` None/Mention/Compare/Claim, other-man ceiling only, wife's reference stays her cock-adoration Compare/Claim, husband/background cast None only; shared content floor, `speech-mode` arg `husbandReference`, fourth SPEECH bullet for the other-man speaker only, Character Definition editor + create-page select + genesis review pin, Deans seeded Compare. | `SpeechHusbandReference`/`SpeechHusbandReferenceRules`, `SpeechProfile`/`SpeechMode`/`SpeechBeat`/`DialoguePlanner`/`SpeechBands`, `DramaKindDescriptors`, `DramaSessionOptions.razor`, `DramaGenesisReview.razor`, `DramaSessionCreation`/`DramaGenesisService`/`DramaStepOrchestrator`, 13 CharacterDefinition files, `CharacterDefinitionConverter`; targeted **170/170**, pack validity/catalog **12/12**, schema/editor 96/97 (1 pre-existing EngineCap red); pack 1.9.178 seeded; operator-edited char.becky migrated Operator v9 | code + content + UI; **rebuild + new session is the acceptance**; old sessions with the old `speech-mode` fact fail by name |
 | **D-526 - the watch-stance change reverted (2026-12-21, session `1077f996`)** | The attempted watch-stance change (`SceneStance.Occluded` + `occluded` frame + `husbandCanSeePair` gate + orchestrator/PostEncounter concealment) was not requested and was reverted. Baseline restored: `SituationStance.Of` uses knowledge + co-location; Watches in room, Excluded absent; watch frame/watcher POV unchanged. | `ActFrames.cs`, `DramaStepOrchestrator.cs` (two stance sites), `PostEncounterState.cs`; `ArcSliceOneCoreTests`/`SceneFrameContentTests`/`PostEncounterTests` **48/48** | code/tests restored to baseline; docs corrected; no content/pack change; no app publish/restart |
 | **D-524 - the touch initiator is the active hand (2026-12-21, session `06c40672`)** | Other-initiated touch still carried the wife's palm/endowment clause; step 5 prose had her move first, failed the hungry register, and the rung was withheld, so the other man's grind opened the scene. All eight `act.touch.clothed*` variants are now initiator-authoritative: other-initiated = his hands on her, no wife palm/endowment, `mustNot` her hand; wife-initiated = her hand on him; registers remain base + suffix. | content/drama eight touch variants; `ClothedTouchEndowmentTests`/`ActAgencyContentTests` 20/20; content union 29/30 (pre-existing mojibake guard); pack 1.9.178 (seed upgraded=3) | content + tests; **rebuild + new operator session is the acceptance**; facade oral/penetrative, cover gate and display selection remain separate |
@@ -1994,3 +1996,74 @@ in-memory catalog fixture now loads `EngineSettings.encounter` and all authored 
 **Limit [inference].** This is focused unit/pack validation, not live-night acceptance. No DB mutation, app
 publish/restart, SessionHarness run, commit, or push was performed; operator-row migration and live-night acceptance
 remain open.
+
+## §2/§4 re-stamp (2026-12-22) — local Party ScenarioSetup capacity repair
+
+**Local data migration `[journal]`.** On this machine's `dreamgenclone.dev.db`, Party `ScenarioSetup` Operator v25
+was retired and v26 activated with `maxOtherMen=2`. The verification query returned one active version and confirmed
+that removing `maxOtherMen` from v26 reproduces the v25 payload. The pre-migration DB backup SHA-256 is
+`813C574E909A57DCDFD606318648FF12D66170824B25ACC792A8C2BB6D6E2BE3`; the raw v25 payload, candidate v26 payload,
+recovery SQL, and verification record are in
+`artifacts/tmp/db-backup-d527-20261222-120016/Party-ScenarioSetup-v26-verification.json`.
+
+**Scope and next action.** This is a local persisted-data repair only: no Sam/cast edit, content-pack change, seed,
+app restart, or SessionHarness run. It does not close the broader D-527 Phase 6 operator-row migration or live-night
+acceptance; continue those only under the existing handoff and operator approval.
+
+## §2/§4 re-stamp (2026-12-22) — portable Party room-graph capacity migration
+
+**Local data migration `[journal]`.** `drama-room-graph --force` applied the authored
+`content/drama/room-graph/party.json` to all 13 Party location assets. DbQuery then reported 43 cover zones, 0 missing
+capacities, 43 capacities equal to 3, and 0 non-positive values. The command's pre-write backup SHA-256 is
+`D2A7DFD018CE22973946CC57DEFAA7E57C5AC7A1090D72075F4A3FDB5E6F9D11`; the local verification record is
+`artifacts/tmp/db-backup-room-graph-20261222-172242/RoomGraphMigration-Verification.json`.
+
+**Portable snapshot and host gap.** `content-export` refreshed `DreamGenClone.Web/data/dreamgenclone.snapshot.db`;
+`content-verify` passed with 190 tables, 12,735 content rows, no API keys/session rows, and all referenced assets found.
+The portable snapshot includes `SceneAssets` (`ContentSnapshot.RequiredContentTables`), so fresh hosts receive the
+imported graph. Existing working DBs remain unchanged by `git pull` and need the importer once if stale. The setup and
+snapshot workflow docs now record the source-import-before-export sequence. **Limit:** no app restart or live session
+was used to verify a new session's projection; the exact next check is to retry scenario creation against this DB.
+
+## §2/§4 re-stamp (2026-12-22) — I-57 accepted-session EncounterPolicy pin
+
+**Implementation gap `[journal; code]`.** Session `ccb0dd46-2dcb-4707-b09d-6cafb1265fbd` was Ready with an accepted
+genesis seed and only the genesis journal step. Its `DramaSessions.PinnedCatalogJson` and accepted seed lacked
+`EncounterPolicy`, while 10 active policy rows existed for its scope. `GenesisCatalogBuilder.LoadAsync` loaded and
+pinned the act-budget policy and packet but omitted the runtime `EncounterPolicy`; `DramaStepCatalog.RequirePinnedKind`
+then correctly rejected the non-empty pin with `DRAMA-CFG-001`.
+
+**Correction and focused proof `[code; test]`.** Genesis now loads and includes all active scope-resolved
+`EncounterPolicy` versions in the pin map. `DramaGenesisServiceTests.AutoAccept_PersistsEncounterConfigurationPinsInSessionAndSeed`
+passed **1/1**, asserting the accepted seed and persisted session carry the policy IDs and versions. `ISSUES.md`
+records I-57; the D-527 intent, encounter design/reference, handoff and night checklist now state the pin contract.
+
+**Limit and next action `[inference]`.** The reported accepted session was not mutated, re-pinned, deleted or recreated;
+this code change does not repair its persisted pin. No app publish/restart, DB write, harness or live session was used.
+The next acceptance is a fresh operator session after the updated app is available; preserve the current session until
+the operator decides whether it should be abandoned or receive a separately scoped recovery.
+
+## §2/§4 re-stamp (2026-12-22) — I-58 missing storylet agendas
+
+**Evidence `[journal; code]`.** Session `ff03136f-f533-4bc2-946f-85e7bd8a8577` pinned v1 of
+`group.invite-join`, `om.ask-to-join`, and `group.leave-early`, each lacking an `agenda:*` tag.
+`IntentionCalculator.AgendaTags` rejects such character-initiated entries before role eligibility is checked.
+
+**Correction `[code; test]`.** The pack now carries the operator-selected tags `agenda:intimacy`, `agenda:pursue`,
+and `agenda:back-off` respectively. The focused real-pack agenda and manifest filter passed 6/6. The manifest-only
+command was explicitly approved; no SessionHarness session ran.
+
+**Next `[inference]`.** The running app, catalog DB, and existing session were not changed. Obtain approval to seed the
+new pack, then choose a new session or separately authorized recovery of the existing pins. Live acceptance is pending.
+
+## §2/§4 re-stamp (2026-12-22) — I-59 pre-encounter route
+
+**Evidence `[journal; code]`.** Session `ff03136f-f533-4bc2-946f-85e7bd8a8577` selected
+`brief.slip-away.hungry` at step 3, with no committed encounter open or frame. Steps 1–2 committed; step 3 rendered and
+passed verification but is not committed. The operator reported `DRAMA-CFG-003` for a policy-backed route without
+an encounter ID. `DramaStepOrchestrator` records applied private relocation as `RouteApplied`; `SceneBoundary`
+requires an ID for that route when policy context is present.
+
+**Next `[inference]`.** The coding agent should use the I-59 backlog handoff to propose and obtain approval for a fix
+and targeted regression tests. This investigation changed documentation only; app, database, session, code and tests
+were not changed for I-59. Operator-session acceptance remains pending.

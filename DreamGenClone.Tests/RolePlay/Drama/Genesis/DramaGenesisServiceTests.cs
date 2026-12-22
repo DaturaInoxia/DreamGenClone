@@ -3,9 +3,11 @@ using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Tests.RolePlay.Drama;
+using DreamGenClone.Tests.RolePlay.Drama.Director;
 using DreamGenClone.Tests.RolePlay.Drama.Persistence;
 using DreamGenClone.Web.Application.RolePlay.Drama.Genesis;
 using DomainGenesisMode = DreamGenClone.Domain.RolePlay.Drama.Genesis.GenesisSeedMode;
@@ -26,6 +28,62 @@ public sealed class DramaGenesisServiceTests
         {
             var (service, _) = await CreateServiceAsync(db, GenesisMode.Review);
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.AutoAcceptGenesisAsync(SessionId));
+        }
+        finally
+        {
+            await db.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task AutoAccept_PersistsEncounterConfigurationPinsInSessionAndSeed()
+    {
+        var db = await DramaTestDb.CreateAsync();
+        try
+        {
+            var (service, _) = await CreateServiceAsync(db, GenesisMode.AutoAccept);
+            var accepted = await service.AutoAcceptGenesisAsync(SessionId);
+            var expectedPins = new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                [CatalogKinds.ActBudgetPolicy] = DramaFixtures.BudgetPolicies()
+                    .Select(policy => policy.Id)
+                    .Order(StringComparer.Ordinal)
+                    .ToArray(),
+                [CatalogKinds.ActBudgetPolicyPacket] = DramaFixtures.BudgetPolicyPackets()
+                    .Select(policy => policy.Id)
+                    .Order(StringComparer.Ordinal)
+                    .ToArray(),
+                [CatalogKinds.EncounterPolicy] = EncounterPolicyResolverTests.Policies()
+                    .Select(policy => policy.Id)
+                    .Order(StringComparer.Ordinal)
+                    .ToArray(),
+            };
+
+            var session = await db.Sessions.GetSessionAsync(SessionId)
+                ?? throw new InvalidOperationException("The accepted Drama session was not persisted.");
+            var sessionPins = JsonSerializer.Deserialize<SortedDictionary<string, SortedDictionary<string, int>>>(
+                session.PinnedCatalogJson,
+                DramaJson.Options)
+                ?? throw new InvalidOperationException("The accepted session pin map was not readable.");
+            var seedRecord = await db.Sessions.GetSeedAsync(SessionId)
+                ?? throw new InvalidOperationException("The accepted Drama genesis seed was not persisted.");
+            var savedSeed = JsonSerializer.Deserialize<GenesisSeed>(seedRecord.SeedJson, DramaJson.Options)
+                ?? throw new InvalidOperationException("The accepted genesis seed was not readable.");
+
+            foreach (var (kind, expectedIds) in expectedPins)
+            {
+                Assert.True(accepted.PinnedCatalog.TryGetValue(kind, out var acceptedKindPins));
+                Assert.Equal(expectedIds, acceptedKindPins.Keys);
+                Assert.True(sessionPins.TryGetValue(kind, out var persistedKindPins));
+                Assert.Equal(expectedIds, persistedKindPins.Keys);
+                Assert.True(savedSeed.PinnedCatalog.TryGetValue(kind, out var savedKindPins));
+                Assert.Equal(expectedIds, savedKindPins.Keys);
+                foreach (var (entryId, version) in acceptedKindPins)
+                {
+                    Assert.Equal(version, persistedKindPins[entryId]);
+                    Assert.Equal(version, savedKindPins[entryId]);
+                }
+            }
         }
         finally
         {
@@ -58,7 +116,18 @@ public sealed class DramaGenesisServiceTests
 
         foreach (var character in GenesisTestData.Characters())
         {
-            await SeedAsync(db, CatalogKinds.CharacterDefinition, character.Key, character.Value, "Global");
+            var speechProfile = character.Key switch
+            {
+                "char.becky" => new SpeechProfile(0, 3, 0, 2, SpeechAdoration.Praise, SpeechHusbandReference.None),
+                "char.dean" => new SpeechProfile(2, 5, 1, 3, SpeechAdoration.Adore, SpeechHusbandReference.Compare),
+                _ => new SpeechProfile(1, 3, 0, 1, SpeechAdoration.None, SpeechHusbandReference.None),
+            };
+            await SeedAsync(
+                db,
+                CatalogKinds.CharacterDefinition,
+                character.Key,
+                character.Value with { SpeechProfile = speechProfile },
+                "Global");
         }
 
         foreach (var origin in GenesisTestData.Origins())
@@ -71,7 +140,7 @@ public sealed class DramaGenesisServiceTests
             await SeedAsync(db, CatalogKinds.GenesisRule, rule.Key, rule.Value, "Global");
         }
 
-        await SeedAsync(db, CatalogKinds.EngineSettings, "engine", GenesisTestData.Engine(), "Global");
+        await SeedAsync(db, CatalogKinds.EngineSettings, "engine", EncounterPolicyResolverTests.Engine(), "Global");
         await SeedAsync(db, CatalogKinds.TimeframeProfile, "timeframe.party", GenesisTestData.Timeframe(), "Global");
         await SeedAsync(db, CatalogKinds.ScenarioSetup, "setup", GenesisTestData.Setup(openPair: true), "Scenario:" + ScenarioId);
 
@@ -83,6 +152,11 @@ public sealed class DramaGenesisServiceTests
         foreach (var (id, payload) in DramaFixtures.BudgetPolicyPackets())
         {
             await SeedAsync(db, CatalogKinds.ActBudgetPolicyPacket, id, payload, "Global");
+        }
+
+        foreach (var policy in EncounterPolicyResolverTests.Policies())
+        {
+            await SeedAsync(db, CatalogKinds.EncounterPolicy, policy.Id, policy, "Global");
         }
 
         var settings = GenesisTestData.Settings(mode);

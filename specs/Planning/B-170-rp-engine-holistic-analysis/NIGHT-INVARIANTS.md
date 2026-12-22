@@ -608,8 +608,10 @@ pre-scene `brief.slip-away`; the S2 frame-owned route/successor was not exercise
   cover/privacy/`visible_alone` window arm, never a bare `slipped-away`; `ExposurePolicy.RequiredCap` maps 2a/2d to
   bare-contact cap 2, with 2b still full-undress cap 3. The live place, visible occupancy/cover, frame floor and
   wardrobe remain authoritative; a concealed watcher does not block. `[code/content]`
-- S1: `GenesisCatalogBuilder.BuildPinned` includes `ActBudgetPolicy` and `ActBudgetPolicyPacket`; a non-empty session pin
-  missing either fails `DRAMA-CFG-001`. The empty-pin harness fixture remains outside the enforcement. `[code]`
+- S1: `GenesisCatalogBuilder.BuildPinned` includes `ActBudgetPolicy`, `ActBudgetPolicyPacket`, and
+  scope-resolved `EncounterPolicy` versions; a non-empty session pin missing any required kind fails `DRAMA-CFG-001`.
+  The empty-pin harness fixture remains outside the enforcement.
+  `[code; test: DramaGenesisServiceTests.AutoAccept_PersistsEncounterConfigurationPinsInSessionAndSeed]`
 - The finish-locations audit retains `In Mouth Swallow`'s `grinding` entry per the existing D-220 outcome-space rule
   (mouth/face reachable after every family); under the operator's B ruling the universal new-act guard rejects a finish
   render that starts another act, and the disputed grinding-to-oral wrong-finish test is dropped. `[operator/code]`
