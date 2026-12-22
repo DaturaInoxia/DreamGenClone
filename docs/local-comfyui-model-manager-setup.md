@@ -220,7 +220,9 @@ Two further commands help when syncing hosts:
 | Command | Use |
 |---|---|
 | `provider-endpoint-update <providerId> <expectedCurrentBaseUrl> <newBaseUrl>` | Change **only** a provider's `BaseUrl` with a compare-and-swap guard (fails if someone else changed it first). This is the supported way to repoint a host at a new endpoint. |
-| `modelmanager-export [outFile]` / `modelmanager-import <jsonFile>` | Mirror the whole Model Manager config (Providers + RegisteredModels + FunctionModelDefaults). Default export path is the **git-tracked** `DreamGenClone.Web/data/model-manager.export.json`; API keys are never exported, so the target host re-enters them. Useful for cloning this system's full configuration to another host in one step. |
+| `modelmanager-export [outFile]` / `modelmanager-import <jsonFile>` | Mirror the whole Model Manager config (Providers + RegisteredModels + FunctionModelDefaults). Default export path is the **git-tracked** `DreamGenClone.Web/data/model-manager.export.json`; API keys are never exported. Useful for cloning this system's full configuration to another host in one step. |
+| `modelmanager-secrets-export <outFile>` / `modelmanager-secrets-import <inFile>` | Passphrase-encrypted transfer of provider API keys (re-encrypted with the target user's Windows DPAPI) plus the `ModelManagerSecrets` section of the git-ignored `appsettings.Local.json`. AES-256-GCM / PBKDF2-SHA256; never through git. See [`docs/setup-other-machine.md`](setup-other-machine.md) §6. |
+| `content-export` / `content-verify` | Refresh the git-tracked key-free, session-free content snapshot (`dreamgenclone.snapshot.db`, plus `model-manager.export.json`) from the live dev DB, and verify a snapshot (no keys, no session rows, required content present, referenced assets exist). See [`docs/db-snapshot-setup.md`](db-snapshot-setup.md). |
 
 ## Verify
 

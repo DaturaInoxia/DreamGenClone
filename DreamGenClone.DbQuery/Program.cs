@@ -1,8 +1,9 @@
-﻿using DreamGenClone.DbQuery;
+using DreamGenClone.DbQuery;
 using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.RolePlay;
 using Microsoft.Data.Sqlite;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -13,6 +14,17 @@ if (args.Length == 0)
 }
 
 var commandName = args[0].ToLowerInvariant();
+
+// content-verify inspects the snapshot file directly, so it must also work on a fresh clone where the live
+// dev database has not been created yet.
+if (commandName == "content-verify")
+{
+    return await ContentSnapshot.VerifyAsync(
+        args.ElementAtOrDefault(1) ?? ContentSnapshot.DefaultSnapshotPath,
+        ContentSnapshot.DefaultSceneImageRoot,
+        ContentSnapshot.DefaultPoseLibraryRoot);
+}
+
 var databasePath = FindDatabasePath();
 if (!File.Exists(databasePath))
 {
@@ -24,7 +36,7 @@ if (!File.Exists(databasePath))
 // connection level, not merely by convention.
 var rekeyApplies = string.Equals(commandName, "b127-identity-rekey", StringComparison.Ordinal)
     && args.Skip(1).Any(argument => string.Equals(argument, "apply", StringComparison.OrdinalIgnoreCase));
-var connectionMode = rekeyApplies || commandName is "provider-endpoint-update" or "provider-split-model" or "provider-timeout-update" or "provider-api-key-update" or "b100-analyzer-configure" or "b100-analyzer-openrouter-configure" or "biglust-image-configure" or "b137-krea2-configure" or "h3-video-configure" or "qwen21-lora-catalog-configure" or "qwen21-uncensored-configure" or "qwen21-envelope-configure" or "image-editor-family-configure" or "qwen-edit-serverless-configure" or "qwen-edit-local-aio-configure" or "qwen-edit-local-aio-lora-configure" or "qwen-edit-remix-aio-configure" or "qwen-edit-remix-aio-lora-configure" or "api-image-configure" or "api-image-catalog" or "turn-membership-reconcile" or "b100-settle-plan" or "scene-asset-retag" or "set-identity-strength" or "character-figure-update" or "body-axes-migrate" or "local-comfyui-configure" or "modelmanager-import" or "import-layout" or "sql" or "drama-seed" or "drama-rebuild-projections" or "drama-location-affordances" or "drama-garment-hints" or "drama-room-graph" or "drama-encounter-risk" ? "ReadWrite" : "ReadOnly";
+var connectionMode = rekeyApplies || commandName is "provider-endpoint-update" or "provider-split-model" or "provider-timeout-update" or "provider-api-key-update" or "b100-analyzer-configure" or "b100-analyzer-openrouter-configure" or "biglust-image-configure" or "b137-krea2-configure" or "h3-video-configure" or "qwen21-lora-catalog-configure" or "qwen21-uncensored-configure" or "qwen21-envelope-configure" or "image-editor-family-configure" or "qwen-edit-serverless-configure" or "qwen-edit-local-aio-configure" or "qwen-edit-local-aio-lora-configure" or "qwen-edit-remix-aio-configure" or "qwen-edit-remix-aio-lora-configure" or "api-image-configure" or "api-image-catalog" or "turn-membership-reconcile" or "b100-settle-plan" or "scene-asset-retag" or "set-identity-strength" or "character-figure-update" or "body-axes-migrate" or "local-comfyui-configure" or "modelmanager-import" or "modelmanager-secrets-import" or "import-layout" or "sql" or "drama-seed" or "drama-rebuild-projections" or "drama-location-affordances" or "drama-garment-hints" or "drama-room-graph" or "drama-encounter-risk" ? "ReadWrite" : "ReadOnly";
 await using var connection = new SqliteConnection($"Data Source={databasePath};Mode={connectionMode}");
 await connection.OpenAsync();
 
@@ -130,6 +142,20 @@ try
         "modelmanager-import" => await ModelManagerTransfer.ImportAsync(
             connection,
             RequireArgument(args, 1, "jsonFile")),
+        "content-export" => await ContentSnapshot.ExportAsync(
+            connection,
+            args.ElementAtOrDefault(1) ?? ContentSnapshot.DefaultSnapshotPath,
+            refreshModelManagerExport: true),
+        "modelmanager-secrets-export" => await ModelManagerSecretsTransfer.ExportAsync(
+            connection,
+            RequireArgument(args, 1, "outFile"),
+            args.ElementAtOrDefault(2),
+            ReadPassphrase("Passphrase for the secrets export: ", confirm: true)),
+        "modelmanager-secrets-import" => await ModelManagerSecretsTransfer.ImportAsync(
+            connection,
+            RequireArgument(args, 1, "inFile"),
+            args.ElementAtOrDefault(2),
+            ReadPassphrase("Passphrase for the secrets export: ", confirm: false)),
         // B-127: identity ownership. 'preview' is read-only (the dispatcher opens the connection Mode=ReadOnly);
         // 'apply' renames the identity key columns and re-keys the rows in one transaction.
         "b127-identity-rekey" => await B127IdentityRekey.RunAsync(
@@ -3662,6 +3688,82 @@ static async Task<int> PrintReaderAsync(SqliteDataReader reader)
 static string RequireArgument(string[] arguments, int index, string name)
     => arguments.ElementAtOrDefault(index) ?? throw new ArgumentException($"Missing required argument '{name}'.");
 
+// Interactive passphrase entry (masked). When stdin is redirected the passphrase is read as one line, so the
+// command can be automated without ever putting the passphrase on the command line.
+static string ReadPassphrase(string prompt, bool confirm)
+{
+    if (Console.IsInputRedirected)
+    {
+        var redirected = Console.ReadLine();
+        if (string.IsNullOrEmpty(redirected))
+        {
+            throw new InvalidOperationException("No passphrase was supplied on standard input.");
+        }
+
+        return redirected;
+    }
+
+    while (true)
+    {
+        var first = ReadMaskedLine(prompt);
+        if (!confirm)
+        {
+            if (first.Length == 0)
+            {
+                Console.Error.WriteLine("The passphrase must not be empty.");
+                continue;
+            }
+
+            return first;
+        }
+
+        if (first.Length == 0)
+        {
+            Console.Error.WriteLine("The passphrase must not be empty.");
+            continue;
+        }
+
+        var second = ReadMaskedLine("Confirm passphrase: ");
+        if (!string.Equals(first, second, StringComparison.Ordinal))
+        {
+            Console.Error.WriteLine("Passphrases do not match; try again.");
+            continue;
+        }
+
+        return first;
+    }
+}
+
+static string ReadMaskedLine(string prompt)
+{
+    Console.Write(prompt);
+    var buffer = new StringBuilder();
+    while (true)
+    {
+        var key = Console.ReadKey(intercept: true);
+        if (key.Key == ConsoleKey.Enter)
+        {
+            Console.WriteLine();
+            return buffer.ToString();
+        }
+
+        if (key.Key == ConsoleKey.Backspace)
+        {
+            if (buffer.Length > 0)
+            {
+                buffer.Length--;
+            }
+
+            continue;
+        }
+
+        if (!char.IsControl(key.KeyChar))
+        {
+            buffer.Append(key.KeyChar);
+        }
+    }
+}
+
 static string QuoteIdentifier(string identifier)
     => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
@@ -3689,5 +3791,5 @@ static string FindDatabasePath()
 static void PrintUsage()
 {
     Console.Error.WriteLine("Usage: dotnet run --project DreamGenClone.DbQuery -- <command> [args]");
-    Console.Error.WriteLine("Commands: tables, schema [table], sessions, session <id>, adaptive <id>, themes <id>, evals <id>, transitions <id>, turns <id>, debug <id>, completions <id>, formula <id>, scenario <id>, gate-profiles, gate-rules <themeId>, theme-profiles, rp-themes <profileId>, provider-endpoint-update <providerId> <expectedCurrentBaseUrl> <newBaseUrl>, provider-split-model <sourceProviderId> <modelId> <newProviderName> <newBaseUrl>, provider-timeout-update <providerId> <expectedCurrentTimeoutSeconds> <newTimeoutSeconds>, b100-analyzer-configure, biglust-image-configure, b137-krea2-configure, h3-video-configure, qwen21-lora-catalog-configure, qwen21-uncensored-configure, qwen-edit-serverless-configure, qwen-edit-local-aio-configure, qwen-edit-local-aio-lora-configure <loraName> <strength>, qwen-edit-remix-aio-configure, qwen-edit-remix-aio-lora-configure <loraName> <strength>, local-comfyui-configure <baseUrl>, set-identity-strength <modelIdentifier> <strength>, character-figure-update <scenarioId> <characterName> <bustSize> <buttSize>, body-axes-migrate, api-image-configure, api-image-catalog, turn-membership-reconcile <sessionId>, b100-settle-plan <planId>, scene-asset-retag <assetId> <expectedCurrentType> <newType>, modelmanager-export [outFile], modelmanager-import <jsonFile>, validate-layout <sheet.json>, import-layout <sheet.json>, drama-seed, drama-steps --session <sessionId>, drama-state --session <sessionId>, drama-replay --session <sessionId> --to <stepIndex>, drama-rebuild-projections --session <sessionId>, sql <file> [id]");
+    Console.Error.WriteLine("Commands: tables, schema [table], sessions, session <id>, adaptive <id>, themes <id>, evals <id>, transitions <id>, turns <id>, debug <id>, completions <id>, formula <id>, scenario <id>, gate-profiles, gate-rules <themeId>, theme-profiles, rp-themes <profileId>, provider-endpoint-update <providerId> <expectedCurrentBaseUrl> <newBaseUrl>, provider-split-model <sourceProviderId> <modelId> <newProviderName> <newBaseUrl>, provider-timeout-update <providerId> <expectedCurrentTimeoutSeconds> <newTimeoutSeconds>, b100-analyzer-configure, biglust-image-configure, b137-krea2-configure, h3-video-configure, qwen21-lora-catalog-configure, qwen21-uncensored-configure, qwen-edit-serverless-configure, qwen-edit-local-aio-configure, qwen-edit-local-aio-lora-configure <loraName> <strength>, qwen-edit-remix-aio-configure, qwen-edit-remix-aio-lora-configure <loraName> <strength>, local-comfyui-configure <baseUrl>, set-identity-strength <modelIdentifier> <strength>, character-figure-update <scenarioId> <characterName> <bustSize> <buttSize>, body-axes-migrate, api-image-configure, api-image-catalog, turn-membership-reconcile <sessionId>, b100-settle-plan <planId>, scene-asset-retag <assetId> <expectedCurrentType> <newType>, modelmanager-export [outFile], modelmanager-import <jsonFile>, modelmanager-secrets-export <outFile> [appsettingsLocalPath], modelmanager-secrets-import <inFile> [appsettingsLocalPath], content-export [outFile], content-verify [dbFile], validate-layout <sheet.json>, import-layout <sheet.json>, drama-seed, drama-steps --session <sessionId>, drama-state --session <sessionId>, drama-replay --session <sessionId> --to <stepIndex>, drama-rebuild-projections --session <sessionId>, sql <file> [id]");
 }
