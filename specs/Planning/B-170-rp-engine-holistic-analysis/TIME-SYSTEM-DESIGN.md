@@ -82,6 +82,9 @@ band, one layer down.
 6. **The horizon matters more than the number.** The night has a shape (arrive → party → late → overnight →
    breakfast). Being an hour adrift across nine beats breaks the shape even if every individual beat is plausible.
 
+*How other systems handle story time, and why no LLM-RP frontend is a usable model here: see the Prior art section at
+the end of this document.*
+
 ---
 
 ## 3. The model
@@ -366,3 +369,63 @@ rather than inventing one.
 ## D-466 (2026-12-19) - the world/timetable in the post-encounter window
 
 The timetable/activity systems are unchanged and remain the generic source: the post-encounter `WorldWindow` reads a generic `scene-beat`/activity/gather fact (and **D-479**'s `thread-start social` couple-time), not a card table or game room; the phase reserves a world/ambient beat until that window. `SceneThread.PostEncounterWorldCap = 1m`; the other man is away through the Settling and World stages and returns after the realization (**D-478** supersedes D-466's return-at-the-World). **D-482:** the window is PER ENCOUNTER (the world/window facts and the `got-away` exit are scoped to the latest return). Eight generic world/ambient events were added across ambient time/light/weather, arrivals/departures, background social activity, regular-life/household and interruptions/opportunities; no scenario-specific engine branch. The Party's cards activity is content, not an engine requirement. No seed/publish/restart; pack 1.9.163; run 5 `d1b959b3` is the per-encounter evidence. Open questions in D-466.
+
+---
+
+## Prior art — how other systems handle story time (2026-12-21)
+
+Researched after the design was challenged ("what does SillyTavern do?"). External claims cite the source read; claims
+about this engine are tagged [code].
+
+### SillyTavern: no story clock at all
+
+SillyTavern paces in **messages** and separately exposes the **real** wall clock; nothing records in-fiction time
+([macros](https://docs.sillytavern.app/usage/core-concepts/macros/), [World Info](https://docs.sillytavern.app/usage/core-concepts/worldinfo/)):
+
+- `{{time}}`, `{{date}}`, `{{isotime}}`, `{{weekday}}`, `{{idleDuration}}` inject the player's local clock, not the
+  fiction's — a night scene played at noon is told it is noon unless the card overrides it.
+- World Info Timed Effects (Sticky / Cooldown / Delay) "are measured in messages (not pairs of messages/exchanges), with
+  0 meaning there is no effect." The clock is the message index.
+- Entry Probability is a per-scan chance; there is no per-minute rate.
+- No state records elapsed time, so "an hour later" in one paragraph and "still early" in the next cannot be reconciled.
+
+The newer frontends in that lineage are the same: Marinara's lorebook timing counts messages (Sticky / Cooldown / Delay)
+and activations (Ephemeral) ([docs](https://github.com/Pasta-Devs/Marinara-Engine/blob/main/docs/lorebooks/entries.md)).
+
+The ecosystem's clock is an extension: seasons/days/years, a four-state time of day, and "**configurable minutes passed
+per action**" plus a manual `advanceTime(60)` ([SillyTavern RPG extension](https://github.com/cryhell/Rpg-extension)).
+That is a fixed cost per turn — the same arbitrary number with less variance, and unable to reach a 02:00 horizon.
+
+### The other families
+
+| system | time unit | who decides duration | pattern |
+|---|---|---|---|
+| SillyTavern / Marinara | message | nobody — the prose | no clock: paces *content*, not time |
+| ST RPG extension | action | fixed minutes per action | a visible clock, cheaply |
+| [Generative Agents](https://arxiv.org/abs/2304.03442) | simulated minute | a generated plan, split into hour chunks then minute chunks | the clock is the substrate |
+| [Versu](https://www.cs.uky.edu/~sgware/reading/papers/evans2014versu.pdf) | simulation tick | the practice being played carries the duration | a "beat" is a practice, not a card |
+| [Crusader Kings II](https://ck2.paradoxwikis.com/Event_modding) | game day | mean-time-to-happen — a distribution ("90 days" = 50% chance) | duration as an event *rate*, never a scene's length |
+| Inform 7 | turn | one minute per turn; work durations configurable | the simplest consistent clock |
+| [StoryNexus / Fallen London](https://www.failbettergames.com/news/upcoming) | real hours | timers ("a living story … runs on a timer") | content delivery separated from fiction time |
+| narratology ([Genette](https://refubium.fu-berlin.de/bitstream/handle/fub188/48701/503-DemskeBloom-2025.pdf?sequence=1)) | a relation, not a number | the discourse's *speed* vs story time | the principled version of "how long did that take" |
+
+Caveat: the Versu paper could not be read directly (the PDF host refused); that row rests on secondary descriptions.
+The SillyTavern and Marinara claims are from their own docs.
+
+### What that means here
+
+1. **SillyTavern's lack of a clock is why it has no time bugs — and no time consequences either.** This engine claims
+   minutes: facts carry `ClockMinute` ([code] `DramaFactRecord`), drift is applied per elapsed hour ([code]
+   `DriftApplier.Apply(elapsedHours, …)`), completion reads the clock ([code] `CompletionCheck`). The claim has to be
+   true or removed; choosing "no clock" would mean dropping drift-over-time and the night's shape, not just fixing a bug.
+2. **Where a clock exists in games, it is either the substrate or an event rate.** Generative Agents, Versu, Inform and
+   CK2's day ticks schedule against the clock; CK2's MTTH is a distribution for *when an event fires*, never for how long
+   a scene took. This supports §11's ruling: rate distributions belong to event scheduling, never to beat elapsed.
+3. **The four-speed law is Genette's narrative-duration typology.** Scene (story time ≈ discourse time), Summary
+   (compressed), Ellipsis (story passes, discourse skips), Pause (discourse continues, story stops) — and `TempoMode`
+   already carries exactly those four values ([code] `TempoBounds.cs`). §11 (mode → legal band) is that rule; §3.3's kind
+   rows are authoring advice. The random draw was a *summary* behaviour applied to a *scene*.
+4. **Two clocks are normal.** Failbetter separates a real-time timer (content delivery) from fictional time (qualities):
+   §9 Phase E's split is the same — fiction time is the ledger, schedule time is the slots/activities/chooser that own
+   the horizon.
+
