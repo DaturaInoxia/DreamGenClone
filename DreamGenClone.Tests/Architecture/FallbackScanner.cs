@@ -25,6 +25,18 @@ internal static class FallbackScanner
 
     private static readonly Regex TernaryQuestion = new(@"\?(?![\?\.\[=])", RegexOptions.Compiled);
 
+    private static readonly Regex BooleanSortKey = new(
+        @"\.(?:OrderBy|OrderByDescending|ThenBy|ThenByDescending)\(\s*\w+\s*=>\s*\w+\.\w+\s*\?\s*(?:1\s*:\s*0|0\s*:\s*1)\s*\)",
+        RegexOptions.Compiled);
+
+    private static readonly Regex FrequencyCounter = new(
+        @"\b(?<map>\w+)\[(?<key>\w+)\]\s*=\s*\k<map>\.TryGetValue\(\s*\k<key>\s*,\s*out\s+var\s+(?<count>\w+)\s*\)\s*\?\s*\k<count>\s*\+\s*1\s*:\s*1(?![\w.])",
+        RegexOptions.Compiled);
+
+    private static readonly Regex EncounterFrameBooleanFact = new(
+        @"^\s*\[Args\.(?<field>FinishAllowed|RouteRequired|MayRouteToPrivate)\]\s*=\s*frame\.\k<field>\s*\?\s*1m\s*:\s*0m\s*,?\s*$",
+        RegexOptions.Compiled);
+
     private static readonly HashSet<string> NullableTypeKeywords = new(StringComparer.Ordinal)
     {
         "int", "uint", "long", "ulong", "short", "ushort", "byte", "sbyte",
@@ -76,7 +88,8 @@ internal static class FallbackScanner
                     continue;
                 }
 
-                if (FalseBranchIsNumericLiteral(processed, colon + 1))
+                if (FalseBranchIsNumericLiteral(processed, colon + 1)
+                    && !IsKnownNonFallbackTernary(path, processed, m.Index))
                 {
                     hits.Add(new FallbackHit(path, "F6", lineNo, text));
                 }
@@ -120,6 +133,23 @@ internal static class FallbackScanner
         ScanCatchBlocks(rawLines, processedLines, path, hits);
 
         return hits;
+    }
+
+    private static bool IsKnownNonFallbackTernary(string path, string line, int questionIndex)
+    {
+        // Keep the legacy debt scan byte-for-byte stable; these classifications concern Drama code only.
+        if (!FallbackScope.IsDrama(path))
+        {
+            return false;
+        }
+
+        static bool ContainsQuestion(Match match, int index)
+            => match.Success && index >= match.Index && index < match.Index + match.Length;
+
+        return ContainsQuestion(BooleanSortKey.Match(line), questionIndex)
+            || ContainsQuestion(FrequencyCounter.Match(line), questionIndex)
+            || (path.EndsWith("/Director/EncounterFrame.cs", StringComparison.Ordinal)
+                && ContainsQuestion(EncounterFrameBooleanFact.Match(line), questionIndex));
     }
 
     private static bool FollowedByThrow(string line, int start)

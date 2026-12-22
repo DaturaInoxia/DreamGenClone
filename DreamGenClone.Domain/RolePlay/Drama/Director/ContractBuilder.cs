@@ -363,7 +363,10 @@ public static class ContractBuilder
         // he watchesâ€¦" â€” and their scene would be told he is watching. His knowledge is his; their scene is their belief.
         if (!string.IsNullOrWhiteSpace(request.WatcherPovAgentId) && request.Knowledge is not null)
         {
-            frame = ActFrames.ById("conceal") ?? frame;
+            frame = ActFrames.ById("conceal")
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    "Contract builder: required conceal act frame is missing.");
         }
         // D-396 (session f093d9bb step 11): a facade CONTACT act is in the shared room with her husband; the D-316
         // conceal frame's "he is somewhere else, with a wall or a door between them" is false there. The pair's belief is
@@ -858,6 +861,29 @@ public static class ContractBuilder
                 }
             }
 
+            if (!isDisplayWitnessPosition
+                && request.AdvanceResponse is { AdditionalTargets: { } responseTargets } advanceMatrix)
+            {
+                foreach (var target in responseTargets)
+                {
+                    if (!string.Equals(agentId, advanceMatrix.InitiatorAgentId, StringComparison.Ordinal)
+                        && !string.Equals(agentId, target.TargetAgentId, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    foreach (var clause in target.MustInclude)
+                    {
+                        AddDistinct(mustInclude, clause);
+                    }
+
+                    foreach (var clause in target.MustNot)
+                    {
+                        AddDistinct(mustNot, clause);
+                    }
+                }
+            }
+
             // D-142 spec v2 Â§3: THE ONE-ACT CONTRADICTION, RESOLVED. While an act is open, an act beat would carry both the
             // act's own "one act per beat" sentence and the continuity instruction â€” two clauses that cannot both be
             // obeyed, which is exactly how "Dean touches her breasts while Becky is still giving him a handjob" reached the
@@ -934,7 +960,7 @@ public static class ContractBuilder
                     storylet,
                     storylet.Mechanics,
                     WardrobeOf(request, DramaRoles.Wife),
-                    WardrobeOf(request, DramaRoles.Other) ?? WardrobeOf(request, DramaRoles.Husband),
+                    WardrobeOf(request, DramaRoles.Other),
                     includeStopLine: !openActBeat);
                 if (!mustInclude.Contains(physical, StringComparer.Ordinal))
                 {

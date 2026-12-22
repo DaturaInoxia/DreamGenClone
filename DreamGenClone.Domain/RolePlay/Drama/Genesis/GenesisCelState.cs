@@ -314,6 +314,11 @@ public sealed class GenesisCelState : ICelState
 
         return null;
     }
+
+    public bool HasCouple(string a, string b)
+        => Couples.Values.Any(couple =>
+            (string.Equals(couple.A, a, StringComparison.Ordinal) && string.Equals(couple.B, b, StringComparison.Ordinal))
+            || (string.Equals(couple.A, b, StringComparison.Ordinal) && string.Equals(couple.B, a, StringComparison.Ordinal)));
 }
 
 /// <summary>

@@ -1,8 +1,30 @@
 # D-527 Specialist Handoff 03 — Exposure, Shared-Zone Cover & Pre-Pick Legality/Routing
 
-**Status:** PROPOSED (second-pass red-team handoff; no implementation authorised).
+**Status:** PARTIALLY IMPLEMENTED (Phase 3 participant-aware pre-pick routing landed; broader consumer and operator-night acceptance remain open).
 **Addresses:** Finding B (`I-527-B` / `I-40`), `I-43`, `I-44`, `I-46` (deleting post-pick `ResolveExposureSelection`), and
 the operator's Public+Covered with 2 other men scenario.
+
+**Implementation record (2026-12-21):** `[code; test]` `StoryletSelector` now performs exposure eligibility and route
+promotion before the manager pick; `ResolveExposureSelection`, `EvaluateExposureGate`, `PlanExposureRoute`, and
+`SelectionRequest.RouteExposureBlockedActs` have been removed. `StoryletSelector.ApplyExposureRequirement` selects
+exposure-route producers by the authored `content:route` tag; the separate frame-route producer matcher remains
+configured by producer id. The expanded focused suite, including `AgentDirectorTests`,
+passed **184/184** (the original approved 168-test filter is included). **At that 2026-12-21 snapshot,** the handoff
+remained open because `ContactAudienceRoles` did not yet consume the complete `EncounterParticipantSet`, and the active
+inner-circle projection into candidate route destinations had not landed. `EncounterManager.Check` remains live in
+`AgentDirector` for encounter-intent evaluation; its exposure-specific use is not in the current selection path.
+The next action recorded at that snapshot was to wire and test the full visible-outsider/inner-circle sets; the
+2026-12-22 implementation update below supersedes that action.
+
+**Phase 3 implementation update (2026-12-22; supersedes the routing-gap statement above):** `[code; test]`
+`StoryletSelector.EncounterInnerCircleAgentIds` projects the committed active encounter participants together with the
+candidate act's bound participants. `ApplyExposureRequirement` supplies that set to `ExposureContextReader`, the
+whole-audience cover check, and every candidate route destination. `ContactAudienceRoles` excludes the inner circle
+and includes visible principal outsiders through the room's authored `other`/`guests` vantage mapping.
+`ExposureStateTests`, `ExposureRouteWiringTests`, and `FacadeCoverCapacityTests` pass in the combined **279/279**
+Phase 3 filter. Per-viewer display debt and `DisplayWitness` knowledge behavior remain pinned by
+`DisplayResponseSelectionTests` and `DisplayPerceptionDecisionTests` in the same filter. The broader I-43 consumer list
+and real operator-session acceptance remain open; do not treat these unit/orchestrator proofs as a night.
 
 ---
 

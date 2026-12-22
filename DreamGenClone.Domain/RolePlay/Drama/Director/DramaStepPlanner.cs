@@ -215,16 +215,20 @@ public static class DramaStepPlanner
         return DisplayFamilies.ConsumedThisEncounter(facts, wife.AgentId);
     }
 
-    public static IReadOnlyList<FinishMove> PermittedFinishes(FinishMoveRequest request, decimal wifeHeat)
-        => FinishSelectionPolicy.PermittedMoves(request, wifeHeat);
+    public static IReadOnlyList<FinishMove> PermittedFinishes(
+        FinishMoveRequest request,
+        decimal wifeHeat,
+        FinishSettings settings)
+        => FinishSelectionPolicy.PermittedMoves(request, wifeHeat, settings);
 
     public static FinishChoice SelectFinish(
         FinishMoveRequest request,
         decimal wifeHeat,
-        string chosenKey)
+        string chosenKey,
+        FinishSettings settings)
     {
-        var permitted = PermittedFinishes(request, wifeHeat);
-        return FinishSelectionPolicy.ChoiceFor(request, permitted, chosenKey);
+        var permitted = PermittedFinishes(request, wifeHeat, settings);
+        return FinishSelectionPolicy.ChoiceFor(request, permitted, chosenKey, settings);
     }
 
     public static DramaStepPlan PlanStep(DramaStepPlanningInput input)
@@ -240,7 +244,7 @@ public static class DramaStepPlanner
             Agents = participants,
             Setup = input.Setup,
         };
-        var activeFrame = ActiveEncounterRegistry.ReadCurrentFrame(request);
+        var activeFrame = request.Scene?.Frame;
         var outcome = StoryletSelector.TrySelect(request);
         var decisionDraws = new List<RngDraw>();
 
@@ -486,7 +490,8 @@ public static class DramaStepPlanner
                 request.Scene?.OpenActRegister,
                 request.Scene?.PostEncounter?.OtherManAway ?? false,
                 request.Scene?.DisplayResponse,
-                request.Scene?.MayPreferAct ?? false),
+                request.Scene?.DisplayResponses,
+                MayPreferAct: request.Scene?.MayPreferAct ?? false),
             input.AgentsActedThisRound,
             displayConsumedFamilies: input.DisplayConsumedFamilies,
             agentTiebreaks: tiebreaks);

@@ -36,6 +36,12 @@ Three levels of proof are kept distinct:
 
 A row may be `wired + targeted-tested` while its night acceptance is still owed. That is the honest state of several rows.
 
+**D-527 Phase 4 binding rule.** [code] Existing Storylet role slots project to `None`, `Exact1`, ordered `Exact2`, or
+`AllCurrent`. Open group candidates bind only the concrete active encounter participants, in scenario-cast order; a
+pre-join or otherwise inactive man is never substituted to fill a group role. `EncounterBinderTests`,
+`RoleBinderRealGuidTests`, and the couple/world selector compatibility tests pass **18/18**. This is targeted proof, not
+night acceptance.
+
 ## The six invariants
 
 | # | invariant | production owner | targeted test(s) | night claim | proof state |
@@ -217,6 +223,17 @@ producers' beat) and the undress gate reads the place, never a bare `slipped-awa
 Tests: `PrivateRouteTests` (8), `PrivateRouteFrameTests` (4), `OccupancyTests` (8),
 `PrivateRouteContentTests` (8), `ActRelocationTests`, `Phase3FinalBatchTests.
 EveryActRegisterVariant_SharesItsBasesGateTagsAndEffects`. `[code/test]`
+
+**D-527 Phase 2 encounter identity and membership revisions.** V2 `scene-open`, `scene-close`, membership, frame, and
+speech-mode facts carry the durable `EncounterId`; the selector plan and all frame/speech readers prefer it. Numeric
+scene-number lookup is v1 compatibility only and ignores v2 facts. For v2, the latest frame by durable ID is the sole
+current-location source—missing frame state is `DRAMA-CFG-003`, never the opening-location fallback. `StateCommitter`
+routes v2 committed lifecycle facts through `ActiveEncounterRegistry`; each still-open membership change gets one
+successor resolved from the configured `ActBudgetPolicy` cell, with contiguous `MaterialChangeSeq`, unchanged durable
+identity, and the same facts-derived `ActsLanded`. Missing or invalid transitions/successors fail as
+`DRAMA-CFG-003`; terminal closure has no successor. Tests: `ActiveEncounterRegistryTests`,
+`EncounterIdentityGapTests`, `EncounterIdentityTests`, `EncounterFrameTests`, `SceneBoundaryTests`, and
+`DramaStepOrchestratorTests`. `[code/test]`
 
 **Tests.**
 
@@ -688,3 +705,17 @@ exposure act before `ApplyLadderOwnsTheOpenAct`, so a legal shallower act, the D
 takes the beat. The normal first pass still routes the picked act. New regression test: 17 blocked synthetic bare acts
 plus legal `act.hand-brush` returns hand-brush; class 3/3; route/private/exposure/orchestrator 49/50 (one pre-existing
 missing `saw` FactType); Web build 0 errors. No pack change; no publish/session; **night owed**.
+
+## 2026-12-21 addendum - D-527 Phase 3 consent and pre-pick exposure slice
+
+`AdvanceMatrix` evaluates join and per-act responses per bound target before selection; finish permission remains a
+separate per-finishing-man decision. Viewer-specific display debt is supplied to `AgentDirector`, and the display
+witness commits the husband's known-but-hidden knowledge. Advance-response formula coefficients, band floors, and
+deferral minutes come from required `EngineSettings.advanceResponse` configuration. Exposure legality and route
+promotion also run before the pick; post-pick `ResolveExposureSelection` is removed. `[code]`
+
+The approved targeted filter plus `AgentDirectorTests` passed **184/184** (`AdvanceMatrixTests`, `AdvanceResponseTests`,
+`AcceptedAdvanceGateTests`, display/perception, exposure routing, encounter legality, private/encounter routing, and
+finish selection/outcome tests). `[test]` This is targeted proof, not a real-night acceptance. Full
+`EncounterParticipantSet` projection through exposure routing and the join-refusal lifecycle are still open; do not
+mark the full D-527 Phase 3 handoff accepted until those are verified.

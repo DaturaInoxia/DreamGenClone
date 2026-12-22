@@ -436,6 +436,17 @@ public sealed record Storylet(
     /// </summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? StopPoint = null,
+    /// <summary>
+    /// D-527 Phase 3: the authored route by which this join storylet adds its bound joining man to the open encounter.
+    /// It is required only when the storylet carries <c>advance:join</c>; it is recorded on the membership fact and is
+    /// never inferred from prose or replaced with a code default.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? JoinPath = null,
+    /// <summary>
+    /// D-527 Phase 6: the authored participant/cardinality policy. It is metadata only until the dynamic binder consumes
+    /// this field; current binding continues to use the existing roles and group-scene declarations.
+    /// </summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     StoryletParticipantSpec? ParticipantSpec = null);
 

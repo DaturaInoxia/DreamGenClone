@@ -227,6 +227,39 @@ public sealed record DirectorPanelView(
     DirectorDisplayResponseView? DisplayResponse = null);
 
 /// <summary>
+/// Read-only compatibility for two historical journal fields only: pre-D-178 plans omit blocked candidates, and
+/// pre-D-006 rows may omit ClockStart while retaining elapsed minutes in the plan. It does not repair malformed JSON
+/// or supply values to the engine; both rules are confined to these inspector projections.
+/// </summary>
+internal static class V1JournalProjectionReader
+{
+    internal static IReadOnlyList<AgentBlockedRecord> ReadPreD178BlockedCandidates(AgentTurnJournal journal)
+    {
+        if (journal.Blocked is { } blocked)
+        {
+            return blocked;
+        }
+
+        return [];
+    }
+
+    internal static int ReadPreD006ElapsedMinutes(int? clockStart, int clockEnd, int? recordedElapsed)
+    {
+        if (clockStart is { } start)
+        {
+            return clockEnd - start;
+        }
+
+        if (recordedElapsed is { } elapsed)
+        {
+            return elapsed;
+        }
+
+        return 0;
+    }
+}
+
+/// <summary>
 /// Builds the Director panel for one journaled step. It reads the same fields the engine wrote. Pure and deterministic:
 /// no clock, no model, no re-selection.
 /// </summary>
@@ -275,15 +308,15 @@ public static class DirectorPanelViewBuilder
             labels = locationLabels;
         }
 
-        var plan = TryRead<StepPlan>(step.PlanJson, "PlanJson");
-        var eligibility = TryRead<EligibilityReport>(step.EligibilityJson, "EligibilityJson");
-        var facts = TryRead<List<Fact>>(step.FactsJson, "FactsJson");
+        var plan = TryRead<StepPlan>(step.PlanJson, "PlanJson", step.StepIndex);
+        var eligibility = TryRead<EligibilityReport>(step.EligibilityJson, "EligibilityJson", step.StepIndex);
+        var facts = TryRead<List<Fact>>(step.FactsJson, "FactsJson", step.StepIndex);
         if (facts is null)
         {
             facts = [];
         }
 
-        var verification = ReadVerification(step.VerificationJson, names);
+        var verification = ReadVerification(step.VerificationJson, names, step.StepIndex);
 
         var candidates = new List<DirectorCandidateView>();
         if (eligibility is not null && eligibility.Candidates is not null)
@@ -559,7 +592,7 @@ public static class DirectorPanelViewBuilder
                 RoundExcluded: !roundReset && roundActedIds.Contains(proposal.AgentId)))
             .ToList();
 
-        var blocked = (journal.Blocked ?? [])
+        var blocked = V1JournalProjectionReader.ReadPreD178BlockedCandidates(journal)
             .Select(blocked => new DirectorAgentBlockedView(
                 blocked.AgentId,
                 NameOf(names, blocked.AgentId),
@@ -882,7 +915,7 @@ public static class DirectorPanelViewBuilder
     /// genuinely do not carry every column. A column that is present but unreadable is a named journal integrity error,
     /// which the inspector turns into the panel's "-" rather than a failed render.
     /// </summary>
-    private static T? TryRead<T>(string? json, string column) where T : class
+    private static T? TryRead<T>(string? json, string column, int stepIndex) where T : class
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -897,7 +930,7 @@ public static class DirectorPanelViewBuilder
         {
             throw new DramaConfigurationException(
                 "DRAMA-JRN-001",
-                $"Step column {column} is unreadable ({exception.Message}); the Director panel cannot show it "
+                $"Step {stepIndex} column {column} is unreadable ({exception.Message}); the Director panel cannot show it "
                 + "(DRAMA-JRN-001).");
         }
     }
@@ -911,7 +944,8 @@ public static class DirectorPanelViewBuilder
     /// </summary>
     private static VerificationView ReadVerification(
         string? verificationJson,
-        IReadOnlyDictionary<string, string> names)
+        IReadOnlyDictionary<string, string> names,
+        int stepIndex)
     {
         var view = new VerificationView();
         if (string.IsNullOrWhiteSpace(verificationJson))
@@ -929,7 +963,7 @@ public static class DirectorPanelViewBuilder
         {
             throw new DramaConfigurationException(
                 "DRAMA-JRN-001",
-                $"Step column VerificationJson is unreadable ({exception.Message}); the Director panel cannot show it "
+                $"Step {stepIndex} column VerificationJson is unreadable ({exception.Message}); the Director panel cannot show it "
                 + "(DRAMA-JRN-001).");
         }
 

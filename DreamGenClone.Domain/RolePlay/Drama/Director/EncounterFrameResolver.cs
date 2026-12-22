@@ -18,6 +18,31 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// </summary>
 public static class EncounterFrameResolver
 {
+    public static EncounterFrame Resolve(EncounterPolicyResolver resolver, EncounterAxesReading reading,
+        int encounterNumber, int sceneNumber, string openSceneLocationId, string currentLocationId)
+    {
+        var policy = resolver.Resolve(reading.Axes);
+        var kind = reading.Axes.Setting == EncounterSetting.Private ? ActSituationKind.Private
+            : reading.Axes.Exposure == EncounterExposure.Covered ? ActSituationKind.Facade : ActSituationKind.Open;
+        var duration = reading.Axes.Time switch
+        {
+            EncounterTime.Brief => DurationIntentKind.Urgent,
+            EncounterTime.Some => DurationIntentKind.Ordinary,
+            EncounterTime.Long => DurationIntentKind.Lingering,
+            _ => throw new DramaConfigurationException("DRAMA-CFG-002", $"Invalid encounter Time '{reading.Axes.Time}'."),
+        };
+        return new EncounterFrame(encounterNumber, sceneNumber, kind, duration, policy.Id,
+            policy.ActBudget, policy.FinishAllowed, $"EncounterPolicy:{policy.Id};axes:{reading.Axes}",
+            StartRungMode.Any, policy.LocationPolicy,
+            policy.LocationPolicy == EncounterLocationPolicy.RouteRequired,
+            policy.LocationPolicy != EncounterLocationPolicy.CurrentOnly, policy.PrivacyFloor,
+            openSceneLocationId, currentLocationId, null, null,
+            Axes: reading.Axes, MaterialContext: reading.MaterialContext,
+            FinishPolicy: policy.FinishPolicy,
+            AllowPartialDepartureContinuation: policy.AllowPartialDepartureContinuation,
+            Disposition: policy.Disposition);
+    }
+
     public static EncounterFrame Resolve(
         ActBudgetPolicyTable table,
         ActSituationKind situationKind,

@@ -41,7 +41,9 @@ public sealed class PackValidityTests
             var entry = ContentPackFormat.ReadEntry(text);
 
             // The file round-trips: re-serializing the parsed entry reproduces the file text (R-5).
-            Assert.Equal(ContentPackFormat.WriteEntry(entry), text);
+            Assert.Equal(
+                ContentPackFormat.WriteEntry(entry).Replace("\r\n", "\n", StringComparison.Ordinal),
+                text.Replace("\r\n", "\n", StringComparison.Ordinal));
 
             // The entry is schema-valid for its kind.
             PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);

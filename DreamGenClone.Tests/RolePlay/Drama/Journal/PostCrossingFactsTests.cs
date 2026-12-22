@@ -188,7 +188,7 @@ public sealed class PostCrossingFactsTests
             ("b", Other),
             ("c", Other2),
             ("scene", 1m),
-            (ActiveEncounterRegistry.EncounterIdArgument, encounterId));
+            (EncounterFrame.Args.Encounter, encounterId));
         var firstFinish = Finish("shared-finish-1", Other, Wife);
         var state = State(
             agents:
@@ -217,7 +217,7 @@ public sealed class PostCrossingFactsTests
             ("c", Other2),
             ("scene", 1m),
             ("reason", SceneBoundary.SatietyReason),
-            (ActiveEncounterRegistry.EncounterIdArgument, encounterId));
+            (EncounterFrame.Args.Encounter, encounterId));
         var finalMan = PostCrossing.ReleaseFinisher(state, [secondFinish], Other2);
         var encounterEnd = PostCrossing.ReleaseEncounterEnd(
             state,

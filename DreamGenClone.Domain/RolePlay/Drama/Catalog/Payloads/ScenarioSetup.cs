@@ -194,7 +194,8 @@ public sealed record LocationDefinition(
 /// D-239: one authored cover zone Ã¢â‚¬â€ a physical object that can occlude a body or a body part from a viewpoint.
 /// <para>
 /// <see cref="Height"/> is the occluding height in the room's own terms (<c>lap</c>/<c>waist</c>/<c>chest</c>/
-/// <c>shoulder</c>/<c>full</c>); <see cref="Opacity"/> is <c>opaque</c>/<c>translucent</c>/<c>reflective</c> (the mirror
+/// <c>shoulder</c>/<c>full</c>); <see cref="MaxCoveredParticipants"/> is required positive capacity for a covered
+/// participant set; <see cref="Opacity"/> is <c>opaque</c>/<c>translucent</c>/<c>reflective</c> (the mirror
 /// and the window glass return or pass a line rather than ending it); <see cref="Fixed"/> is <c>fixed</c>/<c>movable</c>/
 /// <c>door-swing</c>; <see cref="Covers"/> names what it hides from a viewer (<c>lap</c>/<c>lower-body</c>/
 /// <c>standing-grope</c>/<c>seated-act</c>/<c>whole-body</c>/<c>faces</c>); <see cref="Position"/> is where it is in the
@@ -215,7 +216,9 @@ public sealed record CoverZone(
     IReadOnlyList<string> Covers,
     string Position,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? Note = null);
+    string? Note = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    int? MaxCoveredParticipants = null);
 
 /// <summary>
 /// D-239: one authored vantage Ã¢â‚¬â€ a position a person occupies and sees from. <see cref="Kind"/> names the position
@@ -418,7 +421,13 @@ public sealed record ScenarioSetup(
     /// plan's default, <c>manual</c> (authored, not a silent state fallback).
     /// </summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? CheatingLine = null);
+    string? CheatingLine = null,
+    /// <summary>
+    /// D-527 DQ-1: the required, scenario-authored capacity of the other-man cast pool. It is validated in the
+    /// inclusive range 1..9; an over-capacity cast is rejected and never truncated.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    int? MaxOtherMen = null);
 
 /// <summary>
 /// One aspect the scenario's prologue must establish before ordinary play: a stable <see cref="Code"/> (the key the

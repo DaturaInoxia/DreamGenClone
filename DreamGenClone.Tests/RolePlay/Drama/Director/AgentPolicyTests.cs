@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -32,6 +33,42 @@ public sealed class AgentPolicyTests
         Assert.NotNull(proposal);
         Assert.Equal("act.kiss.other", proposal.Candidate.Entry.Id);
         Assert.Equal(AgentGoals.PursueSex, proposal.Goal.Kind);
+    }
+
+    [Theory]
+    [InlineData("other")]
+    [InlineData("other2")]
+    [InlineData("other3")]
+    public void EveryOtherManSlot_PursuesSexTargetingTheWife(string role)
+    {
+        var goal = AgentGoals.ForRole(role);
+
+        Assert.Equal(AgentGoals.PursueSex, goal.Kind);
+        Assert.Equal(DramaRoleNames.Wife, goal.TargetRole);
+    }
+
+    [Fact]
+    public void OtherManPoolRoles_ReceiveEqualProposalUtility()
+    {
+        var candidate = Candidate("om.pursue");
+        var dimensions = Dimensions(("drive.pursuit", 70m), ("need.sexual", 70m));
+
+        var other = AgentPolicy.Propose(new AgentPolicyInput(
+            Other,
+            "other",
+            AgentGoals.ForRole("other"),
+            [candidate],
+            dimensions));
+        var other2 = AgentPolicy.Propose(new AgentPolicyInput(
+            "sam",
+            "other2",
+            AgentGoals.ForRole("other2"),
+            [candidate],
+            dimensions));
+
+        Assert.NotNull(other);
+        Assert.NotNull(other2);
+        Assert.Equal(other.Utility, other2.Utility);
     }
 
     [Fact]
@@ -285,6 +322,34 @@ public sealed class AgentPolicyTests
             Dimensions(("drive.pursuit", 0m), ("need.sexual", 0m)));
 
         Assert.Null(AgentPolicy.Propose(input));
+    }
+
+    [Theory]
+    [InlineData("affect.arousal", "act.kiss")]
+    [InlineData("need.climax", "act.kiss")]
+    [InlineData("disposition.riskTolerance", "act.kiss")]
+    [InlineData("disposition.exhibitionism", "display.kneel")]
+    public void MissingRequiredDimension_FailsExplicitly(string missing, string candidate)
+    {
+        var dimensions = new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+        {
+            ["affect.arousal"] = 60m,
+            ["need.climax"] = 60m,
+            ["disposition.riskTolerance"] = 60m,
+            ["disposition.exhibitionism"] = 60m,
+        };
+        dimensions.Remove(missing);
+        var input = new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [Candidate(candidate)],
+            dimensions);
+
+        var error = Assert.Throws<DramaConfigurationException>(() => AgentPolicy.Propose(input));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains(missing, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -18,13 +18,20 @@ public static class AgentGoals
     public const string OwnPleasure = "own-pleasure";
     public const string HisAgenda = "his-agenda";
 
-    public static AgentGoal ForRole(string role) => role switch
+    public static AgentGoal ForRole(string role)
     {
-        DramaRoleNames.Other => new AgentGoal(PursueSex, DramaRoleNames.Wife),
-        DramaRoleNames.Wife => new AgentGoal(OwnPleasure, DramaRoleNames.Other),
-        DramaRoleNames.Husband => new AgentGoal(HisAgenda, DramaRoleNames.Wife),
-        _ => new AgentGoal(HisAgenda, null),
-    };
+        if (DramaRoles.IsOtherMan(role))
+        {
+            return new AgentGoal(PursueSex, DramaRoleNames.Wife);
+        }
+
+        return role switch
+        {
+            DramaRoleNames.Wife => new AgentGoal(OwnPleasure, DramaRoleNames.Other),
+            DramaRoleNames.Husband => new AgentGoal(HisAgenda, DramaRoleNames.Wife),
+            _ => new AgentGoal(HisAgenda, null),
+        };
+    }
 }
 
 /// <summary>A role name, kept here so the policy does not depend on the payload role list.</summary>
@@ -42,7 +49,8 @@ public sealed record AgentCandidate(
     decimal Interest,
     decimal IntentionStrength,
     decimal Salience,
-    bool ServesIntent = false);
+    bool ServesIntent = false,
+    bool ServesRouteForBlockedAct = false);
 
 /// <summary>
 /// One agent's turn: who it is, its goal, the candidate storylets it could take, and its own dimensions (the caller
@@ -153,7 +161,14 @@ public static class AgentPolicy
         var urgency = Urgency(input);
         var tied = new List<(AgentCandidate Candidate, decimal Utility, decimal Urgency)>();
         var candidates = input.MayAnswerDisplayResponse
-            ? input.Candidates.Where(candidate => DisplayResponseState.WritesAdvanceStarted(candidate.Entry)).ToList()
+            ? input.Candidates.Where(candidate =>
+            {
+                var role = candidate.Entry.Payload.Initiator?.Role;
+                return role is not null
+                    && candidate.Bindings.TryGetValue(role, out var boundId)
+                    && string.Equals(boundId, input.AgentId, StringComparison.Ordinal)
+                    && DisplayResponseState.WritesAdvanceStarted(candidate.Entry, role);
+            }).ToList()
             : input.Candidates;
         if (candidates.Count == 0)
         {
@@ -282,18 +297,18 @@ public static class AgentPolicy
     /// against a ladder act's 0.90+, so her policy never proposed one — on session `9726c493` she proposed `act.gaze` on
     /// three consecutive beats while the display family was the theme's own focus. The alignment now rises with her own
     /// exhibitionism: 0.70 at 0, 1.00 at 100, crossing the ladder's 0.90 at the engine's HIGH edge (67). A missing
-    /// dimension leaves the base 0.70 — no boost, never a guessed 100.
+    /// dimension must be present in the agent state.
     /// </summary>
     private static decimal DisplayAlignment(IReadOnlyDictionary<string, decimal> dims)
     {
-        var exhibitionism = dims.TryGetValue("disposition.exhibitionism", out var value) ? value : 0m;
+        var exhibitionism = RequireDimension(dims, "disposition.exhibitionism");
         return Math.Clamp(0.70m + (0.30m * (exhibitionism / 100m)), 0.70m, 1.0m);
     }
 
     private static decimal Urgency(AgentPolicyInput input)
     {
         var dims = input.Dimensions;
-        decimal Read(string path) => dims.TryGetValue(path, out var value) ? value : 0m;
+        decimal Read(string path) => RequireDimension(dims, path);
         var raw = input.Goal.Kind switch
         {
             AgentGoals.PursueSex => Math.Max(Read("drive.pursuit"), Read("need.sexual")),
@@ -312,7 +327,14 @@ public static class AgentPolicy
         }
 
         // A public act is harder for an agent with low risk tolerance; a risk-taker barely discounts it.
-        var risk = input.Dimensions.TryGetValue("disposition.riskTolerance", out var value) ? value : 50m;
+        var risk = RequireDimension(input.Dimensions, "disposition.riskTolerance");
         return 0.5m + (risk / 200m);
     }
+
+    private static decimal RequireDimension(IReadOnlyDictionary<string, decimal> dimensions, string path)
+        => dimensions.TryGetValue(path, out var value)
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Agent policy: missing required dimension '{path}'.");
 }

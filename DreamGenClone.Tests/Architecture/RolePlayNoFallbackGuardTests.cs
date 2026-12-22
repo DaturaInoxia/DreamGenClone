@@ -11,23 +11,49 @@ namespace DreamGenClone.Tests.Architecture;
 /// </summary>
 public sealed class RolePlayNoFallbackGuardTests
 {
+    // D-002 migration converters generate catalogs offline and are not runtime RP behavior.
+    private const string OfflineDramaMigrationRoot = "DreamGenClone.Infrastructure/RolePlay/Drama/Migration/";
+
     private sealed record Exclusion(string Path, string Reason);
 
     private sealed record DebtEntry(string File, string Rule, string Text, int Occurrence, string Category, string Ticket, string Note);
 
     private sealed record DebtList(int SchemaVersion, int BaselineCount, List<Exclusion> Exclusions, List<DebtEntry> Entries);
 
+    [Theory]
+    [InlineData("Domain/RolePlay/Drama/Director/EncounterFrame.cs", "[Args.FinishAllowed] = frame.FinishAllowed ? 1m : 0m,", false)]
+    [InlineData("Domain/RolePlay/Drama/Director/EncounterFrame.cs", "[Args.ActBudget] = frame.Missing ? value : 0m,", true)]
+    [InlineData("Domain/RolePlay/Drama/Director/Other.cs", "[Args.FinishAllowed] = frame.FinishAllowed ? 1m : 0m,", true)]
+    [InlineData("Web/RolePlay/Drama/Journal/View.cs", ".OrderBy(candidate => candidate.EligibleAfter ? 1 : 0)", false)]
+    [InlineData("Web/RolePlay/Drama/Journal/View.cs", ".OrderBy(candidate => candidate.HasScore ? candidate.Score : 0)", true)]
+    [InlineData("Domain/RolePlay/Drama/Director/Room.cs", "counts[zoneId] = counts.TryGetValue(zoneId, out var count) ? count + 1 : 1;", false)]
+    [InlineData("Domain/RolePlay/Drama/Director/Room.cs", "counts[zoneId] = counts.TryGetValue(otherId, out var count) ? count + 1 : 1;", true)]
+    [InlineData("Domain/RolePlay/Drama/Director/Room.cs", "counts[zoneId] = counts.TryGetValue(zoneId, out var count) ? count + 2 : 1;", true)]
+    [InlineData("Domain/RolePlay/Legacy.cs", ".OrderBy(candidate => candidate.EligibleAfter ? 1 : 0)", true)]
+    public void Scanner_ClassifiesOnlyProvenDramaNonFallbacks(string path, string source, bool expected)
+        => Assert.Equal(expected, FallbackScanner.Scan(path, source).Any(hit => hit.Rule == "F6"));
+
     [Fact]
     public void DramaFolders_HaveNoFallbacks()
     {
         var root = TestRepositoryRoot.Find();
-        var dramaFiles = FallbackScope.EnumerateCsFiles(root).Where(FallbackScope.IsDrama).ToList();
+        var dramaFiles = FallbackScope.EnumerateCsFiles(root).Where(IsRuntimeDramaFile).ToList();
 
         var offenders = dramaFiles
             .SelectMany(f => FallbackScanner.Scan(f, File.ReadAllText(Path.Combine(root, f.Replace('/', Path.DirectorySeparatorChar)))))
             .ToList();
 
         Assert.True(offenders.Count == 0, BuildOffenderMessage("Drama folders must have no fallbacks", offenders));
+    }
+
+    [Fact]
+    public void RuntimeDramaScan_ExcludesOfflineMigrationConverters()
+    {
+        var root = TestRepositoryRoot.Find();
+        var files = FallbackScope.EnumerateCsFiles(root);
+
+        Assert.Contains(files, file => file.StartsWith(OfflineDramaMigrationRoot, StringComparison.Ordinal));
+        Assert.DoesNotContain(files.Where(IsRuntimeDramaFile), file => file.StartsWith(OfflineDramaMigrationRoot, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -106,6 +132,10 @@ public sealed class RolePlayNoFallbackGuardTests
         return JsonSerializer.Deserialize<DebtList>(File.ReadAllText(path), options)
             ?? throw new InvalidOperationException("Failed to deserialize rp-fallback-debt.json.");
     }
+
+    private static bool IsRuntimeDramaFile(string path)
+        => FallbackScope.IsDrama(path)
+            && !path.StartsWith(OfflineDramaMigrationRoot, StringComparison.Ordinal);
 
     private static IReadOnlyList<(string File, string Rule, string Text, int Occurrence)> ToDebtTuples(IEnumerable<FallbackHit> hits)
         => hits

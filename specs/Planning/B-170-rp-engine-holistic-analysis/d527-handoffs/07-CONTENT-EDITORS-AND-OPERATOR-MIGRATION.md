@@ -6,6 +6,25 @@ live-night acceptance remain unimplemented.
 **Addresses:** Finding E (`I-527-E` — live multi-man proof absent!), Finding F (`I-527-G` — preserving the 2 active
 operator-edited DB rows!), Challenge #10 (`HeadlessSimulator` operator-path parity), and `I-51`, `I-52`.
 
+### Scoped schema/editor implementation record
+
+[code] `Storylet.ParticipantSpec` now has a typed, validated payload shape and the existing Storylet editor exposes its
+fields through the shared descriptor renderer. [code] The Scenario Setup descriptor exposes its existing required
+`maxOtherMen` capacity field. [code] The current `EncounterBinder` still reads roles and group declarations, not
+`ParticipantSpec`; these editor fields do not claim to enable dynamic binding. [code] No storylet/FactType content,
+operator DB row, pack manifest, app, or harness was changed.
+
+[inference] The remaining content portion is not safely authorable from this proposal alone: exact participant policies
+per family and the group acts' standard intimacy-step/exposure mapping are not specified. Resolve those values against
+an operator-approved content decision before migrating existing storylets or adding the proposed beats.
+
+`[code; test]` `StoryletEditorTests` and `ScenarioSetupTests` pass 5/5. The requested combined filter ran 124 tests:
+121 passed and 3 failed outside the new schema/editor tests:
+`GroupCollectionCompleteTests.LevelProofE_CollectionActsWorkWithoutAnyGroupScene_TwoMenSeparateBeats`,
+`MultiOtherMenCompleteTests.LevelProofB_AnOtherBoundBeatBindsBySlotIndex_AndNeverMixesTheTwo`, and
+`GroupCollectionCompleteTests.TheGroupSceneBoundary_OpensOneEncounterForTheGroup_NotOnePerPair`. Those reds were not
+changed or repaired in this scope; their baseline status was not rechecked.
+
 ---
 
 ## 1. Live Multi-Man Evidence Truth (`I-527-E`, `[journal: evidence-d527/]`)
@@ -64,10 +83,20 @@ converters and the dev DB are untouched.
    partial-departure handling is implemented.
 5. Added typed `participantSpec` payload records and validation, required-field/cardinality checks, guided descriptor
    fields, and the Storylet Editor's “Participants & Binding” card.
-6. Regenerated the manifest only with the existing `pack-manifest` command as `drama-core@2.0.0`: 968 entries,
-   SHA-256 `293bd0191ceef41bd7a99469b7cdbea539bce0908602e0902bcc7c0dbfeb8634`.
+6. Regenerated the Phase 6 snapshot manifest only with the existing `pack-manifest` command as `drama-core@2.0.0`:
+   968 entries, SHA-256 `293bd0191ceef41bd7a99469b7cdbea539bce0908602e0902bcc7c0dbfeb8634`.
 7. Focused validation: the approved content/schema/editor filter passed **113/113**; the purpose-built editor contract
    and layout filter passed **6/6**.
+
+### Current integrated pack verification (2026-12-22)
+
+The Phase 6 manifest above is a historical snapshot from before the ten authored `EncounterPolicy` entries were
+included in the integrated pack. The current `drama-core@2.0.0` manifest has **978 entries** and SHA-256
+`d64261cb590f5a7353303be70a7f172afb85ac5a318e8edd9e1731d7a3d939cb`. The integration also supplies the authored
+`joinPath` values for `group.invite-join` and `om.ask-to-join`, and sets `symmetricSlots: false` for
+`act.group.shared-intimacy`, `act.group.shared-touch`, and `display.multi-viewer`, whose participant cardinalities are
+not `Exact(2)`. The focused merged regression filter passed **231/231**. This remains unit/pack evidence only; it does
+not establish operator-row migration, app-session, or live-night acceptance.
 
 **Not part of this approved slice:** migrating all 503 storylets, tagging route producers, cleaning unrelated pack
 mojibake or pre-existing `PackMappingAuditTests` failures, migrating operator-edited DB rows, changing other editors,

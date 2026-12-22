@@ -143,4 +143,6 @@ internal sealed class IgnitionFactView : ICelState
     public IReadOnlyList<string> PresentAt(string locationId) => _inner.PresentAt(locationId);
 
     public string? SpouseOf(string agentId) => _inner.SpouseOf(agentId);
+
+    public bool HasCouple(string a, string b) => _inner.HasCouple(a, b);
 }

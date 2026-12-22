@@ -6,6 +6,46 @@ using DreamGenClone.Domain.Templates;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Genesis;
 
+public static class ScenarioCastValidator
+{
+    public const int MaximumConfiguredOtherMen = 9;
+
+    public static void Validate(ScenarioSetup setup, string scenarioId)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+
+        if (setup.MaxOtherMen is not int maxOtherMen
+            || maxOtherMen < 1
+            || maxOtherMen > MaximumConfiguredOtherMen)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='ScenarioSetup', EntryId='{scenarioId}', Field='maxOtherMen': is required and must be "
+                + $"between 1 and {MaximumConfiguredOtherMen}; no capacity default is used.");
+        }
+
+        if (setup.Cast is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='ScenarioSetup', EntryId='{scenarioId}', Field='cast': is required to validate maxOtherMen.");
+        }
+
+        var otherMen = setup.Cast
+            .Where(member => DramaRoles.IsOtherMan(member.Role))
+            .ToArray();
+
+        if (otherMen.Length > maxOtherMen)
+        {
+            var agentIds = string.Join(", ", otherMen.Select(member => member.AgentId));
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='ScenarioSetup', EntryId='{scenarioId}', Field='maxOtherMen': configured capacity "
+                + $"{maxOtherMen} is below the {otherMen.Length} other men in cast [{agentIds}]; the cast is not truncated.");
+        }
+    }
+}
+
 /// <summary>
 /// B-193 8.1 step 10 / DATA-MODEL 7: the deterministic identity of a genesis backstory fact. The id is derived from
 /// the fact's canonical proposition key (DATA-MODEL 5.6) and its position in the seed's backstory list, so a replay
@@ -229,6 +269,8 @@ public static class GenesisDraftBuilder
 
     private static void ValidateSetup(GenesisInput input)
     {
+        ScenarioCastValidator.Validate(input.Setup, input.ScenarioId);
+
         if (input.Setup.Cast.Count == 0)
         {
             throw new DramaConfigurationException(

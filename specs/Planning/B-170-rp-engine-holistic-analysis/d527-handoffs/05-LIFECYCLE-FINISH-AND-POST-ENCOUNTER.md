@@ -1,6 +1,16 @@
 # D-527 Specialist Handoff 05 — Shared Encounter Lifecycle, Finish, Resolve, Return & Post-Encounter
 
 **Status:** PROPOSED (second-pass red-team handoff; no implementation authorised).
+
+**2026-12-21 policy/lifecycle slice override:** `[code]` `EncounterPolicyContext` and `SceneBoundary` now resolve
+opening and material successor policies from handoff 01's authored table. Canonical participant reads and committed
+join/leave folding prevent a later joined-man finish from opening a second scene. Shared terminal finishes wait for
+every non-departed man; partial departure re-resolves the remaining company without resetting landed-act history.
+`EncounterPolicyResolverTests` proves these cases. This is not completion of split release, post-encounter transport
+or real-night acceptance; the historical defect table below is superseded only for these tested boundary cases.
+
+`[code]` The policy-aware boundary still honors discovery, explicit boundaries and `RoomInterruption`; the latter
+receives only moves by agents outside the encounter's inner circle, so a joining participant is not a room intruder.
 **Addresses:** `I-48` (`SceneBoundary.GroupCloseReason` bugs), `I-52` (first-other reads in finish/post-encounter),
 multi-man release semantics, and removing all `FirstOtherAgentId` production call sites.
 

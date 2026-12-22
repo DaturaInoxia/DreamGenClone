@@ -104,6 +104,7 @@ public static class ExposurePolicy
         string wifeId,
         string otherId,
         string husbandId,
+        IReadOnlySet<string> innerCircleAgentIds,
         bool openKnowledge,
         bool openFrame = false,
         decimal? framePrivacyFloor = null)
@@ -129,6 +130,7 @@ public static class ExposurePolicy
         ArgumentException.ThrowIfNullOrWhiteSpace(wifeId);
         ArgumentException.ThrowIfNullOrWhiteSpace(otherId);
         ArgumentException.ThrowIfNullOrWhiteSpace(husbandId);
+        ArgumentNullException.ThrowIfNull(innerCircleAgentIds);
 
         var exposure = ActExposure.For(entry);
         if (exposure?.RequiredCap is not int requiredCap)
@@ -145,6 +147,7 @@ public static class ExposurePolicy
             sceneLocationId,
             wifeId,
             otherId,
+            innerCircleAgentIds,
             openFrame,
             framePrivacyFloor);
         var risk = ExposureRisk.Of(

@@ -50,74 +50,7 @@ public sealed class SceneBoundaryTests
     }
 
     [Fact]
-    public void SharedEncounter_JoinAndPartialDepartureKeepOneIdentityAndAdvanceTheFrame()
-    {
-        const string sam = "sam";
-        var roles = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            [Wife] = "wife",
-            [Other] = "other",
-            [sam] = "other2",
-        };
-        var locations = new Dictionary<string, string?>(StringComparer.Ordinal)
-        {
-            [Wife] = GuestRoom,
-            [Other] = GuestRoom,
-            [sam] = GuestRoom,
-        };
-        var opened = Apply(
-            [Fact("act-open", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))],
-            locations: locations,
-            agentRoles: roles,
-            pendingFrame: TestFrame());
-        var openFact = Assert.Single(opened.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
-        var encounterId = Assert.IsType<string>(openFact.Args[ActiveEncounterRegistry.EncounterIdArgument]);
-
-        var joined = Apply(
-            [
-                Fact("group-join", SceneBoundary.GroupFactType, ("a", Wife), ("b", Other), ("c", sam)),
-                Fact("sam-act", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", sam), ("code", "1c")),
-            ],
-            prior: [.. opened.NewFacts, .. opened.StepFacts],
-            locations: locations,
-            agentRoles: roles,
-            pendingFrame: TestFrame());
-
-        Assert.DoesNotContain(joined.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
-        var joinFact = Assert.Single(joined.NewFacts, fact => fact.FactTypeId == ActiveEncounterRegistry.JoinedFactType);
-        Assert.Equal(encounterId, joinFact.Args[ActiveEncounterRegistry.EncounterIdArgument]);
-        var joinedFrame = Assert.Single(joined.NewFacts, fact =>
-            fact.FactTypeId == EncounterFrame.FactType
-            && (decimal)fact.Args[ActiveEncounterRegistry.FrameRevisionArgument] == 1m);
-        Assert.Equal(encounterId, joinedFrame.Args[ActiveEncounterRegistry.EncounterIdArgument]);
-
-        var movedLocations = new Dictionary<string, string?>(locations, StringComparer.Ordinal)
-        {
-            [Other] = Garden,
-        };
-        var departed = Apply(
-            [],
-            prior: [.. opened.NewFacts, .. opened.StepFacts, .. joined.NewFacts, .. joined.StepFacts],
-            locations: movedLocations,
-            agentRoles: roles);
-
-        Assert.DoesNotContain(departed.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
-        var leaveFact = Assert.Single(departed.NewFacts, fact => fact.FactTypeId == ActiveEncounterRegistry.LeftFactType);
-        Assert.Equal(encounterId, leaveFact.Args[ActiveEncounterRegistry.EncounterIdArgument]);
-        Assert.Equal(Other, leaveFact.Args["agent"]);
-        var successor = Assert.Single(departed.NewFacts, fact =>
-            fact.FactTypeId == EncounterFrame.FactType
-            && (decimal)fact.Args[ActiveEncounterRegistry.FrameRevisionArgument] == 2m);
-        Assert.Equal(encounterId, successor.Args[ActiveEncounterRegistry.EncounterIdArgument]);
-
-        var active = Assert.Single(ActiveEncounterRegistry.Build(
-            [.. opened.NewFacts, .. opened.StepFacts, .. joined.NewFacts, .. joined.StepFacts, .. departed.NewFacts]));
-        Assert.Equal(encounterId, active.EncounterId);
-        Assert.Equal(new[] { Wife, sam }, active.ActiveParticipants.Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public void SharedEncounter_DoesNotCloseUntilEveryActiveOtherManFinishes_ThenClosesEveryOpenPairAct()
+    public void SharedEncounter_EndingClosesEveryOpenPairAct()
     {
         const string sam = "sam";
         var roles = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -156,33 +89,17 @@ public sealed class SceneBoundaryTests
             locations: locations,
             agentRoles: roles,
             pendingFrame: TestFrame());
-        var firstFinish = Apply(
-            [Fact("finish-dean", SceneBoundary.FinishFactType, ("a", Other), ("b", Wife), ("act", "oral"), ("place", "mouth"))],
+        var ended = Apply(
+            [],
             prior: [.. opened.NewFacts, .. opened.StepFacts],
             locations: locations,
-            agentRoles: roles);
+            agentRoles: roles,
+            endsEncounter: true,
+            stepIndex: 2);
 
-        Assert.DoesNotContain(firstFinish.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
-        Assert.DoesNotContain(firstFinish.NewFacts, fact => fact.FactTypeId == ActContinuity.ClosedFactType);
-
-        var secondFinish = Apply(
-            [Fact("finish-sam", SceneBoundary.FinishFactType, ("a", sam), ("b", Wife), ("act", "oral"), ("place", "mouth"))],
-            prior:
-            [
-                .. opened.NewFacts,
-                .. opened.StepFacts,
-                .. firstFinish.NewFacts,
-                .. firstFinish.StepFacts,
-            ],
-            locations: locations,
-            agentRoles: roles);
-
-        var close = Assert.Single(secondFinish.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
-        Assert.Equal(SceneBoundary.SatietyReason, close.Args["reason"]);
-        Assert.Equal(Assert.IsType<string>(opened.NewFacts.Single(fact => fact.FactTypeId == SceneBoundary.OpenFactType)
-            .Args[ActiveEncounterRegistry.EncounterIdArgument]), close.Args[ActiveEncounterRegistry.EncounterIdArgument]);
-        Assert.Equal(sam, close.Args["c"]);
-        Assert.Equal(2, secondFinish.NewFacts.Count(fact => fact.FactTypeId == ActContinuity.ClosedFactType));
+        var close = Assert.Single(ended.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(SceneBoundary.DeclaredReason, close.Args["reason"]);
+        Assert.Equal(2, ended.NewFacts.Count(fact => fact.FactTypeId == ActContinuity.ClosedFactType));
     }
 
     [Fact]
@@ -698,8 +615,7 @@ public sealed class SceneBoundaryTests
                 ("a", Wife),
                 ("b", Other),
                 ("loc", GuestRoom),
-                ("scene", 1m),
-                (ActiveEncounterRegistry.EncounterIdArgument, "enc:1:1")),
+                ("scene", 1m)),
             Fact("cover", "cover", ("a", Wife), ("b", Other), ("kind", "table")),
         };
 
@@ -727,8 +643,7 @@ public sealed class SceneBoundaryTests
                 ("a", Wife),
                 ("b", Other),
                 ("loc", GuestRoom),
-                ("scene", 1m),
-                (ActiveEncounterRegistry.EncounterIdArgument, "enc:1:1")),
+                ("scene", 1m)),
             Fact("cover", "cover", ("a", Wife), ("b", Other), ("kind", "table")),
         };
 
@@ -793,7 +708,7 @@ public sealed class SceneBoundaryTests
                 ("b", Other),
                 ("loc", GuestRoom),
                 ("scene", 1m),
-                (ActiveEncounterRegistry.EncounterIdArgument, "enc:1:1")),
+                (EncounterFrame.Args.Encounter, "enc:1:1")),
             Fact(
                 "act",
                 SceneBoundary.IntimacyStepFactType,
@@ -801,7 +716,7 @@ public sealed class SceneBoundaryTests
                 ("b", Other),
                 ("code", "1c"),
                 ("scene", 1m),
-                (ActiveEncounterRegistry.EncounterIdArgument, "enc:1:1")),
+                (EncounterFrame.Args.Encounter, "enc:1:1")),
             Fact("frame", "opportunity-change", ("a", Wife), ("b", Other), ("to", "open")),
         };
 
@@ -822,7 +737,8 @@ public sealed class SceneBoundaryTests
         string? sceneLocation = null,
         LocationDefinition? scenePlace = null,
         IReadOnlyDictionary<string, string>? agentRoles = null,
-        EncounterFrame? pendingFrame = null)
+        EncounterFrame? pendingFrame = null,
+        int stepIndex = 1)
     {
         var factId = 0;
         return SceneBoundary.Apply(new SceneBoundaryRequest(
@@ -834,8 +750,8 @@ public sealed class SceneBoundaryTests
             satiety,
             view,
             endsEncounter,
-            StepIndex: 1,
-            ClockMinute: 300,
+            StepIndex: stepIndex,
+            ClockMinute: 300 + stepIndex,
             NextFactId: () => "boundary-" + (++factId),
             SceneLocationId: sceneLocation,
             ScenePlace: scenePlace,

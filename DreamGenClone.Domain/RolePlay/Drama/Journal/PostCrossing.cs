@@ -299,7 +299,7 @@ public static class PostCrossing
 
         var closes = newFacts.Where(fact =>
                 string.Equals(fact.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal)
-                && fact.Args.TryGetValue(ActiveEncounterRegistry.EncounterIdArgument, out var id)
+                && fact.Args.TryGetValue(EncounterFrame.Args.Encounter, out var id)
                 && id is string)
             .ToList();
         if (closes.Count == 0)
@@ -321,7 +321,7 @@ public static class PostCrossing
 
         foreach (var close in closes)
         {
-            var encounterId = (string)close.Args[ActiveEncounterRegistry.EncounterIdArgument];
+            var encounterId = (string)close.Args[EncounterFrame.Args.Encounter];
             var scene = SceneArg(close)
                 ?? throw new DramaConfigurationException(
                     "DRAMA-CFG-003",
@@ -331,7 +331,7 @@ public static class PostCrossing
             var departed = facts
                 .Where(fact =>
                     string.Equals(fact.FactTypeId, ActiveEncounterRegistry.LeftFactType, StringComparison.Ordinal)
-                    && HasText(fact, ActiveEncounterRegistry.EncounterIdArgument, encounterId))
+                    && HasText(fact, EncounterFrame.Args.Encounter, encounterId))
                 .Select(fact => fact.Args.TryGetValue("agent", out var agent) ? agent as string : null)
                 .Where(agent => agent is not null)
                 .ToHashSet(StringComparer.Ordinal);
@@ -703,7 +703,7 @@ public static class PostCrossing
     {
         var openingFacts = facts.Where(fact =>
                 string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal)
-                && HasText(fact, ActiveEncounterRegistry.EncounterIdArgument, encounterId))
+                && HasText(fact, EncounterFrame.Args.Encounter, encounterId))
             .ToList();
         if (openingFacts.Count != 1)
         {
@@ -716,7 +716,7 @@ public static class PostCrossing
         AddParticipants(openingFacts[0], participants);
         foreach (var joined in facts.Where(fact =>
                      string.Equals(fact.FactTypeId, ActiveEncounterRegistry.JoinedFactType, StringComparison.Ordinal)
-                     && HasText(fact, ActiveEncounterRegistry.EncounterIdArgument, encounterId)))
+                     && HasText(fact, EncounterFrame.Args.Encounter, encounterId)))
         {
             var agent = joined.Args.TryGetValue("agent", out var raw) ? raw as string : null;
             if (string.IsNullOrWhiteSpace(agent))

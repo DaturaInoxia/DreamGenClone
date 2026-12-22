@@ -1,5 +1,4 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
-using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -11,14 +10,12 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// D-446 (2026-12-18): the engine-side response is authoritative when present. The latest engine <c>advance-answered</c>
 /// verdict accept or compromise passes; refuse or defer fails (and overrides an older legacy acceptance). Without an
 /// engine verdict the legacy formal path still works: an Engine same-step <c>asked</c> + <c>desire-spoken</c> pair in
-/// either direction. A spontaneous band-1 immediate touch/kiss offer (kiss, neck, hold, clothed touch, clothed grind)
-/// is its own advance and passes only when the target's state accepts it; higher acts keep their authored state gates
-/// as the current-willingness check (D-443).
+/// either direction. Per-act and join consent are evaluated separately by <see cref="AdvanceMatrix"/> against concrete
+/// role bindings.
 /// </para>
 /// <para>
-/// D-508: a display answer is not an accepted advance. A <c>taken</c> display leaves the other man owing his own
-/// non-contact overture (<c>advance-started</c>); until then physical contact fails with
-/// <see cref="DisplayResponseFailure"/>. A plan or an earlier yes is not blanket consent.
+/// A display answer is not an accepted advance. A <c>taken</c> display leaves each viewer owing his own non-contact
+/// overture (<c>advance-started</c>); <see cref="AdvanceMatrix"/> enforces that viewer-specific debt before contact.
 /// </para>
 /// <para>
 /// A plan is no longer a universal gate input. The place/exposure route and the deferred-appointment machinery own
@@ -28,21 +25,12 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 public static class AcceptedAdvanceGate
 {
     public const string NoAcceptedAdvance = "opening:no-accepted-advance";
-    public const string DisplayResponseFailure = "opening:display-response-owed";
-
-    /// <summary>
-    /// D-446: the refusal/defer/compromise an immediate band-1 offer receives from the target's state. The band-1 act
-    /// is the spontaneous offer, so it may open only on the target's accept.
-    /// </summary>
-    public const string ResponseFailurePrefix = "opening:response-";
 
     public static string? Fail(
         IReadOnlyList<Fact> facts,
         string? wifeId,
         string? otherId,
-        Storylet storylet,
-        ICelState? state = null,
-        AdvanceResponseSettings? responsePolicy = null)
+        Storylet storylet)
     {
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(storylet);
@@ -51,20 +39,11 @@ public static class AcceptedAdvanceGate
             return null;
         }
 
-        // D-508: a display exchange is not consent to contact. The taken display's debt blocks every contact path,
-        // including an established pair, until the other man makes his own overture.
-        var displayResponse = DisplayResponseState.Read(facts, wifeId, otherId);
-        if (displayResponse.Owed && PhysicalContact.IsContact(storylet))
+        // Per-act consent is evaluated against every concrete role binding by AdvanceMatrix after binding. It must not
+        // collapse to the first other-man pair here, and a prior join/act answer is not blanket permission.
+        if (string.Equals(AdvanceResponse.KindOf(storylet), AdvanceResponse.Act, StringComparison.Ordinal))
         {
-            return DisplayResponseFailure;
-        }
-
-        // D-443/F2 (D-467): an act is its own current-willingness offer. Its target state answers that act at its own
-        // band; a prior display acceptance or a crossed pair cannot stand in for this act's answer. A non-accept means
-        // this act does not render; the selector can try a lower/different act or a later attempt.
-        if (state is not null && string.Equals(AdvanceResponse.KindOf(storylet), AdvanceResponse.Act, StringComparison.Ordinal))
-        {
-            return ActResponseFailure(wifeId, otherId, storylet, state, RequireResponsePolicy(responsePolicy));
+            return null;
         }
 
         if (Established(facts, wifeId, otherId))
@@ -89,23 +68,8 @@ public static class AcceptedAdvanceGate
             return null;
         }
 
-        if (IsImmediateBandOneAct(storylet))
-        {
-            // D-446: the immediate touch/kiss offer is the advance; the target's state is its response. Without a state
-            // (the pre-D-446 fixture call) the interim exemption stays so old callers keep their shape.
-            return state is null
-                ? null
-                : ImmediateOfferFailure(wifeId, otherId, storylet, state, RequireResponsePolicy(responsePolicy));
-        }
-
         return NoAcceptedAdvance;
     }
-
-    private static AdvanceResponseSettings RequireResponsePolicy(AdvanceResponseSettings? policy)
-        => policy ?? throw new DramaConfigurationException(
-            "DRAMA-CFG-002",
-            "AcceptedAdvanceGate: EngineSettings.advanceResponse (one verdict-floor row per act band) is required "
-            + "to evaluate a target's response; it has no code default.");
 
     /// <summary>
     /// True when the pair has an accepted advance (established, a non-display engine answer accept/compromise, or the
@@ -123,7 +87,7 @@ public static class AcceptedAdvanceGate
 
         // D-516 (session 9d5555aa steps 9-10): an earlier accepted advance is not the other man's answer to a LATER
         // display. Until he makes that own overture there is no accepted advance for contact to prefer, route, or
-        // bypass - exactly as Fail() already treats the display debt ahead of Established/its legacy answers.
+        // bypass - the selector separately rejects physical contact against this viewer's unpaid debt.
         if (DisplayResponseState.Read(facts, wifeId, otherId).Owed)
         {
             return false;
@@ -142,68 +106,6 @@ public static class AcceptedAdvanceGate
         }
 
         return HasFormalAcceptance(facts, wifeId, otherId);
-    }
-
-    private static string? ImmediateOfferFailure(
-        string wifeId,
-        string otherId,
-        Storylet storylet,
-        ICelState state,
-        AdvanceResponseSettings policy)
-    {
-        var initiatorRole = storylet.Initiator?.Role;
-        var targetRole = AdvanceResponse.TargetRoleOf(initiatorRole);
-        if (initiatorRole is null || targetRole is null)
-        {
-            return null;
-        }
-
-        var initiatorId = string.Equals(initiatorRole, "wife", StringComparison.Ordinal) ? wifeId : otherId;
-        var targetId = string.Equals(targetRole, "wife", StringComparison.Ordinal) ? wifeId : otherId;
-        if (!state.HasAgent(initiatorId) || !state.HasAgent(targetId))
-        {
-            return null;
-        }
-
-        var willingness = AdvanceResponse.Willingness(state, targetId, initiatorId, targetRole, band: 1);
-        var verdict = AdvanceResponse.VerdictForScore(willingness, policy, band: 1);
-        return string.Equals(verdict, AdvanceResponse.Accept, StringComparison.Ordinal)
-            ? null
-            : ResponseFailurePrefix + verdict;
-    }
-
-    /// <summary>
-    /// F2/D-443: the selected act is answered by the target at its own rung band. Only an accept lets this act render;
-    /// a compromise leaves the lower counter to the selector, and a refuse/defer is a real current answer that the
-    /// engine keeps trying under changed conditions. The state is required (the caller has it in every real selection).
-    /// </summary>
-    private static string? ActResponseFailure(
-        string wifeId,
-        string otherId,
-        Storylet storylet,
-        ICelState state,
-        AdvanceResponseSettings policy)
-    {
-        var initiatorRole = storylet.Initiator?.Role;
-        var targetRole = AdvanceResponse.TargetRoleOf(initiatorRole);
-        if (initiatorRole is null || targetRole is null)
-        {
-            return null;
-        }
-
-        var initiatorId = string.Equals(initiatorRole, "wife", StringComparison.Ordinal) ? wifeId : otherId;
-        var targetId = string.Equals(targetRole, "wife", StringComparison.Ordinal) ? wifeId : otherId;
-        if (!state.HasAgent(initiatorId) || !state.HasAgent(targetId))
-        {
-            return null;
-        }
-
-        var band = AdvanceResponse.BandOf(storylet);
-        var willingness = AdvanceResponse.Willingness(state, targetId, initiatorId, targetRole, band);
-        var verdict = AdvanceResponse.VerdictForScore(willingness, policy, band);
-        return string.Equals(verdict, AdvanceResponse.Accept, StringComparison.Ordinal)
-            ? null
-            : ResponseFailurePrefix + verdict;
     }
 
     private static bool Established(IReadOnlyList<Fact> facts, string wifeId, string otherId)
@@ -235,18 +137,6 @@ public static class AcceptedAdvanceGate
             && IsEngine(acceptance)
             && acceptance.StepIndex == offer.StepIndex
             && Pair(acceptance, wifeId, otherId)));
-    }
-
-    /// <summary>
-    /// The low physical opening acts are themselves the immediate advance. D-446 checks their target response from the
-    /// target's state in the gate (accept passes; refuse/defer/compromise fail with <c>opening:response-*</c>); their
-    /// authored state gates remain the current willingness check, and the writer's contract states the willing-participant
-    /// clause.
-    /// </summary>
-    private static bool IsImmediateBandOneAct(Storylet storylet)
-    {
-        var code = ActRungs.CodeOf(storylet);
-        return code is not null && ActRungs.BandOf(code) == 1;
     }
 
     private static bool IsEngine(Fact fact)

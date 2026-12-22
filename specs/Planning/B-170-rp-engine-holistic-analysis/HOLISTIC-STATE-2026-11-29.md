@@ -1,4 +1,4 @@
-��# HOLISTIC STATE ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â 2026-11-29
+# HOLISTIC STATE ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â 2026-11-29
 
 **How to use this page (read this first, then follow the rule for the job):**
 
@@ -1977,3 +1977,20 @@ non-closure, all-pair act closure, and split release. `ISSUES.md` I-48 and `DRAM
 **Limit [inference].** These targeted tests do not establish live-night behavior. No DB/dev-DB mutation, app
 publish/restart, SessionHarness, or `rp-fallback-debt` update was performed; broader D-527 Phase 4 parity work and
 operator night acceptance remain open.
+
+## §2/§4 re-stamp (2026-12-22) — D-527 integrated pack and focused regression filter
+
+**Pack `[content]`.** The Phase 6 handoff's 968-entry manifest was a snapshot before the ten authored
+`EncounterPolicy` rows were included. The current `drama-core@2.0.0` pack has **978 entries**, SHA-256
+`d64261cb590f5a7353303be70a7f172afb85ac5a318e8edd9e1731d7a3d939cb`. Schema-valid content also carries the authored
+`joinPath` values for `group.invite-join` and `om.ask-to-join`, plus `symmetricSlots: false` for
+`act.group.shared-intimacy`, `act.group.shared-touch`, and `display.multi-viewer`, whose participant cardinalities are
+not `Exact(2)`.
+
+**Focused regression proof `[test]`.** The combined D-527 regression filter passed **231/231**. The orchestrator's
+in-memory catalog fixture now loads `EngineSettings.encounter` and all authored `EncounterPolicy` entries from
+`content/drama`; missing policies remain errors rather than being hidden by test defaults.
+
+**Limit [inference].** This is focused unit/pack validation, not live-night acceptance. No DB mutation, app
+publish/restart, SessionHarness run, commit, or push was performed; operator-row migration and live-night acceptance
+remain open.

@@ -31,15 +31,6 @@ public static class ExposureRoutePlanner
     public const string NoEligibleRouteFailure = "exposure:no-eligible-route";
     public const string RouteAlreadyUsedFailure = "exposure:route-already-used";
 
-    /// <summary>True for a content route producer, never for the act/display/approach itself.</summary>
-    public static bool IsRouteProducer(string storyletId)
-        => storyletId.StartsWith("brief.slip-away", StringComparison.Ordinal)
-            || storyletId.StartsWith("wife.get-air", StringComparison.Ordinal)
-            || storyletId.StartsWith("om.follow-her", StringComparison.Ordinal)
-            || storyletId.StartsWith("om.opportunity", StringComparison.Ordinal)
-            || storyletId.StartsWith("cover.", StringComparison.Ordinal)
-            || storyletId.StartsWith("world.commit.a-private-room", StringComparison.Ordinal);
-
     public static ExposureRoutePlan Plan(
         StoryletEntry? selectedAct,
         ExposurePolicy.ExposureGateResult? currentGate,
@@ -78,7 +69,6 @@ public static class ExposureRoutePlanner
 
         var eligible = candidates.Where(candidate =>
             candidate.ProducerAllowed
-            && IsRouteProducer(candidate.StoryletId)
             && (!exposureBlocked
                 || (candidate.Gate is { Allowed: true } && candidate.Gate.RequiredCap == requiredCap)));
         var chosen = eligible.FirstOrDefault();

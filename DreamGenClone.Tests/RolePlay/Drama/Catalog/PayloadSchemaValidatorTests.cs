@@ -1,6 +1,8 @@
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Catalog;
 
@@ -156,8 +158,8 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.ScenarioSetup,
-            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""",
-            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","cast":[],"pairs":[],"couples":[],"locations":[{"id":"l1","label":"Room","privacy":150,"adjacent":[]}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""",
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","maxOtherMen":1,"cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""",
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","maxOtherMen":1,"cast":[],"pairs":[],"couples":[],"locations":[{"id":"l1","label":"Room","privacy":150,"adjacent":[]}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""",
         };
         yield return new object[]
         {
@@ -205,8 +207,76 @@ public sealed class PayloadSchemaValidatorTests
         var ex = Assert.Throws<DramaConfigurationException>(
             () => PayloadSchemaValidator.Validate(CatalogKinds.Storylet, "group.example", json));
 
-        Assert.Contains("Field='participantSpec.otherMen.min'", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("at most two", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Field='participantSpec.otherMen'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("cardinality of 1 or 2", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WithoutMaxOtherMen_FailsWithConfigurationDiagnostic()
+    {
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("EntryId='setup'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Field='maxOtherMen'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public void ScenarioSetup_MaxOtherMenMustBeWithinOneThroughNine(int maxOtherMen)
+    {
+        var json =
+            $$"""{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","maxOtherMen":{{maxOtherMen}},"cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("Field='maxOtherMen'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_RejectsCastAboveMaxOtherMenWithoutTruncating()
+    {
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","maxOtherMen":1,"cast":[{"agentId":"dean","displayName":"Dean","characterDefinitionId":"char.dean","role":"other","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"sam","displayName":"Sam","characterDefinitionId":"char.sam","role":"other2","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("2 other men", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("dean, sam", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("not truncated", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ActBudgetPolicy_AndActSituationShareTheSameCeiling()
+    {
+        const string policy8 =
+            """{"id":"actbudget.private.lingering","situationKind":"Private","durationIntent":"Lingering","variation":"lingering","actBudget":8,"finishAllowed":true,"startRungMode":"Low","mayRouteToPrivate":true,"routeRequired":true,"privacyFloor":67}""";
+        const string situation8 =
+            """{"kind":"Private","actBudget":8,"finishAllowed":true,"privacyFloor":67}""";
+        const string policy9 =
+            """{"id":"actbudget.private.lingering","situationKind":"Private","durationIntent":"Lingering","variation":"lingering","actBudget":9,"finishAllowed":true,"startRungMode":"Low","mayRouteToPrivate":true,"routeRequired":true,"privacyFloor":67}""";
+        const string situation9 =
+            """{"kind":"Private","actBudget":9,"finishAllowed":true,"privacyFloor":67}""";
+
+        PayloadSchemaValidator.Validate(CatalogKinds.ActBudgetPolicy, "actbudget.private.lingering", policy8);
+        PayloadSchemaValidator.Validate(CatalogKinds.ActSituation, "actsituation.private", situation8);
+
+        var policyException = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ActBudgetPolicy, "actbudget.private.lingering", policy9));
+        var situationException = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ActSituation, "actsituation.private", situation9));
+
+        Assert.Contains("outside 0..8", policyException.Message, StringComparison.Ordinal);
+        Assert.Contains("outside 0..8", situationException.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -324,7 +394,7 @@ public sealed class PayloadSchemaValidatorTests
     public void ScenarioSetup_ThatNamesAnUncastAgent_IsANamedSchemaFailureListingEveryField()
     {
         const string json =
-            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"ken","characterDefinitionId":"char.ken","role":"husband","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[{"a":"becky","b":"ken","originTypeId":null,"statedFacts":[]},{"a":"becky","b":"sam","originTypeId":null,"statedFacts":[]}],"couples":[{"a":"becky","b":"ken","marriage":{"options":[{"presetId":"marriage.warm","weight":1}]},"stated":null}],"locations":[],"startPresence":[{"agentId":"becky","locationId":"hallway"},{"agentId":"sam","locationId":"living-room"}],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","maxOtherMen":1,"cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"ken","characterDefinitionId":"char.ken","role":"husband","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[{"a":"becky","b":"ken","originTypeId":null,"statedFacts":[]},{"a":"becky","b":"sam","originTypeId":null,"statedFacts":[]}],"couples":[{"a":"becky","b":"ken","marriage":{"options":[{"presetId":"marriage.warm","weight":1}]},"stated":null}],"locations":[],"startPresence":[{"agentId":"becky","locationId":"hallway"},{"agentId":"sam","locationId":"living-room"}],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
 
         var ex = Assert.Throws<DramaConfigurationException>(
             () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
@@ -340,7 +410,7 @@ public sealed class PayloadSchemaValidatorTests
     public void ScenarioSetup_WhoseRelationshipsAllNameCastMembers_IsValid()
     {
         const string json =
-            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"ken","characterDefinitionId":"char.ken","role":"husband","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[{"a":"becky","b":"ken","originTypeId":null,"statedFacts":[]}],"couples":[{"a":"becky","b":"ken","marriage":{"options":[{"presetId":"marriage.warm","weight":1}]},"stated":null}],"locations":[],"startPresence":[{"agentId":"becky","locationId":"hallway"},{"agentId":"ken","locationId":"hallway"}],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","maxOtherMen":1,"cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"ken","characterDefinitionId":"char.ken","role":"husband","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[{"a":"becky","b":"ken","originTypeId":null,"statedFacts":[]}],"couples":[{"a":"becky","b":"ken","marriage":{"options":[{"presetId":"marriage.warm","weight":1}]},"stated":null}],"locations":[],"startPresence":[{"agentId":"becky","locationId":"hallway"},{"agentId":"ken","locationId":"hallway"}],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
 
         var payload = Assert.IsType<ScenarioSetup>(
             PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
@@ -364,6 +434,20 @@ public sealed class PayloadSchemaValidatorTests
 
         Assert.Contains("closeExtraction", error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void JoinStorylet_MissingAuthoredPath_FailsCfg002()
+    {
+        const string payload =
+            """{"initiator":{"role":"wife"},"intention":{"predicate":"true","strength":"0.5"},"roles":[{"name":"wife","eligibility":"true","renders":true,"order":0}],"preconditions":"true","interest":"1","tags":["advance:join"],"participantSpec":{"otherMen":{"mode":"Exact","min":1,"max":1,"scope":"OutsideCurrentEncounter","symmetricSlots":false,"requiresJoinConsent":true},"husband":"Optional","allowInSharedEncounter":true,"budgetCost":1},"checks":[],"effects":[],"contract":{"mustInclude":[],"mustNot":[],"stopCondition":"stop","covertActions":[]},"tempo":"tempo.1","duration":{"min":10,"max":30},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":3},"cooldown":{"minutes":5,"scope":"Storylet"},"milestones":[],"closesBasins":[]}""";
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.Storylet, "group.invite-join", payload));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("Field='joinPath'", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Timeframe_MissingHistoryWindowMemory_FailsCfg002NamingTheEntryAndField()
     {
@@ -432,6 +516,17 @@ public sealed class PayloadSchemaValidatorTests
     [MemberData(nameof(ValidAndInvalidSamples))]
     public void ValidPayload_PassesValidation(string kind, string validJson, string _)
     {
+        if (kind == CatalogKinds.EngineSettings)
+        {
+            var enginePath = Path.Combine(
+                TestRepositoryRoot.Find(),
+                "content",
+                "drama",
+                "EngineSettings",
+                "engine.md");
+            validJson = ContentPackFormat.ReadEntry(File.ReadAllText(enginePath)).PayloadJson;
+        }
+
         var payload = PayloadSchemaValidator.Validate(kind, "test-entry", validJson);
         Assert.NotNull(payload);
     }

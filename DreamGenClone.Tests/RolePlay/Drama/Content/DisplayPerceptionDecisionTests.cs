@@ -52,6 +52,9 @@ public sealed class DisplayPerceptionDecisionTests
 
         Assert.NotNull(decision);
         Assert.Equal(DisplayWitness.Thrills, decision!.Response);
+        Assert.Contains(decision.Effects, effect => effect.Contains(
+            "fact('hides-knows', {a: 'ken', b: 'becky'}",
+            StringComparison.Ordinal));
     }
 
     [Fact]
@@ -67,6 +70,9 @@ public sealed class DisplayPerceptionDecisionTests
         Assert.Equal(DisplayWitness.DoesNotCare, decision!.Response);
         Assert.Contains(decision.MustNot, clause =>
             clause.Contains("a confrontation or a grant of permission", StringComparison.Ordinal));
+        Assert.Contains(decision.Effects, effect => effect.Contains(
+            "fact('hides-knows', {a: 'ken', b: 'becky'}",
+            StringComparison.Ordinal));
     }
 
     [Fact]

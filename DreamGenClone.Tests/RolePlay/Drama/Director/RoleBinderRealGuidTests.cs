@@ -4,13 +4,13 @@ using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
+using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 
 /// <summary>
-/// Phase 0A (D-527): the real Party GUIDs, not synthetic "dean"/"sam", prove the production selector's slot identity.
-/// These tests are RED against the current selector: TrySelect sorts the agents by id before RoleBinder consumes the
-/// supplied order, and RankPoolBindings can reassign slots using dyad strength.
+/// Phase 0B (D-527): the real Party GUIDs, not synthetic "dean"/"sam", prove the production selector's semantic slot
+/// identity using the scenario's explicit cast order.
 /// </summary>
 public sealed class RoleBinderRealGuidTests
 {
@@ -23,27 +23,81 @@ public sealed class RoleBinderRealGuidTests
     private const string ScenarioId = "a3f6e87d-a6b0-4161-9888-efec7db35039";
 
     [Fact]
-    public void DeanAlone_BindsOtherToDean() => AssertSingleBinding(Dean, LivingRoom, Dean);
+    public void CastOrderedAgents_ReordersSortedStateValuesByScenarioCast()
+    {
+        var cast = new[]
+        {
+            new CastMember(Becky, "Becky", "char.becky", "wife", CastControl.Engine, true, []),
+            new CastMember(Dean, "Dean", "char.dean", "other", CastControl.Engine, true, []),
+            new CastMember(Sam, "Sam", "char.sam", "other", CastControl.Engine, true, []),
+        };
+        var sortedState = new[]
+        {
+            Agent(Sam, "other", LivingRoom),
+            Agent(Dean, "other", LivingRoom),
+        };
+
+        var ordered = DramaStepOrchestrator.CastOrderedAgents(cast, sortedState);
+
+        Assert.Equal(Dean, ordered[0].AgentId);
+        Assert.Equal(Sam, ordered[1].AgentId);
+    }
 
     [Fact]
-    public void SamAlone_BindsSam_NotTheFirstCastMan() => AssertSingleBinding(Sam, LivingRoom, Sam);
+    public void SeededOther2_DoesNotReverseTheOtherSlot()
+    {
+        var agents = new[]
+        {
+            Agent(Dean, "other", LivingRoom),
+            Agent(Sam, "other", LivingRoom),
+        };
+        var state = DramaFixtures.State(agents: agents);
+        var seed = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["other2"] = Sam,
+        };
+
+        var result = RoleBinder.Enumerate(
+            [("other", "true"), ("other2", "true")],
+            seed,
+            agents,
+            DramaFixtures.View(state));
+
+        var binding = Assert.Single(result.Bindings);
+        Assert.Equal(Dean, binding["other"]);
+        Assert.Equal(Sam, binding["other2"]);
+    }
+
+    [Fact]
+    public void DeanInRoom_SamElsewhere_BindsOtherToDean()
+    {
+        var result = Select(OneManStorylet(), PartyCast(LivingRoom, Kitchen), dyads: []);
+
+        Assert.NotNull(result.Result);
+        Assert.Equal(Dean, result.Result!.Bindings["other"]);
+    }
+
+    [Fact]
+    public void SamInRoom_DeanElsewhere_BindsOtherToSam()
+    {
+        var result = Select(OneManStorylet(), PartyCast(Kitchen, LivingRoom), dyads: []);
+
+        Assert.NotNull(result.Result);
+        Assert.Equal(Sam, result.Result!.Bindings["other"]);
+    }
 
     [Fact]
     public void DeanAndSam_BindOtherToDean_AndOther2ToSam()
     {
         var result = Select(
             TwoManStorylet(),
-            [
-                Agent(Becky, "wife", LivingRoom),
-                Agent(Ken, "husband", Kitchen),
-                Agent(Dean, "other", LivingRoom),
-                Agent(Sam, "other", LivingRoom),
-            ],
+            PartyCast(LivingRoom, LivingRoom),
             dyads: [(Becky, Sam, 100m), (Becky, Dean, 1m)]);
 
         Assert.NotNull(result.Result);
         Assert.Equal(Dean, result.Result!.Bindings["other"]);
         Assert.Equal(Sam, result.Result.Bindings["other2"]);
+        Assert.NotEqual(result.Result.Bindings["other"], result.Result.Bindings["other2"]);
     }
 
     [Fact]
@@ -51,12 +105,7 @@ public sealed class RoleBinderRealGuidTests
     {
         var result = Select(
             TwoManStorylet(),
-            [
-                Agent(Becky, "wife", LivingRoom),
-                Agent(Ken, "husband", Kitchen),
-                Agent(Dean, "other", LivingRoom),
-                Agent(Sam, "other", LivingRoom),
-            ],
+            PartyCast(LivingRoom, LivingRoom),
             dyads: [(Becky, Sam, 10m), (Becky, Dean, 10m)]);
 
         Assert.NotNull(result.Result);
@@ -67,16 +116,9 @@ public sealed class RoleBinderRealGuidTests
     [Fact]
     public void WithoutDyadState_SlotSemanticsStillUseScenarioCastOrder()
     {
-        // The current RankPoolBindings reads dyad strength for every slot. Missing state must not turn a nominal
-        // cast-order proof into an accidental order. This is a RED contract as the binder should never guess.
         var result = Select(
             TwoManStorylet(),
-            [
-                Agent(Becky, "wife", LivingRoom),
-                Agent(Ken, "husband", Kitchen),
-                Agent(Dean, "other", LivingRoom),
-                Agent(Sam, "other", LivingRoom),
-            ],
+            PartyCast(LivingRoom, LivingRoom),
             dyads: []);
 
         Assert.NotNull(result.Result);
@@ -85,36 +127,61 @@ public sealed class RoleBinderRealGuidTests
     }
 
     [Fact]
-    public void NoManIsBoundToBothSlots_WhenTwoConcreteMenExist()
+    public void CompetitionBeat_PreservesSlotIdentity_RegardlessOfDyadStrength()
     {
         var result = Select(
-            TwoManStorylet(),
-            [
-                Agent(Becky, "wife", LivingRoom),
-                Agent(Ken, "husband", Kitchen),
-                Agent(Dean, "other", LivingRoom),
-                Agent(Sam, "other", LivingRoom),
-            ],
-            dyads: [(Becky, Dean, 50m), (Becky, Sam, 50m)]);
+            TwoManStorylet("compete.chooses"),
+            PartyCast(LivingRoom, LivingRoom),
+            dyads: [(Becky, Sam, 100m), (Becky, Dean, 1m)]);
 
         Assert.NotNull(result.Result);
-        Assert.NotEqual(result.Result!.Bindings["other"], result.Result.Bindings["other2"]);
+        Assert.Equal("compete.chooses", result.Result!.Storylet.Id);
+        Assert.Equal(Dean, result.Result.Bindings["other"]);
+        Assert.Equal(Sam, result.Result.Bindings["other2"]);
     }
 
-    private static void AssertSingleBinding(string man, string location, string expected)
+    [Fact]
+    public void GroupStorylet_BindsOnlyTheActiveRealGuidOtherMan()
     {
-        var result = Select(
-            OneManStorylet(),
-            [
-                Agent(Becky, "wife", LivingRoom),
-                Agent(Ken, "husband", Kitchen),
-                Agent(man, "other", location),
-            ],
-            dyads: []);
+        var oneManStorylet = OneManStorylet();
+        var storylet = oneManStorylet with
+        {
+            Payload = oneManStorylet.Payload with
+            {
+                GroupScene = true,
+                GroupParticipants = ["wife", "other"],
+            },
+        };
+        var agents = PartyCast(Kitchen, LivingRoom);
+        var state = DramaFixtures.State(agents: agents);
+        var participants = new EncounterParticipantSet(
+            Becky,
+            [Sam],
+            [],
+            EncounterHusbandRole.Absent,
+            null,
+            [],
+            2);
 
-        Assert.NotNull(result.Result);
-        Assert.Equal(expected, result.Result!.Bindings["other"]);
+        var result = EncounterBinder.Enumerate(
+            storylet,
+            [("wife", "true"), ("other", "true")],
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            agents,
+            DramaFixtures.View(state),
+            participants);
+
+        Assert.Equal(EncounterBindingMode.AllCurrent, EncounterBinder.Project(storylet).Mode);
+        Assert.Equal(Sam, Assert.Single(result.Bindings)["other"]);
     }
+
+    private static IReadOnlyList<AgentRuntime> PartyCast(string deanLocation, string samLocation) =>
+    [
+        Agent(Becky, "wife", LivingRoom),
+        Agent(Dean, "other", deanLocation),
+        Agent(Ken, "husband", Kitchen),
+        Agent(Sam, "other", samLocation),
+    ];
 
     private static StoryletEntry OneManStorylet() => DramaFixtures.MakeStorylet(
         "test.real-guid.one-other",
@@ -128,8 +195,8 @@ public sealed class RoleBinderRealGuidTests
             DramaFixtures.Role("other", order: 1),
         ]);
 
-    private static StoryletEntry TwoManStorylet() => DramaFixtures.MakeStorylet(
-        "test.real-guid.two-other",
+    private static StoryletEntry TwoManStorylet(string id = "test.real-guid.two-other") => DramaFixtures.MakeStorylet(
+        id,
         initiatorRole: "other",
             intentionPredicate: "true",
             intentionStrength: "1",
