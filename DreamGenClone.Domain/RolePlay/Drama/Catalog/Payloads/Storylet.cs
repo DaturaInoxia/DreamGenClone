@@ -65,6 +65,45 @@ public sealed record StoryletMechanics(
     string? Pacing = null,
     string? StopHint = null);
 
+public enum ParticipantBindingMode
+{
+    None,
+    Exact,
+    AtLeast,
+    AllCurrent,
+}
+
+public enum ParticipantPoolScope
+{
+    AnyEligiblePool,
+    CurrentEncounterOnly,
+    OutsideCurrentEncounter,
+}
+
+public enum ParticipantHusbandRole
+{
+    Optional,
+    RequiredAbsent,
+    RequiredOutsider,
+    RequiredKnownWatcher,
+    RequiredParticipant,
+    RequiredPresent,
+}
+
+public sealed record StoryletOtherMenSpec(
+    ParticipantBindingMode? Mode,
+    int? Min,
+    int? Max,
+    ParticipantPoolScope? Scope,
+    bool? SymmetricSlots,
+    bool? RequiresJoinConsent);
+
+public sealed record StoryletParticipantSpec(
+    StoryletOtherMenSpec? OtherMen,
+    ParticipantHusbandRole? Husband,
+    bool? AllowInSharedEncounter,
+    int? BudgetCost);
+
 /// <summary>B-170 DATA-MODEL 3.2 <c>Storylet.cooldown.scope</c>: <c>Storylet | Binding | { tag: string }</c>.</summary>
 [JsonConverter(typeof(CooldownScopeJsonConverter))]
 public abstract record CooldownScope;
@@ -396,7 +435,9 @@ public sealed record Storylet(
     /// rather than infer it from the prose.
     /// </summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? StopPoint = null);
+    string? StopPoint = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    StoryletParticipantSpec? ParticipantSpec = null);
 
 /// <summary>
 /// W7 Option A payload converter for <see cref="Storylet.Interest"/>: accepts the constant form (a JSON number) or the

@@ -93,6 +93,8 @@ should be upgraded to night-proven without the session id, the beats and the jou
 | term | meaning | owner |
 |---|---|---|
 | pair scene | the wife + one other man's open/closed state, number, opened-at step | `SceneBoundary.PairState` |
+| shared encounter identity | one durable `EncounterId` and participant set across open, join, partial leave and close; a participant leaving does not create a replacement encounter | `ActiveEncounterRegistry`; `SceneBoundary` |
+| encounter-frame revision | the sequential `seq` on a frame for one `EncounterId`; open is revision 0, each join/departure appends its successor | `ActiveEncounterRegistry`; `SceneBoundary` |
 | encounter epoch | the night's count of committed `scene-open` facts; stable across a close | `SceneSelectionContext.For`; `EncounterIdentity` |
 | scene kind | `brief`, `private`, `facade`, `open`; re-derived per beat | `ActSituationDerivation.Derive` |
 | act budget | the kind/opportunity budget, counting distinct act-producing steps landed under the current kind | `DramaStepOrchestrator.SceneBudget`, `ActsLandedInKind` |
@@ -188,9 +190,11 @@ the display-clearing overture or another accepted advance; open-act continuation
 StoryletSelector.cs, AgentPolicy.cs, AdvanceResponse.cs]`
 
 `SceneBoundary.Apply` runs after effects/presence/perception. It stamps scene-scoped facts and writes `scene-open`
-before closing logic. The opening act's `intimacy-step` is what gives the next state an open scene. A terminal finish
-that opens a scene in the same beat does not immediately close it (`openedThisStep`). `[code:
-`SceneBoundary.cs:262`, `CloseReason`; `SceneBoundaryTests`]
+before closing logic. A shared open writes one `EncounterId` and the complete participant set; a later join appends
+`encounter-joined` under that same identity, and a partial departure appends `encounter-left` without closing the
+remaining participants' encounter. The opening act's `intimacy-step` is what gives the next state an open scene. A
+terminal finish that opens a scene in the same beat does not immediately close it (`openedThisStep`). `[code:
+`SceneBoundary.cs`, `ActiveEncounterRegistry.cs`; `SceneBoundaryTests`, `ActiveEncounterRegistryTests`]
 
 ### 3.3 The open-act record
 
@@ -207,7 +211,7 @@ does not open an act record. `[code: `ActContinuity.cs:31-224`; `DramaStepOrches
 
 ### 3.4 Scene close
 
-`SceneBoundary.CloseReason` has exactly four reasons, no time-based close:
+Pair-scene closure has exactly four reasons, no time-based close:
 
 | reason | trigger |
 |---|---|
@@ -216,10 +220,22 @@ does not open an act record. `[code: `ActContinuity.cs:31-224`; `DramaStepOrches
 | interruption | discovery, a `near-discovery` with `how: saw`, a clear-sightline room interruption |
 | declared | `EndsEncounter`, a pair-scoped `boundary-asserted` / `advance-refused` |
 
-`[code: `SceneBoundary.cs:680-800`; `PairNamesTerminalFinish`, `RoomInterruption`, `IsSatiated`]
+`[code: `SceneBoundary.cs`; `PairNamesTerminalFinish`, `RoomInterruption`, `IsSatiated`]
 
 **Do not change one of these without re-reading the others.** `PairNamesTerminalFinish` deliberately ignores in-act
 finishes; the watcher/resolve chain depends on the terminal finish remaining distinct (D-372).
+
+**Shared encounter lifecycle (DQ-3/DQ-4/DQ-5).** Shared encounters use `AllActiveMenMustFinish`: a terminal finish
+by one man does not close the encounter while another active other man remains unfinished. A refusal or departure
+removes only that man from active membership; the shared encounter closes on finish only after every remaining active
+other man has a terminal finish. Explicit end and interruption triggers still close it. The closing fact names the
+original participant set, while `encounter-left` facts preserve which participants departed. Every join/departure
+advances the single shared frame's `seq`; closure writes `act-closed` for every still-open participant pair. Release is
+split: each finishing man's arousal/tension release is applied on his terminal finish, while wife/husband encounter-end
+release is applied only after close and after every non-departed other man has terminally finished. In-act finishes
+neither satisfy the finish rule nor trigger terminal release. `[code: `SceneBoundary.cs`,
+`ActiveEncounterRegistry.cs`, `PostCrossing.cs`, `StateCommitter.cs`; `SceneBoundaryTests`,
+`ActiveEncounterRegistryTests`, `PostCrossingFactsTests`]`
 
 ---
 

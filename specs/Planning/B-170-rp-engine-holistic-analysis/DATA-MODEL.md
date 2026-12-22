@@ -325,6 +325,17 @@ Storylet {
   initiator: { role: string } | { world: true }
   intention?: { predicate: Cel<bool>, strength: Cel<decimal> }   // required unless initiator.world
   roles: { name: string, eligibility: Cel<bool>, renders: bool, order: int }[]
+  participantSpec?: {
+    otherMen: {
+      mode: None | Exact | AtLeast | AllCurrent
+      min: int, max?: int
+      scope: AnyEligiblePool | CurrentEncounterOnly | OutsideCurrentEncounter
+      symmetricSlots: bool, requiresJoinConsent: bool
+    }
+    husband: Optional | RequiredAbsent | RequiredOutsider | RequiredKnownWatcher | RequiredParticipant | RequiredPresent
+    allowInSharedEncounter: bool
+    budgetCost: int
+  }   // D-527 Phase 6: required by validation for group.*, compete.*, rival.*, act.group.*, display.multi-viewer, and om.ask-to-join; also required when groupScene = true
   preconditions: Cel<bool>
   interest: Cel<decimal>                              // may read recent.* (only here)
   tags: string[]                                      // tendency:*, agenda:*, content:*, class:*
@@ -495,6 +506,13 @@ ScenarioSetup {                                       // scope Scenario:<id>; on
   sessionDefaults?: { intensityFloor?: int, intensityCeiling?: int }             // scenario override of EngineSettings.sessionDefaults (A-20)
 }
 ```
+
+**D-527 Phase 6 participant binding rules (operator-approved 2026-12-22).** `participantSpec` is optional on
+unrelated storylets; on the families listed above, every nested field except `otherMen.max` is required. `None` uses
+`min: 0, max: 0`; `Exact` uses `min >= 1` and `max = min`, and supports at most two other men; `AtLeast` and
+`AllCurrent` use `min >= 1` and may omit `max` for an unbounded authored scope. If `max` is present on either, it must
+be at least `min`. `budgetCost` must be positive. These are payload/schema constraints; they do not claim that runtime
+dynamic binding, join lifecycle, or participant-wide response has been implemented.
 
 `CastMember.voyeur` is derived at session creation from the scenario character's encounter profile
 (`HiddenVoyeur` or `EncounterStats["Voyeurism"] > 45`) and stored in `ResolvedSetupJson`; it is not

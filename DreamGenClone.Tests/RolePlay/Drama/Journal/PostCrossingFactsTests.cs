@@ -177,6 +177,59 @@ public sealed class PostCrossingFactsTests
     }
 
     [Fact]
+    public void SharedEncounter_ReleasesEachFinisherImmediatelyAndTheWifeOnlyAfterTheLastFinish()
+    {
+        const string encounterId = "enc:5:1";
+        var opened = DramaFixtures.MakeFact(
+            "shared-open",
+            SceneBoundary.OpenFactType,
+            1200,
+            ("a", Wife),
+            ("b", Other),
+            ("c", Other2),
+            ("scene", 1m),
+            (ActiveEncounterRegistry.EncounterIdArgument, encounterId));
+        var firstFinish = Finish("shared-finish-1", Other, Wife);
+        var state = State(
+            agents:
+            [
+                WifeAgent(arousal: 80m),
+                OtherAgent(Other, arousal: 80m),
+                OtherAgent(Other2, arousal: 80m),
+                HusbandAgent(),
+            ],
+            facts: [opened, firstFinish]);
+
+        var firstMan = PostCrossing.ReleaseFinisher(state, [firstFinish], Other);
+        var beforeEncounterEnd = PostCrossing.ReleaseEncounterEnd(state, [firstFinish], Locations(state));
+
+        Assert.All(firstMan.Moves, move => Assert.Equal(DramaRoles.Other, move.Role));
+        Assert.Contains(firstMan.Moves, move => move.Delta == PostCrossing.ReleaseArousalHim);
+        Assert.Empty(beforeEncounterEnd.Moves);
+
+        var secondFinish = Finish("shared-finish-2", Other2, Wife);
+        var close = DramaFixtures.MakeFact(
+            "shared-close",
+            SceneBoundary.CloseFactType,
+            1220,
+            ("a", Wife),
+            ("b", Other),
+            ("c", Other2),
+            ("scene", 1m),
+            ("reason", SceneBoundary.SatietyReason),
+            (ActiveEncounterRegistry.EncounterIdArgument, encounterId));
+        var finalMan = PostCrossing.ReleaseFinisher(state, [secondFinish], Other2);
+        var encounterEnd = PostCrossing.ReleaseEncounterEnd(
+            state,
+            [secondFinish, close],
+            Locations(state));
+
+        Assert.All(finalMan.Moves, move => Assert.Equal(DramaRoles.Other, move.Role));
+        Assert.Contains(encounterEnd.Moves, move => move.Role == DramaRoles.Wife && move.Delta == -15m);
+        Assert.DoesNotContain(encounterEnd.Moves, move => move.Role == DramaRoles.Other);
+    }
+
+    [Fact]
     public void AnInterruptedEncounter_LeavesOneUnfinishedForThatScene()
     {
         var contact = DramaFixtures.MakeFact(

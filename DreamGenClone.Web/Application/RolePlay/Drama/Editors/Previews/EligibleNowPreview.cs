@@ -63,11 +63,11 @@ public sealed class EligibleNowPreview
 
         var state = snapshot.State;
         var view = snapshot.View();
-        var agents = new List<AgentRuntime>(state.Agents.Values);
+        var agents = DramaStepPlanner.OrderParticipants(snapshot.Setup, state.Agents.Values.ToList());
         var intentions = IntentionCalculator.Compute(agents, snapshot.Storylets, view);
         var window = IntensityExecutor.PermittedWindow(snapshot.Timeframe, state.Clock.Minute, snapshot.Settings.Intensity);
 
-        var outcome = StoryletSelector.TrySelect(new SelectionRequest(
+        var selectionRequest = new SelectionRequest(
             snapshot.SelectableStorylets(),
             agents,
             intentions,
@@ -85,7 +85,14 @@ public sealed class EligibleNowPreview
             snapshot.DrawIndex(StoryletSelector.SelectStream),
             snapshot.DrawIndex(StoryletSelector.TiebreakStream),
             snapshot.Locations,
-            AdvanceResponsePolicy: snapshot.AdvanceResponsePolicy));
+            AdvanceResponsePolicy: snapshot.AdvanceResponsePolicy,
+            Setup: snapshot.Setup,
+            AgentTiebreakDrawIndex: snapshot.DrawIndex(AgentPolicy.TiebreakStream));
+        var outcome = DramaStepPlanner.PlanStep(new DramaStepPlanningInput(
+            selectionRequest,
+            snapshot.Storylets,
+            snapshot.Setup,
+            AgentDirected: true)).Selection;
 
         var candidates = new List<EligibleNowCandidate>(outcome.Report.Candidates.Count);
         foreach (var candidate in outcome.Report.Candidates)

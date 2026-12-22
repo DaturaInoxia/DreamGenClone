@@ -110,11 +110,11 @@ public sealed class SelectionSimulatorPreview
     {
         var state = snapshot.State;
         var view = snapshot.View();
-        var agents = new List<AgentRuntime>(state.Agents.Values);
+        var agents = DramaStepPlanner.OrderParticipants(snapshot.Setup, state.Agents.Values.ToList());
         var intentions = IntentionCalculator.Compute(agents, snapshot.Storylets, view);
         var window = IntensityExecutor.PermittedWindow(snapshot.Timeframe, state.Clock.Minute, snapshot.Settings.Intensity);
 
-        return StoryletSelector.TrySelect(new SelectionRequest(
+        var request = new SelectionRequest(
             snapshot.SelectableStorylets(),
             agents,
             intentions,
@@ -132,7 +132,14 @@ public sealed class SelectionSimulatorPreview
             snapshot.DrawIndex(StoryletSelector.SelectStream),
             snapshot.DrawIndex(StoryletSelector.TiebreakStream),
             snapshot.Locations,
-            AdvanceResponsePolicy: snapshot.AdvanceResponsePolicy));
+            AdvanceResponsePolicy: snapshot.AdvanceResponsePolicy,
+            Setup: snapshot.Setup,
+            AgentTiebreakDrawIndex: snapshot.DrawIndex(AgentPolicy.TiebreakStream));
+        return DramaStepPlanner.PlanStep(new DramaStepPlanningInput(
+            request,
+            snapshot.Storylets,
+            snapshot.Setup,
+            AgentDirected: true)).Selection;
     }
 
     private static void Increment(SortedDictionary<string, int> counts, string key)

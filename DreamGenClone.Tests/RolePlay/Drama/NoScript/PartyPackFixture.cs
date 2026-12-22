@@ -80,7 +80,8 @@ internal sealed class PartyPack
         Settings = settings;
         InitialState = initialState;
         LocationPrivacy = locationPrivacy;
-    AdvanceResponsePolicy = advanceResponsePolicy;
+        AdvanceResponsePolicy = advanceResponsePolicy;
+        Setup = BuildSetup(initialState);
     }
 
     internal IReadOnlyList<StoryletEntry> Storylets { get; }
@@ -111,6 +112,8 @@ internal sealed class PartyPack
 
     /// <summary>D-513: the headless fixture's authored per-band response policy (the pack's rows).</summary>
     internal AdvanceResponseSettings AdvanceResponsePolicy { get; }
+
+    internal ScenarioSetup Setup { get; }
 
     internal static PartyPack Build()
     {
@@ -426,6 +429,45 @@ internal sealed class PartyPack
             stepIndex: 0);
 
         return state with { SessionId = SessionId };
+    }
+
+    private static ScenarioSetup BuildSetup(DramaState state)
+    {
+        var castOrder = new[] { "becky", "ken", "dean", "host" };
+        var cast = castOrder.Select(agentId =>
+        {
+            var agent = state.Agents[agentId];
+            return new CastMember(
+                agent.AgentId,
+                agent.DisplayName,
+                $"character:{agent.AgentId}",
+                agent.Role,
+                CastControl.Engine,
+                agent.Principal,
+                []);
+        }).ToList();
+        var locations = LocationDefinitions()
+            .Select(location => location with { UndressLimit = "full" })
+            .ToList();
+        var presence = state.Agents.Values
+            .Where(agent => agent.LocationId is not null)
+            .Select(agent => new Presence(agent.AgentId, agent.LocationId!))
+            .ToList();
+
+        return new ScenarioSetup(
+            TimeframeId,
+            "style.party",
+            cast,
+            [],
+            [],
+            null,
+            locations,
+            presence,
+            [],
+            [],
+            [],
+            null,
+            "The cast gathers at a party.");
     }
 }
 

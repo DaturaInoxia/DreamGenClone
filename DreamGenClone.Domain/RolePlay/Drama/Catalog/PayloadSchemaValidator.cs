@@ -430,6 +430,25 @@ public static class PayloadSchemaValidator
 
         RequireString(kind, entryId, "preconditions", p.Preconditions);
 
+        var requiresParticipantSpec = p.GroupScene is true
+            || entryId.StartsWith("group.", StringComparison.Ordinal)
+            || entryId.StartsWith("compete.", StringComparison.Ordinal)
+            || entryId.StartsWith("rival.", StringComparison.Ordinal)
+            || entryId.StartsWith("act.group.", StringComparison.Ordinal)
+            || string.Equals(entryId, "display.multi-viewer", StringComparison.Ordinal)
+            || string.Equals(entryId, "om.ask-to-join", StringComparison.Ordinal);
+        if (p.ParticipantSpec is null)
+        {
+            if (requiresParticipantSpec)
+            {
+                throw Invalid(kind, entryId, "participantSpec", "is required for this multi-participant storylet.");
+            }
+        }
+        else
+        {
+            ValidateParticipantSpec(kind, entryId, p.ParticipantSpec);
+        }
+
         // STEP 10 (TIME-AND-OCCASIONS Ã‚Â§3.1): only the WORLD ends a day. A character's action does not close the calendar,
         // so a beat that declares `dayEnd` must be world-initiated; the check is at load, not at play.
         if (p.DayEnd is true && p.Initiator.World is not true)
@@ -719,6 +738,68 @@ public static class PayloadSchemaValidator
             throw Invalid(kind, entryId, field, "is required.");
         RequireStringList(kind, entryId, $"{field}.mustInclude", contract.MustInclude);
         RequireStringList(kind, entryId, $"{field}.mustNot", contract.MustNot);
+    }
+
+    private static void ValidateParticipantSpec(string kind, string entryId, StoryletParticipantSpec spec)
+    {
+        if (spec.OtherMen is null)
+        {
+            throw Invalid(kind, entryId, "participantSpec.otherMen", "is required.");
+        }
+
+        var otherMen = spec.OtherMen;
+        if (otherMen.Mode is null)
+            throw Invalid(kind, entryId, "participantSpec.otherMen.mode", "is required.");
+        if (otherMen.Min is null)
+            throw Invalid(kind, entryId, "participantSpec.otherMen.min", "is required.");
+        if (otherMen.Scope is null)
+            throw Invalid(kind, entryId, "participantSpec.otherMen.scope", "is required.");
+        if (otherMen.SymmetricSlots is null)
+            throw Invalid(kind, entryId, "participantSpec.otherMen.symmetricSlots", "is required.");
+        if (otherMen.RequiresJoinConsent is null)
+            throw Invalid(kind, entryId, "participantSpec.otherMen.requiresJoinConsent", "is required.");
+        if (spec.Husband is null)
+            throw Invalid(kind, entryId, "participantSpec.husband", "is required.");
+        if (spec.AllowInSharedEncounter is null)
+            throw Invalid(kind, entryId, "participantSpec.allowInSharedEncounter", "is required.");
+        if (spec.BudgetCost is null)
+            throw Invalid(kind, entryId, "participantSpec.budgetCost", "is required.");
+        var budgetCost = spec.BudgetCost.Value;
+        var min = otherMen.Min.Value;
+        var max = otherMen.Max;
+        if (budgetCost <= 0)
+            throw Invalid(kind, entryId, "participantSpec.budgetCost", "must be greater than zero.");
+        if (min < 0)
+            throw Invalid(kind, entryId, "participantSpec.otherMen.min", "cannot be negative.");
+        if (max is < 0)
+            throw Invalid(kind, entryId, "participantSpec.otherMen.max", "cannot be negative.");
+
+        switch (otherMen.Mode)
+        {
+            case ParticipantBindingMode.None:
+                if (min != 0 || max != 0)
+                {
+                    throw Invalid(kind, entryId, "participantSpec.otherMen", "None requires min and max to both be zero.");
+                }
+                break;
+            case ParticipantBindingMode.Exact:
+                if (min < 1)
+                    throw Invalid(kind, entryId, "participantSpec.otherMen.min", "Exact requires at least one other man.");
+                if (max is null || max != min)
+                    throw Invalid(kind, entryId, "participantSpec.otherMen.max", "Exact requires max to equal min.");
+                if (min > 2)
+                    throw Invalid(kind, entryId, "participantSpec.otherMen.min", "Exact supports at most two other men; use AtLeast or AllCurrent for larger groups.");
+                break;
+            case ParticipantBindingMode.AtLeast:
+            case ParticipantBindingMode.AllCurrent:
+                if (min < 1)
+                    throw Invalid(kind, entryId, "participantSpec.otherMen.min", "AtLeast and AllCurrent require at least one other man.");
+                if (max is not null && max < min)
+                    throw Invalid(kind, entryId, "participantSpec.otherMen.max", "cannot be less than min.");
+                break;
+            default:
+                throw Invalid(kind, entryId, "participantSpec.otherMen.mode", "is not supported.");
+        }
     }
 
     private static void ValidateStoryletContract(string kind, string entryId, string field, StoryletContract? contract)

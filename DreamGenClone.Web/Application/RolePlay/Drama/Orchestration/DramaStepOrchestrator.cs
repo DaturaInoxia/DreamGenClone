@@ -795,6 +795,7 @@ public sealed partial class DramaStepOrchestrator
         // D-368 (2026-12-14): the open encounter's single resolved frame. Selection and the brief both consume it; the
         // selected beat's own place stays a separate thing. Null for the prologue/montage/closing (no selector context).
         SceneSelectionContext? sceneContext = null;
+        DramaStepCommitPreparation? selectionCommitPreparation = null;
         IReadOnlyList<string> arrivedAgentIds = [];
         // S2: the storylets the selector ADMITTED for this beat. The scene brief reads its allowed set from them and never
         // re-evaluates willingness (SCENE-FRAMING A.2); the prologue admits nothing, because it is scheduled, not drawn.
@@ -1000,10 +1001,25 @@ public sealed partial class DramaStepOrchestrator
                 // D-458: the seeded equal-utility tiebreak stream the agent director draws from (one draw per agent per
                 // agent-directed beat). It is a separate stream from the selector's select/tiebreak streams.
                 AgentTiebreakDrawIndex: NextIndex(driftState, AgentPolicy.TiebreakStream));
-            // D-168: one reaction per round; D-012: the display is the encounter's entry, not the loop.
-            var selection = request.AgentDirected
-                ? AgentDirectedSelection(selectionRequest, agents, catalog, roundActed, displayConsumedFamilies)
-                : StoryletSelector.Select(selectionRequest);
+            // D-168 / D-527 Phase 7: live selection enters the same scenario-aware planner as headless and previews.
+            var selectionPlan = DramaStepPlanner.PlanStep(new DramaStepPlanningInput(
+                selectionRequest,
+                catalog.Storylets,
+                catalog.Setup,
+                request.AgentDirected,
+                roundActed,
+                displayConsumedFamilies));
+            var selection = selectionPlan.Selection.Result
+                ?? StoryletSelector.Select(selectionRequest);
+            if (request.AgentDirected)
+            {
+                selection = ResolveExposureSelection(selection, selectionRequest, agents, catalog);
+            }
+            selectionPlan = selectionPlan with
+            {
+                Selection = selectionPlan.Selection with { Result = selection },
+            };
+            selectionCommitPreparation = selectionPlan.CommitPreparation;
 
             journal.AgentDirection = selection.AgentDirection;
             journal.Draws.AddRange(selection.Draws);
@@ -1341,9 +1357,9 @@ public sealed partial class DramaStepOrchestrator
         // opens the scene; a beat that cannot open one (a world beat) resolves nothing, so a world beat never mints a
         // budget.
         var pendingFrame = sceneBrief.SceneOpens
-            ? EncounterFrameResolver.Resolve(
+            ? DramaStepPlanner.ResolveOpeningFrame(
                 catalog.ActBudgetPolicies,
-                sceneSituation.Kind,
+                sceneSituation,
                 sceneBrief.SceneNumber,
                 sceneBrief.SceneNumber,
                 sceneLocation,
@@ -2426,7 +2442,10 @@ public sealed partial class DramaStepOrchestrator
             advanceResponseEffects.AddRange(advanceResponse.Effects);
         }
 
-        var commit = StateCommitter.Commit(
+        var commitPreparation = selectionCommitPreparation
+            ?? DramaStepPlanner.PrepareScheduledCommit(storylet, plan);
+        var commit = DramaStepPlanner.PrepareCommit(
+            commitPreparation,
             new CommitInput(
                 driftState,
                 plan,
@@ -5120,7 +5139,7 @@ public sealed partial class DramaStepOrchestrator
                 "DRAMA-FINISH-001",
                 $"The finish scene '{sceneLocation}' has no authored privacy; the wife-heat gate has no default.");
         var wifeHeat = FinishSelectionPolicy.WifeHeat(celState, agents, scenePrivacy);
-        var allowed = FinishSelectionPolicy.PermittedMoves(request, wifeHeat);
+        var allowed = DramaStepPlanner.PermittedFinishes(request, wifeHeat);
         if (allowed.Count == 0)
         {
             throw new DramaConfigurationException(
@@ -5179,7 +5198,7 @@ public sealed partial class DramaStepOrchestrator
                 + (result.Error ?? "no move key"));
         }
 
-        return FinishSelectionPolicy.ChoiceFor(request, allowed, result.MoveKey);
+        return DramaStepPlanner.SelectFinish(request, wifeHeat, result.MoveKey);
     }
 
     internal static string? FirstTimeNoteFor(bool? firstTimeWithThisMan, bool? firstTimeCheating)
@@ -7765,6 +7784,16 @@ public sealed partial class DramaStepOrchestrator
         IReadOnlySet<string>? agentsActedThisRound = null,
         IReadOnlySet<string>? displayConsumedFamilies = null)
     {
+        return DramaStepPlanner.PlanStep(new DramaStepPlanningInput(
+            selectionRequest,
+            catalog.Storylets,
+            catalog.Setup,
+            AgentDirected: true,
+            AgentsActedThisRound: agentsActedThisRound,
+            DisplayConsumedFamilies: displayConsumedFamilies)).Selection.Result
+            ?? StoryletSelector.Select(selectionRequest);
+
+#pragma warning disable CS0162
         var outcome = StoryletSelector.TrySelect(selectionRequest);
         if (outcome.Result is null)
         {
@@ -7999,6 +8028,7 @@ public sealed partial class DramaStepOrchestrator
                     : "the pick could not be re-selected; the baseline beat stands",
             },
         });
+#pragma warning restore CS0162
     }
 
     /// <summary>

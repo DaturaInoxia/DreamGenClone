@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
@@ -491,8 +492,20 @@ public sealed class ProfileDrivenDivergenceTests
     [Fact]
     public async Task OtherManDivergence_MeasuresHisChannel()
     {
-        var nice = await RunAsync(NiceGuyOther, AcceptanceSeed, OtherManBeats, DeanAgent, probeStorylets: OtherManProbes);
-        var dominant = await RunAsync(DominantOther, AcceptanceSeed, OtherManBeats, DeanAgent, probeStorylets: OtherManProbes);
+        var nice = await RunAsync(
+            NiceGuyOther,
+            AcceptanceSeed,
+            OtherManBeats,
+            DeanAgent,
+            probeStorylets: OtherManProbes,
+            oneSuitor: true);
+        var dominant = await RunAsync(
+            DominantOther,
+            AcceptanceSeed,
+            OtherManBeats,
+            DeanAgent,
+            probeStorylets: OtherManProbes,
+            oneSuitor: true);
 
         WriteOtherManMeasurement(nice, dominant);
 
@@ -546,8 +559,20 @@ public sealed class ProfileDrivenDivergenceTests
     [Fact]
     public async Task SecondOtherManDivergence_HisOwnBeatsDiverge()
     {
-        var nice = await RunAsync(NiceGuyOther, AcceptanceSeed, OtherManBeats, SamAgent, probeStorylets: OtherManProbes);
-        var charmer = await RunAsync(CharmerOther, AcceptanceSeed, OtherManBeats, SamAgent, probeStorylets: OtherManProbes);
+        var nice = await RunAsync(
+            NiceGuyOther,
+            AcceptanceSeed,
+            OtherManBeats,
+            SamAgent,
+            probeStorylets: OtherManProbes,
+            oneSuitor: false);
+        var charmer = await RunAsync(
+            CharmerOther,
+            AcceptanceSeed,
+            OtherManBeats,
+            SamAgent,
+            probeStorylets: OtherManProbes,
+            oneSuitor: false);
 
         var niceBeats = OtherInitiated(nice, SamAgent);
         var charmerBeats = OtherInitiated(charmer, SamAgent);
@@ -588,8 +613,12 @@ public sealed class ProfileDrivenDivergenceTests
     [Fact]
     public async Task OtherManDivergence_HisOwnBeatsDiverge()
     {
-        var nice = await RunAsync(NiceGuyOther, AcceptanceSeed, OtherManBeats, DeanAgent, probeStorylets: OtherManProbes);
-        var dominant = await RunAsync(DominantOther, AcceptanceSeed, OtherManBeats, DeanAgent, probeStorylets: OtherManProbes);
+        var nice = await RunAsync(
+            NiceGuyOther, AcceptanceSeed, OtherManBeats, DeanAgent,
+            probeStorylets: OtherManProbes, oneSuitor: true);
+        var dominant = await RunAsync(
+            DominantOther, AcceptanceSeed, OtherManBeats, DeanAgent,
+            probeStorylets: OtherManProbes, oneSuitor: true);
 
         var niceBeats = OtherInitiated(nice, DeanAgent);
         var dominantBeats = OtherInitiated(dominant, DeanAgent);
@@ -776,6 +805,17 @@ public sealed class ProfileDrivenDivergenceTests
         // O-CD-11 (2026-12-01): the topology is a first-class fixture, not a json seam - the setup is built from
         // the pack's own object (places added, Sam removed when oneSuitor) and serialized by the engine's codec.
         var projectedSetupJson = await PartySetupFixture.SetupJsonAsync(db, ScenarioId, oneSuitor);
+        await PartySetupFixture.SeedPlacesAsync(db, ScenarioId, oneSuitor);
+        if (oneSuitor)
+        {
+            Assert.DoesNotContain(SamAgent, projectedSetupJson);
+            Assert.DoesNotContain(SamAgent, GenesisProposalForCast(oneSuitor));
+        }
+        if (oneSuitor)
+        {
+            Assert.DoesNotContain(SamAgent, projectedSetupJson);
+            Assert.DoesNotContain(SamAgent, GenesisProposalForCast(oneSuitor));
+        }
         // E4 (2026-12-01): this harness measures the ONE-suitor topology; the two-suitor comparison is E4's own test.
 
         var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
@@ -797,16 +837,26 @@ public sealed class ProfileDrivenDivergenceTests
         var created = await DramaSessionCreation.CreateAsync(
             sessions, db.Sessions, ScenarioId, "The Party", KenAgent, "Ken", settings, seed,
             resolvedSetupJson: projectedSetupJson);
+        if (oneSuitor)
+        {
+            var storedSession = await db.Sessions.GetSessionAsync(created.SessionId, CancellationToken.None);
+            Assert.NotNull(storedSession);
+            Assert.DoesNotContain(SamAgent, storedSession!.ResolvedSetupJson);
+        }
 
         var harness = FirstRunFixture.BuildService(
             db,
-            genesisProposal: PackSeedingTests.RealGenesisProposal,
+            genesisProposal: GenesisProposalForCast(oneSuitor),
             extractionScript: FirstRunFixture.PrologueThenOrdinaryExtraction);
 
         // The presets are chosen by genesis weight; pin this run's profile after the draft exists, then accept it.
         await harness.Service.CreateGenesisDraftAsync(created.SessionId);
         var draft = await harness.Service.GetGenesisDraftAsync(created.SessionId);
         Assert.NotNull(draft);
+        if (oneSuitor)
+        {
+            Assert.DoesNotContain(draft!.Agents, agent => string.Equals(agent.AgentId, SamAgent, StringComparison.Ordinal));
+        }
 
         // Changing the preset selection re-derives the agent's preset-drawn stats before validation. That is the
         // operator's first save (the reviewer's preset dropdowns), and it overwrites the old profile's values.
@@ -832,6 +882,11 @@ public sealed class ProfileDrivenDivergenceTests
         // the night. The draw and the stream indices never feed a propensity, so this compares the two characters'
         // decisions before any selection or prose can confound it.
         var startHead = await harness.Replayer.ReplayToAsync(created.SessionId, prologue.StepIndex);
+        if (oneSuitor)
+        {
+            Assert.DoesNotContain(SamAgent, startHead.State.Agents.Keys);
+        }
+
         var probes = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
         if (probeStorylets is not null)
         {
@@ -855,10 +910,21 @@ public sealed class ProfileDrivenDivergenceTests
                 step.Status != DramaStepStatus.Failed,
                 $"beat {index + 1}: {step.FailureCode}: {step.FailureMessage}");
             recorded.Add(await ReadBeatAsync(db, created.SessionId, step.StepIndex));
+            if (oneSuitor && index == 0)
+            {
+                var afterArrival = await harness.Replayer.ReplayToAsync(created.SessionId, step.StepIndex);
+                Assert.DoesNotContain(SamAgent, afterArrival.State.Agents.Keys);
+            }
         }
 
         var record = await db.Sessions.GetSessionAsync(created.SessionId, CancellationToken.None);
         Assert.NotNull(record);
+        if (oneSuitor)
+        {
+            var finalHead = await harness.Replayer.ReplayToAsync(created.SessionId, record!.HeadStepIndex);
+            Assert.DoesNotContain(SamAgent, finalHead.State.Agents.Keys);
+        }
+
         var head = await harness.Replayer.ReplayToAsync(created.SessionId, record!.HeadStepIndex);
         var propensities = MeasureKeyPropensities(head.State);
         var wife = head.State.Agents[BeckyAgent];
@@ -891,6 +957,31 @@ public sealed class ProfileDrivenDivergenceTests
             new SortedDictionary<string, decimal>(pinnedSeed.Dimensions, StringComparer.Ordinal),
             headDims,
             probes);
+    }
+
+    private static string GenesisProposalForCast(bool oneSuitor)
+    {
+        if (!oneSuitor)
+        {
+            return PackSeedingTests.RealGenesisProposal;
+        }
+
+        var proposal = JsonNode.Parse(PackSeedingTests.RealGenesisProposal)?.AsObject()
+            ?? throw new InvalidOperationException("The shared genesis proposal is not a JSON object.");
+        var origins = proposal["origins"]?.AsArray()
+            ?? throw new InvalidOperationException("The shared genesis proposal has no origin array.");
+        for (var index = origins.Count - 1; index >= 0; index--)
+        {
+            var origin = origins[index]?.AsObject();
+            if (origin is not null
+                && (string.Equals((string?)origin["a"], SamAgent, StringComparison.Ordinal)
+                    || string.Equals((string?)origin["b"], SamAgent, StringComparison.Ordinal)))
+            {
+                origins.RemoveAt(index);
+            }
+        }
+
+        return proposal.ToJsonString();
     }
 
     /// <summary>Pins only the selected agent's preset selection, the way the reviewer's preset dropdowns do.</summary>
@@ -1204,7 +1295,8 @@ public sealed class ProfileDrivenDivergenceTests
     {
         public string Describe()
             => (OutcomeId is null ? StoryletId : $"{StoryletId}:{OutcomeId}")
-                + (SceneNumber is null ? string.Empty : $"@s{SceneNumber}b{BeatNumber}");
+                + (SceneNumber is null ? string.Empty : $"@s{SceneNumber}b{BeatNumber}")
+                + (InitiatorAgentId is null ? string.Empty : $"[{InitiatorAgentId}]");
     }
 
     private sealed record ProfileRun(

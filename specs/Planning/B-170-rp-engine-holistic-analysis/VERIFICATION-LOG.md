@@ -3,6 +3,26 @@
 > made during Pass 4; where they disagree, the session file is authoritative for Pass 4.
 # DRAMA â€” VERIFICATION LOG
 
+## D-527 shared encounter lifecycle slice - 2026-12-22
+
+**Scope.** Approved lifecycle implementation and direct regression tests only. No DB/dev-DB mutation, app
+publish/restart, SessionHarness, or `rp-fallback-debt` update.
+
+**Implementation [code].** `SceneBoundary` opens/joins/closes under one durable `EncounterId` and participant set;
+partial departures append `encounter-left` and a sequential successor `encounter-frame`; finish-driven close waits for
+all active other men to terminally finish; close writes `act-closed` for every open participant pair.
+`ActiveEncounterRegistry` reconstructs and validates membership and frame revisions. `PostCrossing` and
+`StateCommitter` separate each finisher's release from wife/husband release at encounter end.
+
+**Targeted tests [test].** The approved filter
+(`SceneBoundaryTests|ActiveEncounterRegistryTests|PostEncounterTests|FinishReservationTests|FinishMoveSelectorTests|EncounterIdentityGapTests`)
+passed **64/64** on the rebuilt test project. The additional `PostCrossingFactsTests` focused run passed **30/30**.
+Regressions cover join/partial leave/close, revision sequencing, first-finisher non-closure, all-participant act
+closure, and immediate per-finisher versus gated encounter-end release.
+
+**Status.** The targeted implementation proof is green. No live-night acceptance was run; broader D-527 Phase 4 work
+and live-night validation remain open.
+
 ## D-379 correction verification - 2026-12-15 (session 1e56d413 failed acceptance)
 
 **Scope.** Source + targeted tests only; no publish/restart/reseed/harness/new session. The night itself is recorded in

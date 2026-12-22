@@ -25,6 +25,7 @@ public sealed class PurposeBuiltEditorContractTests
             new[]
             {
                 PurposeBuiltCardIds.WhoStarts,
+                PurposeBuiltCardIds.Participants,
                 PurposeBuiltCardIds.Tags,
                 PurposeBuiltCardIds.Checks,
                 PurposeBuiltCardIds.Pacing,
@@ -177,6 +178,7 @@ public sealed class PurposeBuiltEditorContractTests
     private static string CardConstantName(string cardId) => cardId switch
     {
         PurposeBuiltCardIds.WhoStarts => nameof(PurposeBuiltCardIds.WhoStarts),
+        PurposeBuiltCardIds.Participants => nameof(PurposeBuiltCardIds.Participants),
         PurposeBuiltCardIds.Tags => nameof(PurposeBuiltCardIds.Tags),
         PurposeBuiltCardIds.Checks => nameof(PurposeBuiltCardIds.Checks),
         PurposeBuiltCardIds.Pacing => nameof(PurposeBuiltCardIds.Pacing),

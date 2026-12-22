@@ -150,6 +150,8 @@ public static class SceneBoundary
     /// (a <c>scene-open</c> whose third participant is the group's remaining member), instead of one encounter per pair.
     /// </summary>
     public const string GroupFactType = "group-scene";
+    public const string EncounterJoinedFactType = ActiveEncounterRegistry.JoinedFactType;
+    public const string EncounterLeftFactType = ActiveEncounterRegistry.LeftFactType;
 
     /// <summary>The scene number a fact carries when the pair has no open scene: never silently counted into a scene.</summary>
     public const decimal NoScene = 0m;
@@ -185,6 +187,24 @@ public static class SceneBoundary
         int headStepIndex)
     {
         ArgumentNullException.ThrowIfNull(facts);
+        var activeEncounter = ActiveEncounterRegistry.Build(facts)
+            .SingleOrDefault(encounter =>
+                encounter.ActiveParticipants.Contains(a)
+                && encounter.ActiveParticipants.Contains(b));
+        if (activeEncounter is not null)
+        {
+            var activeBeats = Math.Max(1, headStepIndex - activeEncounter.OpenedAtStep + 1);
+            var actSteps = facts
+                .Where(fact =>
+                    string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal)
+                    && fact.StepIndex >= activeEncounter.OpenedAtStep
+                    && fact.Args.TryGetValue(ActiveEncounterRegistry.EncounterIdArgument, out var id)
+                    && string.Equals(id as string, activeEncounter.EncounterId, StringComparison.Ordinal))
+                .Select(fact => fact.StepIndex)
+                .Distinct()
+                .Count();
+            return new PairSceneState(true, activeEncounter.SceneNumber, activeEncounter.OpenedAtStep, activeBeats, actSteps);
+        }
 
         var opens = 0;
         var closes = 0;
@@ -297,6 +317,7 @@ public static class SceneBoundary
         var pairs = new Dictionary<string, PairScene>(StringComparer.Ordinal);
         var groups = new Dictionary<string, PairScene>(StringComparer.Ordinal);
         var totalOpens = 0;
+        _ = ActiveEncounterRegistry.Build(request.StateFacts);
 
         // The guard and the current scene number are read from the facts committed BEFORE this step. The step's own facts
         // are never boundary facts, so counting them would be a re-commit artefact, not history.
@@ -314,6 +335,7 @@ public static class SceneBoundary
         // (the engine writes a `group-scene` fact per group beat), which is what makes it a per-beat reading of a room
         // rather than a mutable flag.
         var cover = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
+        var openedThisStep = new HashSet<string>(StringComparer.Ordinal);
 
         // --- ORDER (normative, and the reason a rendered finish carried scene 0 before it was fixed). A beat's facts
         // belong to the scene they happened IN:
@@ -356,6 +378,72 @@ public static class SceneBoundary
             if (existing is { IsOpen: true })
             {
                 scene = existing.Scene;
+                var existingParticipants = ParticipantsOf(existing);
+                var joining = participants
+                    .Where(participant => !existingParticipants.Contains(participant, StringComparer.Ordinal))
+                    .ToList();
+                if (joining.Count > 0)
+                {
+                    if (string.IsNullOrWhiteSpace(existing.EncounterId))
+                    {
+                        throw new DramaConfigurationException(
+                            "DRAMA-CFG-003",
+                            $"Open scene {scene} has no durable EncounterId; participants cannot join it.");
+                    }
+
+                    var lifecycleFacts = request.StateFacts.Concat(newFacts).ToList();
+                    foreach (var agentId in joining)
+                    {
+                        ActiveEncounterRegistry.ValidateMembership(
+                            ActiveEncounterRegistry.Build(lifecycleFacts),
+                            existing.EncounterId,
+                            [agentId]);
+                        var joined = LifecycleFact(
+                            request,
+                            EncounterJoinedFactType,
+                            existing.EncounterId,
+                            scene,
+                            agentId,
+                            reason: "joined");
+                        newFacts.Add(joined);
+                        lifecycleFacts.Add(joined);
+                        var currentEncounter = ActiveEncounterRegistry.FindByScene(lifecycleFacts, (int)scene)
+                            ?? throw new DramaConfigurationException(
+                                "DRAMA-CFG-003",
+                                $"Encounter '{existing.EncounterId}' disappeared while its participant set was updated.");
+                        AppendSuccessorFrame(request, newFacts, lifecycleFacts, currentEncounter);
+                    }
+
+                    var allParticipants = existingParticipants
+                        .Concat(joining)
+                        .Distinct(StringComparer.Ordinal)
+                        .ToList();
+                    if (groups.ContainsKey(existing.Key))
+                    {
+                        groups.Remove(existing.Key);
+                    }
+                    else
+                    {
+                        pairs.Remove(existing.Key);
+                    }
+
+                    var joinedGroup = new PairScene(
+                        ParticipantsKey(allParticipants),
+                        allParticipants[0],
+                        allParticipants[1],
+                        allParticipants.Skip(2).ToList())
+                    {
+                        Opens = existing.Opens,
+                        Closes = existing.Closes,
+                        Scene = existing.Scene,
+                        EncounterId = existing.EncounterId,
+                    };
+                    groups[joinedGroup.Key] = joinedGroup;
+                    events.Add(new SceneEvent(
+                        EncounterJoinedFactType,
+                        $"{existing.EncounterId}:{string.Join("|", joining)}"));
+                    existing = joinedGroup;
+                }
             }
             else
             {
@@ -371,7 +459,12 @@ public static class SceneBoundary
                 {
                     Opens = 1,
                     Scene = scene,
+                    EncounterId = EncounterId(request.StepIndex, (int)scene),
                 };
+                ActiveEncounterRegistry.ValidateMembership(
+                    ActiveEncounterRegistry.Build(request.StateFacts.Concat(newFacts).ToList()),
+                    group.EncounterId,
+                    participants);
                 groups[group.Key] = group;
                 newFacts.Add(BoundaryFact(
                     request,
@@ -381,14 +474,17 @@ public static class SceneBoundary
                     scene,
                     reason: null,
                     locationId: request.SceneLocationId,
-                    third));
+                    third,
+                    encounterId: group.EncounterId,
+                    participants: participants));
                 if (request.PendingFrame is { } groupFrame)
                 {
-                    newFacts.Add(FrameFact(request, groupFrame, scene));
+                    newFacts.Add(FrameFact(request, groupFrame, scene, group.EncounterId, 0));
                 }
                 newFacts.AddRange(SpeechModeFacts(request, scene));
                 totalOpens = number;
                 events.Add(new SceneEvent(OpenFactType, $"{group.Key}:{scene}:group"));
+                openedThisStep.Add(group.Key);
             }
 
             for (var first = 0; first < participants.Count; first++)
@@ -403,7 +499,6 @@ public static class SceneBoundary
         // --- Stage 1: openers. An intimacy-step and a finish are the two events that open a scene; each is a fact the
         //     step committed, so the same pair-scoped count guard makes both idempotent. A pair already covered by a
         //     group's encounter opens nothing. ---
-        var openedThisStep = new HashSet<string>(StringComparer.Ordinal);
         foreach (var fact in request.StepFacts)
         {
             var isFinish = string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal);
@@ -451,15 +546,30 @@ public static class SceneBoundary
             }
 
             var scene = totalOpens + 1;
-            newFacts.Add(BoundaryFact(request, OpenFactType, a, b, scene, reason: null, locationId: request.SceneLocationId));
+            var encounterId = EncounterId(request.StepIndex, (int)scene);
+            ActiveEncounterRegistry.ValidateMembership(
+                ActiveEncounterRegistry.Build(request.StateFacts.Concat(newFacts).ToList()),
+                encounterId,
+                [a, b]);
+            newFacts.Add(BoundaryFact(
+                request,
+                OpenFactType,
+                a,
+                b,
+                scene,
+                reason: null,
+                locationId: request.SceneLocationId,
+                encounterId: encounterId,
+                participants: [a, b]));
             if (request.PendingFrame is { } pendingFrame)
             {
-                newFacts.Add(FrameFact(request, pendingFrame, scene));
+                newFacts.Add(FrameFact(request, pendingFrame, scene, encounterId, 0));
             }
             newFacts.AddRange(SpeechModeFacts(request, scene));
             totalOpens = scene;
             pair.Opens++;
             pair.Scene = scene;
+            pair.EncounterId = encounterId;
             openedThisStep.Add(key);
             events.Add(new SceneEvent(OpenFactType, $"{key}:{scene}"));
         }
@@ -475,6 +585,7 @@ public static class SceneBoundary
             }
 
             var key = PairKey(a, b);
+            var pairScene = FindPairScene(pairs, groups, a, b);
             decimal scene;
             if (cover.TryGetValue(key, out var covered))
             {
@@ -482,10 +593,13 @@ public static class SceneBoundary
             }
             else
             {
-                scene = FindPairScene(pairs, groups, a, b) is { IsOpen: true } open ? open.Scene : NoScene;
+                scene = pairScene is { IsOpen: true } open ? open.Scene : NoScene;
             }
 
-            stamped.Add(Stamp(fact, scene));
+            stamped.Add(Stamp(
+                fact,
+                scene,
+                scene != NoScene && pairScene is { IsOpen: true } ? pairScene.EncounterId : null));
             events.Add(new SceneEvent(
                 "scene-stamp",
                 $"{fact.FactTypeId}:{fact.FactId}:{scene.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
@@ -501,7 +615,99 @@ public static class SceneBoundary
                 continue;
             }
 
-            var reason = GroupCloseReason(group, request);
+            var lifecycleFacts = request.StateFacts.Concat(newFacts).ToList();
+            var activeEncounter = ActiveEncounterRegistry.FindByScene(lifecycleFacts, (int)group.Scene)
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Open shared scene {group.Scene} has no active EncounterId membership record.");
+            if (request.AgentRoles is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Shared encounter '{group.EncounterId}' requires participant roles for lifecycle evaluation.");
+            }
+
+            var wife = request.RoleBindings.TryGetValue(DramaRoles.Wife, out var wifeId)
+                ? wifeId
+                : throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Shared encounter '{group.EncounterId}' requires the wife role binding.");
+
+            var leftThisStep = new List<(string AgentId, string Reason)>();
+            foreach (var participant in activeEncounter.ActiveParticipants)
+            {
+                if (string.Equals(participant, wife, StringComparison.Ordinal)
+                    || !request.AgentRoles.TryGetValue(participant, out var role)
+                    || !DramaRoles.IsOtherMan(role))
+                {
+                    continue;
+                }
+
+                var refusal = PairNames(
+                    request.StepFacts,
+                    BoundaryAssertedFactType,
+                    new PairScene(PairKey(wife, participant), wife, participant))
+                    || PairNames(
+                        request.StepFacts,
+                        AdvanceRefusedFactType,
+                        new PairScene(PairKey(wife, participant), wife, participant));
+                var together = Together(request.Locations, wife, participant);
+                if (refusal || !together)
+                {
+                    var leaveReason = refusal ? "refused" : "departed";
+                    var left = LifecycleFact(
+                        request,
+                        EncounterLeftFactType,
+                        group.EncounterId!,
+                        group.Scene,
+                        participant,
+                        leaveReason);
+                    newFacts.Add(left);
+                    lifecycleFacts.Add(left);
+                    if (SceneClosedActClose(
+                            request,
+                            wife,
+                            participant,
+                            group.Scene,
+                            refusal ? DeclaredReason : SeparationReason) is { } participantActClose)
+                    {
+                        newFacts.Add(participantActClose);
+                        lifecycleFacts.Add(participantActClose);
+                    }
+
+                    leftThisStep.Add((participant, leaveReason));
+                }
+            }
+
+            if (leftThisStep.Count > 0)
+            {
+                activeEncounter = ActiveEncounterRegistry.FindByScene(lifecycleFacts, (int)group.Scene)
+                    ?? throw new DramaConfigurationException(
+                        "DRAMA-CFG-003",
+                        $"Encounter '{group.EncounterId}' disappeared while recording partial departures.");
+                var remainingMen = activeEncounter.ActiveParticipants.Count(participant =>
+                    !string.Equals(participant, wife, StringComparison.Ordinal)
+                    && request.AgentRoles.TryGetValue(participant, out var role)
+                    && DramaRoles.IsOtherMan(role));
+                if (remainingMen > 0)
+                {
+                    foreach (var _ in leftThisStep)
+                    {
+                        AppendSuccessorFrame(request, newFacts, lifecycleFacts, activeEncounter);
+                        activeEncounter = ActiveEncounterRegistry.FindByScene(lifecycleFacts, (int)group.Scene)
+                            ?? throw new DramaConfigurationException(
+                                "DRAMA-CFG-003",
+                                $"Encounter '{group.EncounterId}' disappeared while advancing its frame revision.");
+                    }
+                }
+            }
+
+            var reason = GroupCloseReason(
+                group,
+                request,
+                activeEncounter,
+                stamped,
+                openedThisStep.Contains(group.Key));
             if (reason is null)
             {
                 continue;
@@ -514,11 +720,15 @@ public static class SceneBoundary
                 group.B,
                 group.Scene,
                 reason,
-                third: group.Third));
-            // D-142: a group encounter is one scene, so its close ends the acting pair's open act exactly as a pair close does.
-            if (SceneClosedActClose(request, group.A, group.B, group.Scene, reason) is { } groupClose)
+                third: group.Third,
+                encounterId: group.EncounterId,
+                participants: ParticipantsOf(group)));
+            foreach (var pair in ParticipantPairs(ParticipantsOf(group)))
             {
-                newFacts.Add(groupClose);
+                if (SceneClosedActClose(request, pair.First, pair.Second, group.Scene, reason) is { } groupClose)
+                {
+                    newFacts.Add(groupClose);
+                }
             }
 
             group.Closes++;
@@ -546,7 +756,9 @@ public static class SceneBoundary
                 pair.A,
                 pair.B,
                 pair.Scene,
-                reason));
+                reason,
+                encounterId: pair.EncounterId,
+                participants: ParticipantsOf(pair)));
             if (SceneClosedActClose(request, pair.A, pair.B, pair.Scene, reason) is { } pairClose)
             {
                 newFacts.Add(pairClose);
@@ -592,16 +804,24 @@ public static class SceneBoundary
                 : null;
             if (routePair is { IsOpen: true } && !openedThisStep.Contains(routePair.Key))
             {
-                var frame = EncounterFrame.LatestFor(request.StateFacts, (int)routePair.Scene)
+                var lifecycleFacts = request.StateFacts.Concat(newFacts).ToList();
+                var activeEncounter = ActiveEncounterRegistry.FindByScene(lifecycleFacts, (int)routePair.Scene)
+                    ?? throw new DramaConfigurationException(
+                        "DRAMA-CFG-003",
+                        $"Open scene {routePair.Scene} has no ActiveEncounterRegistry entry for its route.");
+                var frame = EncounterFrame.LatestFor(lifecycleFacts, (int)routePair.Scene)
                     ?? throw new DramaConfigurationException(
                         "DRAMA-CFG-003",
                         $"Scene {routePair.Scene} (pair '{routePair.Key}') is open with no 'encounter-frame' fact, so "
                         + $"the committed route '{request.RouteRelocation}' has no policy to succeed. An open "
                         + "encounter carries the frame its opening beat resolved; no route frame is invented.");
-                newFacts.Add(FrameFact(
+                var successor = FrameFact(
                     request,
                     frame.Routed(request.SceneLocationId!, request.StepIndex),
-                    routePair.Scene));
+                    routePair.Scene,
+                    activeEncounter.EncounterId,
+                    ActiveEncounterRegistry.NextFrameRevision(activeEncounter));
+                newFacts.Add(successor);
                 events.Add(new SceneEvent(
                     EncounterFrame.FactType,
                     $"{routePair.Key}:{routePair.Scene}:route:{request.SceneLocationId}"));
@@ -633,20 +853,15 @@ public static class SceneBoundary
     /// ANY participant, and satiety is evaluated only when the group holds the wife and the beat's other man (the
     /// scenario's predicate is authored for that pair). The group closes FIRST, so its pairs do not close underneath it.
     /// </summary>
-    private static string? GroupCloseReason(PairScene group, SceneBoundaryRequest request)
+    private static string? GroupCloseReason(
+        PairScene group,
+        SceneBoundaryRequest request,
+        ActiveEncounter activeEncounter,
+        IReadOnlyList<Fact> stampedFacts,
+        bool openedThisStep)
     {
         var participants = new List<string>(group.Third.Count + 2) { group.A, group.B };
         participants.AddRange(group.Third);
-
-        if (!AllTogether(request.Locations, participants))
-        {
-            return SeparationReason;
-        }
-
-        if (request.EndsEncounter)
-        {
-            return DeclaredReason;
-        }
 
         if (AnyNamesAny(request.StepFacts, DiscoveredFactType, participants))
         {
@@ -658,17 +873,57 @@ public static class SceneBoundary
             return InterruptionReason;
         }
 
-        if (request.RoleBindings.TryGetValue("wife", out var wife)
-            && DramaRoles.OtherBinding(request.RoleBindings) is { } otherBinding
-            && group.Contains(wife)
-            && group.Contains(otherBinding.Value)
-            && IsSatiated(new PairScene(PairKey(wife, otherBinding.Value), wife, otherBinding.Value), request))
+        var wife = request.RoleBindings.TryGetValue(DramaRoles.Wife, out var wifeId)
+            ? wifeId
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Shared encounter '{group.EncounterId}' requires the wife role binding.");
+        var activeMen = activeEncounter.ActiveParticipants
+            .Where(participant =>
+            {
+                if (!request.AgentRoles!.TryGetValue(participant, out var role))
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-003",
+                        $"Shared encounter '{group.EncounterId}' has no role for participant '{participant}'.");
+                }
+
+                return DramaRoles.IsOtherMan(role);
+            })
+            .ToArray();
+
+        if (activeMen.Length == 0)
         {
-            return SatietyReason;
+            return SeparationReason;
         }
 
-        return null;
+        if (openedThisStep)
+        {
+            return null;
+        }
+
+        var allFacts = request.StateFacts.Concat(stampedFacts).ToList();
+        var allFinished = activeMen.All(man => HasTerminalFinishFor(allFacts, wife, man, group.Scene));
+        if (!allFinished)
+        {
+            return null;
+        }
+
+        return request.EndsEncounter ? DeclaredReason : SatietyReason;
     }
+
+    private static bool HasTerminalFinishFor(
+        IReadOnlyList<Fact> facts,
+        string wife,
+        string other,
+        decimal scene)
+        => facts.Any(fact =>
+            string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal)
+            && !FinishTerminal.IsInAct(fact)
+            && SceneOf(fact) == scene
+            && TryPair(fact, out var a, out var b)
+            && string.Equals(a, other, StringComparison.Ordinal)
+            && string.Equals(b, wife, StringComparison.Ordinal));
 
     private static bool AnyNamesAny(IReadOnlyList<Fact> facts, string factTypeId, IReadOnlyList<string> participants)
     {
@@ -1172,6 +1427,50 @@ public static class SceneBoundary
         Dictionary<string, PairScene> groups,
         ref int totalOpens)
     {
+        if (string.Equals(fact.FactTypeId, ActiveEncounterRegistry.JoinedFactType, StringComparison.Ordinal))
+        {
+            if (!fact.Args.TryGetValue(ActiveEncounterRegistry.EncounterIdArgument, out var rawId)
+                || rawId is not string encounterId
+                || !fact.Args.TryGetValue("agent", out var rawAgent)
+                || rawAgent is not string agentId)
+            {
+                return;
+            }
+
+            var group = groups.Values.FirstOrDefault(candidate =>
+                string.Equals(candidate.EncounterId, encounterId, StringComparison.Ordinal));
+            if (group is null)
+            {
+                var existingPair = pairs.Values.FirstOrDefault(candidate =>
+                    string.Equals(candidate.EncounterId, encounterId, StringComparison.Ordinal));
+                if (existingPair is null)
+                {
+                    return;
+                }
+
+                pairs.Remove(existingPair.Key);
+                var joinedParticipants = ParticipantsOf(existingPair).Append(agentId).ToList();
+                group = new PairScene(
+                    ParticipantsKey(joinedParticipants),
+                    existingPair.A,
+                    existingPair.B,
+                    joinedParticipants.Skip(2).ToList())
+                {
+                    Opens = existingPair.Opens,
+                    Closes = existingPair.Closes,
+                    Scene = existingPair.Scene,
+                    EncounterId = existingPair.EncounterId,
+                };
+                groups[group.Key] = group;
+            }
+            else
+            {
+                group.AddParticipant(agentId);
+            }
+
+            return;
+        }
+
         if (!string.Equals(fact.FactTypeId, OpenFactType, StringComparison.Ordinal)
             && !string.Equals(fact.FactTypeId, CloseFactType, StringComparison.Ordinal))
         {
@@ -1203,6 +1502,9 @@ public static class SceneBoundary
             totalOpens++;
             pair.Opens++;
             pair.Scene = SceneOf(fact);
+            pair.EncounterId = fact.Args.TryGetValue(ActiveEncounterRegistry.EncounterIdArgument, out var encounterId)
+                ? encounterId as string
+                : null;
             return;
         }
 
@@ -1234,7 +1536,7 @@ public static class SceneBoundary
     private static decimal SceneOf(Fact fact)
         => fact.Args.TryGetValue("scene", out var value) && value is decimal scene ? scene : NoScene;
 
-    private static Fact Stamp(Fact fact, decimal scene)
+    private static Fact Stamp(Fact fact, decimal scene, string? encounterId)
     {
         var args = new SortedDictionary<string, object>(StringComparer.Ordinal);
         foreach (var pair in fact.Args)
@@ -1246,6 +1548,11 @@ public static class SceneBoundary
         }
 
         args["scene"] = scene;
+        if (encounterId is not null)
+        {
+            args[ActiveEncounterRegistry.EncounterIdArgument] = encounterId;
+        }
+
         return fact with { Args = args };
     }
 
@@ -1328,14 +1635,75 @@ public static class SceneBoundary
     /// identity is this pass's truth and never the plan's prediction. The frame's payload is canonical
     /// string/numeric fact arguments (booleans 0/1); a malformed frame is the resolver's <c>DRAMA-CFG-003</c>.
     /// </summary>
-    private static Fact FrameFact(SceneBoundaryRequest request, EncounterFrame frame, decimal scene)
-        => EncounterFrame.ToFact(
+    private static Fact FrameFact(
+        SceneBoundaryRequest request,
+        EncounterFrame frame,
+        decimal scene,
+        string encounterId,
+        int revision)
+    {
+        var fact = EncounterFrame.ToFact(
             request.NextFactId(),
             frame with { EncounterNumber = (int)scene, SceneNumber = (int)scene },
             scene,
             StateCommitter.Provenance,
             request.ClockMinute,
             request.StepIndex);
+        var args = new SortedDictionary<string, object>(fact.Args, StringComparer.Ordinal)
+        {
+            [ActiveEncounterRegistry.EncounterIdArgument] = encounterId,
+            [ActiveEncounterRegistry.FrameRevisionArgument] = (decimal)revision,
+        };
+        return fact with { Args = args };
+    }
+
+    private static void AppendSuccessorFrame(
+        SceneBoundaryRequest request,
+        ICollection<Fact> newFacts,
+        ICollection<Fact> lifecycleFacts,
+        ActiveEncounter activeEncounter,
+        EncounterFrame? replacement = null)
+    {
+        var frame = replacement
+            ?? EncounterFrame.LatestFor(lifecycleFacts.ToList(), activeEncounter.SceneNumber)
+            ?? throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Open encounter '{activeEncounter.EncounterId}' has no encounter-frame for its material change.");
+        var successor = FrameFact(
+            request,
+            frame,
+            activeEncounter.SceneNumber,
+            activeEncounter.EncounterId,
+            ActiveEncounterRegistry.NextFrameRevision(activeEncounter));
+        newFacts.Add(successor);
+        lifecycleFacts.Add(successor);
+    }
+
+    private static Fact LifecycleFact(
+        SceneBoundaryRequest request,
+        string factType,
+        string encounterId,
+        decimal scene,
+        string agentId,
+        string reason)
+        => new(
+            request.NextFactId(),
+            factType,
+            new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                [ActiveEncounterRegistry.EncounterIdArgument] = encounterId,
+                ["scene"] = scene,
+                ["agent"] = agentId,
+                ["reason"] = reason,
+            },
+            StateCommitter.Provenance,
+            FactChannels.Private,
+            true,
+            request.ClockMinute,
+            request.StepIndex,
+            false,
+            null,
+            null);
 
     /// <summary>
     /// D-437 (§0 ruling 5): the opening beat's per-actor speech modes, persisted beside the <c>scene-open</c> they
@@ -1359,14 +1727,17 @@ public static class SceneBoundary
                 request.StepIndex));
     }
 
-    private static Fact BoundaryFact(        SceneBoundaryRequest request,
+    private static Fact BoundaryFact(
+        SceneBoundaryRequest request,
         string factTypeId,
         string a,
         string b,
         decimal scene,
         string? reason,
         string? locationId = null,
-        IReadOnlyList<string>? third = null)
+        IReadOnlyList<string>? third = null,
+        string? encounterId = null,
+        IReadOnlyList<string>? participants = null)
     {
         var args = new SortedDictionary<string, object>(StringComparer.Ordinal)
         {
@@ -1384,6 +1755,11 @@ public static class SceneBoundary
             args["loc"] = locationId;
         }
 
+        if (encounterId is not null)
+        {
+            args[ActiveEncounterRegistry.EncounterIdArgument] = encounterId;
+        }
+
         // GROUP SCENES (2026-11-23): a group encounter's open/close names its remaining participants. `c` is the
         // established third-participant argument (`climax-event` already carries one), and the extra names are `d`, `e`…
         // for a group larger than three, so the fact always names everyone who was in the room.
@@ -1393,6 +1769,14 @@ public static class SceneBoundary
             for (var index = 1; index < third.Count; index++)
             {
                 args[((char)('c' + index)).ToString()] = third[index];
+            }
+
+            if (participants is { Count: > 0 })
+            {
+                for (var index = 0; index < participants.Count; index++)
+                {
+                    args[((char)('a' + index)).ToString()] = participants[index];
+                }
             }
         }
 
@@ -1416,12 +1800,17 @@ public static class SceneBoundary
     /// </summary>
     private static IReadOnlyList<string> Participants(Fact fact)
     {
-        var participants = new List<string>(3);
-        foreach (var name in new[] { "a", "b", "c", "d", "e", "f" })
+        var participants = new List<string>();
+        for (var index = 0; index < 26; index++)
         {
+            var name = ((char)('a' + index)).ToString();
             if (fact.Args.TryGetValue(name, out var value) && value is string agentId && agentId.Length > 0)
             {
                 participants.Add(agentId);
+            }
+            else if (index >= 2)
+            {
+                break;
             }
         }
 
@@ -1441,6 +1830,27 @@ public static class SceneBoundary
         sorted.Sort(StringComparer.Ordinal);
         return string.Join("|", sorted);
     }
+
+    private static IReadOnlyList<string> ParticipantsOf(PairScene scene)
+    {
+        var participants = new List<string>(scene.Third.Count + 2) { scene.A, scene.B };
+        participants.AddRange(scene.Third);
+        return participants;
+    }
+
+    private static IEnumerable<(string First, string Second)> ParticipantPairs(IReadOnlyList<string> participants)
+    {
+        for (var first = 0; first < participants.Count; first++)
+        {
+            for (var second = first + 1; second < participants.Count; second++)
+            {
+                yield return (participants[first], participants[second]);
+            }
+        }
+    }
+
+    private static string EncounterId(int openedAtStep, int sceneNumber)
+        => $"enc:{openedAtStep}:{sceneNumber}";
 
     /// <summary>
     /// True when the step committed an opening intimate act naming two of the group's participants: an opening
@@ -1529,8 +1939,6 @@ public static class SceneBoundary
 
     private sealed class PairScene(string key, string a, string b, IReadOnlyList<string>? third = null)
     {
-        private static readonly IReadOnlyList<string> NoThird = Array.Empty<string>();
-
         public string Key { get; } = key;
 
         public string A { get; } = a;
@@ -1542,13 +1950,23 @@ public static class SceneBoundary
         /// can have one (the third person) or more. <see cref="Contains"/> is the one membership test, so a pair drawn
         /// from the group reads the same encounter.
         /// </summary>
-        public IReadOnlyList<string> Third { get; } = third is null ? NoThird : third;
+        public List<string> Third { get; } = third?.ToList() ?? [];
 
         public int Opens { get; set; }
 
         public int Closes { get; set; }
 
         public decimal Scene { get; set; } = NoScene;
+
+        public string? EncounterId { get; set; }
+
+        public void AddParticipant(string agentId)
+        {
+            if (!Contains(agentId))
+            {
+                Third.Add(agentId);
+            }
+        }
 
         public bool Contains(string agentId)
             => string.Equals(A, agentId, StringComparison.Ordinal)

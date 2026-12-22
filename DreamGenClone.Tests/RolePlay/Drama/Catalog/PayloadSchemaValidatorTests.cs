@@ -184,6 +184,32 @@ public sealed class PayloadSchemaValidatorTests
     }
 
     [Fact]
+    public void GroupStorylet_RequiresAnExplicitParticipantSpec()
+    {
+        const string json =
+            """{"initiator":{"role":"wife"},"intention":{"predicate":"true","strength":"1"},"roles":[{"name":"wife","eligibility":"true","renders":true,"order":0}],"preconditions":"true","interest":"1","tags":[],"checks":[],"effects":[],"contract":{"mustInclude":[],"mustNot":[],"stopCondition":"stop","covertActions":[]},"tempo":"tempo.1","duration":{"min":0,"max":1},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":1},"cooldown":{"minutes":0,"scope":"Storylet"},"milestones":[]}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.Storylet, "group.example", json));
+
+        Assert.Contains("Field='participantSpec'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("is required", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ParticipantSpec_RejectsExactCardinalityAboveTwo()
+    {
+        const string json =
+            """{"initiator":{"role":"wife"},"intention":{"predicate":"true","strength":"1"},"roles":[{"name":"wife","eligibility":"true","renders":true,"order":0}],"preconditions":"true","interest":"1","tags":[],"checks":[],"effects":[],"contract":{"mustInclude":[],"mustNot":[],"stopCondition":"stop","covertActions":[]},"tempo":"tempo.1","duration":{"min":0,"max":1},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":1},"cooldown":{"minutes":0,"scope":"Storylet"},"milestones":[],"participantSpec":{"otherMen":{"mode":"Exact","min":3,"max":3,"scope":"AnyEligiblePool","symmetricSlots":false,"requiresJoinConsent":false},"husband":"Optional","allowInSharedEncounter":false,"budgetCost":1}}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.Storylet, "group.example", json));
+
+        Assert.Contains("Field='participantSpec.otherMen.min'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("at most two", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ScenarioSetup_WithABlankSettingAnchor_IsANamedSchemaFailure()
     {
         const string json =

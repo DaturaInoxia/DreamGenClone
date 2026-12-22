@@ -68,8 +68,7 @@ public sealed class PropensityPreview
         var state = snapshot.State;
         var view = snapshot.View();
 
-        var agents = new List<AgentRuntime>(state.Agents.Values);
-        agents.Sort((left, right) => string.CompareOrdinal(left.AgentId, right.AgentId));
+        var agents = DramaStepPlanner.OrderParticipants(snapshot.Setup, state.Agents.Values.ToList());
 
         var subjects = new List<PropensitySubject>();
         foreach (var agent in agents)

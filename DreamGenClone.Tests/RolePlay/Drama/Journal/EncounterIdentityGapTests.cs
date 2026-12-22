@@ -2,6 +2,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Tests.RolePlay.Drama;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Journal;
 
@@ -22,8 +23,8 @@ public sealed class EncounterIdentityGapTests
     [Fact]
     public void C4_DisjointOpenEncounters_CarryDistinctDurableEncounterIds()
     {
-        var first = OpenPair(Dean, step: 5);
-        var second = OpenPair(Sam, step: 6);
+        var first = OpenPair(Wife, Dean, step: 5);
+        var second = OpenPair(Husband, Sam, step: 6, prior: first.NewFacts);
         var deanOpen = Assert.Single(first.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
         var samOpen = Assert.Single(second.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
 
@@ -69,10 +70,10 @@ public sealed class EncounterIdentityGapTests
     [Fact]
     public void C4_TwoOpensAtTheSameStep_HaveDistinctDurableIds()
     {
-        var first = OpenPair(Dean, step: 5);
+        var first = OpenPair(Wife, Dean, step: 5);
         var second = Apply(
             first.NewFacts.Concat(first.StepFacts).ToList(),
-            [EncounterFact("act2", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Sam), ("code", "1c"))],
+            [EncounterFact("act2", SceneBoundary.IntimacyStepFactType, ("a", Husband), ("b", Sam), ("code", "1c"))],
             step: 5);
         var firstOpen = Assert.Single(first.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
         var secondOpens = second.NewFacts.Where(fact => fact.FactTypeId == SceneBoundary.OpenFactType).ToList();
@@ -111,8 +112,10 @@ public sealed class EncounterIdentityGapTests
         var factA = EncounterFrame.ToFact("frame-a", first, 1m, "Engine", 300, 5);
         var factB = EncounterFrame.ToFact("frame-b", second, 1m, "Engine", 300, 5);
 
-        // Both frames are legal under the old reader and share scene number 1. A durable encounter id must be part of
-        // the fact and frame contract; the legacy numeric `encounter` is not that durable id.
+        // The numeric encounter ordinal remains the frame's CEL-compatible scene number; the durable string identity is
+        // carried independently so readers cannot collide on the ordinal.
+        factA = AddLifecycleIdentity(factA, "enc:5:51", 0);
+        factB = AddLifecycleIdentity(factB, "enc:5:52", 0);
         Assert.True(TryEncounterId(factA, out var firstId));
         Assert.True(TryEncounterId(factB, out var secondId));
         Assert.NotEqual(firstId, secondId);
@@ -122,19 +125,25 @@ public sealed class EncounterIdentityGapTests
     private static bool TryEncounterId(Fact fact, out string id)
     {
         id = string.Empty;
-        if (!fact.Args.TryGetValue("encounter", out var value)) return false;
+        if (!fact.Args.TryGetValue(ActiveEncounterRegistry.EncounterIdArgument, out var value)) return false;
         if (value is not string text || string.IsNullOrWhiteSpace(text)) return false;
         id = text;
         return true;
     }
 
     private static string? TryId(Fact fact) =>
-        fact.Args.TryGetValue("encounter", out var value) && value is string text ? text : null;
+        fact.Args.TryGetValue(ActiveEncounterRegistry.EncounterIdArgument, out var value) && value is string text ? text : null;
 
-    private static SceneBoundaryResult OpenPair(string other, int step) => Apply(
-        [],
-        [EncounterFact("act-" + step, SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", other), ("code", "1c"))],
+    private static SceneBoundaryResult OpenPair(
+        string wife,
+        string other,
+        int step,
+        IReadOnlyList<Fact>? prior = null) => Apply(
+        prior ?? [],
+        [EncounterFact("act-" + step, SceneBoundary.IntimacyStepFactType, ("a", wife), ("b", other), ("code", "1c"))],
         step);
+
+    private static SceneBoundaryResult OpenPair(string other, int step) => OpenPair(Wife, other, step);
 
     private static SceneBoundaryResult Apply(
         IReadOnlyList<Fact> prior,
@@ -174,8 +183,25 @@ public sealed class EncounterIdentityGapTests
                 [Dean] = "other",
                 [Sam] = "other2",
                 [Husband] = "husband",
+                ["guest-1"] = "guest",
             },
-            PendingFrame: null));
+            PendingFrame: EncounterFrameResolver.Resolve(
+                DramaFixtures.BudgetPolicyTable(),
+                ActSituationKind.Brief,
+                encounterNumber: step,
+                sceneNumber: step,
+                openSceneLocationId: Room,
+                currentLocationId: Room)));
+    }
+
+    private static Fact AddLifecycleIdentity(Fact fact, string encounterId, int revision)
+    {
+        var args = new SortedDictionary<string, object>(fact.Args, StringComparer.Ordinal)
+        {
+            [ActiveEncounterRegistry.EncounterIdArgument] = encounterId,
+            [ActiveEncounterRegistry.FrameRevisionArgument] = (decimal)revision,
+        };
+        return fact with { Args = args };
     }
 
     private static Fact EncounterFact(

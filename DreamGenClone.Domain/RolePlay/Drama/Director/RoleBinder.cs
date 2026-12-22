@@ -14,8 +14,8 @@ internal sealed record BindingSearchResult(
 /// <summary>
 /// The shared role-binding search (ARCHITECTURE-V2 section 11 item 3): assigns one distinct cast agent to every role
 /// slot, in the slot order the caller supplies, checking each slot's eligibility CEL against the bindings made so far —
-/// so a later role may read an earlier one but never a later one. Deterministic: agents are visited in ordinal id order,
-/// and the results come back in that order. Pure; the caller breaks ties on its own stream.
+/// so a later role may read an earlier one but never a later one. Deterministic: ordinary callers visit agents in ordinal
+/// id order; scenario-aware callers may preserve the supplied cast order. Pure; the caller breaks ties on its own stream.
 /// </summary>
 internal static class RoleBinder
 {
@@ -23,7 +23,8 @@ internal static class RoleBinder
         IReadOnlyList<(string Name, string Eligibility)> slots,
         IReadOnlyDictionary<string, string> seed,
         IReadOnlyList<AgentRuntime> agents,
-        ICelState state)
+        ICelState state,
+        bool preserveInputOrder = false)
     {
         ArgumentNullException.ThrowIfNull(slots);
         ArgumentNullException.ThrowIfNull(seed);
@@ -31,7 +32,10 @@ internal static class RoleBinder
         ArgumentNullException.ThrowIfNull(state);
 
         var sortedAgents = new List<AgentRuntime>(agents);
-        sortedAgents.Sort((left, right) => string.CompareOrdinal(left.AgentId, right.AgentId));
+        if (!preserveInputOrder)
+        {
+            sortedAgents.Sort((left, right) => string.CompareOrdinal(left.AgentId, right.AgentId));
+        }
 
         // OPERATOR CORRECTION (2026-11-24): the other men are a POOL OF SCENARIO CHARACTERS, bound BY SLOT INDEX in
         // cast order. `other` is OtherMan 1, `other2` is OtherMan 2, ...; the Nth slot binds the Nth scenario other-man

@@ -6128,7 +6128,12 @@ public static class StoryletSelector
         var blocked = new HashSet<string>(StringComparer.Ordinal);
         foreach (var seed in seeds)
         {
-            var search = RoleBinder.Enumerate(slots, seed, agents, request.State);
+            var search = RoleBinder.Enumerate(
+                slots,
+                seed,
+                agents,
+                request.State,
+                preserveInputOrder: request.Setup is not null);
             results.AddRange(search.Bindings);
             foreach (var role in search.BlockedRoles)
             {

@@ -6,7 +6,7 @@
 
 ## Status at 2026-12-13 - read this before anything below
 
-- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team + Review-2 Entry Gate C1–C6 reconciled; DQ-1..DQ-13 + D-209 RULED; Phase 0A RED proofs EXECUTED; NOT implemented — Phase 0B needs explicit go).**
+- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team + Review-2 Entry Gate C1–C6 reconciled; DQ-1..DQ-13 + D-209 RULED; Phase 0A RED proofs EXECUTED; Phase 6 minimal participantSpec/content/editor slice approved and landed; Phase 7 `I-527-I` separately approved and in progress; remaining Phase 6 operator-row migration and other phases remain proposed).**
   Demoted core architecture in [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md) backed by
   [00-IMPLEMENTATION-ENTRY-GATE.md](d527-handoffs/00-IMPLEMENTATION-ENTRY-GATE.md) and **8 focused specialist handoffs**
   in [d527-handoffs/](d527-handoffs/) (`01` through `08`), aligned with
@@ -15,9 +15,19 @@
   `arc.affair`/`arc.discovery`/`arc.sanctioned` are `ContentPack` v1.6.27 rows, not operator edits), and classified in
   [ISSUES.md](ISSUES.md) (`I-527-A..H` + `I-39..I-54`). Reconciled C1–C6: explicit 4-row structural invariant table
   (`156` impossible, `132` reachable) separating **Static Policy Coverage (`132/132`)** from **Content Reachability**
-  (`Public+Exposed` has `0` legitimate exhibitionist sex acts once `I-51` fixes `group.*`), 5 `EncounterId` proof cases
+  (`Public+Exposed` still has `0` legitimate exhibitionist sex acts after the Phase 6 I-51 content correction), 5 `EncounterId` proof cases
   (C4), 6-case `RoleBinderRealGuidTests` + `RankPoolBindings` mechanism (C2), C6 guard discipline, and **Phase 0 split
   into 0A (rulings + RED proofs) / 0B (safe defect fixes) / 0C (isolated guard cleanup)** ahead of Phases 1–8.
+  **D-527 Phase 6 minimal slice `[code]`:** `participantSpec` is authored on the group/compete/rival families; I-51's
+  group codes and exposure/contact metadata are corrected; six requested semantic storylets and `encounter-joined`
+  exist; the schema, validator, and Storylet Editor expose the binding contract. `pack-manifest` produced
+  `drama-core@2.0.0` (968 entries, `293bd0191ceef41bd7a99469b7cdbea539bce0908602e0902bcc7c0dbfeb8634`).
+  Focused content/schema/editor tests passed **113/113**, plus purpose-built editor contract/layout tests **6/6**.
+  **Separately approved shared lifecycle slice `[code/test]` (2026-12-22):** I-48's lifecycle behavior is implemented
+  and the focused registry/boundary/release suite passed **64/64**, with `PostCrossingFactsTests` **30/30**. The slice
+  uses one durable encounter identity and participant set, partial leave plus successor-frame revisions,
+  `AllActiveMenMustFinish`, all-pair act closure, and separate per-finisher/encounter-end release. Night acceptance is
+  still owed; this does not migrate all 503 storylets, mutate operator DB rows, or complete the broader D-527 phases.
     **All product decisions are now ruled** (single authoritative answer key: `DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md` §6):
     DQ-1 max N = required configurable 1–9; DQ-2 one shared act-step/budgetCost budget; DQ-3 shared finish =
     `AllActiveMenMustFinish`; DQ-4 join = **wife + joining man only (NO existing-man vote)**; DQ-5 one shared

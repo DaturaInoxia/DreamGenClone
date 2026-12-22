@@ -155,6 +155,16 @@ public static class DramaKindDescriptors
                     CelField("eligibility", "Eligibility", "A CEL predicate the bound agent must satisfy to take this role.", "agent(wife).need.attention > 40", DramaCelContext.Storylet),
                     BoolField("renders", "Renders", "True when this role gets prose of its own in the rendered moment.", "true"),
                     NumberField("order", "Order", "Reading order of this role's position, starting at 1.", "1"))),
+            Section("Participants & binding", "This explicit spec bounds dynamic other-man binding. Exact supports at most two; use AtLeast or AllCurrent for larger groups. No participant count or shared-encounter permission is inferred.",
+                EnumField<ParticipantBindingMode>("participantSpec.otherMen.mode", "Other-man mode", "None binds no other men; Exact binds exactly min; AtLeast binds all eligible men from min upward; AllCurrent binds every eligible man in the current encounter.", "Exact", false),
+                IntegerField("participantSpec.otherMen.min", "Minimum other men", "The authored lower bound. None requires 0; Exact, AtLeast, and AllCurrent require at least 1.", "2", 0m, 9m),
+                IntegerField("participantSpec.otherMen.max", "Maximum other men", "The editor requires an upper bound; Exact requires max equal min.", "2", 0m, 9m),
+                EnumField<ParticipantPoolScope>("participantSpec.otherMen.scope", "Other-man scope", "Choose any eligible pool, only current-encounter men, or men outside every current encounter.", "AnyEligiblePool", false),
+                BoolField("participantSpec.otherMen.symmetricSlots", "Symmetric slots", "True when swapping other/other2 is the same semantic binding. Keep false when those slots mean different suitors or outcomes.", "false", false),
+                BoolField("participantSpec.otherMen.requiresJoinConsent", "Requires join consent", "True only when this beat adds an outside man to an open encounter and the join response must be accepted.", "false", false),
+                EnumField<ParticipantHusbandRole>("participantSpec.husband", "Husband relationship", "Declare whether the husband is optional, absent, an outsider, a known watcher, a participant, or otherwise present.", "Optional", false),
+                BoolField("participantSpec.allowInSharedEncounter", "Allowed in shared encounter", "Explicitly allow or disallow this storylet while a shared encounter is active.", "false", false),
+                IntegerField("participantSpec.budgetCost", "Budget cost", "The authored cost charged to the encounter budget; it must be a positive integer.", "1", 1m, int.MaxValue)),
             Section("When it can happen", "Only state and committed facts. Counts, phases, and arc positions are not eligible evidence.",
                 CelField("preconditions", "Preconditions", "A CEL predicate over state and facts that must hold before the storylet is eligible.", "agent(wife).affect.intoxication > 20 and together(wife, dean)", DramaCelContext.Storylet),
                 CelField("interest", "Interest", "A CEL decimal that ranks eligible storylets. recent.* is allowed here and only here.", "recent.tension > 0.4", DramaCelContext.Storylet),
@@ -1029,6 +1039,10 @@ public static class DramaKindDescriptors
         decimal? min = null,
         decimal? max = null)
         => new(path, label, help, example, DramaFieldEditor.Number, required, Min: min, Max: max);
+
+    private static DramaFieldDescriptor IntegerField(
+        string path, string label, string help, string example, decimal min, decimal max)
+        => new(path, label, help, example, DramaFieldEditor.Number, true, Min: min, Max: max, IsInteger: true);
 
     private static DramaFieldDescriptor BoolField(string path, string label, string help, string example, bool required = true)
         => new(path, label, help, example, DramaFieldEditor.Bool, required);
