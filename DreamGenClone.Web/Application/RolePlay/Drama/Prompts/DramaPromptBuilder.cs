@@ -709,14 +709,15 @@ public static class DramaPromptBuilder
             request.View.Self.Role,
             request.Voice).TrimEnd());
 
-        // D-378: the renderer template states the ordinary 20-80 / two-sentence cap. A private that must carry memory
-        // and pretence cannot sit under that cap or the prompt contradicts itself. State the position's actual target
-        // once, after the template, so this block is the single active sentence/word instruction.
-        if (request.Contract.PrivateWordTarget is not null
-            || request.Contract.PrivateSentenceTarget is not null)
+        // D-378 / D-527 Phase 5: every position contract carries explicit persisted private word and sentence targets.
+        // The renderer template states the ordinary 20-80 / two-sentence cap; when a position's contract carries a
+        // different target (such as a return, watcher POV, or tuned EngineSettings.privateTarget), state it once after
+        // the template so this block is the single active sentence/word instruction.
+        var target = RequirePrivateWordTarget(request.Contract);
+        var sentences = RequirePrivateSentenceTarget(request.Contract);
+        if (target != ContractBuilder.PrivateWordTarget
+            || sentences != ContractBuilder.DefaultPrivateSentenceTarget)
         {
-            var target = request.Contract.PrivateWordTarget ?? ContractBuilder.PrivateWordTarget;
-            var sentences = request.Contract.PrivateSentenceTarget ?? ContractBuilder.DefaultPrivateSentenceTarget;
             body.AppendLine().AppendLine();
             body.Append("PRIVATE LENGTH OVERRIDE: ").Append(target.Min).Append('-').Append(target.Max)
                 .Append(" words across ").Append(sentences.Min).Append('-').Append(sentences.Max)
@@ -1184,7 +1185,7 @@ public static class DramaPromptBuilder
         var fullEntries = renderable.Take(fullCount).ToList();
         var olderCandidates = renderable
             .Skip(fullCount)
-            .Take(Math.Max(0, tiers.ExcerptOlderBeats))
+            .Take(tiers.ExcerptOlderBeats)
             .ToList();
 
         var body = new StringBuilder();
@@ -1538,6 +1539,11 @@ public static class DramaPromptBuilder
                 body.Append(", source ").Append(belief.SourceFactId);
             }
 
+            if (!string.IsNullOrWhiteSpace(belief.Evidence))
+            {
+                body.Append(", evidence: ").Append(belief.Evidence);
+            }
+
             body.AppendLine(")");
         }
 
@@ -1558,12 +1564,12 @@ public static class DramaPromptBuilder
         // The tempo word band is the SCENE's measure, not the position's: the position writes interiority only and the
         // shared scene is the public prose. Stating the contract's 200-400 here is what made a render fill its private
         // channel to the floor. The enforceable private target replaces it for this prompt.
-        // D-316: a position may carry its own private target (the watcher POV's 40-160); the cast keeps 20-80.
-        var privateTarget = contract.PrivateWordTarget ?? ContractBuilder.PrivateWordTarget;
-        var sentenceTarget = contract.PrivateSentenceTarget ?? ContractBuilder.DefaultPrivateSentenceTarget;
+        // D-316 / D-527 Phase 5: every position contract carries explicit persisted private word and sentence targets.
+        var privateTarget = RequirePrivateWordTarget(contract);
+        var sentenceTarget = RequirePrivateSentenceTarget(contract);
         body.Append("Private words: ").Append(privateTarget.Min).Append('-')
             .Append(privateTarget.Max);
-        if (contract.PrivateSentenceTarget is null)
+        if (sentenceTarget.Min == 1 && sentenceTarget.Max == 2)
         {
             body.Append(" (at most two sentences; only what this character wants, fears or decides right now). The scene "
                 + "carries the beat's length; do not pad the private segment.");
@@ -1673,7 +1679,7 @@ public static class DramaPromptBuilder
                 .AppendLine(".");
         }
 
-        var privateSentences = contract.PrivateSentenceTarget ?? ContractBuilder.DefaultPrivateSentenceTarget;
+        var privateSentences = RequirePrivateSentenceTarget(contract);
         body.Append('<').Append(format.PrivateTag).Append(">...</").Append(format.PrivateTag)
             .AppendLine(">  - THIS IS WHERE THIS CHARACTER'S WRITING COUNTS: what they think, feel, notice and want, in "
                 + "the character's own first-person voice (I/me/my). Interiority only, ")
@@ -1689,6 +1695,16 @@ public static class DramaPromptBuilder
 
         return body.ToString();
     }
+
+    private static WordRange RequirePrivateWordTarget(BeatContract contract)
+        => contract.PrivateWordTarget ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-003",
+            $"BeatContract for agent '{contract.AgentId}' has no PrivateWordTarget; position prompts require explicit persisted private word targets (EngineSettings.privateTarget).");
+
+    private static WordRange RequirePrivateSentenceTarget(BeatContract contract)
+        => contract.PrivateSentenceTarget ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-003",
+            $"BeatContract for agent '{contract.AgentId}' has no PrivateSentenceTarget; position prompts require explicit persisted private sentence targets (EngineSettings.privateTarget).");
 
     private static bool IsWatcherCover(BeatContract contract)
         => contract.CovertWordTarget is not null

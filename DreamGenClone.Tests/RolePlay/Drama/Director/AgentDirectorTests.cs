@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -16,6 +17,30 @@ public sealed class AgentDirectorTests
     private const string Wife = "becky";
     private const string Husband = "ken";
     private const string Other = "dean";
+    private static readonly DirectorPolicySettings Policy = DramaFixtures.DirectorPolicy();
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Journal_RecordsTheTurnDisplay_AndKeepsViewerResponsesSeparate(bool hasDisplay)
+    {
+        var display = hasDisplay
+            ? new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel")
+            : null;
+        var responses = new DisplayResponseMap([
+            new DisplayResponseEntry(Wife, Other, new DisplayResponseSnapshot(false, AnswerStep: 7)),
+        ]);
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [], [], [], "full", [], Intent([]), Policy, DisplayResponse: display, DisplayResponses: responses));
+        Func<AgentTurn, IReadOnlySet<string>?, DisplayResponseMap?, AgentTurnJournal> journalTurn =
+            AgentDirector.Journal;
+
+        var journal = journalTurn(turn, null, responses);
+
+        Assert.Same(display, turn.Display);
+        Assert.Same(turn.Display, journal.DisplayResponse);
+        Assert.Same(responses, journal.DisplayResponses);
+    }
 
     [Fact]
     public void TheDirector_PlaysTheOtherMansProposal_WhenItOutranksTheWifes()
@@ -30,7 +55,8 @@ public sealed class AgentDirectorTests
             ],
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: [Wife, Other],
-            Intent([EncounterManager.Privacy])));
+            Intent([EncounterManager.Privacy]),
+            Policy));
 
         Assert.NotNull(turn.Proposal);
         Assert.Equal("om.pursue", turn.Proposal.Candidate.Entry.Id); // the wife's conceal is the only other candidate
@@ -53,6 +79,7 @@ public sealed class AgentDirectorTests
                 PlaceUndressLimit: "full",
                 CoLocatedAgentIds: [Wife, Other],
                 Intent: Intent([EncounterManager.Privacy]),
+                Policy: Policy,
                 Phase: EncounterPhase.None),
             new HashSet<string>([Wife], StringComparer.Ordinal));
 
@@ -74,7 +101,8 @@ public sealed class AgentDirectorTests
             ],
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: [Wife, Other],
-            Intent([EncounterManager.Privacy]));
+            Intent([EncounterManager.Privacy]),
+            Policy);
 
         var turn = AgentDirector.Decide(input, new HashSet<string>([Other], StringComparer.Ordinal));
 
@@ -105,6 +133,7 @@ public sealed class AgentDirectorTests
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: [Wife, Other],
             Intent([EncounterManager.Privacy]),
+            Policy,
             Phase: EncounterPhase.None));
 
         Assert.NotNull(turn.Proposal);
@@ -138,6 +167,7 @@ public sealed class AgentDirectorTests
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: [Wife, Other],
             Intent([EncounterManager.Privacy]),
+            Policy,
             Phase: EncounterPhase.None));
 
         Assert.NotNull(turn.Proposal);
@@ -167,6 +197,7 @@ public sealed class AgentDirectorTests
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: [Wife, Other],
             Intent([EncounterManager.Privacy]),
+            Policy,
             Phase: EncounterPhase.None));
 
         Assert.Contains(turn.Proposals, proposal =>
@@ -196,12 +227,34 @@ public sealed class AgentDirectorTests
                 PlaceUndressLimit: "full",
                 CoLocatedAgentIds: [Wife, Other],
                 Intent([EncounterManager.Privacy]),
+                Policy,
                 Phase: EncounterPhase.None),
             displayConsumedFamilies: new HashSet<string>(StringComparer.Ordinal) { "kneel" });
 
         Assert.NotNull(turn.Proposal);
         Assert.Equal("om.pursue", turn.Proposal.Candidate.Entry.Id);
         Assert.Equal(Other, turn.Proposal.AgentId);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("fact('displayed', {what: '   '})")]
+    public void ADisplayWithoutAFamily_IsNotSuppressedByAnEmptyFamilySentinel(string? effect)
+    {
+        var entry = Entry("display.kneel");
+        entry = entry with { Payload = entry.Payload with { Effects = effect is null ? [] : [effect] } };
+        var turn = AgentDirector.Decide(
+            new AgentTurnInput(
+                [entry],
+                [Candidate(entry.Id, ("wife", Wife), ("other", Other))],
+                [Agent(Wife, "wife", ("disposition.exhibitionism", 90m), ("affect.arousal", 60m), ("need.climax", 80m))],
+                PlaceUndressLimit: "full",
+                CoLocatedAgentIds: [Wife, Other],
+                Intent([EncounterManager.Privacy]),
+                Policy),
+            displayConsumedFamilies: new HashSet<string>(StringComparer.Ordinal) { string.Empty });
+
+        Assert.Equal(entry.Id, turn.Proposal?.Candidate.Entry.Id);
     }
 
     /// <summary>
@@ -226,6 +279,7 @@ public sealed class AgentDirectorTests
                 PlaceUndressLimit: "full",
                 CoLocatedAgentIds: [Wife, Other],
                 Intent([EncounterManager.Privacy]),
+                Policy,
                 Phase: EncounterPhase.None),
             displayConsumedFamilies: new HashSet<string>(StringComparer.Ordinal) { "kneel" });
 
@@ -257,6 +311,7 @@ public sealed class AgentDirectorTests
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: [Wife, Other],
             Intent([EncounterManager.Privacy]),
+            Policy,
             Phase: EncounterPhase.None));
 
         Assert.Contains(turn.Proposals, proposal =>
@@ -286,6 +341,7 @@ public sealed class AgentDirectorTests
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: [Wife, Other],
             Intent([EncounterManager.Privacy]),
+            Policy,
             Phase: EncounterPhase.None));
 
         Assert.Equal("om.pursue", turn.Proposal?.Candidate.Entry.Id);
@@ -315,6 +371,7 @@ public sealed class AgentDirectorTests
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: [Wife, Other, Husband],
             Intent([EncounterManager.Privacy]),
+            Policy,
             Phase: EncounterPhase.Act));
 
         Assert.Equal("act.gaze", turn.Proposal?.Candidate.Entry.Id);
@@ -342,6 +399,7 @@ public sealed class AgentDirectorTests
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: [Wife, Other],
             Intent([EncounterManager.Privacy]),
+            Policy,
             Phase: EncounterPhase.Deferred));
 
         Assert.Equal("husband.check-in", turn.Proposal?.Candidate.Entry.Id);
@@ -374,6 +432,7 @@ public sealed class AgentDirectorTests
                 PlaceUndressLimit: "full",
                 CoLocatedAgentIds: [Wife, Other],
                 Intent([EncounterManager.Privacy]),
+                Policy,
                 Phase: EncounterPhase.None),
             agentsActedThisRound: new HashSet<string>([Wife], StringComparer.Ordinal));
 
@@ -403,6 +462,7 @@ public sealed class AgentDirectorTests
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: [Wife, Other],
             Intent([EncounterManager.Privacy]),
+            Policy,
             Phase: EncounterPhase.None,
             DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"),
             DisplayResponses: new DisplayResponseMap([new DisplayResponseEntry(
@@ -412,6 +472,38 @@ public sealed class AgentDirectorTests
         Assert.NotNull(turn.Proposal);
         Assert.Equal("om.flirt", turn.Proposal!.Candidate.Entry.Id);
         Assert.Equal(Other, turn.Proposal.AgentId);
+    }
+
+    [Fact]
+    public void DisplayDebtOwed_AnotherViewersOvertureIsNotAProposal()
+    {
+        var original = Entry("om.flirt");
+        var mismatched = original with
+        {
+            Payload = original.Payload with
+            {
+                Effects = ["fact('advance-started', {a: other2, b: wife}, channel: 'Private')"],
+                Checks = [],
+            },
+        };
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [mismatched],
+            [Candidate("om.flirt", ("other", Other), ("other2", "sam"), ("wife", Wife))],
+            [
+                Agent(Wife, "wife", ("affect.arousal", 80m), ("need.climax", 80m)),
+                Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m), ("need.attention", 80m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, Other],
+            Intent([EncounterManager.Privacy]),
+            Policy,
+            Phase: EncounterPhase.None,
+            DisplayResponses: new DisplayResponseMap([new DisplayResponseEntry(
+                Wife, Other, new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"))])),
+            agentsActedThisRound: new HashSet<string>(StringComparer.Ordinal));
+
+        Assert.DoesNotContain(turn.Proposals, proposal => proposal.AgentId == Other);
     }
 
     /// <summary>
@@ -432,6 +524,7 @@ public sealed class AgentDirectorTests
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: [Wife, Other],
             Intent([EncounterManager.Privacy]),
+            Policy,
             Phase: EncounterPhase.None,
             DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"),
             DisplayResponses: new DisplayResponseMap([new DisplayResponseEntry(
@@ -464,6 +557,7 @@ public sealed class AgentDirectorTests
                 PlaceUndressLimit: "full",
                 CoLocatedAgentIds: [Wife, Other],
                 Intent([EncounterManager.Privacy]),
+                Policy,
                 Phase: EncounterPhase.None,
                 DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"),
                 DisplayResponses: new DisplayResponseMap([new DisplayResponseEntry(
@@ -474,6 +568,70 @@ public sealed class AgentDirectorTests
         Assert.Equal("om.flirt", turn.Proposal!.Candidate.Entry.Id);
         Assert.Equal(Other, turn.Proposal.AgentId);
     }
+
+    [Fact]
+    public void MissingDirectorPolicy_FailsDramaCfg002()
+    {
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => AgentDirector.Decide(new AgentTurnInput([], [], [], "full", [], Intent([]), null!)));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("director", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(Other)]
+    [InlineData("sam")]
+    public void DisplayDebt_NullMatchingResponse_FailsInsteadOfProposingOrdinaryPursuit(string viewerId)
+    {
+        var map = new DisplayResponseMap([new DisplayResponseEntry(Wife, viewerId, null!)]);
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => AgentDirector.Decide(DisplayDebtInput(map, viewerId)));
+
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains($"wife '{Wife}'", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"viewer '{viewerId}'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Response", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DisplayDebt_AbsentOrClearedViewerResponse_PreservesOrdinaryPursuit(bool hasResponse)
+    {
+        var entries = new List<DisplayResponseEntry>
+        {
+            new(Wife, "sam", new DisplayResponseSnapshot(true)),
+        };
+        if (hasResponse)
+        {
+            entries.Add(new DisplayResponseEntry(
+                Wife, Other, new DisplayResponseSnapshot(
+                    false, AnswerStep: 3, How: "taken", DisplayWhat: "kneel",
+                    OvertureStep: 4, OvertureBeat: "om.flirt")));
+        }
+
+        var turn = AgentDirector.Decide(DisplayDebtInput(new DisplayResponseMap(entries), Other));
+
+        Assert.Equal("om.pursue", turn.Proposal?.Candidate.Entry.Id);
+        Assert.Equal(Other, turn.Proposal?.AgentId);
+    }
+
+    private static AgentTurnInput DisplayDebtInput(DisplayResponseMap map, string viewerId)
+        => new(
+            [Entry("om.pursue")],
+            [Candidate("om.pursue", ("other", viewerId), ("wife", Wife))],
+            [
+                Agent(Wife, "wife", ("affect.arousal", 80m), ("need.climax", 80m)),
+                Agent(viewerId, "other", ("drive.pursuit", 80m), ("need.sexual", 70m), ("need.attention", 80m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, viewerId],
+            Intent([EncounterManager.Privacy]),
+            Policy,
+            DisplayResponses: map);
 
     private static EncounterIntent Intent(IReadOnlyList<string> conditions) =>
         new("encounter", "other", "finish", "concealed", 1m, conditions);

@@ -152,6 +152,10 @@ Evidence: `SpeechBandsTests`, `CharacterDescriptionBuilderTests`, `WifeCharacter
 | STATE IN WORDS | labels + band + use guide instead of `need.climax=...` raw keys (`- Need to come - about to break: the pressure for her own release; ...`); the lead now tells the writer to use the state as a lens, show it in behaviour/voice, never print the label/band/number, and never add a new action. | 1.9.168 | `DimensionBandLexiconTests`; `DramaScenePromptBuilderTests.Build_RendersTheStateInWordsBlock_ForThePositionsAgent`; D-496 |
 
 The `dimension-bands` vocabulary now authors a `use:` guide per dimension (D-169 extended); pack `drama-core@1.9.168` (959 entries, hash `9d3a6ac50e816339fcef7cfead85e8df0e9d4358108cec649580a3609e236c2e`). The `STATE RIGHT NOW` AffectMood prose is unchanged; it sits beside the explained band lines. The pair line is in the shared scene and the wife's prompt, not in the other man's private prompt.
+
+The mood, opening-situation and speaking-register builders require the dimensions they read from seeded agent/dyad
+state. Missing required dimensions fail as `DRAMA-CFG-002`; a stored zero remains a valid reading.
+
 ### D-498 (2026-12-19) - the STATE RIGHT NOW / STATE IN WORDS arousal bands now share the 34/67 boundaries
 
 `AffectMood.Arousal` main bands are now `<34` low, `34-66` warm, `>=67` turned on past hiding; the old `>=60` "already aroused and it is not hiding" band is removed and the old `>=75` top is at 67. The 15-33 and below-15 lines remain low-band prose subdivisions. This matches `DimensionBandLexicon`'s 34/67 partition and removes the 34-35 gap where `STATE RIGHT NOW` said "not aroused yet" while `STATE IN WORDS` said "warm and rising" (session 933d9c50 step 40.2). `drift.affect.arousal` also now guards on both `a:self` and `b:self` intimacy-step facts so the other man does not decay during an open encounter; pack `drama-core@1.9.169` (959, `ecd8c3b9679b2a976721631452bd51154012a50390fc997f3a595acdd6bc35a4`). See D-498 in `DECISIONS.md`; `AffectMoodTests`, `ArousalDriftGuardTests`.

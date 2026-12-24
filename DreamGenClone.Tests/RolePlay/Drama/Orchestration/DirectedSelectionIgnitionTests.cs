@@ -123,13 +123,12 @@ public sealed class DirectedSelectionIgnitionTests
             Interest: 1m,
             IntentionStrength: 1m,
             Salience: 1m);
-        var verdict = EncounterManager.Check(
+        var verdict = EncounterLegalityEvaluator.EvaluateIntentMatch(
             candidate,
-            intent,
-            placeUndressLimit: "none",
-            coLocatedAgentIds: ["becky", "dean", "ken", "guest"]);
+            new EncounterState(EncounterPhase.Act, ActAvailable: true, intent));
 
         Assert.True(verdict.Allowed);
+        Assert.True(verdict.IntentMatch);
         Assert.True(verdict.Unmet is null || verdict.Unmet.Count == 0);
     }
 

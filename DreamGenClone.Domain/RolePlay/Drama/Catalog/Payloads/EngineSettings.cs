@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
@@ -96,18 +97,67 @@ public sealed record EngineSettings(
     AdvanceResponseSettings? AdvanceResponse = null,
     /// <summary>D-527/Handoff 04: the finish menu's wife-heat gate is authored, persisted engine policy.</summary>
     FinishSettings? Finish = null,
-    EncounterSettings? Encounter = null);
+    EncounterSettings? Encounter = null,
+    /// <summary>D-527 Phase 3: authored director agent-policy utilities and urgency bounds.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DirectorPolicySettings? Director = null,
+    /// <summary>D-527 Phase 3: authored claim-mode attachment ceiling, theme/husband bonuses, and arrangement weights.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClaimModeSettings? ClaimModes = null,
+    /// <summary>D-527 Phase 3: authored display-only risk floor, proximity risks, and thrill bonus.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DisplayRiskSettings? DisplayRisk = null,
+    /// <summary>D-527 Phase 3: authored affair-placement house multipliers.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlacementSettings? Placement = null,
+    /// <summary>D-527 Phase 4: authored post-encounter window bounds.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PostEncounterSettings? PostEncounter = null,
+    /// <summary>D-527 Phase 5: authored default private-channel word and sentence bounds.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PrivateTargetSettings? PrivateTarget = null)
+{
+    public FinishSettings RequireFinish()
+        => Finish ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.finish is required; finish heat and refractory policy has no code defaults.");
+
+    public PostEncounterSettings RequirePostEncounter()
+        => PostEncounter ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.postEncounter is required; post-encounter window bounds have no code defaults.");
+
+    public PrivateTargetSettings RequirePrivateTarget()
+        => PrivateTarget ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.privateTarget is required; position private word and sentence targets have no code defaults.");
+
+    public DirectorPolicySettings RequireDirector()
+        => Director ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.director is required; director utility and urgency bounds have no code defaults.");
+
+    public ClaimModeSettings RequireClaimModes()
+        => ClaimModes ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.claimModes is required; claim-mode weights and bonuses have no code defaults.");
+
+    public DisplayRiskSettings RequireDisplayRisk()
+        => DisplayRisk ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.displayRisk is required; display risk and thrill policy has no code defaults.");
+
+    public PlacementSettings RequirePlacement()
+        => Placement ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.placement is required; affair placement house multipliers have no code defaults.");
+}
 
 /// <summary>
 /// D-513: the authored per-band advance-response table. Each row names one act band's accept/compromise/defer floors on
-/// the raw willingness scale. A non-act advance uses <c>band: 1</c>. The validator and the runtime both require unique,
-/// contiguous bands starting at 1, ordered floors in each row, and monotonic floors across bands. No stage, counter or
-/// turn count is read; a missing row is a configuration failure, never a substitute threshold.
+/// the raw willingness scale. A non-act advance uses <see cref="NonActBand"/>. The validator and the runtime both
+/// require unique, contiguous bands starting at 1, ordered floors in each row, and monotonic floors across bands. No
+/// stage, counter or turn count is read; a missing row is a configuration failure, never a substitute threshold.
 /// </summary>
 public sealed record AdvanceResponseSettings(
     IReadOnlyList<AdvanceResponseBand> Bands,
     AdvanceResponseFormula? Formula = null,
-    int? DeferralMinutes = null)
+    int? DeferralMinutes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? NonActBand = null)
 {
     /// <summary>
     /// The one row for <paramref name="band"/>. D-513: a missing/duplicate row or a non-positive band is an explicit
@@ -192,7 +242,62 @@ public sealed record AdvanceResponseSettings(
             : throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
                 "EngineSettings.advanceResponse.deferralMinutes must be greater than zero; no code interval is used.");
+
+    public int RequireNonActBand()
+    {
+        if (NonActBand is not { } band || band < 1)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.advanceResponse.nonActBand is required and must be at least 1; no code band default is used.");
+        }
+
+        ForBand(band);
+        return band;
+    }
 }
+
+/// <summary>D-527 Phase 3: persisted agent-policy utilities and urgency bounds.</summary>
+public sealed record DirectorPolicySettings(
+    [property: JsonRequired] decimal HusbandAlignedUtility,
+    [property: JsonRequired] decimal HusbandUnalignedUtility,
+    [property: JsonRequired] decimal DisplayBaseUtility,
+    [property: JsonRequired] decimal DisplayExhibitionismScale,
+    [property: JsonRequired] decimal DisplayMinUtility,
+    [property: JsonRequired] decimal DisplayMaxUtility,
+    [property: JsonRequired] decimal UrgencyMin,
+    [property: JsonRequired] decimal UrgencyMax,
+    [property: JsonRequired] int? MaxOpenActContinuationBeats = null)
+{
+    public int RequireMaxOpenActContinuationBeats()
+        => MaxOpenActContinuationBeats is { } value && value >= 0
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.director.maxOpenActContinuationBeats is required and must be non-negative; open-act continuation has no code default.");
+}
+
+/// <summary>D-527 Phase 3: persisted claim-mode ceiling, theme/husband bonuses, and arrangement weights.</summary>
+public sealed record ClaimModeSettings(
+    [property: JsonRequired] decimal AttachmentCeiling,
+    [property: JsonRequired] decimal FacadeThemeBonus,
+    [property: JsonRequired] decimal StagThemeBonus,
+    [property: JsonRequired] decimal HusbandJoinsBonus,
+    [property: JsonRequired] decimal HusbandWatchesBonus,
+    [property: JsonRequired] decimal PermittedArrangementWeight,
+    [property: JsonRequired] decimal PermittedNoArrangementWeight);
+
+/// <summary>D-527 Phase 3: persisted display-only husband-attention floor, proximity risks, and thrill bonus.</summary>
+public sealed record DisplayRiskSettings(
+    [property: JsonRequired] decimal KnownAttentiveFloor,
+    [property: JsonRequired] decimal AttentiveNearRisk,
+    [property: JsonRequired] decimal ObliviousNearRisk,
+    [property: JsonRequired] decimal BelievedNearThrillBonus);
+
+/// <summary>D-527 Phase 3: persisted affair-placement quiet/normal house multipliers.</summary>
+public sealed record PlacementSettings(
+    [property: JsonRequired] decimal QuietHouseMultiplier,
+    [property: JsonRequired] decimal NormalHouseMultiplier);
 
 /// <summary>
 /// Authored coefficients for the raw willingness expression. The formula's structure is stable; every scalar used by it
@@ -216,8 +321,61 @@ public sealed record AdvanceResponseFormula(
     decimal OtherStakesWeight,
     decimal OtherAttentionWeight);
 
-/// <summary>D-527/Handoff 04: the authored cutoff for intense finish landings.</summary>
-public sealed record FinishSettings(decimal IntenseWifeHeatThreshold);
+/// <summary>D-527/Handoff 04 &amp; Phase 4: the authored cutoff for intense finish landings and post-finish refractory window.</summary>
+public sealed record FinishSettings(
+    [property: JsonRequired] decimal IntenseWifeHeatThreshold,
+    [property: JsonRequired] decimal? RefractoryBase = null,
+    [property: JsonRequired] decimal? RefractoryRecoverySlope = null,
+    [property: JsonRequired] decimal? RefractoryMinBeats = null,
+    [property: JsonRequired] decimal? RefractoryMaxBeats = null)
+{
+    public decimal RequireRefractoryBase()
+        => RefractoryBase is { } value && value > 0m
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.finish.refractoryBase is required and must be positive; finish refractory has no code default.");
+
+    public decimal RequireRefractoryRecoverySlope()
+        => RefractoryRecoverySlope is { } value && value >= 0m
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.finish.refractoryRecoverySlope is required and must be non-negative; finish refractory has no code default.");
+
+    public decimal RequireRefractoryMinBeats()
+        => RefractoryMinBeats is { } value && value >= 0m
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.finish.refractoryMinBeats is required and must be non-negative; finish refractory has no code default.");
+
+    public decimal RequireRefractoryMaxBeats()
+    {
+        var min = RequireRefractoryMinBeats();
+        return RefractoryMaxBeats is { } value && value >= min
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.finish.refractoryMaxBeats is required and must be at least finish.refractoryMinBeats; finish refractory has no code default.");
+    }
+}
+
+/// <summary>D-527 Phase 4: persisted post-encounter window bounds.</summary>
+public sealed record PostEncounterSettings(
+    [property: JsonRequired] int MaxBeats,
+    [property: JsonRequired] int WorldBeatsBeforeRealization);
+
+/// <summary>D-527 Phase 5: persisted default private-channel word and sentence bounds for position contracts.</summary>
+public sealed record PrivateTargetSettings(
+    [property: JsonRequired] int MinWords,
+    [property: JsonRequired] int MaxWords,
+    [property: JsonRequired] int MaxSentences)
+{
+    public WordRange WordRange() => new(MinWords, MaxWords);
+
+    public WordRange SentenceRange() => new(1, MaxSentences);
+}
 
 /// <summary>
 /// D-513: one act band's persisted response floors on the raw willingness scale. Floors are monotonic non-decreasing

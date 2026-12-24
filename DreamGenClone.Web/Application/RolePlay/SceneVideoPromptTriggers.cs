@@ -21,12 +21,13 @@ public static class SceneVideoPromptTriggers
     /// stack order. A stack with no tokens returns the prompt unchanged (byte-identical, so a LoRA-free render and a
     /// trigger-free stack keep producing exactly the document the compiler emitted).
     /// </summary>
-    public static string Apply(string prompt, IReadOnlyList<ResolvedSceneLora>? loras)
+    public static string Apply(string prompt, IReadOnlyList<ResolvedSceneLora> loras)
     {
         ArgumentNullException.ThrowIfNull(prompt);
+        ArgumentNullException.ThrowIfNull(loras);
 
         var tokens = new List<string>();
-        foreach (var lora in loras ?? [])
+        foreach (var lora in loras)
         {
             var token = lora.TriggerToken?.Trim();
             if (string.IsNullOrEmpty(token)

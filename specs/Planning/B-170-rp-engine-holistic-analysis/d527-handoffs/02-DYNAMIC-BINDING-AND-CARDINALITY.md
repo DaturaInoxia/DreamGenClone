@@ -89,6 +89,9 @@ For each `StoryletEntry`, `EncounterBinder.Enumerate` executes in strict ascendi
    - `AgentDirector.Decide` resolves the owning agent strictly from `candidate.Bindings[initiatorRole]` (throwing `DRAMA-CFG-002` if a drawable agent-initiated candidate lacks its bound initiator — never `FirstOrDefault(a => a.Role == initiatorRole)`!).
    - `AgentGoals.ForRole(role)` checks `DramaRoles.IsOtherMan(role) => PursueSex` (covering `other`, `other2`, `other3`, ...).
    - `DramaStepOrchestrator.AgentDirectedSelectionCore` removes the legacy `bindings[initiator] = agents.FirstOrDefault(...)` overwrite (`DramaStepOrchestrator.cs:7855-7865`) and raw `approachCandidates` injection (`:7831-7845`).
+   - `[code]` The shared `DramaStepPlanner.Direct` must also preserve the selector's bindings: its prior cast-role
+     overwrite has been removed. The real-GUID planner regression and director/headless filter pass 21/21; dynamic
+     binding and production-path acceptance remain open.
 
 ---
 

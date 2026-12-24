@@ -4,6 +4,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.World;
 
@@ -223,9 +224,66 @@ public sealed class DramaStepCatalogBuilder
         _store = store;
     }
 
+    /// <summary>
+    /// D-527 Phase 6 Slice 6C (I-68): extracts committed <see cref="DramaStepKind.CastAdmission"/> deltas in journal
+    /// order so callers can compute the step-scoped effective <see cref="ScenarioSetup"/> via
+    /// <see cref="DramaStepPlanner.EffectiveSetupAt"/> without mutating step-0 <c>ResolvedSetupJson</c>.
+    /// </summary>
+    public static IReadOnlyList<(int StepIndex, CastAdmissionDelta Admission)> ExtractCastAdmissions(
+        IReadOnlyList<DramaStepRecord>? committedSteps)
+    {
+        if (committedSteps is null || committedSteps.Count == 0)
+        {
+            return [];
+        }
+
+        var admissions = new List<(int StepIndex, CastAdmissionDelta Admission)>();
+        foreach (var step in committedSteps)
+        {
+            if (step.Status != DramaStepStatus.Committed || step.Kind != DramaStepKind.CastAdmission)
+            {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(step.DeltasJson))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    $"Committed CastAdmission step {step.StepIndex} has no DeltasJson (DRAMA-JRN-001).");
+            }
+
+            var delta = DramaJournalDelta.Parse(step.DeltasJson, step.StepIndex);
+            if (delta.CastAdmission is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    $"Committed CastAdmission step {step.StepIndex} has no castAdmission payload in DeltasJson (DRAMA-JRN-001).");
+            }
+
+            admissions.Add((step.StepIndex, delta.CastAdmission));
+        }
+
+        return admissions;
+    }
+
+    public Task<DramaStepCatalog> LoadAsync(
+        DramaSessionRecord session,
+        SessionSettings settings,
+        CancellationToken cancellationToken = default)
+        => LoadAsync(session, settings, committedSteps: null, targetStepIndex: null, cancellationToken);
+
+    /// <summary>
+    /// D-527 Phase 6 Slice 6C (I-68): loads the pinned catalog slice for <paramref name="targetStepIndex"/>, folding
+    /// committed <see cref="DramaStepKind.CastAdmission"/> steps with <c>StepIndex &lt;= targetStepIndex</c> through
+    /// <see cref="DramaStepPlanner.EffectiveSetupAt"/> so step-0 <c>ResolvedSetupJson</c> stays immutable, steps
+    /// <c>&gt;= m</c> see the expanded cast, and historical inspection/replay at steps <c>&lt; m</c> sees the original
+    /// cast.
+    /// </summary>
     public async Task<DramaStepCatalog> LoadAsync(
         DramaSessionRecord session,
         SessionSettings settings,
+        IReadOnlyList<DramaStepRecord>? committedSteps,
+        int? targetStepIndex = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -238,7 +296,12 @@ public sealed class DramaStepCatalogBuilder
         RequirePinned(pinned, CatalogKinds.EngineSettings, engineEntries.Values);
         var engine = ParseRequired<EngineSettings>(CatalogKinds.EngineSettings, EngineSettingsId, engineEntries);
 
-        var setup = await LoadScenarioSetupAsync(session, pinned, cancellationToken);
+        var baseSetup = await LoadScenarioSetupAsync(session, pinned, cancellationToken);
+        var admissions = ExtractCastAdmissions(committedSteps);
+        var effectiveStepIndex = ResolveEffectiveStepIndex(session, committedSteps, targetStepIndex);
+        var setup = admissions.Count > 0
+            ? DramaStepPlanner.EffectiveSetupAt(baseSetup, admissions, effectiveStepIndex)
+            : baseSetup;
 
         var timeframeEntries = await LoadScopedAsync(CatalogKinds.TimeframeProfile, scenarioId, cancellationToken);
         RequirePinned(pinned, CatalogKinds.TimeframeProfile, timeframeEntries.Values);
@@ -361,16 +424,51 @@ public sealed class DramaStepCatalogBuilder
             }
         }
 
-        var characterEntries = await LoadScopedAsync(CatalogKinds.CharacterDefinition, scenarioId, cancellationToken);        RequirePinned(pinned, CatalogKinds.CharacterDefinition, characterEntries.Values);
+        var characterEntries = await LoadScopedAsync(CatalogKinds.CharacterDefinition, scenarioId, cancellationToken);
+        await EnsureReferencedEntriesLoadedAsync(
+            CatalogKinds.CharacterDefinition,
+            setup.Cast.Select(member => member.CharacterDefinitionId),
+            characterEntries,
+            cancellationToken);
+        RequirePinned(pinned, CatalogKinds.CharacterDefinition, characterEntries.Values);
 
-        // The prologue is DERIVED from the scenario's own setup and character definitions (ARCHITECTURE-V2 section 7):
-        // it is scheduled as step 1, never drawn, so its beat is injected here instead of being hand-authored content.
+        // The prologue is DERIVED from the scenario's own step-0 setup and character definitions (ARCHITECTURE-V2
+        // section 7): it is scheduled as step 1, never drawn, so its beat is derived from baseSetup (whose cast and
+        // startPresence are 1:1 exact; mid-session admitted actors—including off-stage arrivals—enter after step 0).
         var characterDefinitions = ParseAll<CharacterDefinition>(CatalogKinds.CharacterDefinition, characterEntries);
-        var prologue = PrologueBuilder.Build(setup, characterDefinitions);
+        var prologue = PrologueBuilder.Build(baseSetup, characterDefinitions);
 
         // B-193 section 8.2: the preset descriptions the prompt needs, from the same pinned catalog the session runs on.
         // The selection itself lives in the genesis seed and is resolved per step by the orchestrator.
         var presetEntries = await LoadScopedAsync(CatalogKinds.CharacterPreset, scenarioId, cancellationToken);
+        if (admissions.Count > 0)
+        {
+            var admittedPresetIds = new List<string>();
+            foreach (var admission in admissions)
+            {
+                if (admission.StepIndex > effectiveStepIndex)
+                {
+                    continue;
+                }
+
+                foreach (var refs in admission.Admission.AddedPresetRefs.Values)
+                {
+                    admittedPresetIds.Add(refs.Personality);
+                    admittedPresetIds.Add(refs.SexualSelf);
+                    if (refs.Circumstance is { } circumstanceId)
+                    {
+                        admittedPresetIds.Add(circumstanceId);
+                    }
+                }
+            }
+
+            await EnsureReferencedEntriesLoadedAsync(
+                CatalogKinds.CharacterPreset,
+                admittedPresetIds,
+                presetEntries,
+                cancellationToken);
+        }
+
         RequirePinned(pinned, CatalogKinds.CharacterPreset, presetEntries.Values);
         var presetDescriptions = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in presetEntries.Values)
@@ -491,6 +589,61 @@ public sealed class DramaStepCatalogBuilder
             CharacterDefinitions: characterDefinitions,
             StoryletTitles: storyletTitles,
             EncounterPolicies: encounterPolicies);
+    }
+
+    private static int ResolveEffectiveStepIndex(
+        DramaSessionRecord session,
+        IReadOnlyList<DramaStepRecord>? committedSteps,
+        int? targetStepIndex)
+    {
+        if (targetStepIndex is { } explicitStep)
+        {
+            return explicitStep;
+        }
+
+        if (session.HeadStepIndex >= 0)
+        {
+            return session.HeadStepIndex;
+        }
+
+        var maxStep = 0;
+        if (committedSteps is not null)
+        {
+            foreach (var step in committedSteps)
+            {
+                if (step.StepIndex > maxStep)
+                {
+                    maxStep = step.StepIndex;
+                }
+            }
+        }
+
+        return maxStep;
+    }
+
+    private async Task EnsureReferencedEntriesLoadedAsync(
+        string kind,
+        IEnumerable<string> entryIds,
+        SortedDictionary<string, DramaCatalogEntry> target,
+        CancellationToken cancellationToken)
+    {
+        foreach (var entryId in entryIds)
+        {
+            if (string.IsNullOrWhiteSpace(entryId) || target.ContainsKey(entryId))
+            {
+                continue;
+            }
+
+            var current = await _store.GetCurrentAsync(kind, entryId, cancellationToken);
+            if (current is null || current.Status != DramaCatalogStatus.Active)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-001",
+                    $"Required catalog entry is missing or inactive: Kind='{kind}', EntryId='{entryId}'.");
+            }
+
+            target[current.EntryId] = current;
+        }
     }
 
     private async Task<ScenarioSetup> LoadScenarioSetupAsync(

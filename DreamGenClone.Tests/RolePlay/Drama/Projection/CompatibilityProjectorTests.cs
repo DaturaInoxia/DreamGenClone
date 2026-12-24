@@ -31,6 +31,26 @@ public sealed class CompatibilityProjectorTests
     private const string CloseText = "The room holds its breath while the moment settles between them.";
 
     [Fact]
+    public async Task Project_PlanWithDurableEncounterId_WritesTheReaderTranscript()
+    {
+        await using var db = await DramaTestDb.CreateAsync();
+        var sessions = NewSessionService(db);
+        var turns = new RolePlayStateRepository(db.PersistenceOptions);
+        await SaveLegacySessionAsync(sessions, RolePlayEngineKind.Drama, RolePlaySessionStatus.InProgress);
+        await AppendMomentStepAsync(db, encounterId: EncounterId.ForOpening(1, 1));
+        var projector = new CompatibilityProjector(sessions, turns, db.Journal);
+
+        var result = await projector.ProjectAsync(MomentRequest());
+
+        Assert.False(result.Failed);
+        var session = await sessions.LoadRolePlaySessionAsync(SessionId);
+        Assert.NotNull(session);
+        var becky = Assert.Single(session.Interactions, interaction => interaction.ActorName == "Becky");
+        Assert.Equal("She smiles.\n\nHis hand brushes hers.\n\n*She wants more.*", becky.Content);
+        Assert.Equal(result.TurnId, Assert.Single(await turns.LoadTurnsAsync(SessionId)).TurnId);
+    }
+
+    [Fact]
     public async Task Project_Twice_WritesEachInteractionAndTheTurnOnlyOnce()
     {
         await using var db = await DramaTestDb.CreateAsync();
@@ -255,7 +275,8 @@ public sealed class CompatibilityProjectorTests
         await sessions.SaveRolePlaySessionAsync(session);
     }
 
-    private static async Task AppendMomentStepAsync(DramaTestDb db, DramaStepKind kind = DramaStepKind.Moment)
+    private static async Task AppendMomentStepAsync(
+        DramaTestDb db, DramaStepKind kind = DramaStepKind.Moment, EncounterId? encounterId = null)
     {
         var now = DateTime.UtcNow;
         var call = new DramaLlmCallRecord(
@@ -298,7 +319,7 @@ public sealed class CompatibilityProjectorTests
             kind,
             null,
             "{\"kind\":\"Continue\"}",
-            JsonSerializer.Serialize(Plan(), DramaJson.Options),
+            JsonSerializer.Serialize(Plan() with { EncounterId = encounterId }, DramaJson.Options),
             null,
             null,
             "[]",

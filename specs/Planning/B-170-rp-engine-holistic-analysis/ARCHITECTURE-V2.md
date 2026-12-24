@@ -651,6 +651,8 @@ the guest-room window, Ken's render of the same beat has the window still stuck 
   its one repair, both follow the deviation path: the step commits, the branch's effects are WITHHELD, and the miss
   is journaled. Rationale: a reader can confirm presence, not absence, and the walkthrough of 322 beats showed that
   every remaining session death came from a single extraction miss rather than from anything the engine decided.
+  Malformed JSON syntax is an unreadable model answer under this same one-repair contract; missing or invalid required
+  request/configuration is not.
 - **Asynchronous texture extraction** runs after commit; its facts apply at the next commit and are journaled.
 - Legacy semantic inference stays untouched for legacy sessions only.
 

@@ -135,6 +135,7 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
         var agents = new List<ExtractionAgentContext>(request.Positions.Count);
         foreach (var position in request.Positions)
         {
+            _ = RequireCovertPrivateText(position, request.StepId);
             var provenance = position.Control == AgentControl.Operator
                 ? FactProvenance.Operator
                 : FactProvenance.Prose;
@@ -249,7 +250,8 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
             // off"). The paragraph, not the span alone, is the grounder's context (session 2355abfb steps 11-12: the
             // pronoun-only spans dropped the dress and underwear removals, leaving the following beat's wardrobe
             // stale); the earring case's paragraph names no dress.
-            var garmentReaderText = GarmentClaimGrounding.IsGarmentFact(fact.FactTypeId)
+            var isGarmentFact = GarmentClaimGrounding.IsGarmentFact(fact.FactTypeId);
+            var garmentReaderText = isGarmentFact
                 ? ReaderVisibleTextFor(request, fact)
                 : null;
             if (!GarmentClaimGrounding.IsGrounded(fact, garmentReaderText))
@@ -272,7 +274,7 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
             // (RepairLoop.PositionRecord), so a claim quoting it quotes prose that never reached the page; a Public fact
             // is grounded in the shared scene (or an operator's own public input), and a Covert/Private fact in that
             // position's own covert/private channels.
-            var readerText = garmentReaderText ?? ReaderVisibleTextFor(request, fact);
+            var readerText = isGarmentFact ? garmentReaderText! : ReaderVisibleTextFor(request, fact);
             if (readerText.Length == 0
                 || !ProseClaimGrounding.IsGrounded(readerText, fact.EvidenceSpan))
             {
@@ -409,6 +411,7 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
                 $"The extraction reported a fact for agent '{fact.AgentId}', which is not a rendering position of step '{request.StepId}'.");
         }
 
+        var covertPrivateText = RequireCovertPrivateText(position, request.StepId);
         if (string.Equals(fact.Channel, FactChannels.Public, StringComparison.Ordinal))
         {
             // The scene is every reader's public prose. An operator's own public text is reader-visible too; an engine
@@ -433,9 +436,21 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
         // sentence was in the scene ("Dean had turned from the table... and he looked"), which lost the gaze from the state.
         if (ObservableFactTypes.Contains(fact.FactTypeId) && !string.IsNullOrWhiteSpace(request.SceneText))
         {
-            return string.IsNullOrWhiteSpace(position.CovertPrivateText)
+            return string.IsNullOrWhiteSpace(covertPrivateText)
                 ? request.SceneText
-                : request.SceneText + "\n\n" + position.CovertPrivateText;
+                : request.SceneText + "\n\n" + covertPrivateText;
+        }
+
+        return covertPrivateText;
+    }
+
+    private static string RequireCovertPrivateText(ExtractionPosition position, string stepId)
+    {
+        if (position.CovertPrivateText is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Step '{stepId}' extraction position for agent '{position.AgentId}' has null CovertPrivateText; reader-visible text is required.");
         }
 
         return position.CovertPrivateText;

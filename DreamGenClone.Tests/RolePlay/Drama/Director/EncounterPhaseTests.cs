@@ -55,14 +55,14 @@ public sealed class EncounterPhaseTests
         var agents = DramaFixtures.DefaultAgents();
         var meeting = DramaFixtures.MakeFact("m1", "secret-meeting", 300, ("a", "becky"), ("b", "dean"), ("atMinute", 400));
 
-        var during = SceneSelectionContext.For([meeting], agents, stepIndex: 5);
+        var during = SceneSelectionContext.For([meeting], agents, stepIndex: 5, DramaFixtures.PostEncounterPolicy());
         Assert.Equal(EncounterPhase.Deferred, during?.Phase);
         // D-298: the orchestrator reads the minute from the same context to declare the skip.
         Assert.Equal(400, during?.DeferredAtMinute);
 
         // The clock reaches the appointment: a later fact carries it past 400, and the phase is no longer held.
         var later = DramaFixtures.MakeFact("m2", "world.beat", 420, ("a", "becky"));
-        var past = SceneSelectionContext.For([meeting, later], agents, stepIndex: 6);
+        var past = SceneSelectionContext.For([meeting, later], agents, stepIndex: 6, DramaFixtures.PostEncounterPolicy());
         Assert.NotEqual(EncounterPhase.Deferred, past?.Phase);
     }
 
@@ -92,8 +92,8 @@ public sealed class EncounterPhaseTests
             ("b", "becky"),
             ("beat", Rebuff.ApproachBeat));
 
-        Assert.Equal(EncounterPhase.Rebuffed, SceneSelectionContext.For([rebuff], agents, stepIndex: 2)?.Phase);
-        Assert.NotEqual(EncounterPhase.Rebuffed, SceneSelectionContext.For([rebuff], agents, stepIndex: 6)?.Phase);
+        Assert.Equal(EncounterPhase.Rebuffed, SceneSelectionContext.For([rebuff], agents, stepIndex: 2, DramaFixtures.PostEncounterPolicy())?.Phase);
+        Assert.NotEqual(EncounterPhase.Rebuffed, SceneSelectionContext.For([rebuff], agents, stepIndex: 6, DramaFixtures.PostEncounterPolicy())?.Phase);
     }
 
     private static EncounterIntent Intent(IReadOnlyList<string> conditions) =>

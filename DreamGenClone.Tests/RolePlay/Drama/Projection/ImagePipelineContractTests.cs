@@ -314,7 +314,8 @@ public sealed class ImagePipelineContractTests
                     new IntensityDirectives("scene", "prose", "voice", "tone", "focus", "heat"),
                     [],
                     [],
-                    UnusedRungPhase));
+                    UnusedRungPhase,
+                    SpeechExplicitnessCeiling: 1));
             catalog.AddPayload(
                 CatalogKinds.IntensityRung,
                 "rung." + CommittedRung,
@@ -325,7 +326,8 @@ public sealed class ImagePipelineContractTests
                     new IntensityDirectives("scene", "prose", "voice", "tone", "focus", "heat"),
                     [],
                     [],
-                    committedPhaseName));
+                    committedPhaseName,
+                    SpeechExplicitnessCeiling: 2));
             return catalog;
         }
 

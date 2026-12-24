@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -211,8 +212,8 @@ public static class PostCrossing
         return deepest;
     }
 
-    /// <summary>One stat move the release applies, named by role and dimension so the committer runs it through CEL.</summary>
-    public sealed record ReleaseMove(string Role, string Dimension, decimal Delta);
+    /// <summary>One stat move the release applies, named by role, dimension, and concrete agent id when resolved.</summary>
+    public sealed record ReleaseMove(string Role, string Dimension, decimal Delta, string? AgentId = null);
 
     /// <summary>What one finish did to the actors: the stat moves and the journal line.</summary>
     public sealed record ReleaseResult(string? WifeId, string? OtherId, IReadOnlyList<ReleaseMove> Moves, IReadOnlyList<string> Details);
@@ -237,11 +238,23 @@ public static class PostCrossing
         return bindings;
     }
 
-    /// <summary>The CEL effect source of one release move (<c>add(agent(wife).affect.arousal, -30)</c>).</summary>
+    /// <summary>The CEL effect source of one release move (<c>add(agent('becky').affect.arousal, -30)</c> when concrete).</summary>
     public static string EffectSource(ReleaseMove move)
     {
         ArgumentNullException.ThrowIfNull(move);
         var amount = move.Delta.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (!string.IsNullOrWhiteSpace(move.AgentId))
+        {
+            if (move.AgentId.Contains('\''))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Release move target agent id '{move.AgentId}' cannot contain single quotes in CEL.");
+            }
+
+            return "add(agent('" + move.AgentId + "')." + move.Dimension + ", " + amount + ")";
+        }
+
         return "add(agent(" + move.Role + ")." + move.Dimension + ", " + amount + ")";
     }
 
@@ -274,8 +287,8 @@ public static class PostCrossing
 
         var moves = new[]
         {
-            new ReleaseMove(DramaRoles.Other, "affect.arousal", ReleaseArousalHim),
-            new ReleaseMove(DramaRoles.Other, "affect.tension", ReleaseTensionHim),
+            new ReleaseMove(DramaRoles.Other, "affect.arousal", ReleaseArousalHim, finishingManId),
+            new ReleaseMove(DramaRoles.Other, "affect.tension", ReleaseTensionHim, finishingManId),
         };
         return new ReleaseResult(
             wife,
@@ -285,7 +298,9 @@ public static class PostCrossing
     }
 
     /// <summary>
-    /// Releases the wife and husband only when the closed encounter's non-departed other men all have terminal finishes.
+    /// Releases the wife and husband when the closed encounter satisfies its finish policy (under
+    /// <see cref="EncounterFinishPolicy.SingleFinishEnds"/> at least one active man finished; under
+    /// <see cref="EncounterFinishPolicy.AllActiveMenMustFinish"/> or absent frame all active men finished).
     /// Each finisher's own release is handled independently by <see cref="ReleaseFinisher"/>.
     /// </summary>
     public static ReleaseResult ReleaseEncounterEnd(
@@ -322,12 +337,13 @@ public static class PostCrossing
         foreach (var close in closes)
         {
             var encounterId = (string)close.Args[EncounterFrame.Args.Encounter];
+            var parsedEncounterId = EncounterId.Parse(encounterId);
             var scene = SceneArg(close)
                 ?? throw new DramaConfigurationException(
                     "DRAMA-CFG-003",
                     $"Encounter close '{close.FactId}' has no scene number for its end release.");
 
-            var participants = EncounterParticipants(facts, encounterId);
+            var (openFact, participants) = EncounterOpeningAndParticipants(facts, encounterId);
             var departed = facts
                 .Where(fact =>
                     string.Equals(fact.FactTypeId, ActiveEncounterRegistry.LeftFactType, StringComparison.Ordinal)
@@ -335,39 +351,45 @@ public static class PostCrossing
                 .Select(fact => fact.Args.TryGetValue("agent", out var agent) ? agent as string : null)
                 .Where(agent => agent is not null)
                 .ToHashSet(StringComparer.Ordinal);
-            var activeMen = participants
-                .Where(agent => !departed.Contains(agent) && IsOtherMan(state, agent))
+            var allEncounterMen = participants
+                .Where(agent => IsOtherMan(state, agent))
                 .ToList();
-            if (activeMen.Count == 0
-                || activeMen.Any(man => !HasTerminalFinishInScene(facts, wife, man, scene)))
+            var activeMen = allEncounterMen
+                .Where(agent => !departed.Contains(agent))
+                .ToList();
+            var finishPolicy = EncounterFrame.LatestFor(facts, parsedEncounterId)?.FinishPolicy;
+            var finishedEnough = finishPolicy == EncounterFinishPolicy.SingleFinishEnds
+                ? activeMen.Any(man => HasTerminalFinishInEncounter(facts, wife, man, encounterId, scene))
+                : activeMen.All(man => HasTerminalFinishInEncounter(facts, wife, man, encounterId, scene));
+            if (activeMen.Count == 0 || !finishedEnough)
             {
                 continue;
             }
 
             anyRelease = true;
             var came = facts.Any(fact =>
-                SceneArg(fact) == scene
-                && (activeMen.Any(other => FinishOf(fact, wife, other))
+                MatchesEncounterOrScene(fact, encounterId, scene)
+                && (allEncounterMen.Any(other => FinishOf(fact, wife, other))
                     || IsOrgasmOf(fact, wife)));
-            moves.Add(new ReleaseMove(DramaRoles.Wife, "affect.arousal", came ? ReleaseArousalHer : ReleaseArousalHerUnfinished));
-            moves.Add(new ReleaseMove(DramaRoles.Wife, "affect.thrill", ReleaseThrillHer));
+            moves.Add(new ReleaseMove(DramaRoles.Wife, "affect.arousal", came ? ReleaseArousalHer : ReleaseArousalHerUnfinished, wife));
+            moves.Add(new ReleaseMove(DramaRoles.Wife, "affect.thrill", ReleaseThrillHer, wife));
 
             if (state.Agents.TryGetValue(wife, out var wifeAgent)
-                && Dim(wifeAgent, "disposition.conscience") >= ConscienceBoundary)
+                && RequiredDimension.Read(wifeAgent.Dims, "disposition.conscience", $"agent '{wifeAgent.AgentId}'") >= ConscienceBoundary)
             {
-                moves.Add(new ReleaseMove(DramaRoles.Wife, "affect.guilt", ReleaseGuiltHer));
+                moves.Add(new ReleaseMove(DramaRoles.Wife, "affect.guilt", ReleaseGuiltHer, wife));
             }
 
             if (husband is not null)
             {
-                if (activeMen.Any(other => HusbandSawThisEncounter(state.Facts, newFacts, husband, wife, other)))
+                if (HusbandSawEncounter(state.Facts, newFacts, husband, openFact.ClockMinute, participants))
                 {
-                    moves.Add(new ReleaseMove(DramaRoles.Husband, "affect.tension", ReleaseTensionHusband));
+                    moves.Add(new ReleaseMove(DramaRoles.Husband, "affect.tension", ReleaseTensionHusband, husband));
                 }
 
                 if (WasAway(locations, wife, husband))
                 {
-                    moves.Add(new ReleaseMove(DramaRoles.Husband, "disposition.attentiveness", ReleaseAttentivenessHusband));
+                    moves.Add(new ReleaseMove(DramaRoles.Husband, "disposition.attentiveness", ReleaseAttentivenessHusband, husband));
                 }
             }
 
@@ -380,21 +402,18 @@ public static class PostCrossing
     }
 
     /// <summary>
-    /// THE RELEASE IS THE PACING (§4). When this step committed a <c>finish</c> for the wife and the other man, move the
-    /// actors' stats: her arousal down (less when she did not come — frustration leaves it high), her thrill up, her
-    /// guilt up when she carries the conscience boundary; his arousal and tension down; the husband's tension up when he
-    /// saw or nearly saw, and his attentiveness up when she was away. No cooldown and no counter is written: the stats
-    /// are the pacing.
-    /// <para>
-    /// It reads the step's own finish, the step's orgasm facts (a her-finish or a wife/orgasm fact means she came), the
-    /// watcher's facts since this encounter's <c>scene-open</c>, and the post-step locations for "she was away".
-    /// </para>
+    /// THE RELEASE IS THE PACING (§4). When this step committed a <c>finish</c> for the wife and one or more other men,
+    /// each finishing man immediately receives his own per-finisher release (keyed by his concrete <c>AgentId</c>);
+    /// the wife's full encounter-end release and the husband's tension/attentiveness fire ONLY when
+    /// <paramref name="encounterClosed"/> is true (so in a shared <c>AllActiveMenMustFinish</c> encounter where Man A
+    /// finishes while Man B remains active, Man A releases without prematurely collapsing the wife's arousal).
     /// </summary>
     public static ReleaseResult Release(
         DramaState state,
         IReadOnlyList<Fact> newFacts,
         IReadOnlyDictionary<string, string?> locations,
-        int clockMinute)
+        int clockMinute,
+        bool encounterClosed = true)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(newFacts);
@@ -407,12 +426,11 @@ public static class PostCrossing
             return new ReleaseResult(null, null, [], []);
         }
 
-        // The OTHER MAN IS THE ONE THE FINISH NAMED, not "the first other man in the cast": a party casts Dean and Sam,
-        // and a finish with Sam must move Sam's stats, not Dean's. Her ending writes a: wife (b: other); his writes
-        // a: other (b: wife). A finish-in-act act is the same record.
-        string? other = null;
+        var hisFinishers = new List<string>();
+        var hisFinisherSet = new HashSet<string>(StringComparer.Ordinal);
+        var herFinishPartners = new List<string>();
+        var herFinishPartnerSet = new HashSet<string>(StringComparer.Ordinal);
         var herFinish = false;
-        var hisFinish = false;
         foreach (var fact in newFacts)
         {
             if (!string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
@@ -420,72 +438,193 @@ public static class PostCrossing
                 || !TryPair(fact, out var a, out var b))
             {
                 // D-372 (2026-12-14, session a83efe65 step 10): HER in-act climax is a record, not the encounter's
-                // terminal finish (Ruling A / D-364). It must not run the release: draining her arousal and his made
-                // every ascending act and finish.him ineligible on the next beat, and the open encounter fell through
-                // to world beats. Only a terminal finish releases.
+                // terminal finish (Ruling A / D-364). It must not run the release.
                 continue;
             }
 
             if (string.Equals(a, wife, StringComparison.Ordinal) && IsOtherMan(state, b))
             {
-                other ??= b;
-                herFinish = other == b;
+                herFinish = true;
+                if (herFinishPartnerSet.Add(b))
+                {
+                    herFinishPartners.Add(b);
+                }
             }
             else if (string.Equals(b, wife, StringComparison.Ordinal) && IsOtherMan(state, a))
             {
-                other ??= a;
-                hisFinish = other == a;
+                if (hisFinisherSet.Add(a))
+                {
+                    hisFinishers.Add(a);
+                }
             }
         }
 
-        if (other is null || (!herFinish && !hisFinish))
+        if (hisFinishers.Count == 0 && !herFinish)
         {
             return new ReleaseResult(null, null, [], []);
         }
 
-        // She CAME when this step is her own finish, when the prose recorded her orgasm this step, or when an earlier
-        // beat of the SAME encounter had already finished her — a her-finish in the same scene is still this encounter's
-        // release, and her frustration term must not charge her twice for it.
-        var thisScene = newFacts
-            .Where(fact => FinishOf(fact, other, wife) || FinishOf(fact, wife, other))
+        var moves = new List<ReleaseMove>();
+        var releasedMen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var manId in hisFinishers)
+        {
+            releasedMen.Add(manId);
+            moves.Add(new ReleaseMove(DramaRoles.Other, "affect.arousal", ReleaseArousalHim, manId));
+            moves.Add(new ReleaseMove(DramaRoles.Other, "affect.tension", ReleaseTensionHim, manId));
+        }
+
+        if (!encounterClosed)
+        {
+            if (moves.Count == 0)
+            {
+                return new ReleaseResult(null, null, [], []);
+            }
+
+            var finisherDetails = hisFinishers.Select(manId => $"finisher-release: {manId}").ToList();
+            return new ReleaseResult(wife, hisFinishers[0], moves, finisherDetails);
+        }
+
+        var involvedOthers = new List<string>(hisFinishers);
+        foreach (var partnerId in herFinishPartners)
+        {
+            if (releasedMen.Add(partnerId))
+            {
+                involvedOthers.Add(partnerId);
+                moves.Add(new ReleaseMove(DramaRoles.Other, "affect.arousal", ReleaseArousalHim, partnerId));
+                moves.Add(new ReleaseMove(DramaRoles.Other, "affect.tension", ReleaseTensionHim, partnerId));
+            }
+        }
+
+        var allFacts = state.Facts.Concat(newFacts).ToList();
+        var finishingFacts = newFacts
+            .Where(fact => involvedOthers.Any(manId => FinishOf(fact, manId, wife) || FinishOf(fact, wife, manId)))
+            .ToList();
+        var thisScene = finishingFacts
             .Select(SceneArg)
             .FirstOrDefault(scene => scene is not null);
+        var encounterId = finishingFacts
+            .Select(fact => fact.Args.TryGetValue(EncounterFrame.Args.Encounter, out var raw) ? raw as string : null)
+            .FirstOrDefault(id => !string.IsNullOrWhiteSpace(id));
+        if (encounterId is null)
+        {
+            encounterId = newFacts
+                .Where(fact => string.Equals(fact.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal)
+                    && fact.Args.TryGetValue(EncounterFrame.Args.Encounter, out var raw)
+                    && raw is string id
+                    && !string.IsNullOrWhiteSpace(id)
+                    && (thisScene is null || SceneArg(fact) == thisScene))
+                .Select(fact => (string)fact.Args[EncounterFrame.Args.Encounter])
+                .FirstOrDefault();
+        }
+
+        int? sceneOpenClock = null;
+        var encounterParticipants = new HashSet<string>(StringComparer.Ordinal) { wife };
+        foreach (var manId in involvedOthers)
+        {
+            encounterParticipants.Add(manId);
+        }
+
+        if (encounterId is not null
+            && allFacts.Any(fact => string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal)
+                && HasText(fact, EncounterFrame.Args.Encounter, encounterId)))
+        {
+            var (openFact, recordedParticipants) = EncounterOpeningAndParticipants(allFacts, encounterId);
+            sceneOpenClock = openFact.ClockMinute;
+            foreach (var participant in recordedParticipants)
+            {
+                encounterParticipants.Add(participant);
+            }
+
+            if (thisScene is null)
+            {
+                thisScene = SceneArg(openFact);
+            }
+        }
+        else
+        {
+            foreach (var fact in allFacts)
+            {
+                if (string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal))
+                {
+                    var openParticipants = ActiveEncounterRegistry.ParticipantIds(fact);
+                    var matchesScene = thisScene is { } s && SceneArg(fact) == s;
+                    var matchesAnyPair = openParticipants.Contains(wife, StringComparer.Ordinal)
+                        && involvedOthers.Any(manId => openParticipants.Contains(manId, StringComparer.Ordinal));
+                    if (!matchesScene && !matchesAnyPair)
+                    {
+                        continue;
+                    }
+
+                    foreach (var participant in openParticipants)
+                    {
+                        encounterParticipants.Add(participant);
+                    }
+
+                    if (sceneOpenClock is null || fact.ClockMinute > sceneOpenClock)
+                    {
+                        sceneOpenClock = fact.ClockMinute;
+                    }
+                }
+                else if (string.Equals(fact.FactTypeId, ActiveEncounterRegistry.JoinedFactType, StringComparison.Ordinal)
+                    && thisScene is { } joinedScene
+                    && SceneArg(fact) == joinedScene
+                    && fact.Args.TryGetValue("agent", out var rawJoined)
+                    && rawJoined is string joinedId
+                    && !string.IsNullOrWhiteSpace(joinedId))
+                {
+                    encounterParticipants.Add(joinedId);
+                }
+            }
+        }
+
+        var allEncounterMen = encounterParticipants
+            .Where(agent => IsOtherMan(state, agent))
+            .ToList();
+
+        // She CAME when this step is her own finish, when the prose recorded her orgasm this step, or when an earlier
+        // beat of the SAME encounter had already finished her (with any participant of the encounter, including departed).
         var came = herFinish
             || newFacts.Any(fact => IsOrgasmOf(fact, wife))
             || state.Facts.Any(fact => IsOrgasmOf(fact, wife) && SameSceneAsThisFinish(fact, newFacts))
-            || (thisScene is { } sceneNumber
-                && state.Facts.Any(fact => FinishOf(fact, wife, other) && SceneArg(fact) == sceneNumber));
+            || (encounterId is not null && thisScene is { } encScene
+                && state.Facts.Any(fact => MatchesEncounterOrScene(fact, encounterId, encScene)
+                    && (allEncounterMen.Any(manId => FinishOf(fact, wife, manId)) || IsOrgasmOf(fact, wife))))
+            || (encounterId is null && thisScene is { } sceneNumber
+                && state.Facts.Any(fact => SceneArg(fact) == sceneNumber
+                    && (allEncounterMen.Any(manId => FinishOf(fact, wife, manId)) || IsOrgasmOf(fact, wife))));
 
-        var moves = new List<ReleaseMove>
+        var endMoves = new List<ReleaseMove>
         {
-            new(DramaRoles.Wife, "affect.arousal", came ? ReleaseArousalHer : ReleaseArousalHerUnfinished),
-            new(DramaRoles.Wife, "affect.thrill", ReleaseThrillHer),
+            new(DramaRoles.Wife, "affect.arousal", came ? ReleaseArousalHer : ReleaseArousalHerUnfinished, wife),
+            new(DramaRoles.Wife, "affect.thrill", ReleaseThrillHer, wife),
         };
 
         if (state.Agents.TryGetValue(wife, out var wifeAgent)
-            && Dim(wifeAgent, "disposition.conscience") >= ConscienceBoundary)
+            && RequiredDimension.Read(wifeAgent.Dims, "disposition.conscience", $"agent '{wifeAgent.AgentId}'") >= ConscienceBoundary)
         {
-            moves.Add(new ReleaseMove(DramaRoles.Wife, "affect.guilt", ReleaseGuiltHer));
+            endMoves.Add(new ReleaseMove(DramaRoles.Wife, "affect.guilt", ReleaseGuiltHer, wife));
         }
 
-        moves.Add(new ReleaseMove(DramaRoles.Other, "affect.arousal", ReleaseArousalHim));
-        moves.Add(new ReleaseMove(DramaRoles.Other, "affect.tension", ReleaseTensionHim));
+        endMoves.AddRange(moves);
 
         if (husband is not null)
         {
-            if (HusbandSawThisEncounter(state.Facts, newFacts, husband, wife, other))
+            var husbandSaw = sceneOpenClock is { } opened
+                ? HusbandSawEncounter(state.Facts, newFacts, husband, opened, encounterParticipants)
+                : newFacts.Any(fact => NamesHusbandSeeing(fact, husband, encounterParticipants));
+            if (husbandSaw)
             {
-                moves.Add(new ReleaseMove(DramaRoles.Husband, "affect.tension", ReleaseTensionHusband));
+                endMoves.Add(new ReleaseMove(DramaRoles.Husband, "affect.tension", ReleaseTensionHusband, husband));
             }
 
             if (WasAway(locations, wife, husband))
             {
-                moves.Add(new ReleaseMove(DramaRoles.Husband, "disposition.attentiveness", ReleaseAttentivenessHusband));
+                endMoves.Add(new ReleaseMove(DramaRoles.Husband, "disposition.attentiveness", ReleaseAttentivenessHusband, husband));
             }
         }
 
-        var detail = $"release: {wife}|{other}:came={came.ToString().ToLowerInvariant()}";
-        return new ReleaseResult(wife, other, moves, [detail]);
+        var detail = $"release: {wife}|{string.Join(",", involvedOthers)}:came={came.ToString().ToLowerInvariant()}";
+        return new ReleaseResult(wife, involvedOthers[0], endMoves, [detail]);
     }
 
     /// <summary>One pair's "interrupted before the release" write.</summary>
@@ -688,18 +827,32 @@ public static class PostCrossing
             && string.Equals(first, a, StringComparison.Ordinal)
             && string.Equals(second, b, StringComparison.Ordinal);
 
-    private static bool HasTerminalFinishInScene(
+    private static bool MatchesEncounterOrScene(Fact fact, string encounterId, int scene)
+    {
+        if (fact.Args.TryGetValue(EncounterFrame.Args.Encounter, out var rawEncounter)
+            && rawEncounter is string factEncounterId)
+        {
+            return string.Equals(factEncounterId, encounterId, StringComparison.Ordinal);
+        }
+
+        return SceneArg(fact) == scene;
+    }
+
+    private static bool HasTerminalFinishInEncounter(
         IReadOnlyList<Fact> facts,
         string wifeId,
         string otherId,
-        decimal scene)
+        string encounterId,
+        int scene)
         => facts.Any(fact =>
             string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
             && !FinishTerminal.IsInAct(fact)
-            && SceneArg(fact) == scene
+            && MatchesEncounterOrScene(fact, encounterId, scene)
             && FinishOf(fact, otherId, wifeId));
 
-    private static IReadOnlySet<string> EncounterParticipants(IReadOnlyList<Fact> facts, string encounterId)
+    private static (Fact OpenFact, IReadOnlySet<string> Participants) EncounterOpeningAndParticipants(
+        IReadOnlyList<Fact> facts,
+        string encounterId)
     {
         var openingFacts = facts.Where(fact =>
                 string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal)
@@ -712,8 +865,9 @@ public static class PostCrossing
                 $"Encounter '{encounterId}' requires exactly one scene-open fact; found {openingFacts.Count}.");
         }
 
+        var openFact = openingFacts[0];
         var participants = new HashSet<string>(StringComparer.Ordinal);
-        AddParticipants(openingFacts[0], participants);
+        AddParticipants(openFact, participants);
         foreach (var joined in facts.Where(fact =>
                      string.Equals(fact.FactTypeId, ActiveEncounterRegistry.JoinedFactType, StringComparison.Ordinal)
                      && HasText(fact, EncounterFrame.Args.Encounter, encounterId)))
@@ -729,31 +883,13 @@ public static class PostCrossing
             participants.Add(agent);
         }
 
-        return participants;
+        return (openFact, participants);
     }
 
     private static void AddParticipants(Fact fact, ISet<string> participants)
     {
-        for (var index = 0; index < 26; index++)
+        foreach (var participant in ActiveEncounterRegistry.ParticipantIds(fact))
         {
-            var key = ((char)('a' + index)).ToString();
-            if (!fact.Args.TryGetValue(key, out var raw))
-            {
-                if (index < 2)
-                {
-                    continue;
-                }
-
-                break;
-            }
-
-            if (raw is not string participant || string.IsNullOrWhiteSpace(participant))
-            {
-                throw new DramaConfigurationException(
-                    "DRAMA-CFG-003",
-                    $"Encounter open '{fact.FactId}' has an invalid participant in '{key}'.");
-            }
-
             participants.Add(participant);
         }
     }
@@ -785,41 +921,20 @@ public static class PostCrossing
 
     /// <summary>
     /// The husband's "+3 tension if he saw or nearly saw". A concealed watcher records a <c>watch-response</c> on the step
-    /// he responds to, and a sighting records <c>watched</c>/<c>secret-voyeur-watch</c>; any of those naming him this step
-    /// is enough, as is one committed since this encounter's most recent <c>scene-open</c> (he watched it all).
+    /// he responds to, and a sighting records <c>watched</c>/<c>secret-voyeur-watch</c>; any of those naming him with any
+    /// participant of this encounter (this step or since this encounter's <c>scene-open</c> clock) counts.
     /// </summary>
-    private static bool HusbandSawThisEncounter(
+    private static bool HusbandSawEncounter(
         IReadOnlyList<Fact> stateFacts,
         IReadOnlyList<Fact> newFacts,
         string husbandId,
-        string wifeId,
-        string otherId)
-    {
-        if (newFacts.Any(fact => NamesHusbandSeeing(fact, husbandId)))
-        {
-            return true;
-        }
+        int sceneOpenClock,
+        IReadOnlySet<string> participants)
+        => newFacts.Any(fact => NamesHusbandSeeing(fact, husbandId, participants))
+            || stateFacts.Any(fact => fact.ClockMinute >= sceneOpenClock
+                && NamesHusbandSeeing(fact, husbandId, participants));
 
-        int? sceneOpenClock = null;
-        foreach (var fact in stateFacts)
-        {
-            if (!string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal)
-                || !DyadHistory.Names(fact, wifeId, otherId))
-            {
-                continue;
-            }
-
-            if (sceneOpenClock is null || fact.ClockMinute > sceneOpenClock)
-            {
-                sceneOpenClock = fact.ClockMinute;
-            }
-        }
-
-        return sceneOpenClock is { } opened
-               && stateFacts.Any(fact => fact.ClockMinute >= opened && NamesHusbandSeeing(fact, husbandId));
-    }
-
-    private static bool NamesHusbandSeeing(Fact fact, string husbandId)
+    private static bool NamesHusbandSeeing(Fact fact, string husbandId, IReadOnlySet<string> participants)
     {
         var type = fact.FactTypeId;
         if (!string.Equals(type, "watched", StringComparison.Ordinal)
@@ -830,8 +945,22 @@ public static class PostCrossing
             return false;
         }
 
-        return TryPair(fact, out var a, out var b)
-               && (string.Equals(a, husbandId, StringComparison.Ordinal) || string.Equals(b, husbandId, StringComparison.Ordinal));
+        if (!TryPair(fact, out var a, out var b))
+        {
+            return false;
+        }
+
+        if (string.Equals(a, husbandId, StringComparison.Ordinal))
+        {
+            return participants.Contains(b);
+        }
+
+        if (string.Equals(b, husbandId, StringComparison.Ordinal))
+        {
+            return participants.Contains(a);
+        }
+
+        return false;
     }
 
     private static bool WasAway(IReadOnlyDictionary<string, string?> locations, string wifeId, string husbandId)
@@ -885,9 +1014,6 @@ public static class PostCrossing
     }
 
     private static int? SceneArg(Fact fact) => SceneOf(fact);
-
-    private static decimal Dim(AgentRuntime agent, string dimension)
-        => agent.Dims.TryGetValue(dimension, out var value) ? value : 0m;
 
     private static string? FindRole(DramaState state, string role)
     {

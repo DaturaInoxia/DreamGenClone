@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -28,24 +29,25 @@ public sealed record DisplayRiskReading(
 /// </summary>
 public static class DisplayRisk
 {
-    /// <summary>The average awareness at which the wife knows her husband to be someone who would notice.</summary>
-    public const decimal KnownAttentiveFloor = 40m;
-
-    /// <summary>The bounded extra thrill when she believes he is near: one point, never a gate.</summary>
-    public const decimal BelievedNearThrillBonus = 1m;
-
     /// <summary>The risk reading itself. <paramref name="beatIndex"/> is the beat whose view she acts on.</summary>
     public static DisplayRiskReading Of(
         DramaState state,
         string sceneLocationId,
         string wifeId,
         string husbandId,
-        int beatIndex)
+        int beatIndex,
+        DisplayRiskSettings settings)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentException.ThrowIfNullOrWhiteSpace(sceneLocationId);
         ArgumentException.ThrowIfNullOrWhiteSpace(wifeId);
         ArgumentException.ThrowIfNullOrWhiteSpace(husbandId);
+        if (settings is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "DisplayRisk: EngineSettings.displayRisk is required; display risk and thrill policy has no code defaults.");
+        }
 
         if (!state.Agents.TryGetValue(wifeId, out var wife))
         {
@@ -76,12 +78,22 @@ public static class DisplayRisk
 
         // Her knowledge of his personality: the awareness pair the display's own sighting model already uses.
         var attentive = (ReadDimension(husband, "disposition.perceptiveness")
-            + ReadDimension(husband, "disposition.attentiveness")) / 2m >= KnownAttentiveFloor;
+            + ReadDimension(husband, "disposition.attentiveness")) / 2m >= settings.KnownAttentiveFloor;
 
         var risk = 0m;
+        var thrillBonus = 0m;
         if (believedNear)
         {
-            risk = attentive ? 1m : 0.5m;
+            if (attentive)
+            {
+                risk = settings.AttentiveNearRisk;
+            }
+            else
+            {
+                risk = settings.ObliviousNearRisk;
+            }
+
+            thrillBonus = settings.BelievedNearThrillBonus;
         }
 
         return new DisplayRiskReading(
@@ -91,7 +103,7 @@ public static class DisplayRisk
             belief.LocationId,
             attentive,
             risk,
-            believedNear ? BelievedNearThrillBonus : 0m);
+            thrillBonus);
     }
 
     private static decimal ReadDimension(AgentRuntime agent, string dimension)

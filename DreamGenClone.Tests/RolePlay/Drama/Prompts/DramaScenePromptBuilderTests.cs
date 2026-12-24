@@ -2,11 +2,15 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.Verification;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
 using DreamGenClone.Tests.RolePlay.Drama;
+using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
 using DreamGenClone.Web.Application.RolePlay.Drama.Prompts;
 using ChannelFormat = DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ChannelFormat;
 
@@ -147,10 +151,10 @@ public sealed class DramaScenePromptBuilderTests
     {
         var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
 
-        Assert.Contains("HARD CONSTRAINT â€” No same-sex content", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("HARD CONSTRAINT — No same-sex content", prompt.SystemText, StringComparison.Ordinal);
         Assert.Contains(prompt.Sections, section => section.Section == DramaPromptSection.System && section.Heading == "SCENE");
         Assert.DoesNotContain("## SCENE", prompt.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("HARD CONSTRAINT â€” No same-sex content", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("HARD CONSTRAINT — No same-sex content", prompt.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("This is an exchange, not a narrated tableau", prompt.Text, StringComparison.Ordinal);
     }
 
@@ -836,6 +840,27 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains("Cover: the long dining table", place, StringComparison.Ordinal);
         Assert.Contains("the long couch at the hearth", place, StringComparison.Ordinal);
         Assert.Contains("faces and hands above the table", place, StringComparison.Ordinal);
+
+        var invalidSetup = withGraph with
+        {
+            Locations = withGraph.Locations
+                .Select(location => location.Id == living.Id
+                    ? location with
+                    {
+                        Sightlines =
+                        [
+                            location.Sightlines![0] with { To = "living-room.missing-zone" },
+                        ],
+                    }
+                    : location)
+                .ToList(),
+        };
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => DramaScenePromptBuilder.Build(Request(invalidSetup)));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("Place='living-room'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Endpoint='to' ('living-room.missing-zone')", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1149,6 +1174,308 @@ public sealed class DramaScenePromptBuilderTests
     }
 
     [Fact]
+    public void TheSpeechSection_ThreeAndFourSpeakers_FitInsideConfiguredSpeechBudget()
+    {
+        var engine = LoadShippedEngineSettings();
+        Assert.Equal(4000, engine.SectionBudgets.Speech);
+
+        var setupThree = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "char.becky", DramaRoles.Wife, CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "char.dean", DramaRoles.Other, CastControl.Engine, true, []),
+                new CastMember("sam", "Sam", "char.sam", DramaRoles.Other, CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "char.party-husband", DramaRoles.Husband, CastControl.Engine, true, []),
+            ],
+        };
+
+        var threeSpeakerPrompt = DramaScenePromptBuilder.Build(Request(setupThree) with
+        {
+            Settings = engine,
+            Present =
+            [
+                new PresentAgent("becky", "Becky", DramaRoles.Wife),
+                new PresentAgent("dean", "Dean", DramaRoles.Other),
+                new PresentAgent("sam", "Sam", DramaRoles.Other),
+            ],
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(4, 2, SpeechAdoration.Claim, true, SpeechHusbandReference.None, false),
+                ["dean"] = new SpeechBeat(4, 2, SpeechAdoration.Adore, true, SpeechHusbandReference.Compare, true),
+                ["sam"] = new SpeechBeat(3, 1, SpeechAdoration.Praise, true, SpeechHusbandReference.Mention, true),
+            },
+        });
+        var threeSection = Section(threeSpeakerPrompt, DramaScenePromptBuilder.SpeechHeading);
+        Assert.Contains("Becky speaks now:", threeSection, StringComparison.Ordinal);
+        Assert.Contains("Dean speaks now:", threeSection, StringComparison.Ordinal);
+        Assert.Contains("Sam speaks now:", threeSection, StringComparison.Ordinal);
+        Assert.True(threeSection.Length <= engine.SectionBudgets.Speech,
+            $"3-speaker speech section is {threeSection.Length} chars, over budget {engine.SectionBudgets.Speech}.");
+
+        var fourSpeakerPrompt = DramaScenePromptBuilder.Build(Request(setupThree) with
+        {
+            Settings = engine,
+            Present =
+            [
+                new PresentAgent("becky", "Becky", DramaRoles.Wife),
+                new PresentAgent("dean", "Dean", DramaRoles.Other),
+                new PresentAgent("sam", "Sam", DramaRoles.Other),
+                new PresentAgent("ken", "Ken", DramaRoles.Husband),
+            ],
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(4, 2, SpeechAdoration.Compare, true, SpeechHusbandReference.None, false),
+                ["dean"] = new SpeechBeat(3, 2, SpeechAdoration.Praise, true, SpeechHusbandReference.Mention, true),
+                ["sam"] = new SpeechBeat(3, 1, SpeechAdoration.Praise, true, SpeechHusbandReference.None, false),
+                ["ken"] = new SpeechBeat(2, 0, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
+            },
+        });
+        var fourSection = Section(fourSpeakerPrompt, DramaScenePromptBuilder.SpeechHeading);
+        Assert.Contains("Becky speaks now:", fourSection, StringComparison.Ordinal);
+        Assert.Contains("Dean speaks now:", fourSection, StringComparison.Ordinal);
+        Assert.Contains("Sam speaks now:", fourSection, StringComparison.Ordinal);
+        Assert.Contains("Ken speaks now:", fourSection, StringComparison.Ordinal);
+        Assert.True(fourSection.Length <= engine.SectionBudgets.Speech,
+            $"4-speaker speech section is {fourSection.Length} chars, over budget {engine.SectionBudgets.Speech}.");
+    }
+
+    [Fact]
+    public void TheSpeechSection_JoinerGetsCommittedSpeechModeOnJoin_AndRendersOnNextBeat()
+    {
+        const string wife = "becky";
+        const string dean = "dean";
+        const string sam = "sam";
+        const string husband = "ken";
+        const string den = "guest-room";
+        const string livingRoom = DramaFixtures.LivingRoom;
+
+        var engine = LoadShippedEngineSettings();
+        var baseSetup = DramaFixtures.Setup();
+        var locations = baseSetup.Locations;
+        var cast = new List<CastMember>
+        {
+            new(wife, "Becky", "char.becky", DramaRoles.Wife, CastControl.Engine, true, []),
+            new(husband, "Ken", "char.party-husband", DramaRoles.Husband, CastControl.Engine, true, []),
+            new(dean, "Dean", "char.dean", DramaRoles.Other, CastControl.Engine, true, []),
+            new(sam, "Sam", "char.sam", DramaRoles.Other, CastControl.Engine, true, []),
+        };
+        var setup = baseSetup with { Cast = cast, MaxOtherMen = 3 };
+        var prologue = DramaFixtures.MakeStorylet("prologue", roles: []);
+        var catalog = new DramaStepCatalog(
+            engine,
+            setup,
+            DramaFixtures.Timeframe(),
+            new WritingStyle(["keep the prose tactile"], "third", "past", []),
+            new VerifierPolicy(1, new SortedDictionary<string, VerifierAction>(StringComparer.Ordinal),
+                new DeterministicVerifierSettings(20, true, true)),
+            [], [], [], [], [], [], [], [],
+            new Dictionary<string, TempoBounds>(StringComparer.Ordinal),
+            DramaFixtures.PacingBudgets().ToDictionary(pair => pair.Id, pair => pair.Payload, StringComparer.Ordinal),
+            ActSituationTable.From(DramaFixtures.ActSituations().ToDictionary(pair => pair.Id, pair => pair.Payload, StringComparer.Ordinal)),
+            DramaFixtures.BudgetPolicyTable(),
+            [],
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            DramaFixtures.DimensionBands(),
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            locations.ToDictionary(loc => loc.Id, loc => loc.Privacy, StringComparer.Ordinal),
+            new Prologue("prologue", prologue, livingRoom, [], [], new Dictionary<string, string>(StringComparer.Ordinal)),
+            LocationMap.From(locations),
+            CharacterDefinitions: new Dictionary<string, CharacterDefinition>(StringComparer.Ordinal)
+            {
+                ["char.becky"] = LoadCharacterDefinition("char.becky"),
+                ["char.party-husband"] = LoadCharacterDefinition("char.party-husband"),
+                ["char.dean"] = LoadCharacterDefinition("char.dean"),
+                ["char.sam"] = LoadCharacterDefinition("char.sam"),
+            });
+
+        var encounterId = EncounterId.ForOpening(1, 1);
+        var openFrame = EncounterFrameResolver.Resolve(
+                catalog.ActBudgetPolicies,
+                ActSituationKind.Private,
+                encounterNumber: 1,
+                sceneNumber: 1,
+                openSceneLocationId: den,
+                currentLocationId: den) with
+        {
+            EncounterId = encounterId,
+            MaterialChangeSeq = 0,
+            Axes = new EncounterAxes(
+                EncounterSetting.Private,
+                EncounterExposure.None,
+                EncounterHusbandRole.Absent,
+                EncounterTime.Some,
+                EncounterOrigin.Spontaneous,
+                EncounterOtherManBand.One),
+            MaterialContext = $"{den}|{wife};{dean}",
+            FinishPolicy = EncounterFinishPolicy.AllActiveMenMustFinish,
+            AllowPartialDepartureContinuation = true,
+            Disposition = EncounterDisposition.Active,
+        };
+        var openState = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent(wife, DramaRoles.Wife, location: den, characterDefinitionId: "char.becky") with { DisplayName = "Becky" },
+                DramaFixtures.Agent(dean, DramaRoles.Other, location: den, characterDefinitionId: "char.dean") with { DisplayName = "Dean" },
+                DramaFixtures.Agent(sam, DramaRoles.Other, location: den, characterDefinitionId: "char.sam") with { DisplayName = "Sam" },
+                DramaFixtures.Agent(husband, DramaRoles.Husband, location: livingRoom, characterDefinitionId: "char.party-husband") with { DisplayName = "Ken" },
+            ],
+            facts:
+            [
+                DramaFixtures.MakeFact("open-1", SceneBoundary.OpenFactType, 100,
+                    ("a", wife), ("b", dean), ("loc", den), ("scene", 1m), ("encounter", encounterId.Value),
+                    ("participants", $"{wife};{dean}")) with { StepIndex = 1 },
+                EncounterFrame.ToFact("frame-0", openFrame, 1m, StateCommitter.Provenance, 100, 1),
+                SpeechMode.ToFact(
+                    "speech-becky",
+                    new SpeechMode(1, wife, 3, 1, SpeechAdoration.Praise, SpeechHusbandReference.None, 0.2m, 0.3m, encounterId),
+                    StateCommitter.Provenance, 100, 1),
+                SpeechMode.ToFact(
+                    "speech-dean",
+                    new SpeechMode(1, dean, 3, 2, SpeechAdoration.Adore, SpeechHusbandReference.Mention, 0.4m, 0.5m, encounterId),
+                    StateCommitter.Provenance, 100, 1),
+            ],
+            stepIndex: 1);
+
+        var joinDecision = new AdvanceResponseDecision(
+            StoryletId: "join.sam",
+            Kind: AdvanceResponse.Join,
+            InitiatorAgentId: wife,
+            InitiatorRole: DramaRoles.Wife,
+            TargetAgentId: sam,
+            TargetRole: DramaRoles.Other,
+            Verdict: AdvanceResponse.Accept,
+            Willingness: 0.9m,
+            AppointmentMinute: null,
+            MustInclude: [],
+            MustNot: [],
+            Effects: []);
+        var speechPins = new Dictionary<string, DramaStepOrchestrator.SpeechSessionPin>(StringComparer.Ordinal)
+        {
+            [wife] = new(catalog.CharacterDefinitions!["char.becky"].SpeechProfile, null, null, null, null),
+            [dean] = new(catalog.CharacterDefinitions["char.dean"].SpeechProfile, null, null, null, null),
+            [sam] = new(catalog.CharacterDefinitions["char.sam"].SpeechProfile, null, null, null, null),
+        };
+        var pendingJoinModes = DramaStepOrchestrator.PendingJoinSpeechModes(
+            catalog,
+            openState,
+            encounterId,
+            sceneNumber: 1,
+            joinDecision,
+            seed: 42UL,
+            speechPins);
+        Assert.NotNull(pendingJoinModes);
+        Assert.Equal(sam, Assert.Single(pendingJoinModes!).AgentId);
+
+        var joinedFact = DramaFixtures.MakeFact(
+            "joined-sam",
+            ActiveEncounterRegistry.JoinedFactType,
+            105,
+            ("encounter", encounterId.Value),
+            ("scene", 1m),
+            ("agent", sam),
+            ("by", wife),
+            ("path", "wife-invites")) with { StepIndex = 2 };
+        var nextFactId = 0;
+        var boundary = SceneBoundary.Apply(new SceneBoundaryRequest(
+            openState.Facts,
+            [joinedFact],
+            new Dictionary<string, string?>(StringComparer.Ordinal) { [wife] = den, [dean] = den, [sam] = den, [husband] = livingRoom },
+            [],
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { [DramaRoles.Wife] = wife, [DramaRoles.Other] = sam },
+            SatietyExpression: null,
+            SatietyView: null,
+            EndsEncounter: false,
+            StepIndex: 2,
+            ClockMinute: 105,
+            NextFactId: () => $"join-b-{++nextFactId}",
+            SceneLocationId: den,
+            PendingSpeechModes: pendingJoinModes,
+            MaterialChangeFrames: new Dictionary<string, IReadOnlyList<EncounterFrame>>(StringComparer.Ordinal)
+            {
+                [encounterId.Value] = [openFrame with { MaterialChangeSeq = 1, MaterialContext = $"{den}|{wife};{dean};{sam}" }],
+            },
+            EncounterId: encounterId,
+            AgentRuntimes: openState.Agents,
+            MaxOtherMen: 3));
+
+        var postJoinState = openState with
+        {
+            StepIndex = 2,
+            Facts = [.. openState.Facts, .. boundary.StepFacts, .. boundary.NewFacts],
+        };
+        Assert.NotNull(SpeechMode.LatestFor(postJoinState.Facts, encounterId, sam));
+
+        var nextStorylet = DramaFixtures.MakeStorylet(
+            "act.shared.next",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1), DramaFixtures.Role("other2", order: 2)]);
+        var nextBands = DramaStepOrchestrator.SpeechBandsFor(
+            catalog,
+            postJoinState,
+            nextStorylet.Payload,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DramaRoles.Wife] = wife,
+                [DramaRoles.Other] = dean,
+                ["other2"] = sam,
+            },
+            new EncounterIdentity(1, true, 1),
+            pendingModes: null,
+            speechPins,
+            SeededRung("rung.3"),
+            isFinish: false,
+            encounterId: encounterId,
+            isOpening: false);
+        Assert.NotNull(nextBands);
+        Assert.True(nextBands!.ContainsKey(sam));
+
+        var prompt = DramaScenePromptBuilder.Build(Request(setup) with
+        {
+            Settings = engine,
+            LocationId = den,
+            Present =
+            [
+                new PresentAgent(wife, "Becky", DramaRoles.Wife),
+                new PresentAgent(dean, "Dean", DramaRoles.Other),
+                new PresentAgent(sam, "Sam", DramaRoles.Other),
+            ],
+            Voices = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [wife] = "warm",
+                [dean] = "confident",
+                [sam] = "friendly",
+            },
+            SpeechBands = nextBands,
+        });
+        var section = Section(prompt, DramaScenePromptBuilder.SpeechHeading);
+        Assert.Contains("Becky speaks now:", section, StringComparison.Ordinal);
+        Assert.Contains("Dean speaks now:", section, StringComparison.Ordinal);
+        Assert.Contains("Sam speaks now:", section, StringComparison.Ordinal);
+        Assert.True(section.Length <= engine.SectionBudgets.Speech,
+            $"Post-join 3-speaker speech section is {section.Length} chars, over budget {engine.SectionBudgets.Speech}.");
+    }
+
+    private static CharacterDefinition LoadCharacterDefinition(string entryId)
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "CharacterDefinition", entryId + ".md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        return Assert.IsType<CharacterDefinition>(
+            PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+    }
+
+    private static EngineSettings LoadShippedEngineSettings()
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "EngineSettings", "engine.md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        return Assert.IsType<EngineSettings>(
+            PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+    }
+
+    [Fact]
     public void TheSpeechSection_IsAbsentWithoutBands_AndAbsentOnASilentBeat()
     {
         // Documented absence with no bands; and a beat whose stop clause forbids speech is owned by the silent rules ï¿½
@@ -1280,7 +1607,18 @@ public sealed class DramaScenePromptBuilderTests
             new ChannelFormat("public", "covert", "private"),
             [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
             new AutoPlay(10),
-            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review), Commitments: CommitmentFixtures.Settings);
+            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review),
+            Commitments: CommitmentFixtures.Settings,
+            ExposureRisk: DramaFixtures.ExposureRisk(),
+            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy(),
+            Finish: DramaFixtures.FinishPolicy(),
+            Encounter: DramaFixtures.EncounterConfiguration(),
+            Director: DramaFixtures.DirectorPolicy(),
+            ClaimModes: DramaFixtures.ClaimModePolicy(),
+            DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
+            Placement: DramaFixtures.PlacementPolicy(),
+            PostEncounter: DramaFixtures.PostEncounterPolicy(),
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
 
     /// <summary>
     /// The operator's acceptance criterion: at a high rung the WRITER must be told to be explicit. The seeded
@@ -1316,7 +1654,7 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains($"Rung {rung.Rung}", prompt.Text, StringComparison.Ordinal);
         // D-418: the rung is a binding required style contract, and the scene STYLE now carries the rung's own rules
         // of thumb (the position prompts already did).
-        Assert.Contains("RESOLVED INTENSITY â€” REQUIRED FOR THIS TURN", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("RESOLVED INTENSITY — REQUIRED FOR THIS TURN", prompt.SystemText, StringComparison.Ordinal);
         Assert.Contains("is the floor, not a ceiling", prompt.SystemText, StringComparison.Ordinal);
         Assert.Contains("Rules of thumb:", prompt.Text, StringComparison.Ordinal);
     }

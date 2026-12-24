@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
@@ -42,7 +43,7 @@ public sealed record ActorFrame(
     /// </summary>
     IReadOnlyList<WornGarment>? Wardrobe = null);
 
-/// <summary>One relevant belief of the view's holder (DATA-MODEL 4.3 <c>Belief</c>).</summary>
+/// <summary>One relevant belief of the view's holder (DATA-MODEL 4.3 <c>Belief</c>, D-514 optional concrete evidence).</summary>
 public sealed record BeliefView(
     string PropositionKey,
     bool BelievedValue,
@@ -50,7 +51,9 @@ public sealed record BeliefView(
     int Level,
     string? AboutAgentId,
     string Pretence,
-    string? SourceFactId);
+    string? SourceFactId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Evidence = null);
 
 /// <summary>
 /// One entry of a view's perceived interaction history. Facts are ordered by step and clock; a
@@ -369,7 +372,8 @@ public static class ViewBuilder
                 belief.Level,
                 belief.AboutAgentId,
                 belief.Pretence,
-                belief.SourceFactId));
+                belief.SourceFactId,
+                belief.Evidence));
         }
 
         var intentions = new List<AgentIntention>();

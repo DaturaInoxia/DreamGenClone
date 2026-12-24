@@ -55,9 +55,10 @@ These rules are mandatory for all coding tasks in this repository.
 - If a test fails after a change, the change is not complete: fix the code (or, only with explicit user approval, the test) forward — never via `git restore`/reverting.
 - Pre-existing failing tests must be reported and resolved (fixed or explicitly removed with user approval) rather than silently ignored.
 
-## Hard Rule: The Session Harness Is Opt-In And Single-Session
+## Hard Rule: The Session Harness Is Opt-In (Single-Session Default, DQ-17 = A)
 - Do not run the SessionHarness (`drama-create`, the seeded/harness nights) unless the operator explicitly asks to include it.
-- When it is used, run exactly one session (`--runs 1`) to validate — no multi-seed or multi-run sweeps.
+- For ad-hoc checks, run **exactly one session** (`--runs 1`) to validate — no unapproved multi-seed or multi-run sweeps.
+- When explicitly authorized by the operator, named situation suites (1 run per named situation) and paired A-vs-B preset comparisons (2 runs: A vs B, same seed) are permitted.
 - The harness is a validation aid, not the default proof; the operator's own app session is the acceptance.
 
 ## Hard Rule: Reuse Shared Components — Do Not Invent New UI For What Already Exists

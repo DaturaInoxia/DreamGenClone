@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -43,6 +44,7 @@ public sealed class ExposureRoutePlannerTests
         Assert.Equal("wife.get-air", plan.RouteStoryletId);
         Assert.Equal("garden", plan.DestinationLocationId);
         Assert.Null(plan.Failure);
+        Assert.Equal($"routed {ExposurePolicy.FullUndressFailure} via wife.get-air to garden", plan.Reason);
     }
 
     [Fact]
@@ -59,6 +61,55 @@ public sealed class ExposureRoutePlannerTests
         Assert.True(plan.Required);
         Assert.False(plan.Routed);
         Assert.Equal(ExposureRoutePlanner.NoEligibleRouteFailure, plan.Failure);
+        Assert.Equal($"no eligible route producer/destination for {ExposurePolicy.FullUndressFailure}", plan.Reason);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData(" \t", false)]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData(" \t", true)]
+    public void BlockedExposureGate_RequiresFailureReason_WithOrWithoutRoute(string? failure, bool routeAvailable)
+    {
+        var act = Load("act.undress");
+        var current = Gate(act, allowed: false, requiredCap: 3, placeCap: 2) with { Failure = failure };
+        var candidates = routeAvailable
+            ? new[] { new ExposureRouteCandidate("brief.slip-away", "garden", Gate(act, true, 3, 3)) }
+            : Array.Empty<ExposureRouteCandidate>();
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => ExposureRoutePlanner.Plan(act, current, candidates));
+
+        Assert.Contains("DRAMA-CFG-002", error.Message);
+        Assert.Contains(act.Id, error.Message);
+        Assert.Contains("failure reason", error.Message);
+    }
+
+    [Fact]
+    public void BlockedExposureGate_RequiresFailureReason_EvenWhenRouteAlreadyUsed()
+    {
+        var act = Load("act.undress");
+        var current = Gate(act, false, 3, 2) with { Failure = null };
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => ExposureRoutePlanner.Plan(act, current, [], routeAlreadyUsed: true));
+
+        Assert.Contains("DRAMA-CFG-002", error.Message);
+        Assert.Contains(act.Id, error.Message);
+    }
+
+    [Fact]
+    public void ExposureAct_RequiresLiveGate()
+    {
+        var act = Load("act.undress");
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => ExposureRoutePlanner.Plan(act, null, []));
+
+        Assert.Contains("DRAMA-CFG-002", error.Message);
+        Assert.Contains(act.Id, error.Message);
     }
 
     [Fact]
@@ -137,8 +188,48 @@ public sealed class ExposureRoutePlannerTests
 
         Assert.True(framePlan.Routed);
         Assert.Equal("world.commit.a-private-room", framePlan.RouteStoryletId);
+        Assert.Equal("routed the frame policy via world.commit.a-private-room to garden", framePlan.Reason);
         Assert.True(stuckPlan.Routed);
         Assert.Equal("wife.get-air", stuckPlan.RouteStoryletId);
+        Assert.Equal("routed the stuck need via wife.get-air to garden", stuckPlan.Reason);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FramePolicyAndStuckNeed_DoNotRequireFailureForNonExposureAct(bool framePolicy)
+    {
+        var act = Load("act.gaze");
+        var unrelatedGate = Gate(act, false, 0, 0) with { Failure = null };
+        var plan = ExposureRoutePlanner.Plan(
+            act,
+            unrelatedGate,
+            [new ExposureRouteCandidate("wife.get-air", "garden", null)],
+            framePolicyNeedsPrivate: framePolicy,
+            stuckNeed: !framePolicy);
+
+        Assert.True(plan.Routed);
+        Assert.Equal(framePolicy
+            ? "routed the frame policy via wife.get-air to garden"
+            : "routed the stuck need via wife.get-air to garden", plan.Reason);
+    }
+
+    [Theory]
+    [InlineData(true, "frame-policy")]
+    [InlineData(false, "stuck")]
+    public void FramePolicyAndStuckNeed_WithoutRouteReportTheirOwnReason(bool framePolicy, string need)
+    {
+        var plan = ExposureRoutePlanner.Plan(
+            selectedAct: null,
+            currentGate: null,
+            [],
+            framePolicyNeedsPrivate: framePolicy,
+            stuckNeed: !framePolicy);
+
+        Assert.True(plan.Required);
+        Assert.False(plan.Routed);
+        Assert.Equal(ExposureRoutePlanner.NoEligibleRouteFailure, plan.Failure);
+        Assert.Equal($"no eligible route producer/destination for {need}", plan.Reason);
     }
 
     [Fact]

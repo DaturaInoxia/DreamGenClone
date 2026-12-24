@@ -159,7 +159,8 @@ public sealed class DisplayPerceptionDecisionTests
             DramaFixtures.LivingRoom,
             seed,
             drawIndex: 0,
-            controls);
+            controls,
+            DramaFixtures.DisplayRiskPolicy());
     }
 
     private static IReadOnlyList<PositionPlan> Contract(

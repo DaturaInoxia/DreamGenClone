@@ -72,10 +72,12 @@ public static class AcceptedAdvanceGate
     }
 
     /// <summary>
-    /// True when the pair has an accepted advance (established, a non-display engine answer accept/compromise, or the
-    /// legacy formal pair). A display answer is never a pair acceptance. D-516: while a taken display is unpaid, this
-    /// is false even for an established pair or an older accepted advance; the accepted path resumes only after the
-    /// other man's own overture clears the debt. The selector reads this to decide whether a plan route is owed.
+    /// True when the pair has a live accepted advance committed since the last scene close (a non-display engine
+    /// answer accept/compromise, or the legacy formal pair at <c>StepIndex &gt; lastCloseStep</c>). A step-0 Genesis
+    /// backstory (<c>lovers-before</c>/<c>crossed</c>) or an older already-closed encounter is NOT an unfulfilled
+    /// advance made tonight (I-64): those keep <see cref="Fail"/> open once the pair is in position, but never fire
+    /// <c>plan:needed</c> on beat 3 to wipe out display, flirt, approach, and proposition beats. D-516: while a taken
+    /// display is unpaid, this is false until the other man's own overture clears the debt.
     /// </summary>
     public static bool HasAccepted(IReadOnlyList<Fact> facts, string? wifeId, string? otherId)
     {
@@ -93,19 +95,33 @@ public static class AcceptedAdvanceGate
             return false;
         }
 
-        if (Established(facts, wifeId, otherId))
-        {
-            return true;
-        }
+        var lastCloseStep = LastCloseStep(facts);
 
         var latest = AdvanceResponse.LatestVerdict(facts, wifeId, otherId);
         if (latest is { } answer)
         {
-            return string.Equals(answer.Verdict, AdvanceResponse.Accept, StringComparison.Ordinal)
-                || string.Equals(answer.Verdict, AdvanceResponse.Compromise, StringComparison.Ordinal);
+            return answer.StepIndex > lastCloseStep
+                && (string.Equals(answer.Verdict, AdvanceResponse.Accept, StringComparison.Ordinal)
+                    || string.Equals(answer.Verdict, AdvanceResponse.Compromise, StringComparison.Ordinal));
         }
 
-        return HasFormalAcceptance(facts, wifeId, otherId);
+        return HasFormalAcceptanceSince(facts, wifeId, otherId, lastCloseStep);
+    }
+
+    private static int LastCloseStep(IReadOnlyList<Fact> facts)
+    {
+        var lastClose = 0;
+        foreach (var fact in facts)
+        {
+            if (fact.Truth
+                && string.Equals(fact.FactTypeId, Journal.SceneBoundary.CloseFactType, StringComparison.Ordinal)
+                && fact.StepIndex > lastClose)
+            {
+                lastClose = fact.StepIndex;
+            }
+        }
+
+        return lastClose;
     }
 
     private static bool Established(IReadOnlyList<Fact> facts, string wifeId, string otherId)
@@ -121,9 +137,17 @@ public static class AcceptedAdvanceGate
     /// <c>advance-answered</c>; this branch keeps old content and fixtures readable.
     /// </summary>
     private static bool HasFormalAcceptance(IReadOnlyList<Fact> facts, string wifeId, string otherId)
+        => HasFormalAcceptanceSince(facts, wifeId, otherId, minStepExclusive: -1);
+
+    private static bool HasFormalAcceptanceSince(
+        IReadOnlyList<Fact> facts,
+        string wifeId,
+        string otherId,
+        int minStepExclusive)
     {
         var offers = facts
             .Where(fact => string.Equals(fact.FactTypeId, "asked", StringComparison.Ordinal)
+                           && fact.StepIndex > minStepExclusive
                            && IsEngine(fact)
                            && Pair(fact, wifeId, otherId))
             .ToList();

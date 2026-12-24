@@ -99,8 +99,16 @@ public static class BetrayalPass
         var rewritten = new List<Fact>(stepFacts.Count);
 
         var gravity = 0;
+        string? recordedWhat = null;
         if (storylet.BetrayalGravity is int declared && declared > 0 && ActLanded(stepFacts, wife))
         {
+            if (string.IsNullOrWhiteSpace(storylet.BetrayalWhat))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Storylet '{plan.StoryletId}' declares betrayalGravity but has no betrayalWhat.");
+            }
+
             // THE GRADIENT NEVER GOES BACKWARDS IN A SCENE (D-046/D-051, 2026-11-25). The weight recorded for a beat was
             // the weight the STORYLET declares, so a night whose page ran 40 -> 35 -> 30 recorded three descending acts
             // even though nothing on the page had un-happened: session 12caf9d3 wrote `betrayal-act{gravity: 40}` and then
@@ -130,11 +138,12 @@ public static class BetrayalPass
 
             if (string.IsNullOrWhiteSpace(what))
             {
-                // A gravity without words is a content error the validator names at conversion; the commit records the
-                // band so a legacy payload can never write an empty act word.
-                what = BetrayalGravity.Band(gravity);
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"The open-scene betrayal floor for '{wife}' at gravity {gravity} has no act words (what).");
             }
 
+            recordedWhat = what;
             var actArgs = new SortedDictionary<string, object>(StringComparer.Ordinal)
             {
                 [WifeArgument] = wife,
@@ -230,7 +239,7 @@ public static class BetrayalPass
                 $"disclosure:gravity={carried}:band={BetrayalGravity.Band(carried)}");
         }
 
-        var detail = $"act:{storylet.BetrayalWhat ?? BetrayalGravity.Band(gravity)}:gravity={gravity}"
+        var detail = $"act:{recordedWhat}:gravity={gravity}"
             + $":band={BetrayalGravity.Band(gravity)}"
             + $":guilt+{BetrayalGravity.LandedGuilt(gravity).ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             + (BetrayalGravity.JustificationAvailable(gravity) ? ":self-justified" : ":no-justification");
@@ -291,7 +300,14 @@ public static class BetrayalPass
             }
 
             high = weight;
-            what = entry.Payload.BetrayalWhat ?? BetrayalGravity.Band(weight);
+            if (string.IsNullOrWhiteSpace(entry.Payload.BetrayalWhat))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Staged storylet '{entry.Id}' declares betrayalGravity but has no betrayalWhat.");
+            }
+
+            what = entry.Payload.BetrayalWhat;
         }
 
         return high <= 0 ? null : new BetrayalRecord(high, what);

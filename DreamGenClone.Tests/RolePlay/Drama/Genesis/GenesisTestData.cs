@@ -82,7 +82,15 @@ internal static class GenesisTestData
                     WalkInUnlockedCap: 0,
                     HighTrafficCap: 3,
                     NearbyPeopleCap: 3)),
-            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy());
+            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy(),
+            Finish: DramaFixtures.FinishPolicy(),
+            Encounter: DramaFixtures.EncounterConfiguration(),
+            Director: DramaFixtures.DirectorPolicy(),
+            ClaimModes: DramaFixtures.ClaimModePolicy(),
+            DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
+            Placement: DramaFixtures.PlacementPolicy(),
+            PostEncounter: DramaFixtures.PostEncounterPolicy(),
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
 
     public static SessionSettings Settings(GenesisMode mode = GenesisMode.Review)
         => new(

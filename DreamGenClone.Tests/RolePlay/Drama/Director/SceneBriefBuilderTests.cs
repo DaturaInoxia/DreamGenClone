@@ -488,7 +488,26 @@ public sealed class SceneBriefBuilderTests
     private static StoryletEntry PenetrativeAct() => DramaFixtures.MakeStorylet(
         "act.test.penetrative",
         roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
-        effects: ["add(agent(wife).intimacy-step, code: '7a')"]);
+        effects: ["fact('intimacy-step', {a: wife, b: other, code: '8f', scene: world.scene.number}, channel: 'Private')"]);
+
+    [Fact]
+    public void StandingPenetrative_IsNotHiddenBySeatedCardTableCover()
+    {
+        var standingPenetrative = DramaFixtures.MakeStorylet(
+            "act.test.bent-over",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '7a', scene: world.scene.number}, channel: 'Private')"]);
+
+        var brief = Build(
+            GameRoomWithGraph,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            situation: new ActSituation(ActSituationKind.Facade, 4, false, 0),
+            selected: standingPenetrative);
+
+        Assert.Null(brief.FacadeSightline);
+        Assert.Equal("seen", brief.ExposureOdds);
+    }
 
     /// <summary>
     /// D-242 (2026-12-08, operator's facade brainstorm): a finish in a facade is hidden by the cover of the act it ends,
@@ -535,6 +554,80 @@ public sealed class SceneBriefBuilderTests
 
         Assert.NotNull(brief.FacadeSightline);
         Assert.Equal("glimpsed", brief.ExposureOdds);
+    }
+
+    [Theory]
+    [InlineData("6a")]
+    [InlineData("7a")]
+    [InlineData("8a")]
+    public void AFinishEndingAFullBodyAct_ReadsWholeBodyCoverZone(string openCode)
+    {
+        var finish = DramaFixtures.MakeStorylet(
+            "finish.him",
+            tags: ["finish"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var facts = new List<Fact>
+        {
+            new(
+                "step-3",
+                "intimacy-step",
+                new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["a"] = "becky",
+                    ["b"] = "dean",
+                    ["code"] = openCode,
+                    ["scene"] = 1,
+                },
+                "Engine",
+                "Private",
+                true,
+                300,
+                3,
+                false,
+                null,
+                null),
+        };
+
+        var alcove = CoverPlace() with
+        {
+            CoverZones =
+            [
+                new CoverZone(
+                    "alcove",
+                    "The chimney alcove",
+                    "alcove",
+                    "full",
+                    "opaque",
+                    "fixed",
+                    ["whole-body"],
+                    "behind the chimney",
+                    MaxCoveredParticipants: 2),
+            ],
+            Sightlines =
+            [
+                new Sightline("chair-alcove", "husband-chair", "alcove", ["alcove"], "blocked", "only the wall edge"),
+            ],
+        };
+
+        // Waist-high counter does NOT hide a full-body act's finish; a whole-body alcove DOES.
+        var counterBrief = Build(
+            CoverPlace(),
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            situation: new ActSituation(ActSituationKind.Facade, 2, true, 0),
+            selected: finish,
+            facts: facts);
+        Assert.Null(counterBrief.FacadeSightline);
+
+        var alcoveBrief = Build(
+            alcove,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            situation: new ActSituation(ActSituationKind.Facade, 2, true, 0),
+            selected: finish,
+            facts: facts);
+        Assert.NotNull(alcoveBrief.FacadeSightline);
+        Assert.Equal("glimpsed", alcoveBrief.ExposureOdds);
     }
 
     private static LocationDefinition CoverPlace()
@@ -616,6 +709,143 @@ public sealed class SceneBriefBuilderTests
         Assert.Equal(8, encounterBrief.ActBudget);
         Assert.Equal(7, encounterBrief.BeatsRemaining);
         Assert.True(encounterBrief.ActFinishAllowed);
+    }
+
+    [Fact]
+    public void OpenEncounter_EncounterBudgetAndSituation_OverrideWorldBeatPlaceSituationAndBudgetMax()
+    {
+        // D-368: a world beat in the brief hallway (budgetMax 2) with an Open place situation must keep the open
+        // encounter's Private situation and 6-act budget, overriding both Situation and printed budgetMax.
+        var expanded = Build(
+            Hallway,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            beatsCommittedInScene: 4,
+            situation: new ActSituation(ActSituationKind.Open, 0, false, 0),
+            actBeats: 2,
+            encounterActBudget: 6,
+            encounterSituation: new ActSituation(ActSituationKind.Private, 3, true, 0));
+
+        Assert.Equal("private", expanded.ActKind);
+        Assert.True(expanded.ActFinishAllowed);
+        Assert.Equal(6, expanded.ActBudget);
+        Assert.Equal(6, expanded.BudgetMax);
+        Assert.Equal(1, expanded.BudgetMin);
+        Assert.Equal(4, expanded.BeatsRemaining);
+        Assert.Equal(5, expanded.BeatNumber);
+
+        // And in the other direction: a world beat in a long room (Normal budget 4-8) must clamp printed budgetMin/Max
+        // down to the open encounter's 2-act budget and keep the encounter's Facade situation.
+        var narrowed = Build(
+            GuestRoom,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            situation: new ActSituation(ActSituationKind.Private, 8, true, 0),
+            actBeats: 1,
+            encounterActBudget: 2,
+            encounterSituation: new ActSituation(ActSituationKind.Facade, 2, false, 0));
+
+        Assert.Equal("facade", narrowed.ActKind);
+        Assert.False(narrowed.ActFinishAllowed);
+        Assert.Equal(2, narrowed.ActBudget);
+        Assert.Equal(2, narrowed.BudgetMax);
+        Assert.Equal(2, narrowed.BudgetMin);
+        Assert.Equal(1, narrowed.BeatsRemaining);
+    }
+
+    [Fact]
+    public void OpenEncounter_SupplyingOnlyOneOfBudgetOrSituation_ThrowsCfg002()
+    {
+        var onlyBudget = Assert.Throws<DramaConfigurationException>(() => Build(
+            Hallway,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            encounterActBudget: 4,
+            encounterSituation: null));
+
+        Assert.Equal("DRAMA-CFG-002", onlyBudget.Code);
+        Assert.Contains("EncounterActBudget/EncounterSituation", onlyBudget.Message, StringComparison.Ordinal);
+
+        var onlySituation = Assert.Throws<DramaConfigurationException>(() => Build(
+            Hallway,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            encounterActBudget: null,
+            encounterSituation: new ActSituation(ActSituationKind.Brief, 2, true, 0)));
+
+        Assert.Equal("DRAMA-CFG-002", onlySituation.Code);
+        Assert.Contains("EncounterActBudget/EncounterSituation", onlySituation.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SceneBrief_MissingBothEncounterSituationAndSituation_ThrowsCfg002ForActProperties()
+    {
+        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal)) with
+        {
+            Situation = null,
+            EncounterSituation = null,
+            EncounterActBudget = null,
+        };
+
+        var kindError = Assert.Throws<DramaConfigurationException>(() => _ = brief.ActKind);
+        Assert.Equal("DRAMA-CFG-002", kindError.Code);
+        Assert.Contains("actKind", kindError.Message, StringComparison.Ordinal);
+
+        var budgetError = Assert.Throws<DramaConfigurationException>(() => _ = brief.ActBudget);
+        Assert.Equal("DRAMA-CFG-002", budgetError.Code);
+        Assert.Contains("actBudget", budgetError.Message, StringComparison.Ordinal);
+
+        var finishError = Assert.Throws<DramaConfigurationException>(() => _ = brief.ActFinishAllowed);
+        Assert.Equal("DRAMA-CFG-002", finishError.Code);
+        Assert.Contains("finishAllowed", finishError.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StandaloneBrief_ActBudgetUsesSituationBudgetDirectly_NotOpportunityBand()
+    {
+        // GuestRoom has opportunity "long" (old FrameBands.ActBudget(Long) == 8), while Situation.ActBudget is 3.
+        var standalone = Build(
+            GuestRoom,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            situation: new ActSituation(ActSituationKind.Private, 3, true, 67));
+
+        Assert.Equal("long", standalone.Opportunity);
+        Assert.Equal(3, standalone.ActBudget);
+
+        var withEncounterBudget = Build(
+            GuestRoom,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            situation: new ActSituation(ActSituationKind.Private, 3, true, 67),
+            encounterActBudget: 6,
+            encounterSituation: new ActSituation(ActSituationKind.Private, 3, true, 67));
+
+        Assert.Equal(6, withEncounterBudget.ActBudget);
+    }
+
+    [Fact]
+    public void OpenEncounter_EncounterBudgetWithClosedSceneOrNegativeBudget_ThrowsCfg002()
+    {
+        var closedError = Assert.Throws<DramaConfigurationException>(() => Build(
+            GuestRoom,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            sceneNumber: 0,
+            hasOpenScene: false,
+            encounterActBudget: 2,
+            encounterSituation: new ActSituation(ActSituationKind.Brief, 2, true, 0)));
+        Assert.Equal("DRAMA-CFG-002", closedError.Code);
+        Assert.Contains("HasOpenScene", closedError.Message, StringComparison.Ordinal);
+
+        var negativeError = Assert.Throws<DramaConfigurationException>(() => Build(
+            GuestRoom,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            encounterActBudget: -1,
+            encounterSituation: new ActSituation(ActSituationKind.Brief, 2, true, 0)));
+        Assert.Equal("DRAMA-CFG-002", negativeError.Code);
+        Assert.Contains("negative EncounterActBudget", negativeError.Message, StringComparison.Ordinal);
     }
 
     [Fact]

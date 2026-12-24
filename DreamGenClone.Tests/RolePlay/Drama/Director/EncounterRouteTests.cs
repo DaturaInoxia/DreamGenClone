@@ -4,6 +4,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
 using DreamGenClone.Tests.RolePlay.Drama;
@@ -396,6 +397,7 @@ public sealed class EncounterRouteTests
             TiebreakDrawIndex: 0,
             Locations: DramaFixtures.Locations(),
             Scene: scene,
+            Affair: AffairPlacement.Ambient(cast, null, null, placement: DramaFixtures.PlacementPolicy()),
             Threads: threads,
             FinishMoves: moves,
             AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());

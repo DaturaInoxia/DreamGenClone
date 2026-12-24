@@ -115,7 +115,7 @@ public sealed class SessionSurvivalDeviationTests
             adjudication,
             DramaStepHarness.CloseText);
         harness.Completion.UseScene(
-            "<public>She holds his gaze across the table and marks him as hers before anyone notices.</public>");
+            "<public>In the living room, she holds his gaze across the table and marks him as hers before anyone notices.</public>");
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
 

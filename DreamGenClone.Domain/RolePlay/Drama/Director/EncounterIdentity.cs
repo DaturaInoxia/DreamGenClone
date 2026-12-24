@@ -1,11 +1,20 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
 /// <summary>The durable key for one committed encounter opening.</summary>
+[JsonConverter(typeof(EncounterIdJsonConverter))]
 public sealed record EncounterId
 {
     private EncounterId(string value) => Value = value;
 
     public string Value { get; }
+
+    public bool IsOpenedAtStep(int stepIndex)
+        => Value.StartsWith(
+            $"enc:{stepIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)}:",
+            StringComparison.Ordinal);
 
     public static EncounterId ForOpening(int openedAtStep, int sceneNumber)
     {
@@ -53,6 +62,48 @@ public sealed record EncounterId
         }
 
         return parsed;
+    }
+}
+
+public sealed class EncounterIdJsonConverter : JsonConverter<EncounterId>
+{
+    public override EncounterId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        using var document = JsonDocument.ParseValue(ref reader);
+        var propertyName = options.PropertyNamingPolicy is null
+            ? nameof(EncounterId.Value)
+            : options.PropertyNamingPolicy.ConvertName(nameof(EncounterId.Value));
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException("Encounter id must be an object containing its canonical string value.");
+        }
+
+        var properties = root.EnumerateObject();
+        if (!properties.MoveNext()
+            || !properties.Current.NameEquals(propertyName)
+            || properties.Current.Value.ValueKind != JsonValueKind.String)
+        {
+            throw new JsonException($"Encounter id must contain a string '{propertyName}'.");
+        }
+
+        var value = properties.Current.Value.GetString()!;
+        if (properties.MoveNext())
+        {
+            throw new JsonException($"Encounter id must contain only one '{propertyName}' property.");
+        }
+
+        return EncounterId.Parse(value);
+    }
+
+    public override void Write(Utf8JsonWriter writer, EncounterId value, JsonSerializerOptions options)
+    {
+        var propertyName = options.PropertyNamingPolicy is null
+            ? nameof(EncounterId.Value)
+            : options.PropertyNamingPolicy.ConvertName(nameof(EncounterId.Value));
+        writer.WriteStartObject();
+        writer.WriteString(propertyName, value.Value);
+        writer.WriteEndObject();
     }
 }
 

@@ -19,6 +19,7 @@ using DreamGenClone.Tests.RolePlay.Drama.Persistence;
 using DreamGenClone.Web.Application.RolePlay.Drama;
 using DreamGenClone.Web.Application.RolePlay.Drama.Genesis;
 using DreamGenClone.Web.Application.RolePlay.Drama.Journal;
+using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
 using DreamGenClone.Web.Application.RolePlay.Drama.Prompts;
 using DreamGenClone.Web.Application.Sessions;
 using DreamGenClone.Web.Domain.Scenarios;
@@ -262,6 +263,63 @@ public sealed class PrologueTests
     }
 
     // -- Prologue aspects: declared shape, re-issue, and the safety diagnostic ------------------
+
+    [Fact]
+    public void Prologue_ForStep_ReplacesOnlyAspectClausesAndRetainsContractMetadata()
+    {
+        var oldAspect = new PrologueAspect("old", "Already established.");
+        var missing = new PrologueAspect("missing", "Still to establish.");
+        var contract = DramaVerifyFixtures.Contract(BeckyAgent) with
+        {
+            MustInclude = ["Keep this.", PrologueAspectProgress.Clause(oldAspect)],
+        };
+        var position = new PositionPlan(BeckyAgent, AgentControl.Engine, contract);
+        var garments = new[] { new GarmentAssertion("garment-adjusted", BeckyAgent, "coat", "opened") };
+        var frame = ActFrames.All[0];
+        var staging = new StagingChoice("standing", "either", "standing together", "clothed", null);
+        var original = new ContractSet([position], garments, frame, staging);
+
+        var result = PrologueAspectProgress.ForStep(original, [missing]);
+
+        Assert.Same(garments, result.Garments);
+        Assert.Same(frame, result.Frame);
+        Assert.Same(staging, result.Staging);
+        var updatedPosition = Assert.Single(result.Positions);
+        Assert.Equal(["Keep this.", PrologueAspectProgress.Clause(missing)], updatedPosition.Contract.MustInclude);
+        Assert.Equal(position, updatedPosition with
+        {
+            Contract = updatedPosition.Contract with { MustInclude = contract.MustInclude },
+        });
+        Assert.Equal(["Keep this.", PrologueAspectProgress.Clause(oldAspect)], contract.MustInclude);
+    }
+
+    [Fact]
+    public void Prologue_ForStep_PreservesEmptyGarmentsAndOptionalMetadata()
+    {
+        var emptyGarments = Array.Empty<GarmentAssertion>();
+        var original = new ContractSet([], emptyGarments);
+
+        var result = PrologueAspectProgress.ForStep(original, []);
+
+        Assert.Same(emptyGarments, result.Garments);
+        Assert.Null(result.Frame);
+        Assert.Null(result.Staging);
+        Assert.Empty(result.Positions);
+    }
+
+    [Fact]
+    public void ContractGarments_RequireListButAcceptEmpty()
+    {
+        var emptyGarments = Array.Empty<GarmentAssertion>();
+        Assert.Same(emptyGarments, DramaStepOrchestrator.RequireContractGarments(new ContractSet([], emptyGarments), 7));
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => DramaStepOrchestrator.RequireContractGarments(new ContractSet([]), 7));
+
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains("garment assertion list", error.Message, StringComparison.Ordinal);
+        Assert.Contains("step 7", error.Message, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void Prologue_DeclaredAspects_EachBecomeAMustIncludeClause()

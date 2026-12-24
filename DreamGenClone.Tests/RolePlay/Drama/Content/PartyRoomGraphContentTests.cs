@@ -25,9 +25,9 @@ public sealed class PartyRoomGraphContentTests
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         var rooms = document.RootElement.GetProperty("rooms");
 
-        // D-527 Phase 0A: assert the invariants, not stale hard-coded counts from the old 12-room pack. The current
-        // source has 13 rooms (including guest-room-two); totals were measured as 43 cover / 50 vantages / 70
-        // sightlines. Keep the per-room validation below for every authored room.
+        // D-527 Phase 0A/6A: assert the invariants, not stale hard-coded counts from the old 12-room pack. The current
+        // source has 13 rooms (including guest-room-two); totals are 43 cover / 50 vantages / 72 sightlines (including
+        // the two Phase 6A physical sightlines living-room.couch-window->couch-back-hearth and game-room.card-chair->bar).
         Assert.Equal(13, rooms.GetArrayLength());
 
         var cover = 0;
@@ -69,11 +69,11 @@ public sealed class PartyRoomGraphContentTests
             sightlines += sightlineList.Count;
         }
 
-        // The authored totals at the D-527 review baseline. These are data counts, not behavior defaults; update them
+        // The authored totals at the D-527 Phase 6A baseline. These are data counts, not behavior defaults; update them
         // deliberately when room content changes.
         Assert.Equal(43, cover);
         Assert.Equal(50, vantages);
-        Assert.Equal(70, sightlines);
+        Assert.Equal(72, sightlines);
     }
 
     [Fact]
@@ -128,8 +128,41 @@ public sealed class PartyRoomGraphContentTests
     public void TheLivingRoomCouchWindowWithoutASightline_IsNotProvenGuestCover()
     {
         var living = Assert.Single(Probes(), place => place.Id == "living-room");
+        var stripped = living with
+        {
+            Sightlines = living.Sightlines!
+                .Where(line => line.Id != "living-room.couch-window->couch-back-hearth")
+                .ToList(),
+        };
 
-        Assert.Null(RoomGraph.ReadFacadeForAudience(living, ["husband", "guests"], "warm-up", 2));
+        Assert.Null(RoomGraph.ReadFacadeForAudience(stripped, ["husband", "guests"], "warm-up", 2));
+    }
+
+    [Fact]
+    public void TheThreePublicPartyRooms_ProveSharedCover_ForHusbandAndGuests()
+    {
+        var probes = Probes().ToDictionary(place => place.Id, StringComparer.Ordinal);
+        var expected = new (string RoomId, string ZoneId)[]
+        {
+            ("living-room", "living-room.couch-back-hearth"),
+            ("kitchen", "kitchen.counter"),
+            ("game-room", "game-room.bar"),
+        };
+
+        foreach (var (roomId, zoneId) in expected)
+        {
+            var place = probes[roomId];
+            var pairCover = RoomGraph.ReadFacadeForAudience(place, ["husband", "guests"], RoomGraph.WarmUpFamily, 2);
+            var trioCover = RoomGraph.ReadFacadeForAudience(place, ["husband", "guests"], RoomGraph.WarmUpFamily, 3);
+
+            Assert.NotNull(pairCover);
+            Assert.Equal(zoneId, pairCover!.ZoneId);
+            Assert.Equal("partial", pairCover.State);
+
+            Assert.NotNull(trioCover);
+            Assert.Equal(zoneId, trioCover!.ZoneId);
+            Assert.Equal("partial", trioCover.State);
+        }
     }
 
     [Fact]
@@ -220,7 +253,9 @@ public sealed class PartyRoomGraphContentTests
             ["husband", "guests"],
             RoomGraph.FaceLevelWarmUpFamily,
             2));
-        Assert.Null(RoomGraph.ReadFacadeForAudience(livingRoom, ["husband", "guests"], RoomGraph.WarmUpFamily, 2));
+        var warmUp = RoomGraph.ReadFacadeForAudience(livingRoom, ["husband", "guests"], RoomGraph.WarmUpFamily, 2);
+        Assert.NotNull(warmUp);
+        Assert.Equal("living-room.couch-back-hearth", warmUp!.ZoneId);
     }
 
     [Fact]

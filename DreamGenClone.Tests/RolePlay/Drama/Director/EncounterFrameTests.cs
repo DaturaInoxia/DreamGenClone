@@ -27,6 +27,7 @@ public sealed class EncounterFrameTests
             EncounterId = EncounterId.ForOpening(5, 1), MaterialChangeSeq = 2,
         };
         var fact = EncounterFrame.ToFact("policy-frame", frame, 1m, "Engine", 300, 7);
+        Assert.Equal("enc:5:1", fact.Args[EncounterFrame.Args.Encounter]);
         Assert.Equal(frame, EncounterFrame.FromFact(fact));
         Assert.Equal(4, frame.ActBudget);
         Assert.Equal(EncounterFinishPolicy.AllActiveMenMustFinish, frame.FinishPolicy);
@@ -67,6 +68,7 @@ public sealed class EncounterFrameTests
         var fact = EncounterFrame.ToFact("f-frame-1", frame, sceneNumber: 2, "Engine", 120, 8);
 
         Assert.Equal("encounter-frame", fact.FactTypeId);
+        Assert.Equal(2m, fact.Args[EncounterFrame.Args.Encounter]);
         // Booleans persist as numeric 0/1: the fact gate rejects a boolean argument.
         Assert.Equal(1m, fact.Args[EncounterFrame.Args.FinishAllowed]);
         Assert.Equal(1m, fact.Args[EncounterFrame.Args.RouteRequired]);
@@ -165,6 +167,26 @@ public sealed class EncounterFrameTests
         Assert.Equal("DRAMA-CFG-003", error.Code);
         Assert.Contains("'f-5'", error.Message, StringComparison.Ordinal);
         Assert.Contains("'policyId'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, "(null)")]
+    [InlineData(42, "42")]
+    public void AFrameFactWithAnInvalidEncounter_IsCfg003NamingTheFactAndArgument(object? encounter, string value)
+    {
+        var fact = EncounterFrame.ToFact("f-invalid-encounter", Frame(ActSituationKind.Brief), 1, "Engine", 100, 8);
+        var args = new SortedDictionary<string, object>(fact.Args, StringComparer.Ordinal)
+        {
+            [EncounterFrame.Args.Encounter] = encounter!,
+        };
+
+        var error = Assert.Throws<DramaConfigurationException>(() => EncounterFrame.FromFact(fact with { Args = args }));
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains("Fact='encounter-frame'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'f-invalid-encounter'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'encounter'", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{value}'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("a durable encounter id or legacy encounter number", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -680,11 +680,11 @@ public static class DeterministicVerifier
     }
 
     /// <summary>
-    /// The private-interiority cap (<see cref="ContractBuilder.PrivateWordTarget"/>): a position render's private channel
-    /// is at most two sentences of what the character wants, fears or decides right now, and is enforced here because
-    /// this is where the engine's word budgets are enforced. The failure names the private target, so an operator can
-    /// tell padding from a genuine rendering fault. The minimum is deliberately advisory: writing less private text is
-    /// never a violation.
+    /// The private-interiority cap: a position render's private channel is bounded by the contract's persisted private
+    /// word and sentence targets (<see cref="EngineSettings.PrivateTarget"/>, with return/watcher overrides), and is
+    /// enforced here because this is where the engine's word budgets are enforced. The failure names the private target,
+    /// so an operator can tell padding from a genuine rendering fault. The minimum is deliberately advisory: writing less
+    /// private text is never a violation.
     /// </summary>
     private static void CheckPrivateWordCap(
         string agentId,
@@ -692,28 +692,38 @@ public static class DeterministicVerifier
         ParsedChannels channels,
         List<VerificationViolation> violations)
     {
+        var wordTarget = RequirePrivateWordTarget(contract);
+        var sentenceTarget = RequirePrivateSentenceTarget(contract);
         if (channels.Private.Length == 0)
         {
             return;
         }
 
         var words = WordCount(channels.Private);
-        var target = (contract.PrivateWordTarget ?? ContractBuilder.PrivateWordTarget).Max;
-        if (words <= target)
+        if (words <= wordTarget.Max)
         {
             return;
         }
 
-        var sentenceTarget = contract.PrivateSentenceTarget ?? ContractBuilder.DefaultPrivateSentenceTarget;
         violations.Add(new VerificationViolation(
             agentId,
             VerificationClass.Style,
             VerificationKinds.Evidence(
                 VerificationKinds.WordBandMissed,
-                $"{words} words in the private channel is over its private target of {target} words (at most "
+                $"{words} words in the private channel is over its private target of {wordTarget.Max} words (at most "
                 + $"{sentenceTarget.Max} sentences; only what the character wants, fears or decides right now). "
                 + "Atmosphere, backstory and scene description belong in the public scene.")));
     }
+
+    private static WordRange RequirePrivateWordTarget(BeatContract contract)
+        => contract.PrivateWordTarget ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-003",
+            $"BeatContract for agent '{contract.AgentId}' has no PrivateWordTarget; deterministic verification requires explicit persisted private word targets (EngineSettings.privateTarget).");
+
+    private static WordRange RequirePrivateSentenceTarget(BeatContract contract)
+        => contract.PrivateSentenceTarget ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-003",
+            $"BeatContract for agent '{contract.AgentId}' has no PrivateSentenceTarget; deterministic verification requires explicit persisted private sentence targets (EngineSettings.privateTarget).");
 
     /// <summary>
     /// D-319 (2026-12-13): the covert-channel length, for a position whose covert is the reader's material (the watcher
@@ -990,9 +1000,23 @@ public static class DeterministicVerifier
         string text,
         List<VerificationViolation> violations)
     {
-        if (text.Length == 0
-            || !contract.MustInclude.Any(clause =>
-                clause.Contains(ContractBuilder.HandFinishClauseLead, StringComparison.Ordinal)))
+        if (!contract.MustInclude.Any(clause =>
+            clause.Contains(ContractBuilder.HandFinishClauseLead, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        var clause = contract.MustNot.FirstOrDefault(candidate =>
+            candidate.Contains("her hand treated as a target", StringComparison.Ordinal));
+        if (clause is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Hand-finish contract for '{agentId}' contains '{ContractBuilder.HandFinishClauseLead}' but is missing "
+                + $"required must-not clause '{ContractBuilder.HandFinishTargetMustNot}'.");
+        }
+
+        if (text.Length == 0)
         {
             return;
         }
@@ -1003,9 +1027,6 @@ public static class DeterministicVerifier
             return;
         }
 
-        var clause = contract.MustNot.FirstOrDefault(candidate =>
-            candidate.Contains("her hand treated as a target", StringComparison.Ordinal))
-            ?? ContractBuilder.HandFinishTargetMustNot;
         violations.Add(new VerificationViolation(
             agentId,
             VerificationClass.Commitment,

@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
@@ -38,6 +39,34 @@ public sealed class AffectMoodTests
             sentence,
             character => char.IsDigit(character));
         Assert.Contains("warm and getting warmer", sentence, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("affect.arousal")]
+    [InlineData("affect.tension")]
+    [InlineData("affect.thrill")]
+    public void MissingAffectDimension_FailsWithAgentAndDimension(string dimension)
+    {
+        var agent = DramaFixtures.Agent("becky", "wife", arousal: 0m);
+        agent.Dims["affect.tension"] = 0m;
+        agent.Dims["affect.thrill"] = 0m;
+        agent.Dims.Remove(dimension);
+
+        var error = Assert.Throws<DramaConfigurationException>(() => AffectMood.Sentence(agent));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("becky", error.Message, StringComparison.Ordinal);
+        Assert.Contains(dimension, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ZeroAffectDimensions_AreValid()
+    {
+        var agent = DramaFixtures.Agent("becky", "wife", arousal: 0m);
+        agent.Dims["affect.tension"] = 0m;
+        agent.Dims["affect.thrill"] = 0m;
+
+        Assert.Contains("cold to it", AffectMood.Sentence(agent), StringComparison.Ordinal);
     }
 
     [Fact]

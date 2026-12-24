@@ -49,8 +49,7 @@ public static class ExposureContextReader
         string otherId,
         IReadOnlySet<string> innerCircleAgentIds,
         bool openFrame = false,
-        decimal? framePrivacyFloor = null,
-        ScenarioEnvironment? environment = null)
+        decimal? framePrivacyFloor = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(setup);
@@ -76,7 +75,7 @@ public static class ExposureContextReader
             }
         }
 
-        environment ??= SceneBriefBuilder.SelectEnvironment(setup, state);
+        var environment = SceneBriefBuilder.SelectEnvironment(setup, state);
         if (!FrameBands.TryParseTraffic(environment.Traffic, out var traffic))
         {
             throw new DramaConfigurationException(

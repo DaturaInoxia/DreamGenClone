@@ -866,6 +866,173 @@ public sealed class DramaSessionInspectorDirectorPanelTests
         });
     }
 
+    [Fact]
+    public async Task BuilderAndPanel_RenderD527EncounterAxesParticipantsPolicyAdvanceResponsesDisplayMapAndObserverContext()
+    {
+        var names = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife-id"] = "Becky",
+            ["dean-id"] = "Dean",
+            ["sam-id"] = "Sam",
+            ["marcus-id"] = "Marcus",
+            ["ken-id"] = "Ken",
+        };
+
+        var planJson = """
+            {"stepId":"step-9","stepIndex":9,"clockStart":120,"clockEnd":135,
+             "storyletId":"group.takes-two","storyletVersion":1,"sceneLocationId":"guest-room",
+             "arrivedAgentIds":[],
+             "roleBindings":{"wife":"wife-id","other":"dean-id","other2":"sam-id","husband":"ken-id"},
+             "checks":[],
+             "positions":[
+               {"agentId":"wife-id","control":"Engine","kind":"Scene","contract":{"agentId":"wife-id","mustInclude":[],"mustNot":[],"stopCondition":"done","tempoId":"tempo.steady","intensityCeiling":4,"wordTarget":{"min":100,"max":200},"covertActionIds":[],"noticedActionIds":[],"boundaryRuleIds":[]}},
+               {"agentId":"ken-id","control":"Engine","kind":"WatcherPov","contract":{"agentId":"ken-id","mustInclude":[],"mustNot":[],"stopCondition":"watch","tempoId":"tempo.steady","intensityCeiling":4,"wordTarget":{"min":100,"max":200},"covertActionIds":[],"noticedActionIds":[],"boundaryRuleIds":[]}}
+             ],
+             "rung":2,"tempoId":"tempo.steady","draws":[],
+             "encounterId":{"value":"enc:9:1"},
+             "maxOtherMen":3,
+             "encounterFrame":{
+               "encounterNumber":1,"sceneNumber":1,"situationKind":"Private","durationIntent":"Ordinary",
+               "policyId":"policy.private.some.shared","actBudget":5,"finishAllowed":true,
+               "budgetReason":"shared private encounter","startRungMode":"State","locationPolicy":"CurrentOnly",
+               "routeRequired":false,"mayRouteToPrivate":false,"privacyFloor":67,
+               "openSceneLocationId":"guest-room","currentLocationId":"guest-room",
+               "routeDestinationId":null,"routeCompletedAtStep":null,
+               "encounterId":{"value":"enc:9:1"},"materialChangeSeq":0,
+               "axes":{"setting":"Private","exposure":"None","husbandRole":"Absent","time":"Some","origin":"Planned","otherManBand":"Multiple"},
+               "materialContext":"guest-room|Private/None/Absent/Some/Planned/Multiple",
+               "finishPolicy":"AllActiveMenMustFinish","allowPartialDepartureContinuation":true,"disposition":"Active"
+             },
+             "advanceResponse":{
+               "storyletId":"group.takes-two","kind":"act",
+               "initiatorAgentId":"wife-id","initiatorRole":"wife",
+               "targetAgentId":"dean-id","targetRole":"other",
+               "verdict":"accept","willingness":0.92,"appointmentMinute":null,
+               "mustInclude":[],"mustNot":[],"effects":[],
+               "additionalTargets":[
+                 {"targetAgentId":"sam-id","targetRole":"other2","verdict":"compromise","willingness":0.61,"mustInclude":[],"mustNot":[],"effects":[]}
+               ]
+             },
+             "agentDirection":{
+               "proposals":[],"chosenAgentId":"wife-id","chosenStoryletId":"group.takes-two","managerAllowed":true,
+               "displayResponses":{"entries":[
+                 {"wifeId":"wife-id","viewerId":"dean-id","response":{"owed":true,"answerStep":6,"how":"taken","displayWhat":"kneel","overtureStep":null,"overtureBeat":null}},
+                 {"wifeId":"wife-id","viewerId":"sam-id","response":{"owed":false,"answerStep":7,"how":"taken","displayWhat":"kneel","overtureStep":8,"overtureBeat":"om.flirt"}}
+               ]}
+             }}
+            """;
+
+        var facts = new[]
+        {
+            new Fact("f-fin", "finish", new SortedDictionary<string, object> { ["a"] = "dean-id", ["b"] = "wife-id", ["encounter"] = "enc:9:1" }, "Engine", "Private", true, 130, 9, false, null, null),
+            new Fact("f-left", "encounter-left", new SortedDictionary<string, object> { ["agent"] = "marcus-id", ["encounter"] = "enc:9:1" }, "Engine", "Private", true, 132, 9, false, null, null),
+            new Fact("f-conc", "concealed", new SortedDictionary<string, object> { ["agent"] = "ken-id", ["cover"] = "hall-door" }, "Engine", "Private", true, 125, 9, false, null, null),
+        };
+
+        var step = StepWithIds() with
+        {
+            StepIndex = 9,
+            PlanJson = planJson,
+            FactsJson = JsonSerializer.Serialize(facts, DramaJson.Options),
+            VerificationJson = null,
+        };
+
+        var view = DirectorPanelViewBuilder.Build(
+            step,
+            names,
+            new Dictionary<string, string> { ["group.takes-two"] = "She takes two." },
+            new Dictionary<string, string> { ["guest-room"] = "Guest Room" });
+
+        // 1. Matched EncounterPolicy + 5 EncounterAxes.
+        var policy = Assert.IsType<DirectorEncounterPolicyView>(view.EncounterPolicy);
+        Assert.Equal("policy.private.some.shared", policy.PolicyId);
+        Assert.Equal(5, policy.ActBudget);
+        Assert.True(policy.FinishAllowed);
+        Assert.Equal("AllActiveMenMustFinish", policy.FinishPolicy);
+        Assert.Equal("Active", policy.Disposition);
+        var axes = Assert.IsType<DirectorEncounterAxesView>(policy.Axes);
+        Assert.Equal("Private", axes.Setting);
+        Assert.Equal("None", axes.Exposure);
+        Assert.Equal("Absent", axes.HusbandRole);
+        Assert.Equal("Some", axes.Time);
+        Assert.Equal("Planned", axes.Origin);
+        Assert.Equal("Multiple", axes.OtherManBand);
+
+        // 2. EncounterParticipantSet (active / finished / departed men + husband role).
+        var participants = Assert.IsType<DirectorEncounterParticipantsView>(view.EncounterParticipants);
+        Assert.Equal("Becky", participants.WifeDisplayName);
+        Assert.Equal(["Sam"], participants.ActiveOtherMen.Select(p => p.DisplayName).ToArray());
+        Assert.Equal(["Dean"], participants.FinishedOtherMen.Select(p => p.DisplayName).ToArray());
+        Assert.Equal(["Marcus"], participants.DepartedOtherMen.Select(p => p.DisplayName).ToArray());
+        Assert.Equal("Absent", participants.HusbandRole);
+        Assert.Equal(3, participants.MaxOtherMen);
+
+        // 3. AdvanceResponses[] (multi-target).
+        Assert.NotNull(view.AdvanceResponses);
+        Assert.Equal(2, view.AdvanceResponses!.Count);
+        Assert.Equal("Dean", view.AdvanceResponses[0].TargetDisplayName);
+        Assert.Equal("accept", view.AdvanceResponses[0].Verdict);
+        Assert.Equal("Sam", view.AdvanceResponses[1].TargetDisplayName);
+        Assert.Equal("compromise", view.AdvanceResponses[1].Verdict);
+
+        // 4. DisplayResponseMap (per-viewer).
+        Assert.NotNull(view.DisplayResponses);
+        Assert.Equal(2, view.DisplayResponses!.Count);
+        Assert.True(view.DisplayResponses[0].Owed);
+        Assert.Equal("Dean", view.DisplayResponses[0].ViewerDisplayName);
+        Assert.False(view.DisplayResponses[1].Owed);
+        Assert.Equal("Sam", view.DisplayResponses[1].ViewerDisplayName);
+        Assert.Equal("om.flirt", view.DisplayResponses[1].OvertureBeat);
+
+        // 5. ObserverContext truth (concealed watcher).
+        var observer = Assert.IsType<DirectorObserverContextView>(view.ObserverContext);
+        Assert.Equal(["Ken"], observer.Observers.Select(o => o.DisplayName).ToArray());
+
+        // 6. Rendered HTML contains all D-527 surfaces and zero raw agent IDs.
+        var html = await RenderPanelAsync(
+            step,
+            names,
+            new Dictionary<string, string> { ["group.takes-two"] = "She takes two." },
+            new Dictionary<string, string> { ["guest-room"] = "Guest Room" });
+
+        Assert.Contains("data-testid=\"director-encounter-policy\"", html, StringComparison.Ordinal);
+        Assert.Contains("policy.private.some.shared", html, StringComparison.Ordinal);
+        Assert.Contains("AllActiveMenMustFinish", html, StringComparison.Ordinal);
+        Assert.Contains("Private / None", html, StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"director-encounter-participants\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"director-advance-responses\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"director-display-response-map\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"director-observer-context\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("wife-id", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("dean-id", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("sam-id", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("marcus-id", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("ken-id", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BuilderAndPanel_KeepHistoricalPreD527PlanCleanWithoutErrors()
+    {
+        var step = StepWithIds();
+        var view = DirectorPanelViewBuilder.Build(step);
+
+        Assert.Null(view.EncounterPolicy);
+        Assert.Null(view.EncounterParticipants);
+        Assert.Empty(view.AdvanceResponses!);
+        Assert.Empty(view.DisplayResponses!);
+        Assert.Null(view.ObserverContext);
+
+        var html = await RenderPanelAsync(
+            step,
+            new Dictionary<string, string>(),
+            new Dictionary<string, string>(),
+            new Dictionary<string, string>());
+
+        Assert.Contains("data-testid=\"director-panel\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-testid=\"director-encounter-policy\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-testid=\"director-observer-context\"", html, StringComparison.Ordinal);
+    }
+
     /// <summary>The inspector only injects NavigationManager for its page link; a static renderer needs one registered.</summary>
     private sealed class TestNavigationManager : NavigationManager
     {

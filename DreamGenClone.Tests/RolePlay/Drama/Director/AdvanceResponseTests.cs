@@ -406,6 +406,65 @@ public sealed class AdvanceResponseTests
         Assert.NotNull(AdvanceResponse.LatestVerdict(facts, Wife, Other, includeDisplay: true));
     }
 
+    [Theory]
+    [InlineData("other", Other)]
+    [InlineData("other2", "sam")]
+    public void DisplayDebt_ContactWritingTheViewersOvertureIsNotBlocked(string role, string viewer)
+    {
+        var facts = new[]
+        {
+            DramaFixtures.MakeFact("d1", "displayed", 0, ("a", Wife), ("b", viewer), ("what", "kneel")),
+            DramaFixtures.MakeFact("d2", "display-answered", 0, ("a", Wife), ("b", viewer), ("what", "kneel"), ("how", "taken")),
+        };
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife"] = Wife,
+            [role] = viewer,
+        };
+        var contact = DramaFixtures.MakeStorylet(
+            "contact",
+            initiatorRole: role,
+            tags: ["ladder"],
+            effects: [$"fact('intimacy-step', {{a: wife, b: {role}, code: '1c'}}, channel: 'Private')"]);
+        var answer = contact with
+        {
+            Payload = contact.Payload with
+            {
+                Effects = [.. contact.Payload.Effects, $"fact('advance-started', {{a: {role}, b: wife}}, channel: 'Private')"],
+            },
+        };
+
+        Assert.Equal(AdvanceMatrix.DisplayDebtFailurePrefix + viewer, AdvanceMatrix.DisplayDebtFailure(contact, bindings, facts));
+        Assert.Null(AdvanceMatrix.DisplayDebtFailure(answer, bindings, facts));
+    }
+
+    [Fact]
+    public void DisplayDebt_AnotherViewersOvertureDoesNotClearContactForOther()
+    {
+        var facts = new[]
+        {
+            DramaFixtures.MakeFact("d1", "displayed", 0, ("a", Wife), ("b", Other), ("what", "kneel")),
+            DramaFixtures.MakeFact("d2", "display-answered", 0, ("a", Wife), ("b", Other), ("what", "kneel"), ("how", "taken")),
+        };
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife"] = Wife,
+            ["other"] = Other,
+            ["other2"] = "sam",
+        };
+        var contact = DramaFixtures.MakeStorylet(
+            "contact",
+            initiatorRole: "other",
+            tags: ["ladder"],
+            effects:
+            [
+                "fact('intimacy-step', {a: wife, b: other, code: '1c'}, channel: 'Private')",
+                "fact('advance-started', {a: other2, b: wife}, channel: 'Private')",
+            ]);
+
+        Assert.Equal(AdvanceMatrix.DisplayDebtFailurePrefix + Other, AdvanceMatrix.DisplayDebtFailure(contact, bindings, facts));
+    }
+
     [Fact]
     public void BandOneAct_WithARefusingTarget_FailsEvenAfterADisplayAcceptance()
     {
@@ -522,6 +581,59 @@ public sealed class AdvanceResponseTests
 
         Assert.Equal("DRAMA-CFG-002", error.Code);
         Assert.Contains("expected contiguous band 2", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NonActAdvance_MissingNonActBand_FailsDramaCfg002()
+    {
+        var policyWithoutNonActBand = Settings() with { NonActBand = null };
+        var view = View(DramaFixtures.Agent(Other, "other"));
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => AdvanceResponse.Resolve(Formal("test.formal.missing-band", "wife"), Bindings(), view, policyWithoutNonActBand));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("nonActBand", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NonActAdvance_ConfiguredNonActBandTwo_UsesBandTwoFloors()
+    {
+        var target = WithDims(
+            DramaFixtures.Agent(Other, "other"),
+            ("sex.libido", 50m),
+            ("affect.arousal", 50m),
+            ("disposition.conscience", 30m),
+            ("disposition.boundaryFirmness", 30m),
+            ("affect.guilt", 20m),
+            ("drive.pursuit", 40m),
+            ("need.attention", 40m));
+        var view = View(target, privacy: 40m, trust: 50m);
+        var score = AdvanceResponse.Willingness(view, Other, Wife, "other", Settings());
+        var tuned = Settings() with
+        {
+            Bands =
+            [
+                new AdvanceResponseBand(1, score - 0.05m, score - 0.15m, score - 0.25m),
+                new AdvanceResponseBand(2, score + 0.05m, score - 0.05m, score - 0.15m),
+            ],
+        };
+
+        var atBandOne = AdvanceResponse.Resolve(
+            Formal("test.formal.band-one", "wife"),
+            Bindings(),
+            view,
+            tuned with { NonActBand = 1 });
+        var atBandTwo = AdvanceResponse.Resolve(
+            Formal("test.formal.band-two", "wife"),
+            Bindings(),
+            view,
+            tuned with { NonActBand = 2 });
+
+        Assert.NotNull(atBandOne);
+        Assert.NotNull(atBandTwo);
+        Assert.Equal(AdvanceResponse.Accept, atBandOne!.Verdict);
+        Assert.Equal(AdvanceResponse.Compromise, atBandTwo!.Verdict);
     }
 
     [Fact]

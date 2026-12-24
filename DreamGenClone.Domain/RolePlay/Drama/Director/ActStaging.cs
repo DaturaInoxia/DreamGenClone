@@ -374,6 +374,12 @@ public static class ActStaging
                 => new[] { "Butterfly (Legs Raised)", "Piledriver", "Missionary" },
             _ when id.Contains("pounding", StringComparison.OrdinalIgnoreCase)
                 => new[] { "Doggy Style", "Against the Wall", "Standing", "Prone Bone", "Butterfly (Legs Raised)", "Missionary" },
+            // D-527 (session f17bcda1 step 8, 2026-12-23): act.oral.her (5a) mechanics state she is on her back with
+            // hips lifted to his mouth; stage On Her Back (Oral) unless the act explicitly places her over him.
+            _ when (id.Contains("oral.her", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(code, "5a", StringComparison.Ordinal))
+                && !overHim
+                => new[] { "On Her Back (Oral)", "Face-Sitting" },
             _ => [],
         };
         foreach (var key in named)

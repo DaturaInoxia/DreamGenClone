@@ -19,7 +19,7 @@ public sealed class SceneVideoPromptTriggersTests
     [Fact]
     public void Apply_NoLoras_ReturnsThePromptByteIdentical()
     {
-        Assert.Equal(Prompt, SceneVideoPromptTriggers.Apply(Prompt, null));
+        Assert.Throws<ArgumentNullException>(() => SceneVideoPromptTriggers.Apply(Prompt, null!));
         Assert.Equal(Prompt, SceneVideoPromptTriggers.Apply(Prompt, []));
     }
 

@@ -41,7 +41,7 @@ public sealed class DeferredAppointmentHarnessTests
         var head = Head();
 
         // The head as the orchestrator will load it (snapshot round-trip) must already derive the deferred phase.
-        var context = SceneSelectionContext.For(head.Facts, head.Agents.Values.ToList(), 2);
+        var context = SceneSelectionContext.For(head.Facts, head.Agents.Values.ToList(), 2, DramaFixtures.PostEncounterPolicy());
         Assert.Equal(EncounterPhase.Deferred, context?.Phase);
         Assert.Equal(AppointmentMinute, context?.DeferredAtMinute);
 
@@ -57,7 +57,8 @@ public sealed class DeferredAppointmentHarnessTests
         var replayedContext = SceneSelectionContext.For(
             replayedState.Facts,
             replayedState.Agents.Values.ToList(),
-            2);
+            2,
+            DramaFixtures.PostEncounterPolicy());
         Assert.Equal(EncounterPhase.Deferred, replayedContext?.Phase);
 
         for (var i = 0; i < 4; i++)

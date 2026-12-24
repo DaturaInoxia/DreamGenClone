@@ -439,7 +439,16 @@ internal static class FirstRunFixture
             AutoPlay: new AutoPlay(10),
             SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review), CloseExtraction: false,
             Commitments: CommitmentFixtures.Settings,
-            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy());
+            ExposureRisk: DramaFixtures.ExposureRisk(),
+            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy(),
+            Finish: DramaFixtures.FinishPolicy(),
+            Encounter: DramaFixtures.EncounterConfiguration(),
+            Director: DramaFixtures.DirectorPolicy(),
+            ClaimModes: DramaFixtures.ClaimModePolicy(),
+            DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
+            Placement: DramaFixtures.PlacementPolicy(),
+            PostEncounter: DramaFixtures.PostEncounterPolicy(),
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
 
     private static WritingStyle WritingStyle()
         => new(["keep the prose tactile"], "third", "past", ["purple prose"]);

@@ -1,5 +1,6 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
@@ -40,7 +41,10 @@ public sealed record HeadlessStep(
     IReadOnlyList<string> BasinKeys,
     string StateHash,
     /// <summary>THEMES-IGNITE: the beat's ignition journal (sparks tested, rolls, caught theme, advances, decay).</summary>
-    ThemeIgnitionReport? Ignition = null);
+    ThemeIgnitionReport? Ignition = null,
+    EncounterId? EncounterId = null,
+    EncounterFrame? EncounterFrame = null,
+    FinishChoice? Finish = null);
 
 /// <summary>A step where nothing was selectable: the step index, its clock, and the selector's full eligibility report.</summary>
 public sealed record HeadlessStall(int StepIndex, int ClockMinute, EligibilityReport Report);
@@ -114,6 +118,7 @@ public sealed record HeadlessRunConfig(
     /// selection path; a missing block fails <c>DRAMA-CFG-002</c> rather than selecting on a different rule.
     /// </summary>
     AdvanceResponseSettings AdvanceResponsePolicy,
+    EncounterPolicyResolver EncounterPolicies,
     /// <summary>
     /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the scenario's activity schedule, or null for a scenario that
     /// declares none. The run then reads the same live arenas the real orchestrator reads — the bias, the per-step
@@ -121,7 +126,13 @@ public sealed record HeadlessRunConfig(
     /// </summary>
     IReadOnlyList<ActivityArena>? Activities = null,
     ActSituationTable? ActSituations = null,
-    ActBudgetPolicyTable? ActBudgetPolicies = null);
+    ActBudgetPolicyTable? ActBudgetPolicies = null,
+    DirectorPolicySettings? DirectorPolicy = null,
+    PlacementSettings? PlacementPolicy = null,
+    FinishSettings? FinishPolicy = null,
+    PostEncounterSettings? PostEncounterPolicy = null,
+    PrivateTargetSettings? PrivateTarget = null,
+    IReadOnlyList<FinishMove>? FinishMoves = null);
 
 /// <summary>
 /// B-170 T-S2-44 / A-44: the headless simulator. It runs Layers 1-2 of the Drama Engine (world advance, drift,
@@ -237,6 +248,7 @@ public static class HeadlessSimulator
     public static HeadlessRunReport Run(HeadlessRunConfig config)
     {
         Validate(config);
+        SceneBoundary.RequireV2Lifecycle(config.InitialState.Facts, config.InitialState.StepIndex);
 
         var sessionId = config.SessionId;
         var state = config.InitialState;
@@ -358,7 +370,12 @@ public static class HeadlessSimulator
             // absent; the husband's presence and the owner still rank the places exactly as the real path does.
             // D-379 S2b: the husband's visibility comes from the same concealment read the real path passes, so the
             // headless route scoring cannot disagree with the engine's.
-            var affairAmbient = AffairPlacement.Ambient(agents, null, null, concealment: ConcealmentState.InForce(state));
+            var affairAmbient = AffairPlacement.Ambient(
+                agents,
+                null,
+                null,
+                concealment: ConcealmentState.InForce(state),
+                placement: config.PlacementPolicy);
             // COHESION STAGE 1: the same thread read the real orchestrator performs, from committed facts only.
             var threadState = SceneThread.Read(state.Facts, stepIndex);
             // THE PARTY AS CONCURRENT ARENAS (2026-11-23): the headless run reads the same timetable as the real
@@ -366,6 +383,13 @@ public static class HeadlessSimulator
             var liveArenas = ArenaSchedule.LiveAt(
                 config.Activities,
                 ArenaSchedule.MinuteOfDay(config.Timeframe, clockEnd));
+            var scene = SceneSelectionContext.For(state.Facts, agents, stepIndex, config.PostEncounterPolicy);
+            if (scene is { IsOpen: true })
+            {
+                var situations = config.ActSituations ?? throw ConfigError(
+                    "A v2 headless run with an open encounter requires its pinned ActSituation table.");
+                scene = DramaStepPlanner.SceneBudget(scene, state, config.Setup, situations);
+            }
             var selectionRequest = new SelectionRequest(
                 candidates,
                 agents,
@@ -384,7 +408,7 @@ public static class HeadlessSimulator
                 StreamIndex(state, StoryletSelector.SelectStream),
                 StreamIndex(state, StoryletSelector.TiebreakStream),
                 config.Locations,
-                SceneSelectionContext.For(state.Facts, agents, stepIndex),
+                scene,
                 affairAmbient,
                 // THEMES-IGNITE (2026-11-21): the live slots and cooldown heads are a pure read of committed facts, so
                 // the headless run ignites, releases and decays exactly as the real orchestrator does. THEME-ARC adds the
@@ -394,7 +418,9 @@ public static class HeadlessSimulator
                 threadState,
                 liveArenas,
                 AdvanceResponsePolicy: config.AdvanceResponsePolicy,
-                WatcherTrailPending: WatcherTrailCue.Pending(state.Facts, agents, stepIndex),
+                FinishMoves: config.FinishMoves,
+                FinishPolicy: config.FinishPolicy,
+                WatcherTrailPending: WatcherTrailCue.Pending(state.Facts, agents, stepIndex, config.PostEncounterPolicy),
                 Setup: config.Setup,
                 AgentTiebreakDrawIndex: StreamIndex(state, AgentPolicy.TiebreakStream),
                 DisplayConsumedFamilies: DramaStepPlanner.DisplayFamiliesConsumedThisEncounter(state.Facts, agents));
@@ -411,7 +437,8 @@ public static class HeadlessSimulator
                 config.Setup,
                 AgentDirected: true,
                 AgentsActedThisRound: agentsActedThisRound,
-                DisplayConsumedFamilies: selectionRequest.DisplayConsumedFamilies));
+                DisplayConsumedFamilies: selectionRequest.DisplayConsumedFamilies,
+                DirectorPolicy: config.DirectorPolicy));
             var selection = stepPlan.Selection;
 
             if (selection.Result is null)
@@ -516,6 +543,23 @@ public static class HeadlessSimulator
                 displayNames[pair.Key] = pair.Value.DisplayName;
             }
 
+            var (finishChoice, finishEffects, finishDraw) = ResolveFinishForStep(
+                chosen.Storylet,
+                chosen.Bindings,
+                state.Facts,
+                agents,
+                view,
+                config.Locations,
+                sceneLocationId,
+                config.FinishMoves,
+                config.FinishPolicy,
+                config.SessionSeed,
+                stepIndex);
+            if (finishDraw is not null)
+            {
+                draws.Add(finishDraw);
+            }
+
             var contracts = ContractBuilder.Build(new ContractRequest(
                 chosen.Storylet,
                 chosen.Bindings,
@@ -533,15 +577,37 @@ public static class HeadlessSimulator
                 RelocationApplied: relocationApplied,
                 MaritalRoomRisk: maritalRoomRisk,
                 EncounterPlaceLabel: ConfessionGrounding.LatestEncounter(state.Facts, config.Locations).Label,
+                Finish: finishChoice,
                 // MULTIPLE OTHER MEN (2026-11-23): a two-suitor cast gets the pool binding clause; a single-other night
                 // passes one name and its contract is unchanged.
                 OtherManNames: OtherManNames(state),
                 // THE CHEATING GRADIENT (2026-11-23): her highest betrayal weight and the act, so a confession or a
                 // discovery beat names what happened instead of the binary "cheated".
-                Betrayal: BetrayalHistory.Of(state, chosen.Bindings)));
+                Betrayal: BetrayalHistory.Of(state, chosen.Bindings),
+                PrivateTarget: config.PrivateTarget));
 
             draws.AddRange(chosen.Draws);
             draws.AddRange(checks.Draws);
+
+            var policyContext = new EncounterPolicyContext(config.EncounterPolicies, config.Setup, state,
+                config.Settings, config.LocationPrivacy, window);
+            var opensEncounter = selectionRequest.Scene?.IsOpen != true
+                && DramaStepPlanner.MayOpenEncounter(chosen.Storylet.Payload);
+            var encounter = opensEncounter
+                ? (selectionRequest.Scene?.Encounter
+                    ?? throw ConfigError($"Storylet '{chosen.Storylet.Id}' opens an encounter without a selection identity.")).Opening()
+                : selectionRequest.Scene?.Encounter;
+            var encounterId = opensEncounter
+                ? EncounterId.ForOpening(stepIndex, encounter!.Number)
+                : selectionRequest.Scene?.EncounterId;
+            var pendingFrame = opensEncounter
+                ? DramaStepPlanner.ResolvePendingFrame(chosen.Storylet, chosen.Bindings, selectionRequest.Scene,
+                    policyContext, encounter!.Number, sceneLocationId,
+                    chosen.Storylet.Payload.GroupParticipants?.Contains(DramaRoles.Husband, StringComparer.Ordinal) == true)
+                : null;
+            var routeRelocation = (opensEncounter || selectionRequest.Scene?.IsOpen == true)
+                && StoryletRelocations.IsPrivatePolicy(chosen.Storylet.Payload.Relocation)
+                    ? chosen.Storylet.Payload.Relocation : null;
 
             var plan = new StepPlan(
                 $"{StepIdPrefix}:{sessionId}:{stepIndex}",
@@ -561,30 +627,22 @@ public static class HeadlessSimulator
                 // COHESION STAGE 1: a scheduled closing beat is a pin, not a drawn thread beat.
                 Picked: picked is not null,
                 AgentDirection: chosen.AgentDirection,
-                Encounter: selectionRequest.Scene?.Encounter,
+                Encounter: encounter,
                 // THE PARTY AS CONCURRENT ARENAS: the live timetable, journaled with the plan (the same reading the
                 // orchestrator records).
                 Arenas: ArenaSchedule.Read(liveArenas, agents),
                 // TIME-SYSTEM-DESIGN (D-006 Phase A): the beat's time record, in the same shape the live orchestrator writes.
                 Time: new BeatTime(clockEnd - clockStart, advanceBandMin, advanceBandMax, timeSource, null, nightSkip),
-                EncounterFrame: DramaStepPlanner.ResolvePendingFrame(
-                    chosen,
-                    selectionRequest.Scene,
-                    state,
-                    config.Setup,
-                    agents,
-                    sceneLocationId,
-                    config.ActSituations,
-                    config.ActBudgetPolicies),
+                EncounterFrame: pendingFrame,
                 // D-379 S2: the committed route's plan record, the same decision the live orchestrator journals — the
                 // beat's private relocation policy and whether it fired, W6b's act rule included (an act never moves
                 // the pair, so an act's declared policy is never a route). The boundary writes the successor frame from it.
-                RouteRelocation: StoryletRelocations.IsPrivatePolicy(chosen.Storylet.Payload.Relocation)
-                    ? chosen.Storylet.Payload.Relocation
-                    : null,
-                RouteApplied: StoryletRelocations.IsPrivatePolicy(chosen.Storylet.Payload.Relocation)
+                RouteRelocation: routeRelocation,
+                RouteApplied: routeRelocation is not null
                     && relocationApplied
-                    && !StoryletRelocations.IsActThatNeverMoves(chosen.Storylet.Payload));
+                    && !StoryletRelocations.IsActThatNeverMoves(chosen.Storylet.Payload),
+                EncounterId: encounterId,
+                MaxOtherMen: encounterId is null ? null : config.Setup.MaxOtherMen);
 
             var commit = DramaStepPlanner.PrepareCommit(stepPlan.CommitPreparation, new CommitInput(
                 state,
@@ -601,9 +659,10 @@ public static class HeadlessSimulator
                 window,
                 sceneLocationId,
                 nextFactId,
-                ExtraEffects: [.. chosen.IgnitionEffects, .. threadEffects],
+                ExtraEffects: [.. chosen.IgnitionEffects, .. threadEffects, .. finishEffects],
                 LiveArenas: liveArenas,
-                NightSkipMinutes: nightSkip));
+                NightSkipMinutes: nightSkip,
+                EncounterPolicyContext: policyContext));
 
             var milestones = new List<HeadlessMilestone>(commit.Milestones.Count);
             foreach (var milestone in commit.Milestones)
@@ -616,13 +675,14 @@ public static class HeadlessSimulator
                 }
             }
 
-            var basinKeys = CompletionCheck.BasinKeys([]);
+            var basinKeys = CompletionCheck.BasinKeys(commit.Arcs);
             foreach (var basin in basinKeys)
             {
                 basinsReached.Add(basin);
             }
 
             state = commit.State;
+            SceneBoundary.RequireV2Lifecycle(state.Facts, state.StepIndex);
 
             var completion = CompletionCheck.Evaluate(new CompletionInput(
                 state,
@@ -646,7 +706,7 @@ public static class HeadlessSimulator
             // ARCHITECTURE-V2 section 7 stage 2: the next step advances on this beat's tempo (the plan's), and the
             // recent-beat window is the last HistoryWindow.Steps beats with the drawn salience as its tension.
             advanceTempoId = planTempoId;
-            recent.Add(new RecentBeat(chosen.Storylet.Payload.Tags, DrawnSalience(selection.Report)));
+            recent.Add(new RecentBeat(chosen.Storylet.Payload.Tags, DrawnSalience(chosen)));
 
             var stateHash = StateHasher.Compute(state);
             stateHashes.Add(stateHash);
@@ -662,7 +722,10 @@ public static class HeadlessSimulator
                 milestones,
                 basinKeys,
                 stateHash,
-                chosen.Ignition));
+                chosen.Ignition,
+                plan.EncounterId,
+                plan.EncounterId is { } recordedEncounter ? EncounterFrame.LatestFor(state.Facts, recordedEncounter) : null,
+                finishChoice));
 
             if (completion.Decision == CompletionDecision.Completed)
             {
@@ -704,6 +767,18 @@ public static class HeadlessSimulator
     private static void Validate(HeadlessRunConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
+        if (config.EncounterPolicies is null)
+            throw ConfigError("A v2 headless run requires its pinned EncounterPolicy resolver.");
+        if (config.DirectorPolicy is null)
+            throw ConfigError("EngineSettings.director is required for headless simulation; director utility and urgency bounds have no code defaults.");
+        if (config.PlacementPolicy is null)
+            throw ConfigError("EngineSettings.placement is required for headless simulation; affair placement house multipliers have no code defaults.");
+        if (config.FinishPolicy is null)
+            throw ConfigError("EngineSettings.finish is required for headless simulation; finish heat and refractory policy has no code defaults.");
+        if (config.PostEncounterPolicy is null)
+            throw ConfigError("EngineSettings.postEncounter is required for headless simulation; post-encounter window bounds have no code defaults.");
+        if (config.PrivateTarget is null)
+            throw ConfigError("EngineSettings.privateTarget is required for headless simulation; private-channel word and sentence bounds have no code defaults.");
         ArgumentException.ThrowIfNullOrWhiteSpace(config.SessionId);
         ArgumentException.ThrowIfNullOrWhiteSpace(config.ScenarioId);
         ArgumentException.ThrowIfNullOrWhiteSpace(config.OpeningTempoId);
@@ -857,23 +932,195 @@ public static class HeadlessSimulator
         return new RecentBeatWindow(tension, tags);
     }
 
-    private static decimal DrawnSalience(EligibilityReport report)
+    private static decimal DrawnSalience(SelectionResult chosen)
     {
+        var report = chosen.Report;
         if (report.Drawn is null)
         {
             throw ConfigError("a successful selection report has no drawn storylet.");
         }
 
+        EligibilityCandidate? firstMatch = null;
         foreach (var candidate in report.Candidates)
         {
-            if (string.Equals(candidate.StoryletId, report.Drawn, StringComparison.Ordinal))
+            if (!string.Equals(candidate.StoryletId, report.Drawn, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (firstMatch is null)
+            {
+                firstMatch = candidate;
+            }
+
+            if (BindingsMatch(candidate.Bindings, chosen.Bindings))
             {
                 return candidate.Salience;
             }
         }
 
+        if (firstMatch is not null)
+        {
+            return firstMatch.Salience;
+        }
+
         throw ConfigError($"the drawn storylet '{report.Drawn}' is not among the eligibility candidates.");
     }
+
+    private static bool BindingsMatch(
+        IReadOnlyDictionary<string, string> left,
+        IReadOnlyDictionary<string, string> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        foreach (var pair in left)
+        {
+            if (!right.TryGetValue(pair.Key, out var value)
+                || !string.Equals(pair.Value, value, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static (FinishChoice? Choice, IReadOnlyList<string> Effects, RngDraw? Draw) ResolveFinishForStep(
+        StoryletEntry storylet,
+        IReadOnlyDictionary<string, string> bindings,
+        IReadOnlyList<Fact> facts,
+        IReadOnlyList<AgentRuntime> agents,
+        ICelState view,
+        IReadOnlyList<LocationDefinition> locations,
+        string? sceneLocationId,
+        IReadOnlyList<FinishMove>? finishMoves,
+        FinishSettings? finishPolicy,
+        ulong sessionSeed,
+        int stepIndex)
+    {
+        var isFinishRenderer = storylet.Payload.Tags.Contains("finish-renderer", StringComparer.Ordinal);
+        var isHerFinish = storylet.Payload.Tags.Contains("finish-her", StringComparer.Ordinal);
+        var isFinishBeat = isFinishRenderer
+            || (storylet.Payload.Tags.Contains("finish", StringComparer.Ordinal)
+                && !storylet.Payload.Effects.Any(effect => effect.Contains("fact('finish'", StringComparison.Ordinal)));
+        if (!isFinishBeat || finishMoves is not { Count: > 0 })
+        {
+            return (null, [], null);
+        }
+
+        var wifeId = bindings.TryGetValue(DramaRoles.Wife, out var boundWife) ? boundWife : null;
+        var initiatorRole = storylet.Payload.Initiator.Role;
+        string? finishingManId = null;
+        if (initiatorRole is not null
+            && DramaRoles.IsOtherMan(initiatorRole)
+            && bindings.TryGetValue(initiatorRole, out var boundFinisher))
+        {
+            finishingManId = boundFinisher;
+        }
+        else if (DramaRoles.OtherBinding(bindings) is { } otherBinding)
+        {
+            finishingManId = otherBinding.Value;
+        }
+
+        if (wifeId is null || finishingManId is null)
+        {
+            if (isFinishRenderer && !isHerFinish)
+            {
+                var wifeLabel = wifeId is null ? "(missing)" : wifeId;
+                var manLabel = finishingManId is null ? "(missing)" : finishingManId;
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-004",
+                    $"Selected finish renderer '{storylet.Id}' at step {stepIndex} has incomplete role bindings "
+                    + $"(wife='{wifeLabel}', finishingMan='{manLabel}'); refusing to commit a finish beat without a finish fact.");
+            }
+
+            return (null, [], null);
+        }
+
+        var openCode = ActContinuity.Open(facts, wifeId, finishingManId)?.Code;
+        var ownerMoves = FinishMoveSelector.ForOwner(storylet.Id, finishMoves);
+        var finishRequest = ownerMoves.Count > 0
+            ? FinishMoveSelector.ForState(agents, wifeId, finishingManId, openCode, ownerMoves)
+            : null;
+        if (finishRequest is null)
+        {
+            if (isFinishRenderer && !isHerFinish)
+            {
+                var openCodeLabel = openCode is null ? "(none)" : openCode;
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-004",
+                    $"Selected finish renderer '{storylet.Id}' at step {stepIndex} resolved no finish move request "
+                    + $"for wife '{wifeId}' and finishing man '{finishingManId}' "
+                    + $"(openActCode='{openCodeLabel}', ownerMoves={ownerMoves.Count}); refusing to commit a finish beat without a finish fact.");
+            }
+
+            return (null, [], null);
+        }
+
+        var scenePrivacy = PrivacyOf(locations, sceneLocationId);
+        if (scenePrivacy is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-FINISH-001",
+                $"The finish scene '{sceneLocationId}' has no authored privacy; the wife-heat gate has no default.");
+        }
+
+        var wifeHeat = FinishSelectionPolicy.WifeHeat(view, wifeId, finishingManId, scenePrivacy.Value);
+        var permitted = DramaStepPlanner.PermittedFinishes(finishRequest, wifeHeat, finishPolicy!);
+        var finishChoice = DramaStepPlanner.ChooseFinishMoveDeterministically(
+            finishRequest,
+            permitted,
+            finishPolicy!,
+            unchecked((long)sessionSeed),
+            stepIndex,
+            out var finishDraw);
+        return (finishChoice, FinishEffectsFor(storylet, finishChoice), finishDraw);
+    }
+
+    private static IReadOnlyList<string> FinishEffectsFor(
+        StoryletEntry storylet,
+        FinishChoice? choice)
+    {
+        if (choice is null)
+        {
+            return [];
+        }
+
+        var isHer = storylet.Payload.Tags.Contains("finish-her", StringComparer.Ordinal);
+        var initiatorRole = storylet.Payload.Initiator.Role;
+        var otherRole = initiatorRole is not null && DramaRoles.IsOtherMan(initiatorRole)
+            ? initiatorRole
+            : DramaRoles.Other;
+        var args = new List<string>
+        {
+            isHer ? "a: wife" : $"a: {otherRole}",
+            isHer ? $"b: {otherRole}" : "b: wife",
+            $"place: {CelLiteral(choice.Move.Key)}",
+            $"act: {CelLiteral(choice.ActFamily)}",
+            $"willingness: {CelLiteral(choice.Willingness)}",
+            $"control: {CelLiteral(choice.Control)}",
+            $"receptivity: {CelLiteral(choice.Receptivity)}",
+            $"volume: agent({otherRole}).sex.ejaculationIntensity",
+            "scene: world.scene.number",
+        };
+        if (choice.Facial is { Length: > 0 } facial)
+        {
+            args.Add($"face: {CelLiteral(facial)}");
+        }
+
+        if (choice.Swallow)
+        {
+            args.Add("swallow: 'yes'");
+        }
+
+        return [$"fact('finish', {{{string.Join(", ", args)}}}, channel: 'Public')"];
+    }
+
+    private static string CelLiteral(string value)
+        => "'" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal) + "'";
 
     /// <summary>
     /// True when a CROSSING check decided the escalation did not land (the resolved outcome is not the declared check's

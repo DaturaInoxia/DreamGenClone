@@ -1,7 +1,8 @@
 # DreamGenClone.SessionHarness (B-177, S1)
 
-Runs whole roleplay sessions through the **real** web-app service container (in-process, `WebApplicationFactory<Program>`)
-against a **copy** of the database, and reports what happened: JSON + Excel reports and Markdown transcripts.
+Runs roleplay sessions through the web-app service container (in-process, `WebApplicationFactory<Program>`),
+normally against a **copy** of the database. The explicit `drama --live-new-session` and `--live-resume` modes write
+to the development database instead; see below.
 
 ## Commands
 
@@ -10,9 +11,14 @@ legacy  --source-db <path> --recipe <path> --runs <n> --max-steps <n> [--judge-t
 v1      --source-db <path> --fixtures <dir> --samples <n> --judge-temperature <t> [--only <caseId>] [--out <dir>]
 convert --source-db <path> --out <dir>
 headless --source-db <path> --recipe <json> --runs <n> --max-steps <n> --seed <n>
-drama   --source-db <path> --session <id> --runs <n> --max-steps <n> [--scripted] [--out <dir>]
+drama   --source-db <path> --session <id> --runs <n> --max-steps <n> [--scripted] [--live-new-session | --live-resume] [--out <dir>]
+drama   --source-db <path> --live-fresh-genesis --scenario <id|name> --max-steps <n> [--seed <n>] [--add-other <spec> ...] [--remove-other <charId> ...] [--actor-preset <spec> ...] [--introduce-other <spec> ...] [--out <dir>]
 drama-create --source-db <path> --out <dir> --max-steps <n> [--runs <n>] [--seed <n>] [--scenario <id|name>]
+             [--live-fresh-genesis] [--add-other <spec> ...] [--remove-other <charId> ...]
+             [--actor-preset <spec> ...] [--introduce-other <spec> ...]
              [--wife-personality <id>] [--wife-sexual-self <id>] [--wife-dimension <path>=<value> ...]
+drama-situation --source-db <path> --case <caseId> --max-steps <n> [--seed <n>] [--scenario <id|name>] [--session <id>] [--live | --scripted] --out <dir>
+drama-compare   --source-db <path> --out <dir> --seed <n> --max-steps <n> --actor <agentIdOrSlot> --preset-a <spec> --preset-b <spec> [--scenario <id|name>] [--actor-preset <spec> ...] [--add-other <spec> ...] [--remove-other <charId> ...] [--live]
 ```
 
 `headless` runs the pure Drama layers with no LLM (A-44); it prints the `HeadlessBatchReport` JSON to stdout. Run `i`
@@ -36,6 +42,106 @@ fixture pack, not arbitrary live content.
 - Every run path is made absolute, and the process `TMP`/`TEMP` are pointed at `harness/_tmp` (inside the repo): a
   confined runner may not be able to write the host temp directory, and SQLite reports that as
   `SQLite Error 14: unable to open database file` the first time a query needs a temp file.
+
+### App-visible live session
+
+`drama --live-new-session` accepts only the existing `DreamGenClone.Web\data\dreamgenclone.dev.db`, one unscripted
+run, and at most 40 steps. It pins a **new** accepted genesis from `--session`, creates a separate app-visible session
+header, and runs `DramaAutoPlay` through the web container's `IDramaSessionService`. The source session is not played.
+It explicitly invokes the app's active-catalog repin for the new session and refuses to play if the result differs
+from the source session's runtime pins; the accepted seed's original pins remain unchanged.
+
+The new id is printed and saved in `session-id.txt` before repinning; open `/drama/session/<id>` in the app. A failed
+run remains in the development database. The report is `report.json`; reaching the requested step limit without a
+failure and with a matching replay is a successful harness execution, not proof that encounters started or stopped.
+The host uses production services, model clients, handlers and hosted workers, including
+`SceneAssetPendingJobRecovery`, `DurableBackgroundJobStartupRecovery`, and `TextAnalysisDurableWorker`.
+Normal startup initialization and content seeding run against the development database; pending unrelated jobs may
+also be recovered or processed.
+The app and harness have separate process-local session locks: do not play the new session in both simultaneously.
+
+`--live-resume` continues an existing accepted live-harness session by its new id. It checks the harness header,
+parent/seed relationship, running status, synchronized projection, and a maximum of 40 total committed beats. The
+limit passed to `--max-steps` is the number of **additional** beats; a resumed run is not an uninterrupted run.
+It does not create or repin a session. Crash reports read the persisted status and committed progress and include
+the exception stack.
+
+```powershell
+dotnet run --project DreamGenClone.SessionHarness -- drama --source-db DreamGenClone.Web\data\dreamgenclone.dev.db --session <source-id> --runs 1 --max-steps 40 --live-new-session --out artifacts\tmp\harness\live-session
+dotnet run --project DreamGenClone.SessionHarness -- drama --source-db DreamGenClone.Web\data\dreamgenclone.dev.db --session <new-id> --runs 1 --max-steps <remaining> --live-resume --out artifacts\tmp\harness\live-resume
+```
+
+### App-visible fresh-genesis live mode (`--live-fresh-genesis`, D-527 Slice 7B)
+
+`--live-fresh-genesis` (available on both `drama-create` and `drama`) runs directly against
+`DreamGenClone.Web\data\dreamgenclone.dev.db` through `HarnessHostFactory` with full production web startup and seeding
+parity, creating a brand-new session through the real `DramaSessionCreation` → `SessionCastBuilder` →
+`DramaCastVoyeurResolver` → `DramaWardrobeResolver` → `DramaLocationsProjector` → `CreateGenesisDraftAsync` →
+`AcceptGenesisAsync` pipeline so it is immediately inspectable at `/drama/session/<id>`.
+
+Before step 1 executes, every fresh-genesis run executes **`GenesisValidationGate.ValidateAsync`** (checking cast
+completeness & capacity, preset landing & range compliance, dyad & origin completeness, active catalog pins including
+`EncounterPolicy`, and step-0 replay determinism). Any failure halts immediately with `GenesisValidationFailed` before
+any LLM render call is made.
+
+Per-session cast edits, concrete per-actor preset overrides, and mid-session introductions:
+
+- `--add-other <characterId>[:location=<locId>,origin=<originId>]` — adds an other man to this session's projected
+  `ScenarioSetup` snapshot via `SessionCastBuilder` (never mutates catalog `ScenarioSetup`).
+- `--remove-other <characterId>` — removes an other man from this session's projected snapshot (enforces `DQ-15=B`
+  minimum 1 starting other man).
+- `--actor-preset <agentIdOrSlot>:personality=<id>,sexualSelf=<id>,vocal=<n>,explicit=<n>,adoration=<lvl>,husbandRef=<lvl>`
+  — targets an exact concrete `AgentId` or 1-based slot (`wife`, `husband`, `other:1`, `other:2`, `other:3`), never
+  broadcasting across all `Role == "other"` agents (`I-66b`).
+- `--introduce-other <step>=<characterId>[:personality=<id>,sexualSelf=<id>,origin=<id>,location=<locId>]` — invokes
+  real `IDramaSessionService.AdmitOtherManAsync` at step `<step>` (`DQ-16=1+X+R1`, `DQ-18=A`).
+
+```powershell
+# Fresh-genesis 2-man live session with distinct independent presets for Dean (other:1) and Sam (other:2)
+dotnet run --project DreamGenClone.SessionHarness -- drama-create --live-fresh-genesis `
+  --source-db DreamGenClone.Web\data\dreamgenclone.dev.db --scenario "The Party" --seed 20261223 --max-steps 25 `
+  --add-other char.sam:location=living-room,origin=origin.wife-friend `
+  --actor-preset wife:personality=wife.uninhibited,vocal=3,explicit=2 `
+  --actor-preset husband:personality=husband.oblivious `
+  --actor-preset other:1:personality=om.experienced,sexualSelf=sexself.high-libido `
+  --actor-preset other:2:personality=om.dominant,sexualSelf=sexself.balanced,husbandRef=Compare `
+  --out artifacts\tmp\harness\live-two-men
+
+# Fresh-genesis live session with scheduled mid-session introduction at step 3
+dotnet run --project DreamGenClone.SessionHarness -- drama --live-fresh-genesis `
+  --source-db DreamGenClone.Web\data\dreamgenclone.dev.db --scenario "The Party" --seed 20261223 --max-steps 20 `
+  --actor-preset other:1:personality=om.experienced `
+  --introduce-other 3=char.sam:personality=om.charmer,sexualSelf=sexself.balanced,origin=origin.wife-friend,location=living-room `
+  --out artifacts\tmp\harness\live-intro
+```
+
+## Non-scripted situation coverage (`drama-situation`) & paired A-vs-B comparison (`drama-compare`)
+
+All 9 named situation profiles (`sit.oblivious-husband`, `sit.watchful-husband`, `sit.concealed-watcher`,
+`sit.wife-reserved-restraint`, `sit.wife-uninhibited-facade`, `sit.group-two-men-start`, `sit.group-three-men-start`,
+`sit.mid-session-intro`, `sit.pinned-genesis-regression`) carry **zero storylet pins** (I-18) and emit
+`situation-evaluation.json` + `situation-evaluation.md` with verdict **`Pass`**, **`Fail`**, or **`Inconclusive`**
+(never `Pass` when the target situation never emerged naturally). `--scripted` is supported **only** for
+`sit.pinned-genesis-regression` (which runs offline via `DramaRunner.CreateOffline` with zero network calls); all
+fresh-genesis situation cases and `drama-compare` require live LLM genesis creation and explicitly reject `--scripted`.
+
+`drama-compare` runs paired Run A and Run B holding scenario, seed, cast, and active catalog pins identical while
+flipping one actor's preset, emitting `comparison.json` + `comparison.md` (Genesis diff, Decision diff, End-state diff,
+and directional verdict).
+
+```powershell
+# Run one named non-scripted situation profile
+dotnet run --project DreamGenClone.SessionHarness -- drama-situation `
+  --source-db DreamGenClone.Web\data\dreamgenclone.dev.db --case sit.watchful-husband `
+  --seed 20261223 --max-steps 25 --live --out artifacts\tmp\harness\sit-watchful
+
+# Run a paired A-vs-B preset-sensitivity comparison (DQ-17=A, opt-in)
+dotnet run --project DreamGenClone.SessionHarness -- drama-compare `
+  --source-db DreamGenClone.Web\data\dreamgenclone.dev.db --scenario "The Party" --seed 20261223 --max-steps 25 `
+  --actor husband --preset-a husband.oblivious --preset-b husband.watchful `
+  --actor-preset wife:personality=wife.uninhibited --actor-preset other:1:personality=om.experienced `
+  --out artifacts\tmp\harness\compare-husband
+```
 
 ## `drama-create` (operator review sessions)
 

@@ -66,12 +66,20 @@ public sealed partial class DramaStepOrchestrator
         RequireRetryable(session, stepIndex);
 
         var settings = ParseSettings(session);
-        var catalog = await _catalogBuilder.LoadAsync(session, settings, cancellationToken);
-        var presetNotes = await LoadPresetNotesAsync(session, catalog, cancellationToken);
-        // D-437 (§0 ruling 11, amended): the retry resolves the same per-agent speech session the first pass used.
-        var speechPins = await LoadSpeechSessionAsync(session, cancellationToken);
         var committed = await _journal.LoadCommittedStepsAsync(sessionId, cancellationToken);
         var head = RequireRetriedStep(session, committed, stepIndex);
+        if (head.Kind == DramaStepKind.CastAdmission)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Step {stepIndex} of session '{sessionId}' is a cast admission: it rendered no prose, so there "
+                + "is nothing to retry.");
+        }
+
+        var catalog = await _catalogBuilder.LoadAsync(session, settings, committed, stepIndex, cancellationToken);
+        var presetNotes = await LoadPresetNotesAsync(session, catalog, committed, stepIndex, cancellationToken);
+        // D-437 (§0 ruling 11, amended) / D-527 Slice 6C: the retry resolves the same per-agent speech session the first pass used.
+        var speechPins = await LoadSpeechSessionAsync(session, committed, stepIndex, cancellationToken);
         var planJson = head.PlanJson ?? throw new DramaConfigurationException(
             "DRAMA-JRN-001",
             $"Step {stepIndex} of session '{sessionId}' has no PlanJson; there is no plan to retry the prose with "
@@ -265,7 +273,9 @@ public sealed partial class DramaStepOrchestrator
                             plan.SpeechModes,
                             speechPins,
                             RequireRung(catalog, plan.Rung),
-                            IsFinishBeat(storylet))),
+                            IsFinishBeat(storylet),
+                            plan.EncounterId,
+                            plan.Brief is { SceneOpens: true })),
                     Gate: (pass, ct) => RunProseGateAsync(
                         sessionId,
                         stepId,
@@ -604,7 +614,8 @@ public sealed partial class DramaStepOrchestrator
             commit.BeliefUpdates,
             commit.Cooldowns,
             commit.Moves,
-            finalState.Completion));
+            finalState.Completion,
+            finalState.Arcs));
 
         var step = new DramaStepRecord(
             stepId,
@@ -707,8 +718,20 @@ public sealed partial class DramaStepOrchestrator
 
         var committed = await _journal.LoadCommittedStepsAsync(sessionId, cancellationToken);
         var head = RequireRetriedStep(session, committed, stepIndex);
-        var request = ParseRetryRequest(sessionId, head.InputJson);
+        var isCastAdmission = head.Kind == DramaStepKind.CastAdmission;
+        var request = isCastAdmission
+            ? DramaStepRequest.Continue(sessionId)
+            : ParseRetryRequest(sessionId, head.InputJson);
         var previous = await _replayer.ReplayToAsync(sessionId, stepIndex - 1, cancellationToken);
+
+        var updatedSettingsJson = session.SettingsJson;
+        var updatedPinnedCatalogJson = session.PinnedCatalogJson;
+        if (isCastAdmission)
+        {
+            var admissionDelta = RequireCastAdmissionDelta(session, head);
+            updatedSettingsJson = StripRolledBackAdmissionFromSettings(session, admissionDelta);
+            updatedPinnedCatalogJson = StripRolledBackAdmissionFromPins(session, head.StepIndex, admissionDelta);
+        }
 
         await _journal.TruncateAsync(sessionId, stepIndex, cancellationToken);
 
@@ -718,10 +741,16 @@ public sealed partial class DramaStepOrchestrator
             projectionStepIndex = stepIndex - 1;
         }
 
+        var rolledBackStatus = stepIndex - 1 == 0
+            ? DramaSessionStatus.Ready
+            : DramaSessionStatus.Running;
+
         await _sessions.UpsertSessionAsync(
             session with
             {
-                Status = DramaSessionStatus.Running,
+                Status = rolledBackStatus,
+                PinnedCatalogJson = updatedPinnedCatalogJson,
+                SettingsJson = updatedSettingsJson,
                 HeadStepIndex = stepIndex - 1,
                 HeadStateHash = previous.StateHash,
                 ProjectionStepIndex = projectionStepIndex,
@@ -733,6 +762,144 @@ public sealed partial class DramaStepOrchestrator
             cancellationToken);
 
         return await PlayStepCoreAsync(request, cancellationToken);
+    }
+
+    private static CastAdmissionDelta RequireCastAdmissionDelta(
+        DramaSessionRecord session,
+        DramaStepRecord admissionStep)
+    {
+        if (string.IsNullOrWhiteSpace(admissionStep.DeltasJson))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"CastAdmission step {admissionStep.StepIndex} of session '{session.SessionId}' has no DeltasJson "
+                + "(DRAMA-JRN-001).");
+        }
+
+        var delta = DramaJournalDelta.Parse(admissionStep.DeltasJson, admissionStep.StepIndex);
+        if (delta.CastAdmission is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"CastAdmission step {admissionStep.StepIndex} of session '{session.SessionId}' has no castAdmission "
+                + "payload in DeltasJson (DRAMA-JRN-001).");
+        }
+
+        return delta.CastAdmission;
+    }
+
+    private static string StripRolledBackAdmissionFromSettings(
+        DramaSessionRecord session,
+        CastAdmissionDelta admissionDelta)
+    {
+        var removedIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var member in admissionDelta.AddedCastMembers)
+        {
+            removedIds.Add(member.AgentId);
+        }
+
+        if (removedIds.Count == 0)
+        {
+            return session.SettingsJson;
+        }
+
+        var settings = ParseSettings(session);
+        var updatedControl = new SortedDictionary<string, AgentControl>(StringComparer.Ordinal);
+        foreach (var pair in settings.AgentControl)
+        {
+            if (!removedIds.Contains(pair.Key))
+            {
+                updatedControl[pair.Key] = pair.Value;
+            }
+        }
+
+        SortedDictionary<string, SessionPresetOverride>? updatedOverrides = null;
+        if (settings.PresetOverrides is { Count: > 0 } existingOverrides)
+        {
+            var filtered = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal);
+            foreach (var pair in existingOverrides)
+            {
+                if (!removedIds.Contains(pair.Key))
+                {
+                    filtered[pair.Key] = pair.Value;
+                }
+            }
+
+            if (filtered.Count > 0)
+            {
+                updatedOverrides = filtered;
+            }
+        }
+
+        var updatedSettings = settings with
+        {
+            AgentControl = updatedControl,
+            PresetOverrides = updatedOverrides,
+        };
+        return Serialize(updatedSettings);
+    }
+
+    private static string StripRolledBackAdmissionFromPins(
+        DramaSessionRecord session,
+        int stepIndex,
+        CastAdmissionDelta admissionDelta)
+    {
+        if (admissionDelta.AddedPinKeys is null || admissionDelta.AddedPinKeys.Count == 0)
+        {
+            return session.PinnedCatalogJson;
+        }
+
+        SortedDictionary<string, SortedDictionary<string, int>>? pinned;
+        try
+        {
+            pinned = JsonSerializer.Deserialize<SortedDictionary<string, SortedDictionary<string, int>>>(
+                session.PinnedCatalogJson,
+                DramaJson.Options);
+        }
+        catch (JsonException exception)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Session '{session.SessionId}' has unreadable PinnedCatalogJson ({exception.Message}).");
+        }
+
+        if (pinned is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Session '{session.SessionId}' has no readable PinnedCatalogJson.");
+        }
+
+        foreach (var pinKey in admissionDelta.AddedPinKeys)
+        {
+            if (string.IsNullOrWhiteSpace(pinKey))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    $"CastAdmission step {stepIndex} of session '{session.SessionId}' contains a blank entry in "
+                    + "AddedPinKeys (DRAMA-JRN-001).");
+            }
+
+            var separator = pinKey.IndexOf('|');
+            if (separator <= 0
+                || separator >= pinKey.Length - 1
+                || pinKey.IndexOf('|', separator + 1) >= 0)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    $"CastAdmission step {stepIndex} of session '{session.SessionId}' contains malformed pin key "
+                    + $"'{pinKey}' in AddedPinKeys; expected 'Kind|EntryId' (DRAMA-JRN-001).");
+            }
+
+            var kind = pinKey[..separator];
+            var entryId = pinKey[(separator + 1)..];
+            if (pinned.TryGetValue(kind, out var versions))
+            {
+                versions.Remove(entryId);
+            }
+        }
+
+        return Serialize(pinned);
     }
 
     private static void RequireLiveSchema(DramaSessionRecord session)

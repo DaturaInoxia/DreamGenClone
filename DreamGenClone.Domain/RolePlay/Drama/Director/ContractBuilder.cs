@@ -175,7 +175,7 @@ public sealed record ContractRequest(
     /// no touch, no speech) â€” so the frame has a surface to render from. Null on every other beat.
     /// </summary>
     string? WatcherAgentId = null,
-    /// <summary>Who controls the watcher position (the cast member's own control). Null defaults to engine when the id is set.</summary>
+    /// <summary>Who controls the open watcher position, from the session's agent-control settings.</summary>
     AgentControl? WatcherControl = null,
     /// <summary>
     /// FINISH-FACIAL MODEL (2026-12-03): the chosen facial state's authored cues and sentence, resolved by the caller from
@@ -256,7 +256,16 @@ public sealed record ContractRequest(
     /// staging instead of asking for the move that reaches it (the move clause otherwise fights the Continue: clause
     /// and the writer replays the previous page).
     /// </summary>
-    string? PreviousStagingPosition = null);
+    string? PreviousStagingPosition = null,
+    /// <summary>Who controls the concealed watcher POV, from the session's agent-control settings.</summary>
+    AgentControl? WatcherPovControl = null,
+    /// <summary>
+    /// D-527 Phase 5: persisted default private-channel word and sentence bounds from
+    /// <see cref="EngineSettings.RequirePrivateTarget"/>. When supplied, every produced <see cref="BeatContract"/>
+    /// carries explicit non-null <see cref="BeatContract.PrivateWordTarget"/> and
+    /// <see cref="BeatContract.PrivateSentenceTarget"/> values (preserving return and watcher-POV overrides).
+    /// </summary>
+    PrivateTargetSettings? PrivateTarget = null);
 
 /// <summary>The positions of one step, ordered by the storylet's role order.</summary>
 public sealed record ContractSet(
@@ -298,6 +307,8 @@ public static class ContractBuilder
         ArgumentNullException.ThrowIfNull(request.Tempo);
         ArgumentNullException.ThrowIfNull(request.BoundaryRuleIds);
         ArgumentNullException.ThrowIfNull(request.AgentControl);
+
+        var (defaultPrivateWordTarget, defaultPrivateSentenceTarget) = ResolvePrivateTarget(request.PrivateTarget);
 
         var storylet = request.Storylet.Payload;
         var roles = new List<StoryletRole>(storylet.Roles);
@@ -984,7 +995,10 @@ public static class ContractBuilder
                         // staging falls back to the register/order and can contradict the act it is staging.
                         request.Storylet.Id) is { } staging)
                 {
-                    beatStaging ??= staging;
+                    if (beatStaging is null)
+                    {
+                        beatStaging = staging;
+                    }
                     // D-505 (session cfaf5d9f step 5): an open act already in this staging continues in it. The move
                     // clause would otherwise contradict the Continue: clause and make the writer replay the previous page.
                     var continuesInStaging = request.ActInProgress is not null
@@ -1347,8 +1361,8 @@ public static class ContractBuilder
                 inGroup ? group!.ParticipantBoundaries : null,
                 CovertWordTarget: watcherPosition ? WatcherCovertWordTarget : null,
                 PrivateDirectives: privateDirectives.Count > 0 ? privateDirectives : null,
-                PrivateWordTarget: isReturnPrivate ? ReturnPrivateWordTarget : null,
-                PrivateSentenceTarget: isReturnPrivate ? ReturnPrivateSentenceTarget : null);
+                PrivateWordTarget: isReturnPrivate ? ReturnPrivateWordTarget : defaultPrivateWordTarget,
+                PrivateSentenceTarget: isReturnPrivate ? ReturnPrivateSentenceTarget : defaultPrivateSentenceTarget);
 
             // D-350 addendum (2026-12-13, the DRAMA-CFG-002 crash): the kind stays SCENE. SceneWordTarget counts only
             // Scene positions (D-316), so making the family's only position a WatcherPov left the scene with none and the
@@ -1390,7 +1404,9 @@ public static class ContractBuilder
                 request.Tempo.WordTarget,
                 [],
                 [],
-                request.BoundaryRuleIds);
+                request.BoundaryRuleIds,
+                PrivateWordTarget: defaultPrivateWordTarget,
+                PrivateSentenceTarget: defaultPrivateSentenceTarget);
 
             positions.Add(new PositionPlan(
                 displayWitness.HusbandAgentId,
@@ -2498,6 +2514,7 @@ public static class ContractBuilder
     /// </summary>
     private static PositionPlan WatcherPosition(ContractRequest request, string watcherId, ActFrame frame)
     {
+        var (privateWordTarget, privateSentenceTarget) = ResolvePrivateTarget(request.PrivateTarget);
         var contract = new BeatContract(
             watcherId,
             [frame.Clause, WatcherPovClause, WatcherNoPartClause],
@@ -2508,9 +2525,13 @@ public static class ContractBuilder
             WatcherWordTarget,
             [],
             [],
-            request.BoundaryRuleIds);
+            request.BoundaryRuleIds,
+            PrivateWordTarget: privateWordTarget,
+            PrivateSentenceTarget: privateSentenceTarget);
 
-        return new PositionPlan(watcherId, request.WatcherControl ?? AgentControl.Engine, contract, PositionKind.Watcher);
+        return new PositionPlan(watcherId, request.WatcherControl
+            ?? throw new DramaConfigurationException("DRAMA-CFG-002", $"Open watcher '{watcherId}' requires session control."),
+            contract, PositionKind.Watcher);
     }
 
     // â”€â”€ D-316: the concealed watcher's POV (the Covert channel) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -2682,7 +2703,8 @@ public static class ContractBuilder
         }
 
         var residue = storylet.Payload.Contract.MustInclude.FirstOrDefault(clause => !string.IsNullOrWhiteSpace(clause))
-            ?? "the residue action";
+            ?? throw ConfigError(
+                $"Kind='Storylet', EntryId='{storylet.Id}' field 'contract.mustInclude': a finish-resolve watcher requires a nonblank authored action.");
         return WatcherResiduePrefix + ": the beat's own action is the residue, not only the waiting or the afterglow. "
             + $"Cover that residue action as it happens in his sightline and hearing. The residue action is: {residue} "
             + "Name the cum, where it was, and how she takes it, in his sightline's terms; write the cum explicitly - "
@@ -2897,6 +2919,7 @@ public static class ContractBuilder
             mustInclude.Add(RepeatWatcherReactionClause);
         }
 
+        var (_, privateSentenceTarget) = ResolvePrivateTarget(request.PrivateTarget);
         var contract = new BeatContract(
             watcherId,
             mustInclude,
@@ -2909,9 +2932,39 @@ public static class ContractBuilder
             [],
             request.BoundaryRuleIds,
             PrivateWordTarget: WatcherPrivateWordTarget,
-            CovertWordTarget: WatcherCovertWordTarget);
+            CovertWordTarget: WatcherCovertWordTarget,
+            PrivateSentenceTarget: privateSentenceTarget);
 
-        return new PositionPlan(watcherId, request.WatcherControl ?? AgentControl.Engine, contract, PositionKind.WatcherPov);
+        return new PositionPlan(watcherId, request.WatcherPovControl
+            ?? throw new DramaConfigurationException("DRAMA-CFG-002", $"Concealed watcher '{watcherId}' requires session control."),
+            contract, PositionKind.WatcherPov);
+    }
+
+    private static (WordRange? Words, WordRange? Sentences) ResolvePrivateTarget(PrivateTargetSettings? settings)
+    {
+        if (settings is null)
+        {
+            return (null, null);
+        }
+
+        if (settings.MinWords < 1)
+        {
+            throw ConfigError($"EngineSettings.privateTarget.minWords must be at least 1 (got {settings.MinWords}).");
+        }
+
+        if (settings.MaxWords < settings.MinWords)
+        {
+            throw ConfigError(
+                $"EngineSettings.privateTarget.maxWords ({settings.MaxWords}) must be at least minWords ({settings.MinWords}).");
+        }
+
+        if (settings.MaxSentences < 1)
+        {
+            throw ConfigError(
+                $"EngineSettings.privateTarget.maxSentences must be at least 1 (got {settings.MaxSentences}).");
+        }
+
+        return (settings.WordRange(), settings.SentenceRange());
     }
 
     /// <summary>
@@ -3406,7 +3459,7 @@ public static class ContractBuilder
     /// merge them into a single lover. It is a prohibition (what must NOT happen) and never a no-second-suitor rule.
     /// </summary>
     public const string OtherManBindingProhibition =
-        "one other man taking the other's part (an act, line or touch staged for one suitor given to the other, or the two "
+        "one other man taking the other's part (an act, line or gesture staged for one suitor given to the other, or the two "
         + "other men treated as one man)";
 
     /// <summary>
@@ -3894,22 +3947,98 @@ public static class ContractBuilder
         + "something; he already knows, and he is hiding it.";
 
     /// <summary>
-    /// D-378: role-specific, factual finish/resolve detail. One journal supplies both privates, so they cannot disagree
-    /// on where he finished and what she did with it.
+    /// D-378 / D-527: role-specific, factual finish/resolve detail. One journal supplies both privates, so they cannot
+    /// disagree on where each man finished and what she did with it. In a shared encounter with multiple finishers,
+    /// every man's finish is named distinctly so the writer never merges two men into one body.
     /// </summary>
     public static string HusbandFinishMemoryClause(FinishMemory finish)
-        => $"The finish he watched: he finished {finish.Place}, during {finish.Act}, and then {ResolvedDetail(finish.ResolvedHow)}. "
+    {
+        ArgumentNullException.ThrowIfNull(finish);
+        if (finish.AdditionalFinishes is { Count: > 0 } additional)
+        {
+            var all = CollectAllFinishes(finish, additional);
+            var descriptions = all.Select(entry =>
+                $"{RequireFinisherName(entry)} finished {entry.Place}, during {entry.Act}, and then {ResolvedDetail(entry.ResolvedHow)}");
+            return $"The finishes he watched (distinct men — keep each man's finish separate and never merge them into one body): "
+                + $"{string.Join("; ", descriptions)}. "
+                + "Recall every man's exact landing and what followed before he left the dark; do not merge the men into one "
+                + "body or replace those landings with a vague memory of sex.";
+        }
+
+        var subject = "he";
+        if (!string.IsNullOrWhiteSpace(finish.FinisherName))
+        {
+            subject = finish.FinisherName;
+        }
+
+        return $"The finish he watched: {subject} finished {finish.Place}, during {finish.Act}, and then {ResolvedDetail(finish.ResolvedHow)}. "
             + "Recall that exact landing and what followed before he left the dark; do not replace it with a vague memory "
             + "of sex or with a different finish.";
+    }
 
     /// <summary>
-    /// D-378: the wife's private carries the body consequence she brings back, not just "a ghost".
+    /// D-378 / D-527: the wife's private carries the body consequence she brings back, not just "a ghost". In a shared
+    /// encounter with multiple finishers, every man's landing and residue is named distinctly.
     /// </summary>
     public static string WifeReturnResidueClause(FinishMemory finish)
-        => $"Carry the physical finish back into the ordinary room: he finished {finish.Place}, and {ResolvedDetail(finish.ResolvedHow)}. "
+    {
+        ArgumentNullException.ThrowIfNull(finish);
+        if (finish.AdditionalFinishes is { Count: > 0 } additional)
+        {
+            var all = CollectAllFinishes(finish, additional);
+            var descriptions = all.Select(entry =>
+                $"{RequireFinisherName(entry)} finished {entry.Place}, and {ResolvedDetail(entry.ResolvedHow)}");
+            return $"Carry the physical finishes back into the ordinary room (distinct men — keep each man's residue separate and never merge them into one body): "
+                + $"{string.Join("; ", descriptions)}. "
+                + "Her private names each man's residue in the correct place on/in her body, what she did to keep or deal with "
+                + "each one, and how she hides those physical facts while she talks and smiles. Do not merge the men into one "
+                + "body or write any finish as gone, absent, or only an emotion.";
+        }
+
+        var subject = "he";
+        if (!string.IsNullOrWhiteSpace(finish.FinisherName))
+        {
+            subject = finish.FinisherName;
+        }
+
+        return $"Carry the physical finish back into the ordinary room: {subject} finished {finish.Place}, and {ResolvedDetail(finish.ResolvedHow)}. "
             + "Her private names that residue in the correct place on/in her body, what she did to keep it or deal with it, "
             + "and how she hides the physical fact while she talks and smiles. Do not write the finish as gone, absent, or "
             + "only an emotion.";
+    }
+
+    private static IReadOnlyList<FinishMemory> CollectAllFinishes(
+        FinishMemory first,
+        IReadOnlyList<FinishMemory> additional)
+    {
+        var all = new List<FinishMemory>(additional.Count + 1) { first };
+        foreach (var entry in additional)
+        {
+            if (entry is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    "FinishMemory.AdditionalFinishes cannot contain a null entry.");
+            }
+
+            all.Add(entry);
+        }
+
+        return all;
+    }
+
+    private static string RequireFinisherName(FinishMemory entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry.FinisherName))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Multi-finish FinishMemory for '{entry.Place}' ({entry.Act}) requires FinisherName so each man's "
+                + "finish is named distinctly without merging men.");
+        }
+
+        return entry.FinisherName;
+    }
 
     public static string ResolvedDetail(string? how)
         => how switch

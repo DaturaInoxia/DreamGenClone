@@ -264,25 +264,43 @@ public sealed record SceneBrief(
     /// D-142: the scene kind in the design's own spelling (<c>facade</c>, <c>brief</c>, <c>private</c>, <c>open</c>). A
     /// brief that predates the derivation is a configuration error here, not a default.
     /// </summary>
-    public string ActKind => (EncounterSituation ?? Situation) is not null
-        ? (EncounterSituation ?? Situation)!.Kind.ToString().ToLowerInvariant()
-        : throw NoSituation("actKind");
+    public string ActKind => RequireResolvedSituation("actKind").Kind.ToString().ToLowerInvariant();
 
     /// <summary>
     /// D-142: how many act beats this kind of scene allows before the matching finish is promoted. Production passes the
-    /// single value resolved by `SceneBudget`; the older opportunity-band derivation remains only for standalone frames.
+    /// single value resolved by <c>SceneBudget</c>; a standalone brief reads its resolved <see cref="Situation"/>'s
+    /// authored budget directly without re-deriving one from the opportunity band.
     /// </summary>
-    public int ActBudget => EncounterActBudget
-        ?? (Situation is null
-            ? throw NoSituation("actBudget")
-            : FrameBands.TryParseOpportunity(Opportunity, out var band)
-                ? FrameBands.ActBudget(band)
-                : Situation.ActBudget);
+    public int ActBudget
+    {
+        get
+        {
+            if (EncounterActBudget is { } encounterBudget)
+            {
+                return encounterBudget;
+            }
+
+            return RequireResolvedSituation("actBudget").ActBudget;
+        }
+    }
 
     /// <summary>D-142: whether this kind of scene may promote a finish at all.</summary>
-    public bool ActFinishAllowed => (EncounterSituation ?? Situation) is not null
-        ? (EncounterSituation ?? Situation)!.FinishAllowed
-        : throw NoSituation("finishAllowed");
+    public bool ActFinishAllowed => RequireResolvedSituation("finishAllowed").FinishAllowed;
+
+    private ActSituation RequireResolvedSituation(string field)
+    {
+        if (EncounterSituation is not null)
+        {
+            return EncounterSituation;
+        }
+
+        if (Situation is not null)
+        {
+            return Situation;
+        }
+
+        throw NoSituation(field);
+    }
 
     private static DramaConfigurationException NoSituation(string field)
         => new(

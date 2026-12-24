@@ -250,7 +250,8 @@ public sealed class SceneFrameContentTests
             Brief: brief,
             Knowledge: knowledge,
             Stance: stance,
-            WatcherAgentId: watcher));
+            WatcherAgentId: watcher,
+            WatcherControl: AgentControl.Engine));
 
         foreach (var position in Build(null, null).Positions)
         {
@@ -329,7 +330,8 @@ public sealed class SceneFrameContentTests
             Brief: brief,
             Knowledge: KnowledgeState.Secret,
             Stance: SceneStance.Watches,
-            WatcherPovAgentId: "ken"));
+            WatcherPovAgentId: "ken",
+            WatcherPovControl: AgentControl.Engine));
 
         var wife = contracts.Positions[0].Contract;
         Assert.Contains(wife.MustInclude, clause => clause.Contains("long couch's back", StringComparison.Ordinal));
@@ -388,7 +390,8 @@ public sealed class SceneFrameContentTests
             Brief: brief,
             Knowledge: KnowledgeState.Open,
             Stance: SceneStance.Watches,
-            WatcherAgentId: "ken"));
+            WatcherAgentId: "ken",
+            WatcherControl: AgentControl.Engine));
 
         Assert.Contains("ken", contracts.Positions.Select(position => position.AgentId));
         Assert.Contains(
@@ -471,7 +474,7 @@ public sealed class SceneFrameContentTests
             ["dean"] = AgentControl.Engine,
         };
 
-        ContractSet Build(KnowledgeState? knowledge, SceneStance? stance, string? watcher) => ContractBuilder.Build(
+        ContractSet Build(KnowledgeState? knowledge, SceneStance? stance, string? watcher, AgentControl? control = AgentControl.Engine) => ContractBuilder.Build(
             new ContractRequest(
                 storylet,
                 bindings,
@@ -486,7 +489,7 @@ public sealed class SceneFrameContentTests
                 Knowledge: knowledge,
                 Stance: stance,
                 WatcherAgentId: watcher,
-                WatcherControl: AgentControl.Engine));
+                WatcherControl: control));
 
         var watched = Build(KnowledgeState.Open, SceneStance.Watches, "ken");
         Assert.Equal(3, watched.Positions.Count);
@@ -498,7 +501,14 @@ public sealed class SceneFrameContentTests
             watcherPosition.Contract.MustInclude,
             clause => clause.Contains("He does not touch her", StringComparison.Ordinal));
         Assert.Equal(ContractBuilder.WatcherWordTarget, watcherPosition.Contract.WordTarget);
+        Assert.Equal(AgentControl.Engine, watcherPosition.Control);
         Assert.Equal("watch", watched.Frame?.Id);
+
+        var operatorWatcher = Build(KnowledgeState.Open, SceneStance.Watches, "ken", AgentControl.Operator);
+        Assert.Equal(AgentControl.Operator, Assert.Single(operatorWatcher.Positions, position => position.AgentId == "ken").Control);
+        var error = Assert.Throws<DramaConfigurationException>(() => Build(KnowledgeState.Open, SceneStance.Watches, "ken", null));
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("ken", error.Message);
 
         // Unaware: the concealment frame, no watcher position, the pair's two contracts only.
         var unaware = Build(KnowledgeState.Unaware, SceneStance.Unaware, null);

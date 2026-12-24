@@ -27,21 +27,23 @@ public static class BeliefWriter
 {
     private const string SeenFactType = "seen";
     private const string PresentFactType = "present";
+    private const string DiscoveredFactType = "discovered";
+    private const string PresentAtPrefix = "present-at:";
 
     /// <summary>
-    /// D-506 (2026-12-19): the explicit, named suppression set. Presence propositions (<see cref="SeenFactType"/>,
-    /// <see cref="PresentFactType"/>) are owned by the LOCATION section's believed-presence lines, not repeated in
-    /// BELIEFS. <c>discovered</c> is suppressed because the belief proposition carries only the two agents, not the
-    /// concrete <c>what</c> the character learned: rendering it as "you learned what X was hiding" was generic prose
-    /// with no usable knowledge (session cfaf5d9f step 9:2), and the view carries no source argument from which to
-    /// state the real content without fabricating specificity. A type not listed here must have a writer-language
-    /// template or fail <c>DRAMA-CFG-002</c>; the writer never silently drops every non-presence belief.
+    /// D-506 / D-514 (DQ-12): the explicit, named suppression set. Presence propositions (<see cref="SeenFactType"/>,
+    /// <see cref="PresentFactType"/>, and <c>present-at:*</c>) are owned by the LOCATION section's believed-presence
+    /// lines and are always suppressed from BELIEFS. <see cref="DiscoveredFactType"/> is suppressed whenever
+    /// <see cref="BeliefView.Evidence"/> is null/blank because a generic "learned what X was hiding" line carries no
+    /// usable knowledge; when concrete <see cref="BeliefView.Evidence"/> is present, <c>discovered</c> renders that
+    /// concrete evidence cleanly. A type not listed here must have a writer-language template or fail
+    /// <c>DRAMA-CFG-002</c>; the writer never silently drops every non-presence belief.
     /// </summary>
     public static readonly IReadOnlySet<string> SuppressedFactTypes = new HashSet<string>(StringComparer.Ordinal)
     {
         SeenFactType,
         PresentFactType,
-        "discovered",
+        DiscoveredFactType,
     };
 
     /// <summary>
@@ -55,19 +57,49 @@ public static class BeliefWriter
         var lines = new List<string>();
         foreach (var belief in view.Beliefs.OrderBy(candidate => candidate.PropositionKey, StringComparer.Ordinal))
         {
-            var proposition = ParseProposition(belief.PropositionKey, view.AgentId);
-            if (SuppressedFactTypes.Contains(proposition.FactTypeId))
+            if (IsPresencePropositionKey(belief.PropositionKey))
             {
                 continue;
             }
 
-            var clause = Clause(proposition, view);
+            var proposition = ParseProposition(belief.PropositionKey, view.AgentId);
+            if (IsAlwaysSuppressed(proposition.FactTypeId))
+            {
+                continue;
+            }
+
+            var evidence = CleanEvidence(belief.Evidence);
+            if (string.Equals(proposition.FactTypeId, DiscoveredFactType, StringComparison.Ordinal)
+                && evidence is null)
+            {
+                continue;
+            }
+
+            var clause = Clause(proposition, view, evidence);
             lines.Add(belief.BelievedValue
                 ? $"You believe that {clause}."
                 : $"You no longer believe that {clause}.");
         }
 
         return string.Join("\n", lines);
+    }
+
+    private static bool IsPresencePropositionKey(string propositionKey)
+        => propositionKey.StartsWith(PresentAtPrefix, StringComparison.Ordinal);
+
+    private static bool IsAlwaysSuppressed(string factTypeId)
+        => string.Equals(factTypeId, SeenFactType, StringComparison.Ordinal)
+            || string.Equals(factTypeId, PresentFactType, StringComparison.Ordinal);
+
+    private static string? CleanEvidence(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var cleaned = raw.Trim().TrimEnd('.');
+        return cleaned.Length == 0 ? null : cleaned;
     }
 
     /// <summary>
@@ -123,7 +155,26 @@ public static class BeliefWriter
         return new Proposition(factTypeId, args);
     }
 
-    private static string Clause(Proposition proposition, ActorView view)
+    private static string Clause(Proposition proposition, ActorView view, string? evidence)
+    {
+        if (string.Equals(proposition.FactTypeId, DiscoveredFactType, StringComparison.Ordinal))
+        {
+            var concrete = evidence ?? throw Error(view.AgentId, "discovered belief reached Clause without concrete evidence.");
+            if (HolderIs(proposition, view, "a"))
+            {
+                return $"you discovered about {Agent(proposition, "b", view)}: {concrete}";
+            }
+
+            return HolderIs(proposition, view, "b")
+                ? $"{Agent(proposition, "a", view)} discovered about you: {concrete}"
+                : $"{Agent(proposition, "a", view)} discovered about {Agent(proposition, "b", view)}: {concrete}";
+        }
+
+        var baseClause = BaseClause(proposition, view);
+        return evidence is null ? baseClause : $"{baseClause}: {evidence}";
+    }
+
+    private static string BaseClause(Proposition proposition, ActorView view)
     {
         switch (proposition.FactTypeId)
         {

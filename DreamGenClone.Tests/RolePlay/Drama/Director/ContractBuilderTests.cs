@@ -1003,6 +1003,124 @@ public sealed class ContractBuilderTests
         Assert.Contains(ActStaging.StagingEntryClause, movingClauses, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void MultiFinishMemory_NamesBothDeanAndSamDistinctly_InWatcherReturnAndWifeReturnClauses()
+    {
+        var multiFinish = new FinishMemory(
+            "Creampie",
+            "penetrative",
+            120,
+            "hold",
+            FinisherName: "Dean",
+            AdditionalFinishes:
+            [
+                new FinishMemory("Facial", "oral", 123, "wipe", FinisherName: "Sam"),
+            ]);
+
+        var husbandClause = ContractBuilder.HusbandFinishMemoryClause(multiFinish);
+        Assert.Contains("Dean finished Creampie, during penetrative", husbandClause, StringComparison.Ordinal);
+        Assert.Contains("she held it in, keeping the cum inside her", husbandClause, StringComparison.Ordinal);
+        Assert.Contains("Sam finished Facial, during oral", husbandClause, StringComparison.Ordinal);
+        Assert.Contains("she wiped the cum away", husbandClause, StringComparison.Ordinal);
+        Assert.Contains("never merge", husbandClause, StringComparison.OrdinalIgnoreCase);
+
+        var wifeClause = ContractBuilder.WifeReturnResidueClause(multiFinish);
+        Assert.Contains("Dean finished Creampie", wifeClause, StringComparison.Ordinal);
+        Assert.Contains("she held it in, keeping the cum inside her", wifeClause, StringComparison.Ordinal);
+        Assert.Contains("Sam finished Facial", wifeClause, StringComparison.Ordinal);
+        Assert.Contains("she wiped the cum away", wifeClause, StringComparison.Ordinal);
+        Assert.Contains("never merge", wifeClause, StringComparison.OrdinalIgnoreCase);
+
+        // Full contract build for both conceal.watcher.return (husband private) and finishresolve.return (wife + husband privates).
+        var names = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["becky"] = "Becky",
+            ["dean"] = "Dean",
+            ["sam"] = "Sam",
+            ["ken"] = "Ken",
+        };
+        var watcherReturnStorylet = LoadStorylet("conceal.watcher.return");
+        var watcherReturn = ContractBuilder.Build(new ContractRequest(
+            watcherReturnStorylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DramaRoles.Husband] = "ken",
+                [DramaRoles.Wife] = "becky",
+                [DramaRoles.Other] = "dean",
+            },
+            [],
+            [],
+            DramaFixtures.Tempo(),
+            "tempo.steady",
+            2,
+            [],
+            DramaFixtures.Settings().AgentControl,
+            names,
+            Knowledge: KnowledgeState.Secret,
+            WatchedEncounter: true,
+            FinishMemory: multiFinish,
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy()));
+        var watcherPrivate = watcherReturn.Positions.Single(p => p.AgentId == "ken").Contract.PrivateDirectives;
+        Assert.NotNull(watcherPrivate);
+        Assert.Contains(watcherPrivate!, clause =>
+            clause.Contains("Dean finished Creampie", StringComparison.Ordinal)
+            && clause.Contains("Sam finished Facial", StringComparison.Ordinal));
+
+        var wifeReturnStorylet = LoadStorylet("finishresolve.return");
+        var wifeReturn = ContractBuilder.Build(new ContractRequest(
+            wifeReturnStorylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DramaRoles.Wife] = "becky",
+                [DramaRoles.Husband] = "ken",
+            },
+            [],
+            [],
+            DramaFixtures.Tempo(),
+            "tempo.linger",
+            2,
+            [],
+            DramaFixtures.Settings().AgentControl,
+            names,
+            Knowledge: KnowledgeState.Secret,
+            WatchedEncounter: true,
+            FinishMemory: multiFinish,
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy()));
+        var wifePrivate = wifeReturn.Positions.Single(p => p.AgentId == "becky").Contract.PrivateDirectives;
+        Assert.NotNull(wifePrivate);
+        Assert.Contains(wifePrivate!, clause =>
+            clause.Contains("Dean finished Creampie", StringComparison.Ordinal)
+            && clause.Contains("Sam finished Facial", StringComparison.Ordinal));
+        var husbandReturnPrivate = wifeReturn.Positions.Single(p => p.AgentId == "ken").Contract.PrivateDirectives;
+        Assert.NotNull(husbandReturnPrivate);
+        Assert.Contains(husbandReturnPrivate!, clause =>
+            clause.Contains("Dean finished Creampie", StringComparison.Ordinal)
+            && clause.Contains("Sam finished Facial", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MultiFinishMemory_MissingFinisherName_FailsFast_AndLegacyJsonStaysByteCompatible()
+    {
+        var namelessMulti = new FinishMemory(
+            "Creampie",
+            "penetrative",
+            120,
+            "hold",
+            FinisherName: null,
+            AdditionalFinishes: [new FinishMemory("Facial", "oral", 123, "wipe", FinisherName: "Sam")]);
+
+        var husbandError = Assert.Throws<DramaConfigurationException>(() => ContractBuilder.HusbandFinishMemoryClause(namelessMulti));
+        Assert.Equal("DRAMA-CFG-003", husbandError.Code);
+        var wifeError = Assert.Throws<DramaConfigurationException>(() => ContractBuilder.WifeReturnResidueClause(namelessMulti));
+        Assert.Equal("DRAMA-CFG-003", wifeError.Code);
+
+        // Existing single-finish FinishMemory serializes without FinisherName or AdditionalFinishes keys.
+        var single = new FinishMemory("Pearl Necklace", "grinding", 70, "clean");
+        var json = System.Text.Json.JsonSerializer.Serialize(single);
+        Assert.DoesNotContain("FinisherName", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("AdditionalFinishes", json, StringComparison.Ordinal);
+    }
+
     private static StoryletEntry LoadStorylet(string entryId)
     {
         var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", entryId + ".md");
@@ -1011,6 +1129,70 @@ public sealed class ContractBuilderTests
             entry.EntryId,
             1,
             Assert.IsType<Storylet>(PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson)));
+    }
+
+    [Fact]
+    public void Build_PopulatesPersistedPrivateTargetsOnEveryProducedPosition()
+    {
+        var customTarget = new PrivateTargetSettings(25, 95, 3);
+        var storylet = DramaFixtures.MakeStorylet(
+            "ladder.1c",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+
+        var ordinary = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            Bindings,
+            [],
+            [],
+            DramaFixtures.Tempo(),
+            "tempo.steady",
+            2,
+            [],
+            DramaFixtures.Settings().AgentControl,
+            WatcherPovAgentId: "ken",
+            WatcherPovControl: AgentControl.Engine,
+            PrivateTarget: customTarget));
+
+        foreach (var scenePosition in ordinary.Positions.Where(position => position.Kind == PositionKind.Scene))
+        {
+            Assert.Equal(new WordRange(25, 95), scenePosition.Contract.PrivateWordTarget);
+            Assert.Equal(new WordRange(1, 3), scenePosition.Contract.PrivateSentenceTarget);
+        }
+
+        var watcherPov = ordinary.Positions.Single(position => position.Kind == PositionKind.WatcherPov);
+        Assert.Equal(ContractBuilder.WatcherPrivateWordTarget, watcherPov.Contract.PrivateWordTarget);
+        Assert.Equal(new WordRange(1, 3), watcherPov.Contract.PrivateSentenceTarget);
+    }
+
+    [Theory]
+    [InlineData(0, 80, 2)]
+    [InlineData(30, 20, 2)]
+    [InlineData(20, 80, 0)]
+    public void Build_InvalidPrivateTarget_FailsCfg002(int minWords, int maxWords, int maxSentences)
+    {
+        var storylet = DramaFixtures.MakeStorylet("ladder.1c", roles: [DramaFixtures.Role("wife")]);
+
+        var error = Assert.Throws<DramaConfigurationException>(() => ContractBuilder.Build(new ContractRequest(
+            storylet,
+            Bindings,
+            [],
+            [],
+            DramaFixtures.Tempo(),
+            "tempo.steady",
+            2,
+            [],
+            DramaFixtures.Settings().AgentControl,
+            PrivateTarget: new PrivateTargetSettings(minWords, maxWords, maxSentences))));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("EngineSettings.privateTarget", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OtherManBindingProhibition_UsesGestureInsteadOfTouch()
+    {
+        Assert.Contains("an act, line or gesture staged for one suitor", ContractBuilder.OtherManBindingProhibition, StringComparison.Ordinal);
+        Assert.DoesNotContain("touch", ContractBuilder.OtherManBindingProhibition, StringComparison.OrdinalIgnoreCase);
     }
 
     private static ContractSet Build(
@@ -1041,5 +1223,6 @@ public sealed class ContractBuilderTests
             AlreadyInTheHouseAgentIds: alreadyInTheHouse,
             Brief: brief,
             ActInProgress: actInProgress,
-            PreviousStagingPosition: previousStagingPosition));
+            PreviousStagingPosition: previousStagingPosition,
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy()));
 }

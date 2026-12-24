@@ -36,6 +36,11 @@ Three levels of proof are kept distinct:
 
 A row may be `wired + targeted-tested` while its night acceptance is still owed. That is the honest state of several rows.
 
+**D-527 room-boundary graph integrity.** `[code]` `SceneBoundary.PairCoverZone` requires the authored cover list
+after `RoomGraph.IsComplete`; an absent graph is not proof of cover and an authored empty list remains valid. The
+affected boundary/room/group filter passed 77 tests with three separately failing group-rung tests excluded; night
+acceptance remains open.
+
 **D-527 Phase 4 binding rule.** [code] Existing Storylet role slots project to `None`, `Exact1`, ordered `Exact2`, or
 `AllCurrent`. Open group candidates bind only the concrete active encounter participants, in scenario-cast order; a
 pre-join or otherwise inactive man is never substituted to fill a group role. `EncounterBinderTests`,
@@ -220,6 +225,9 @@ cannot-finish case. A failed or suppressed route leaves the frame unchanged; a r
 D-317 visible read (`AffairContext.HusbandVisible`): a concealed husband is not an occupant, a visible one still
 blocks, all-visible-occupied answers `presence:scene` by name. The acts carry no relocation (the route is the
 producers' beat) and the undress gate reads the place, never a bare `slipped-away` fact. Pack `drama-core@1.9.130`.
+I-59 distinguishes an ordinary private move before an encounter from its policy route; it must not mint a frame or
+avoid missing-id errors for a real route. `DramaStepOrchestratorTests.PlayStep_PreEncounterPrivateRelocation_CommitsMovementWithoutEncounterRoute`
+and `PlayStep_OpenEncounterPrivateRoomRoute_PersistsSuccessorFrameWithDurableIdentity` cover the live commit path.
 Tests: `PrivateRouteTests` (8), `PrivateRouteFrameTests` (4), `OccupancyTests` (8),
 `PrivateRouteContentTests` (8), `ActRelocationTests`, `Phase3FinalBatchTests.
 EveryActRegisterVariant_SharesItsBasesGateTagsAndEffects`. `[code/test]`
@@ -514,7 +522,12 @@ A bare `slipped-away` fact is never a window; the place/cover/visible-alone gate
 (`ExposurePolicy` + `StoryletSelector.ApplyExposureRequirement`) names its failures
 (`exposure:full-undress-not-allowed-here`, `exposure:bare-contact-not-allowed-here`,
 `exposure:below-frame-privacy-floor`) and adds no second router; the S2 private-route reservation remains the only way
-the pair move to a place that can host the act. `ActStaging`'s undress branch requires the FULL cap and declares both
+the pair move to a place that can host the act. `[code]` `StoryletSelector.ApplyExposureRequirement` and
+`ExposureRoutePlanner.Plan` reject a blocked gate with a missing or blank reason as `DRAMA-CFG-002`.
+`[code]` The context obtains traffic from the scenario environment selected by `SceneBriefBuilder.SelectEnvironment`.
+`[code]` `RoomGraph.Describe` rejects authored sightlines with invalid endpoint references; missing sightlines do not
+become blocked-cover evidence.
+`ActStaging`'s undress branch requires the FULL cap and declares both
 characters' still-worn garments removed; `GarmentClauses` drops removed-garment and already-done clothing-step clauses
 from every mechanics field, so post-undress bare-skin carries no removed-clothing contradiction. Evidence:
 `ExposureStateTests` (7), including `Undress_PublicOpenPlace_IsIneligible_EvenWithSlippedAway`,

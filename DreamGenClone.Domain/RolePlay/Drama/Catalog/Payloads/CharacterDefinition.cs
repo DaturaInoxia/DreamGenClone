@@ -71,7 +71,23 @@ public sealed record CharacterPhysicalAttributes(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BustMeasurement,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WaistMeasurement,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HipMeasurement,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FemaleGenitalia);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FemaleGenitalia)
+{
+    /// <summary>
+    /// Resolves the canonical <see cref="FemaleGenitalia"/> field or its legacy <see cref="VaginalTightness"/> schema
+    /// alias from the scenario payload. Returns <see cref="FemaleGenitalia"/> when non-whitespace; otherwise returns
+    /// <see cref="VaginalTightness"/>.
+    /// </summary>
+    public string? ResolvedFemaleGenitalia()
+    {
+        if (!string.IsNullOrWhiteSpace(FemaleGenitalia))
+        {
+            return FemaleGenitalia;
+        }
+
+        return VaginalTightness;
+    }
+}
 
 /// <summary>
 /// The five adaptive base stats a scenario row authors for a character (<c>Characters[].BaseStats</c>). The values are

@@ -50,6 +50,8 @@ public sealed class RepairLoopTests
 
         var passed = Assert.IsType<RepairOutcome.Passed>(outcome);
         Assert.Equal(2, passed.Attempts.Count);
+        Assert.Single(passed.Attempts[0].Violations, violation =>
+            violation.Evidence.Contains("CH-004", StringComparison.Ordinal));
         var render1 = Assert.Single(passed.Renders);
         Assert.Equal("becky", render1.AgentId);
         Assert.Equal(2, render.Calls);
@@ -299,6 +301,75 @@ public sealed class RepairLoopTests
         Assert.DoesNotContain(
             passed.Attempts.SelectMany(attempt => attempt.Violations),
             violation => violation.Class == VerificationClass.Boundary);
+    }
+
+    [Fact]
+    public async Task Run_UnmatchedMustNotClaim_IsJournaledWithoutAttributingAnUnrelatedClause()
+    {
+        var contract = DramaVerifyFixtures.Contract("becky", mustNot: ["a kiss"], covertActionIds: ["touch"]);
+        var position = DramaVerifyFixtures.Position("becky", contract);
+        var render = new ScriptedRenderClient(DramaVerifyFixtures.ValidRender);
+        var modelClaim = new VerificationViolation(
+            RepairLoop.SceneAgentId,
+            VerificationClass.Commitment,
+            VerificationKinds.Evidence(VerificationKinds.MustNotPresent, "Priya leaned in"));
+        var verifier = new ScriptedVerifierClient([modelClaim]);
+        var sink = new RecordingDebugSink();
+        var loop = new RepairLoop(render, verifier, sink);
+
+        var outcome = await loop.RunAsync(Request(
+            contract,
+            DramaVerifyFixtures.Policy(maxRepairs: 0),
+            new RepairPosition.Engine(position, Prompt())));
+
+        Assert.True(
+            outcome is RepairOutcome.Passed,
+            outcome is RepairOutcome.Rejected rejected ? rejected.Message : outcome.ToString());
+        var passed = Assert.IsType<RepairOutcome.Passed>(outcome);
+        var attempt = Assert.Single(passed.Attempts);
+        var discarded = Assert.Single(attempt.DiscardedMustNots!);
+        Assert.Contains("Priya leaned in", discarded.Evidence, StringComparison.Ordinal);
+        var journalEvent = Assert.Single(sink.Events, e => e.EventKind == "DramaProseDeviation");
+        Assert.Contains("no uniquely matching plan clause was identified", journalEvent.MetadataJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("'a kiss'", journalEvent.MetadataJson, StringComparison.Ordinal);
+        Assert.Contains("Priya leaned in", journalEvent.MetadataJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_HardMustNotSemanticFinding_IsRepairedAndCommittedWithoutClauseMisattribution()
+    {
+        var hardClause = "[hard] a stranger watching";
+        var contract = DramaVerifyFixtures.Contract("becky", mustNot: [hardClause], covertActionIds: ["touch"]);
+        var position = DramaVerifyFixtures.Position("becky", contract);
+        var semanticFinding = new VerificationViolation(
+            RepairLoop.SceneAgentId,
+            VerificationClass.Commitment,
+            VerificationKinds.Evidence(
+                VerificationKinds.MustNotPresent,
+                "Dean directly addresses the observer, violating the witness's exclusion."));
+        var render = new ScriptedRenderClient(
+            DramaVerifyFixtures.ValidRender,
+            DramaVerifyFixtures.ValidRender);
+        var verifier = new ScriptedVerifierClient([semanticFinding], [semanticFinding]);
+        var sink = new RecordingDebugSink();
+        var loop = new RepairLoop(render, verifier, sink);
+
+        var outcome = await loop.RunAsync(Request(
+            contract,
+            DramaVerifyFixtures.Policy(maxRepairs: 1),
+            new RepairPosition.Engine(position, Prompt())));
+
+        Assert.True(
+            outcome is RepairOutcome.AcceptedWithDeviation,
+            outcome is RepairOutcome.Rejected rejected ? rejected.Message : outcome.ToString());
+        var accepted = Assert.IsType<RepairOutcome.AcceptedWithDeviation>(outcome);
+        var deviation = Assert.Single(accepted.Deviations);
+        Assert.Contains("no unique plan clause could be identified", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("Dean directly addresses the observer", deviation.Evidence, StringComparison.Ordinal);
+        Assert.DoesNotContain("'[hard] a stranger watching'", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("the verifier's must-not verdict is binding for this repair", render.ScenePrompts[1].UserMessage, StringComparison.Ordinal);
+        Assert.Contains("Dean directly addresses the observer", render.ScenePrompts[1].UserMessage, StringComparison.Ordinal);
+        Assert.Equal(2, accepted.Attempts.Count);
     }
 
     [Fact]

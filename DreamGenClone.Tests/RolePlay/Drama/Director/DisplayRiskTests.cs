@@ -1,3 +1,5 @@
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Tests.RolePlay.Drama;
@@ -13,14 +15,15 @@ public sealed class DisplayRiskTests
     private const string WifeId = "becky";
     private const string OtherId = "dean";
     private const string HusbandId = "ken";
+    private static readonly DisplayRiskSettings Policy = DramaFixtures.DisplayRiskPolicy();
 
     [Fact]
     public void AnOpenNearbyHusband_RaisesHerBelievedRisk_AndTheBoundedThrill()
     {
-        var reading = DisplayRisk.Of(State(), DramaFixtures.LivingRoom, WifeId, HusbandId, beatIndex: 2);
+        var reading = DisplayRisk.Of(State(), DramaFixtures.LivingRoom, WifeId, HusbandId, beatIndex: 2, Policy);
 
         Assert.True(reading.HusbandBelievedNear);
-        Assert.Equal(DisplayRisk.BelievedNearThrillBonus, reading.ThrillBonus);
+        Assert.Equal(Policy.BelievedNearThrillBonus, reading.ThrillBonus);
         Assert.True(reading.Risk > 0m);
     }
 
@@ -33,7 +36,7 @@ public sealed class DisplayRiskTests
                 ("agent", HusbandId), ("cover", "curtain")),
         ]);
 
-        var reading = DisplayRisk.Of(state, DramaFixtures.LivingRoom, WifeId, HusbandId, beatIndex: 2);
+        var reading = DisplayRisk.Of(state, DramaFixtures.LivingRoom, WifeId, HusbandId, beatIndex: 2, Policy);
 
         Assert.False(reading.HusbandBelievedNear);
         Assert.Equal(0m, reading.Risk);
@@ -43,7 +46,7 @@ public sealed class DisplayRiskTests
     [Fact]
     public void HiddenKnowledgeAndPrivateStance_DoNotChangeHerRisk()
     {
-        var baseline = DisplayRisk.Of(State(), DramaFixtures.LivingRoom, WifeId, HusbandId, beatIndex: 2);
+        var baseline = DisplayRisk.Of(State(), DramaFixtures.LivingRoom, WifeId, HusbandId, beatIndex: 2, Policy);
         var state = State(facts:
         [
             DramaFixtures.MakeFact("h1", "hides-knows", clockMinute: 100,
@@ -56,7 +59,7 @@ public sealed class DisplayRiskTests
                 ("a", HusbandId), ("b", WifeId), ("stance", "watches")),
         ]);
 
-        var after = DisplayRisk.Of(state, DramaFixtures.LivingRoom, WifeId, HusbandId, beatIndex: 2);
+        var after = DisplayRisk.Of(state, DramaFixtures.LivingRoom, WifeId, HusbandId, beatIndex: 2, Policy);
 
         Assert.Equal(baseline.Risk, after.Risk);
         Assert.Equal(baseline.ThrillBonus, after.ThrillBonus);
@@ -73,7 +76,7 @@ public sealed class DisplayRiskTests
                     ("observer", WifeId), ("target", HusbandId), ("loc", DramaFixtures.LivingRoom)),
             ]);
 
-        var reading = DisplayRisk.Of(state, DramaFixtures.LivingRoom, WifeId, HusbandId, beatIndex: 2);
+        var reading = DisplayRisk.Of(state, DramaFixtures.LivingRoom, WifeId, HusbandId, beatIndex: 2, Policy);
 
         Assert.True(reading.HusbandBelievedNear);
         Assert.Equal(DramaFixtures.LivingRoom, reading.BelievedLocationId);
@@ -87,17 +90,61 @@ public sealed class DisplayRiskTests
             DramaFixtures.LivingRoom,
             WifeId,
             HusbandId,
-            beatIndex: 2);
+            beatIndex: 2,
+            Policy);
         var oblivious = DisplayRisk.Of(
             State(perceptiveness: 0m, attentiveness: 0m),
             DramaFixtures.LivingRoom,
             WifeId,
             HusbandId,
-            beatIndex: 2);
+            beatIndex: 2,
+            Policy);
 
         Assert.True(attentive.HusbandBelievedNear);
         Assert.True(oblivious.HusbandBelievedNear);
         Assert.True(attentive.Risk > oblivious.Risk);
+    }
+
+    [Fact]
+    public void MissingDisplayRiskSettings_FailsDramaCfg002()
+    {
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => DisplayRisk.Of(State(), DramaFixtures.LivingRoom, WifeId, HusbandId, beatIndex: 2, null!));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("displayRisk", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AuthoredDisplayRiskSettings_ControlFloorRisksAndThrillBonus()
+    {
+        var custom = new DisplayRiskSettings(
+            KnownAttentiveFloor: 90m,
+            AttentiveNearRisk: 2.5m,
+            ObliviousNearRisk: 0.25m,
+            BelievedNearThrillBonus: 3m);
+
+        var belowFloor = DisplayRisk.Of(
+            State(perceptiveness: 80m, attentiveness: 80m),
+            DramaFixtures.LivingRoom,
+            WifeId,
+            HusbandId,
+            beatIndex: 2,
+            custom);
+        var aboveFloor = DisplayRisk.Of(
+            State(perceptiveness: 95m, attentiveness: 95m),
+            DramaFixtures.LivingRoom,
+            WifeId,
+            HusbandId,
+            beatIndex: 2,
+            custom);
+
+        Assert.False(belowFloor.HusbandKnownAttentive);
+        Assert.Equal(0.25m, belowFloor.Risk);
+        Assert.Equal(3m, belowFloor.ThrillBonus);
+        Assert.True(aboveFloor.HusbandKnownAttentive);
+        Assert.Equal(2.5m, aboveFloor.Risk);
+        Assert.Equal(3m, aboveFloor.ThrillBonus);
     }
 
     private static DramaState State(

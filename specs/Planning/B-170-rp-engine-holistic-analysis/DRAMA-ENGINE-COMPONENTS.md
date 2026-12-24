@@ -4,6 +4,73 @@
 intent** (what the player should feel/get), **the design** (the rule it must follow), **how it does it** (the code), and
 **the current state** (whether it behaves).
 
+**Phase 0C update (2026-12-22).** `[code]` The orchestrator resolves watcher control from
+`SessionSettings.AgentControl`, `ExposureRoutePlanner` and `StoryletSelector` require a blocked gate's failure reason, and
+`SparkFormulas` rejects nonnumeric CEL results. The 205-test affected-consumer filter passes; the fallback guard
+now reports 143 findings. The exposure and route consumer filter passes 29/29; encounter-id serialization consumers
+pass 91/91. The original profile filter now reaches a different `ActRungs` error (4 pass / 6 fail); three pack-dependent
+spark tests also remain open. The exposure-environment and commitment consumer filter passes 66/66; room-graph and
+prompt consumers pass 30/30, and display-family consumers pass 27/27. `[code]` Orchestrator claim-mode and situation
+effects read required dimensions from seeded agent state; the affected filter passes 199/199. These results do not
+prove a running session.
+
+`[code]` `SceneBoundary.OpeningThirdParticipants` rejects blank present other-man bindings with `DRAMA-CFG-003`;
+an absent extra slot remains absent. `BoundaryFact` requires its caller's explicit extra-participant list.
+Boundary/registry/orchestrator/binder tests passed 110/110; source completeness and live acceptance are open.
+
+`[code; test]` `SceneBoundary.PairState` reads durable v2 identities and rejects missing required identities;
+`LegacyPairState` is an explicit historical reader limited to the requested head. `HeadlessSimulator` now carries
+authored encounter policies into production commit preparation. The affected filter passed 188/188; full live-path
+parity is not established.
+
+`[code; test]` `AgentDirector.Journal` records the actual turn display rather than an independent override;
+director/headless tests passed 36/36. Per-viewer live acceptance is still open.
+
+`[code; test]` `DramaStepPlan.CommitPreparation` requires the selected result and preserves its bindings and draws;
+headless/preview/orchestrator tests passed 59/59. This is not live-session parity proof.
+
+`[code; test]` `ActSituationDerivation.PairAlone` uses the supplied state's committed concealment facts, not an
+independent override; the visibility/scene-brief filter passed 39/39 after a fixture correction.
+
+`[code; test]` `BetrayalPass` requires the selected act's actual words instead of substituting a gravity band;
+betrayal/commit/disclosure tests passed 57 with 20 pre-existing skips. Live acceptance remains open.
+
+`[code; test]` `FinishMoveSelector` gives a matching hard direct or alias limit precedence over any matching soft
+limit; finish-selector tests passed 35/35. Live acceptance remains open.
+
+`[code; test]` `DramaExtractionClient` rejects null required position text while accepting an empty string, and
+reuses the garment's resolved reader text. Extraction consumer tests passed 32/32; live acceptance remains open.
+
+`[code]` `DeterministicVerifier.CheckHandFinishTargetAsk` requires the must-not clause paired with the hand-finish
+must-include; a missing clause fails `DRAMA-CFG-003` rather than fabricating a violation clause.
+`[code]` `EngineClauseCorroboration.UncorroboratedEvidence` requires the actual matched engine clause; it fails
+`DRAMA-CFG-003` instead of naming the first unrelated clause. Repair-loop consumers passed 32/32.
+`[code]` `MustNotDeviations` records unmatched model claims without assigning an unrelated clause, and preserves
+hard-class semantic findings for repair. Boundary and verifier consumers passed 159/159; live acceptance remains open.
+`[code]` `SceneBoundary.PairCoverZone` requires the cover-zone list after `RoomInterruption` confirms a complete
+room graph; an absent graph and an authored empty list remain distinct. The separately tracked group-rung tests fail
+before the room-boundary path; live acceptance remains open.
+`[code]` `SceneBoundary.Apply` carries the group participants of a pair-originated open into a same-step close and
+closes its acts against stamped step facts. Boundary/policy/registry/orchestrator tests passed 97/97.
+`[code]` `PrologueAspectProgress.ForStep` preserves contract metadata; the orchestrator requires the builder's
+garment assertion list, including a valid empty list.
+
+`[code]` `DisplayResponseState.WritesAdvanceStarted` requires an explicit role and matches a complete role token.
+`DisplayResponseMap.For` distinguishes an absent pair from an invalid present null response (`DRAMA-CFG-003`).
+`AgentPolicy`, `AdvanceMatrix`, and `StoryletSelector` consume that predicate; their targeted filter passes 131/131.
+`[code]` Writer memory uses the validated configured older-beat limit directly; its prompt-builder filter passes 42/42.
+`[code]` `ExposureRisk.Of` requires a nonnegative configured state-bonus maximum; the exposure consumer filter passes
+52/52.
+`[code]` `PayloadSchemaValidator` rejects an omitted exposure state-bonus maximum with `DRAMA-CFG-002`, rather than
+deserializing it as zero; the schema and exposure consumer filter passed 142/142.
+`[code]` `AffairPlacement.Ambient` requires the dimensions it reads from present agents; its targeted placement,
+occupancy, location-map and private-route filter passed 25/25.
+`[code]` `AffairContext.RiskTolerance` distinguishes an absent other man from present zero dimensions and rejects
+partial or out-of-range risk inputs. The updated targeted filter passed 32/32; the 128/128 broader consumer/retry
+run masked an unintended dominance requirement. After its removal the broader filter passed 129/129.
+`[code]` `EncounterFrame.FromFact` reports a null encounter identity as `DRAMA-CFG-003`; frame/registry/boundary tests
+pass 69/69.
+
 ---
 
 ## 0. The layers
@@ -107,6 +174,10 @@ resolver derives the type.
 the envelope × the tendency) → the coherence passes (the thread/the scene/the escalation/the pacing) → the draw.
 
 **How:** `TrySelect`; the `PickedStoryletId` is the explicit override (the pin).
+`LadderGate` retains the terminal-finish decision through `LadderPolicy.Deny` without an unused scan of the candidate
+catalog; the current candidate's scalar code is still read and multi-code group handling remains unresolved.
+`ContractBuilder.WatcherPovPosition` requires an authored nonblank residue action for non-facial-feed finish-resolve
+beats; missing content is `DRAMA-CFG-002`.
 
 **State:** the layers can still **zero/exclude an eligible beat** (the envelope zeroes the salience; the coherence
 passes set `Eligible=false`); the pin now bypasses them.
@@ -140,6 +211,9 @@ the scheduler plays the highest utility, one reaction per round.
 
 **Design:** the policy proposes; the manager checks; the scheduler picks.
 
+`[code]` `DramaStepPlanner.Direct` passes the selector's candidate bindings unchanged to `AgentDirector.Decide`;
+the director requires a concrete initiator binding and reports `DRAMA-CFG-002` if it is missing.
+
 **How:** `AgentPolicy.Propose` (the goal-alignment × the urgency × the feasibility); the `AgentGoals.ForRole`; the
 `TurnScheduler.Next`. D-390: when the agent has a legal `content:display` candidate, the frame's start-rung preference
 is not applied to that agent's candidates; the display entry is decided by the D-182 own-pleasure alignment, and the
@@ -162,8 +236,8 @@ shared `ExposureRoutePlanner` own those needs from authored metadata and the liv
 1. The manager reports no soft unmet.
 
 **How:** the `EncounterIntentBuilder.Build(terms)` from the situation terms; `EncounterManager.Check` returns
-`Allowed`/`FailedCondition` (no soft `Unmet` in current beats); `AgentDirectedSelection` pins the pick and routes the
-exposure need through `ExposureRoutePlanner`.
+`Allowed`/`FailedCondition` (no soft `Unmet` in current beats); `DramaStepPlanner` pins the pick and
+`StoryletSelector` routes exposure needs through `ExposureRoutePlanner`.
 
 **State:** the intent is derived from the terms; the manager's soft-unmet routing and D-189 substitution are retired; the
 pick is unconditional and the exposure route is the one named route path.
@@ -204,10 +278,13 @@ gone).
 **Intent:** one step = one beat: the state → the selection → the director/manager → the contract → the prose → the
 verification → the commit.
 
-**How:** `PlayStepAsync` → the selector/`AgentDirectedSelection` → the plan → the prompt builders → the LLM → the
+**How:** `PlayStepAsync` → `DramaStepPlanner`/the selector → the plan → the prompt builders → the LLM → the
 verifier → the `StateCommitter` → the journal.
 
-**State:** works; the agent-directed path has the intent/the routing/the pin.
+**State:** the shared planner owns the agent-directed path; the uncalled legacy orchestrator selection block was
+removed. An empty planner outcome fails with its own eligibility report; the orchestrator does not re-run selection.
+Required-cast reservation tests only actual initiator roles, and blank configured role entries fail explicitly.
+Phase 0C audit and running-session acceptance remain open.
 
 ### 4.2 The prompt builders — the prose
 

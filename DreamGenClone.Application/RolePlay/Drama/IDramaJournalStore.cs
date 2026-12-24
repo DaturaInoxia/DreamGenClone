@@ -25,6 +25,12 @@ public enum DramaStepKind
     /// <see cref="Moment"/> (which must render) and from <see cref="TimeSkip"/> (which has no prose at all).
     /// </summary>
     Montage,
+    /// <summary>
+    /// D-527 Phase 5 Slice 5B (I-68, DQ-16=1+X+R1): an atomic mid-session cast admission step. It commits a new
+    /// other-man actor, required directed dyads (DQ-18=A), reason tracks, resolved speech/preset refs, initial wardrobe
+    /// and arrival facts, and recorded RNG draws without mutating prior steps or joining any open encounter (DQ-4).
+    /// </summary>
+    CastAdmission,
 }
 
 /// <summary>
@@ -142,6 +148,20 @@ public interface IDramaJournalStore
         IReadOnlyList<DramaLlmCallRecord> calls,
         DramaState state,
         IReadOnlyList<Fact> facts,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// D-527 Phase 6: appends one committed step, its LLM calls, its after-state snapshot, and its committed facts AND
+    /// updates the <c>DramaSessions</c> header (<c>PinnedCatalogJson</c>, <c>SettingsJson</c>, <c>HeadStepIndex</c>,
+    /// <c>HeadStateHash</c>, <c>ProjectionStepIndex</c>, <c>Status</c>, <c>UpdatedUtc</c>) in a single SQLite
+    /// transaction so the journal and session header can never be observed half-applied.
+    /// </summary>
+    Task AppendCommittedStepAndUpdateSessionAsync(
+        DramaStepRecord step,
+        IReadOnlyList<DramaLlmCallRecord> calls,
+        DramaState state,
+        IReadOnlyList<Fact> facts,
+        DramaSessionRecord updatedSession,
         CancellationToken cancellationToken = default);
 
     /// <summary>

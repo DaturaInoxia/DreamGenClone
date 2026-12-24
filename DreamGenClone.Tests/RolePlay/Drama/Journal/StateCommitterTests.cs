@@ -203,7 +203,7 @@ public sealed class StateCommitterTests
         Assert.DoesNotContain(result.Milestones, update => update.MilestoneId == "resisted");
     }
 
-    [Fact(Skip = "arc removal: StateCommitter no longer recognises arc instances, so CommitResult.Arcs is always empty")]
+    [Fact]
     public void Commit_RecognizesTheBasinButDoesNotScheduleTheSessionClosing()
     {
         var recognizer = DramaFixtures.MakeRecognizer(
@@ -216,6 +216,8 @@ public sealed class StateCommitterTests
 
         var instance = Assert.Single(result.Arcs);
         Assert.Equal("crossed", instance.Basin);
+        Assert.NotNull(result.State.Arcs);
+        Assert.Equal("crossed", Assert.Single(result.State.Arcs!).Basin);
         // The arc closed; the story did not. Session completion is the timeline's job, not a basin's.
         Assert.Null(result.Completion);
         Assert.DoesNotContain(result.Steps, step => step.Stage == "completion");
@@ -460,6 +462,78 @@ public sealed class StateCommitterTests
         Assert.Contains(result.NewFacts, fact => fact.FactTypeId == "backed-off");
     }
 
+    [Fact]
+    public void Commit_RunsPostCrossingAndBetrayalBeforeSightings_PreservingFactIdSequence()
+    {
+        var baseStorylet = DramaFixtures.MakeStorylet(
+            "ladder.3a",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '3a'}, channel: 'Private')"],
+            checks: []);
+        var storylet = baseStorylet with
+        {
+            Payload = baseStorylet.Payload with
+            {
+                BetrayalGravity = 50,
+                BetrayalWhat = "a handjob",
+            },
+        };
+        var position = new PositionPlan(
+            "becky",
+            AgentControl.Engine,
+            new BeatContract("becky", [], [], "stop", "tempo.steady", 4, new WordRange(40, 80), [], [], []));
+        var plan = DramaFixtures.Plan("ladder.3a", checks: []) with { Positions = [position] };
+
+        var result = Commit(storylet: storylet, plan: plan);
+
+        var crossingStepIndex = result.Steps.Select((step, idx) => (step, idx)).First(pair => pair.step.Stage == "crossing").idx;
+        var betrayalStepIndex = result.Steps.Select((step, idx) => (step, idx)).First(pair => pair.step.Stage == "betrayal").idx;
+        var sightingStepIndex = result.Steps.Select((step, idx) => (step, idx)).First(pair => pair.step.Stage == "sighting").idx;
+
+        Assert.True(crossingStepIndex < betrayalStepIndex);
+        Assert.True(betrayalStepIndex < sightingStepIndex);
+
+        var crossedFactIndex = result.NewFacts.Select((fact, idx) => (fact, idx)).First(pair => pair.fact.FactTypeId == PostCrossing.CrossedFactType).idx;
+        var betrayalFactIndex = result.NewFacts.Select((fact, idx) => (fact, idx)).First(pair => pair.fact.FactTypeId == BetrayalGravity.ActFactType).idx;
+        var sightingFactIndex = result.NewFacts.Select((fact, idx) => (fact, idx)).First(pair => pair.fact.FactTypeId == SightingWriter.SeenFactType).idx;
+
+        Assert.True(crossedFactIndex < betrayalFactIndex);
+        Assert.True(betrayalFactIndex < sightingFactIndex);
+    }
+
+    [Fact]
+    public void Commit_RunsBeatBookkeepingBeforeArcRecognizerAndSceneBoundary()
+    {
+        var resisted = new ResolvedCheck("crossing", OutcomeClass.Crossing, "becky", new PropensityTerms(1m, 1m, 1m), 0.9m, "resist");
+        var storylet = Storylet(milestones: [new StoryletMilestone("arc.wear", "worn", "resist")]);
+        var recognizer = DramaFixtures.MakeRecognizer(
+            "arc.wear",
+            milestones: [new Milestone("worn", "worn", false, "exists(fact('scene-open', {a: wife, b: other})) && dyad(wife, other).refusalWear > 0")],
+            basins:
+            [
+                new Basin("worn-down", "worn-down", "ending.worn", "dyad(wife, other).refusalWear > 0", ["closing:worn"]),
+                new Basin("unworn", "unworn", "ending.unworn", "dyad(wife, other).refusalWear < 0", ["closing:unworn"]),
+            ]);
+        var openSceneFact = DramaFixtures.MakeFact("open-1", SceneBoundary.OpenFactType, 200, ("a", "becky"), ("b", "dean"), ("scene", 1m));
+        var state = DramaFixtures.State(facts: [openSceneFact]);
+
+        var result = Commit(
+            storylet: storylet,
+            recognizers: [recognizer],
+            state: state,
+            plan: DramaFixtures.Plan("ladder.2b", checks: [resisted]),
+            sceneSatiety: "dyad(wife, other).refusalWear > 0");
+
+        var bookkeepingIndex = result.Steps.Select((step, idx) => (step, idx)).First(pair => pair.step.Stage == "bookkeeping").idx;
+        var arcIndex = result.Steps.Select((step, idx) => (step, idx)).First(pair => pair.step.Stage == "arc").idx;
+        var sceneIndex = result.Steps.Select((step, idx) => (step, idx)).First(pair => pair.step.Stage == "scene").idx;
+
+        Assert.True(bookkeepingIndex < arcIndex);
+        Assert.True(arcIndex < sceneIndex);
+        Assert.Equal("worn-down", Assert.Single(result.Arcs).Basin);
+        Assert.Contains(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+    }
+
     private static CommitResult Commit(
         StoryletEntry? storylet = null,
         IReadOnlyList<ArcRecognizerEntry>? recognizers = null,
@@ -472,7 +546,8 @@ public sealed class StateCommitterTests
         IReadOnlyList<Fact>? proseFacts = null,
         bool verified = true,
         IReadOnlyList<string>? extraEffects = null,
-        IReadOnlyList<string>? withheldOutcomeCheckIds = null)
+        IReadOnlyList<string>? withheldOutcomeCheckIds = null,
+        string? sceneSatiety = null)
     {
         var resolved = storylet ?? Storylet();
         var resolvedPlan = plan ?? DramaFixtures.Plan("ladder.2b", checks: [Crossed()]);
@@ -498,7 +573,8 @@ public sealed class StateCommitterTests
             DramaFixtures.FactIds(),
             Verified: verified,
             ExtraEffects: extraEffects,
-            WithheldOutcomeCheckIds: withheldOutcomeCheckIds),
+            WithheldOutcomeCheckIds: withheldOutcomeCheckIds,
+            SceneSatiety: sceneSatiety),
             proseFacts ?? []);
     }
 
@@ -683,6 +759,31 @@ public sealed class StateCommitterTests
 
         // The authored 3b is withheld because the prose failed verification; the extraction's 5a may not stand in.
         Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == "intimacy-step");
+    }
+
+    [Fact]
+    public void Commit_ProspectiveOpeningWithUnverifiedRung_DoesNotThrowMissingLifecycleFact()
+    {
+        var candidate = DramaFixtures.MakeStorylet(
+            "act.kiss.test",
+            tags: ["ladder"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '1c'}, channel: 'Private')"],
+            checks: []);
+        var prospectivePlan = DramaFixtures.Plan("act.kiss.test", stepIndex: 4, checks: []) with
+        {
+            EncounterId = EncounterId.ForOpening(4, 1),
+            MaxOtherMen = 2,
+        };
+
+        var result = Commit(
+            storylet: candidate,
+            factTypes: [IntimacyStepFactType()],
+            plan: prospectivePlan,
+            verified: false);
+
+        Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == "intimacy-step");
+        Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
     }
 
     [Fact]

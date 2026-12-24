@@ -8,7 +8,9 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.Verification;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Llm;
 using DreamGenClone.Tests.RolePlay.Drama.Genesis;
 using DreamGenClone.Tests.RolePlay.Drama.Llm;
@@ -32,6 +34,453 @@ public sealed class DramaStepOrchestratorTests
     private const string CloseText = "The room holds its breath while the moment settles between them.";
     private const string VerifierPass = "{\"violations\":[]}";
     private const string ExtractionEmpty = "{\"facts\":[]}";
+
+    [Theory]
+    [InlineData(60, "party")]
+    [InlineData(110, "late")]
+    [InlineData(60, null)]
+    public async Task SceneBrief_UsesScenarioEnvironmentAndRequiresIt(int clockMinute, string? expectedEnvironment)
+    {
+        var storylet = DramaFixtures.MakeStorylet("world.test", roles: [DramaFixtures.Role("wife")]);
+        var store = BuildCatalog(1, [storylet]);
+        var session = new DramaSessionRecord("session", ScenarioId, DramaSessionStatus.Ready, 1, "{}",
+            "{}", 0, null, 0, null, DateTime.UtcNow, DateTime.UtcNow);
+        var catalog = await new DramaStepCatalogBuilder(store).LoadAsync(session, DramaFixtures.Settings());
+        var environments = expectedEnvironment is null ? [] : DramaFixtures.ExposureSetup().Environments;
+        catalog = catalog with { Setup = catalog.Setup with { Environments = environments } };
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: "living-room"),
+                DramaFixtures.Agent("dean", "other", location: "living-room"),
+                DramaFixtures.Agent("ken", "husband", location: "kitchen"),
+            ],
+            dyads: [DramaFixtures.Dyad("becky", "dean")], clockMinute: clockMinute, stepIndex: 1);
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = "becky" };
+
+        SceneBrief Build() => DramaStepOrchestrator.BuildSceneBrief(
+            catalog, state, DramaFixtures.View(state), sceneLocation: "living-room",
+            bindings: bindings, storylet: storylet, eligibleStoryletIds: [],
+            presence: AgentPresence.ForState(state, "living-room", []),
+            granularity: DramaGranularity.Normal, rung: 1, stepIndex: 2, headStepIndex: 1,
+            situation: new ActSituation(ActSituationKind.Brief, 2, true, 0), encounter: null);
+
+        if (expectedEnvironment is null)
+        {
+            var error = Assert.Throws<DramaConfigurationException>(Build);
+            Assert.Equal("DRAMA-CFG-002", error.Code);
+            Assert.Contains("environment", error.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        else
+        {
+            Assert.Equal(expectedEnvironment, Build().EnvironmentId);
+        }
+    }
+
+    [Fact]
+    public async Task BuildSceneBrief_OpenCommittedSceneWithoutEncounterContext_ThrowsCfg003()
+    {
+        var storylet = DramaFixtures.MakeStorylet("world.test", roles: [DramaFixtures.Role("wife")]);
+        var store = BuildCatalog(1, [storylet]);
+        var session = new DramaSessionRecord("session", ScenarioId, DramaSessionStatus.Ready, 1, "{}",
+            "{}", 0, null, 0, null, DateTime.UtcNow, DateTime.UtcNow);
+        var catalog = await new DramaStepCatalogBuilder(store).LoadAsync(session, DramaFixtures.Settings());
+        var state = OpenPrivateEncounterHead(catalog.Setup);
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = "becky" };
+
+        var error = Assert.Throws<DramaConfigurationException>(() => DramaStepOrchestrator.BuildSceneBrief(
+            catalog, state, DramaFixtures.View(state), sceneLocation: "living-room",
+            bindings: bindings, storylet: storylet, eligibleStoryletIds: [],
+            presence: AgentPresence.ForState(state, "living-room", []),
+            granularity: DramaGranularity.Normal, rung: 1, stepIndex: 2, headStepIndex: 1,
+            situation: new ActSituation(ActSituationKind.Private, 3, true, 67), encounter: null));
+
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains("open SceneSelectionContext", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LegacySceneBudget_V2WeightedActExhaustsBudgetTwoAfterOneBeat()
+    {
+        var storylet = DramaFixtures.MakeStorylet("act.weighted.test", roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var store = BuildCatalog(1, [storylet]);
+        var session = new DramaSessionRecord("session", ScenarioId, DramaSessionStatus.Ready, 1, "{}",
+            "{}", 0, null, 0, null, DateTime.UtcNow, DateTime.UtcNow);
+        var catalog = await new DramaStepCatalogBuilder(store).LoadAsync(session, DramaFixtures.Settings());
+        var head = OpenPrivateEncounterHead(catalog.Setup);
+        var id = EncounterId.ForOpening(1, 1);
+        var frameFact = head.Facts.Single(fact => fact.FactTypeId == EncounterFrame.FactType);
+        var budgetTwoFrame = EncounterFrame.FromFact(frameFact)! with { ActBudget = 2, FinishAllowed = true };
+        var weightedAct = DramaFixtures.MakeFact(
+            "act-weighted-1",
+            SceneBoundary.IntimacyStepFactType,
+            105,
+            ("a", "becky"),
+            ("b", "dean"),
+            ("code", "3a"),
+            (EncounterFrame.Args.Scene, 1m),
+            (EncounterFrame.Args.Encounter, id.Value),
+            (EncounterBudgetAccountant.BudgetCostArg, 2m)) with { StepIndex = 1 };
+        var state = head with
+        {
+            Facts =
+            [
+                head.Facts.Single(fact => fact.FactTypeId == SceneBoundary.OpenFactType),
+                EncounterFrame.ToFact(frameFact.FactId, budgetTwoFrame, 1m, StateCommitter.Provenance, 100, 1),
+                weightedAct,
+            ],
+        };
+        var scene = SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 2, DramaFixtures.PostEncounterPolicy());
+
+        var budgeted = DramaStepOrchestrator.LegacySceneBudget(scene, state, catalog, []);
+
+        Assert.NotNull(budgeted);
+        Assert.Equal(2, budgeted!.ActBudget);
+        Assert.Equal(2, budgeted.ActsLanded);
+        Assert.True(budgeted.FinishPending);
+    }
+
+    [Fact]
+    public async Task SpeechBandsFor_RequiresDurableEncounterId_AndSeparatesOpenerFromContinuation()
+    {
+        var storylet = DramaFixtures.MakeStorylet("act.speech.test", roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var store = BuildCatalog(
+            1,
+            [storylet],
+            engineSettings: BuildEngineSettings() with { Speech = new SpeechSettings(30m, 70m, 1, 2, -1, 2, 45m) });
+        var session = new DramaSessionRecord("session", ScenarioId, DramaSessionStatus.Ready, 1, "{}",
+            "{}", 0, null, 0, null, DateTime.UtcNow, DateTime.UtcNow);
+        var catalog = await new DramaStepCatalogBuilder(store).LoadAsync(session, DramaFixtures.Settings());
+        var state = OpenPrivateEncounterHead(catalog.Setup);
+        var id = EncounterId.ForOpening(1, 1);
+        var openIdentity = new EncounterIdentity(1, true, 1);
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Wife] = "becky",
+            [DramaRoles.Other] = "dean",
+        };
+        var rung = catalog.IntensityRungs.Single(item => item.Rung == 3).Payload;
+        var pending = new[]
+        {
+            new SpeechMode(1, "becky", 5, 1, SpeechAdoration.Praise, SpeechHusbandReference.None, 0.2m, 0.2m, id),
+        };
+        var committedMode = new SpeechMode(1, "becky", 2, 1, SpeechAdoration.None, SpeechHusbandReference.None, 0.1m, 0.1m, id);
+        var stateWithCommittedSpeech = state with
+        {
+            Facts =
+            [
+                .. state.Facts,
+                SpeechMode.ToFact("speech-1", committedMode, StateCommitter.Provenance, 100, 1),
+            ],
+        };
+
+        // Missing durable encounter id on an open v2 encounter fails fast (never resolves via scene number).
+        var missingIdError = Assert.Throws<DramaConfigurationException>(() => DramaStepOrchestrator.SpeechBandsFor(
+            catalog, stateWithCommittedSpeech, storylet.Payload, bindings, openIdentity, pending,
+            new Dictionary<string, DramaStepOrchestrator.SpeechSessionPin>(StringComparer.Ordinal), rung, isFinish: false,
+            encounterId: null, isOpening: false));
+        Assert.Equal("DRAMA-CFG-003", missingIdError.Code);
+
+        // Opener reads pendingModes (vocal baseline 4) rather than committed facts (vocal baseline 1).
+        var openerBands = DramaStepOrchestrator.SpeechBandsFor(
+            catalog, stateWithCommittedSpeech, storylet.Payload, bindings, openIdentity, pending,
+            new Dictionary<string, DramaStepOrchestrator.SpeechSessionPin>(StringComparer.Ordinal), rung, isFinish: false,
+            encounterId: id, isOpening: true);
+        Assert.NotNull(openerBands);
+        Assert.True(openerBands!.TryGetValue("becky", out var openerBeat));
+
+        // Continuation reads committed SpeechMode.LatestFor(facts, id, agentId) (vocal baseline 1), ignoring pendingModes.
+        var continuationBands = DramaStepOrchestrator.SpeechBandsFor(
+            catalog, stateWithCommittedSpeech, storylet.Payload, bindings, openIdentity, pending,
+            new Dictionary<string, DramaStepOrchestrator.SpeechSessionPin>(StringComparer.Ordinal), rung, isFinish: false,
+            encounterId: id, isOpening: false);
+        Assert.NotNull(continuationBands);
+        Assert.True(continuationBands!.TryGetValue("becky", out var continuationBeat));
+        Assert.NotEqual(openerBeat.Vocal, continuationBeat.Vocal);
+    }
+
+    [Fact]
+    public void ClaimModeReadings_RequiresTheWifeBinding()
+    {
+        var state = DramaFixtures.State(agents: [AgentWithDimensions("becky", "wife", ClaimDimensions())]);
+        var error = InvokeConfigurationFailure(
+            "ClaimModeReadings",
+            state,
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            null);
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains(DramaRoles.Wife, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ClaimModeReadings_RequiresTheBoundWifeInSeededState()
+    {
+        var state = DramaFixtures.State(agents: []);
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Wife] = "becky",
+        };
+
+        var error = InvokeConfigurationFailure("ClaimModeReadings", state, bindings, null);
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("becky", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("disposition.conscience")]
+    [InlineData("disposition.boundaryFirmness")]
+    [InlineData("disposition.attachment")]
+    [InlineData("disposition.receptivity")]
+    [InlineData("disposition.exhibitionism")]
+    [InlineData("sex.libido")]
+    public void ClaimModeReadings_MissingWifeDimension_FailsExplicitly(string dimension)
+    {
+        var dimensions = ClaimDimensions();
+        dimensions.Remove(dimension);
+        var state = DramaFixtures.State(agents: [AgentWithDimensions("becky", "wife", dimensions)]);
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Wife] = "becky",
+        };
+
+        var error = InvokeConfigurationFailure("ClaimModeReadings", state, bindings, null);
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("becky", error.Message, StringComparison.Ordinal);
+        Assert.Contains(dimension, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ClaimModeReadings_PreservesConfiguredZeroWithoutRequiringAbsentHusband()
+    {
+        var dimensions = ClaimDimensions();
+        dimensions["disposition.conscience"] = 0m;
+        dimensions["disposition.boundaryFirmness"] = 0m;
+        var state = DramaFixtures.State(agents: [AgentWithDimensions("becky", "wife", dimensions)]);
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Wife] = "becky",
+        };
+
+        var input = Assert.IsType<ClaimModeInput>(InvokePrivate("ClaimModeReadings", state, bindings, null));
+
+        Assert.Equal(0m, input.Conscience);
+        Assert.Equal(0m, input.BoundaryFirmness);
+        Assert.Equal(35m, input.Attachment);
+        Assert.Equal(45m, input.Receptivity);
+        Assert.Equal(55m, input.Exhibitionism);
+        Assert.Equal(65m, input.Libido);
+    }
+
+    [Theory]
+    [InlineData("wife", "disposition.exhibitionism")]
+    [InlineData("wife", "affect.thrill")]
+    [InlineData("wife", "affect.arousal")]
+    [InlineData("wife", "disposition.standards")]
+    [InlineData("husband", "disposition.compersion")]
+    [InlineData("husband", "disposition.humiliation")]
+    public void SituationEffectsFor_MissingRequiredDimension_FailsExplicitly(string role, string dimension)
+    {
+        var wifeDimensions = SituationDimensions();
+        var husbandDimensions = SituationDimensions();
+        var targetDimensions = role == "wife" ? wifeDimensions : husbandDimensions;
+        targetDimensions.Remove(dimension);
+        var agents = role == "wife"
+            ? new[] { AgentWithDimensions("becky", "wife", wifeDimensions) }
+            : new[]
+            {
+                AgentWithDimensions("becky", "wife", wifeDimensions),
+                AgentWithDimensions("ken", "husband", husbandDimensions),
+            };
+
+        var error = InvokeConfigurationFailure("SituationEffectsFor", agents, Array.Empty<Fact>());
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains(dimension, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SituationEffectsFor_UsesSeededValuesAndAllowsAbsentHusband()
+    {
+        var wife = AgentWithDimensions("becky", "wife", SituationDimensions());
+        var noHusbandEffects = Assert.IsAssignableFrom<IReadOnlyList<string>>(
+            InvokePrivate("SituationEffectsFor", new[] { wife }, Array.Empty<Fact>()));
+        Assert.Empty(noHusbandEffects);
+
+        var excitedWifeDimensions = SituationDimensions();
+        excitedWifeDimensions["disposition.exhibitionism"] = 40m;
+        excitedWifeDimensions["affect.thrill"] = 55m;
+        excitedWifeDimensions["affect.arousal"] = 60m;
+        excitedWifeDimensions["disposition.standards"] = 40m;
+        var husbandDimensions = SituationDimensions();
+        husbandDimensions["disposition.compersion"] = 60m;
+        husbandDimensions["disposition.humiliation"] = 20m;
+        var landed = DramaFixtures.MakeFact("landed", "intimacy-step");
+        var effects = Assert.IsAssignableFrom<IReadOnlyList<string>>(
+            InvokePrivate(
+                "SituationEffectsFor",
+                new[]
+                {
+                    AgentWithDimensions("becky", "wife", excitedWifeDimensions),
+                    AgentWithDimensions("ken", "husband", husbandDimensions),
+                },
+                new[] { landed }));
+
+        Assert.Contains("fact('modifier-live', {family: 'exhibitionism'}, channel: 'Private')", effects);
+        Assert.Contains("fact('modifier-live', {family: 'stag'}, channel: 'Private')", effects);
+        Assert.Contains("fact('mode', {name: 'wife-reawakening'}, channel: 'Private')", effects);
+    }
+
+    [Fact]
+    public async Task PlayStep_SituationFactsUseTheSeededDimensions()
+    {
+        var storylet = DramaStepHarness.SmallTalk();
+        var wife = WithDimensions(
+            DramaFixtures.Agent("becky", "wife", characterDefinitionId: "char.becky"),
+            ("disposition.exhibitionism", 40m),
+            ("affect.thrill", 55m),
+            ("affect.arousal", 60m),
+            ("disposition.standards", 40m));
+        var husband = WithDimensions(
+            DramaFixtures.Agent("ken", "husband", characterDefinitionId: "char.ken"),
+            ("disposition.compersion", 60m),
+            ("disposition.humiliation", 20m));
+        var head = DramaFixtures.State(
+            agents:
+            [
+                wife,
+                DramaFixtures.Agent("dean", "other", characterDefinitionId: "char.dean"),
+                husband,
+            ],
+            dyads: [DramaFixtures.Dyad("becky", "dean")],
+            clockMinute: 0,
+            stepIndex: 1);
+        var factTypes = new[]
+        {
+            TextFactType("modifier-live", "family", FactCategory.Texture),
+        };
+
+        await using var harness = await DramaStepHarness.CreateWithStateAndFactTypesAsync(
+            maxRepairs: 0,
+            [storylet],
+            factTypes,
+            head,
+            RenderText,
+            VerifierPass,
+            ExtractionEmpty,
+            CloseText);
+
+        var result = await harness.Orchestrator.PlayStepAsync(new DramaStepRequest(
+            DramaStepHarness.SessionId,
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            storylet.Id));
+
+        Assert.Equal(DramaStepStatus.Committed, result.Status);
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        Assert.Contains("exhibitionism", step.FactsJson, StringComparison.Ordinal);
+        Assert.Contains("stag", step.FactsJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WatcherPositions_UseSessionControlsWhenCastControlsConflict()
+    {
+        CastMember[] cast =
+        [
+            new("open", "Open", "char.open", "husband", CastControl.Engine, true, []),
+            new("hidden", "Hidden", "char.hidden", "husband", CastControl.OperatorChoice, true, []),
+        ];
+        var settings = GenesisTestData.Settings();
+        settings.AgentControl["open"] = AgentControl.Operator;
+        settings.AgentControl["hidden"] = AgentControl.Engine;
+        var resolve = typeof(DramaStepOrchestrator).GetMethod(
+            "ResolveWatcherPositions", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+
+        (string? Open, AgentControl? OpenControl, string? Hidden, AgentControl? HiddenControl) Resolve(string? open, string? hidden)
+            => ((string?, AgentControl?, string?, AgentControl?))resolve.Invoke(null, [cast, settings, open, hidden])!;
+
+        Assert.Equal((null, null, null, null), Resolve(null, null));
+        Assert.Equal(("open", AgentControl.Operator, null, null), Resolve("open", null));
+        Assert.Equal((null, null, "hidden", AgentControl.Engine), Resolve(null, "hidden"));
+        Assert.Equal(("open", AgentControl.Operator, "hidden", AgentControl.Engine), Resolve("open", "hidden"));
+        Assert.Equal((null, null, "hidden", AgentControl.Engine), Resolve("hidden", "hidden"));
+        Assert.Equal((null, null, null, null), Resolve("open", "open"));
+        Assert.Equal((null, null, null, null), Resolve(null, "open"));
+    }
+
+    [Theory]
+    [InlineData("missing", null)]
+    [InlineData(null, "missing")]
+    [InlineData("open", "missing")]
+    public void WatcherPositions_MissingCast_FailsExplicitly(string? open, string? hidden)
+    {
+        CastMember[] cast = [new("open", "Open", "char.open", "husband", CastControl.Engine, true, [])];
+        var settings = GenesisTestData.Settings();
+        settings.AgentControl["open"] = AgentControl.Engine;
+        settings.AgentControl["missing"] = AgentControl.Engine;
+        var resolve = typeof(DramaStepOrchestrator).GetMethod(
+            "ResolveWatcherPositions", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => resolve.Invoke(null, [cast, settings, open, hidden]));
+        var error = Assert.IsType<DramaConfigurationException>(thrown.InnerException);
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("missing", error.Message);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void WatcherPositions_MissingOrInvalidSessionControl_FailsExplicitly(bool hidden, bool invalid)
+    {
+        CastMember[] cast = [new("ken", "Ken", "char.ken", "husband", CastControl.Engine, true, [])];
+        var settings = GenesisTestData.Settings();
+        settings.AgentControl.Remove("ken");
+        if (invalid)
+            settings.AgentControl["ken"] = (AgentControl)123;
+        var resolve = typeof(DramaStepOrchestrator).GetMethod(
+            "ResolveWatcherPositions", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(
+            () => resolve.Invoke(null, [cast, settings, hidden ? null : "ken", hidden ? "ken" : null]));
+        var error = Assert.IsType<DramaConfigurationException>(thrown.InnerException);
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("ken", error.Message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WatcherPositions_MissingSessionControlMap_FailsExplicitly(bool hidden)
+    {
+        CastMember[] cast = [new("ken", "Ken", "char.ken", "husband", CastControl.Engine, true, [])];
+        var settings = GenesisTestData.Settings() with { AgentControl = null! };
+        var resolve = typeof(DramaStepOrchestrator).GetMethod(
+            "ResolveWatcherPositions", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(
+            () => resolve.Invoke(null, [cast, settings, hidden ? null : "ken", hidden ? "ken" : null]));
+        var error = Assert.IsType<DramaConfigurationException>(thrown.InnerException);
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("ken", error.Message);
+    }
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData(null)]
+    public void InvalidSerializedSessionControl_FailsWithConfigurationDiagnostic(string? value)
+    {
+        var settings = JsonSerializer.SerializeToNode(GenesisTestData.Settings(), DramaJson.Options)!;
+        settings["agentControl"]!["ken"] = value;
+        var session = new DramaSessionRecord("session", "scenario", DramaSessionStatus.Ready, 1, "{}",
+            settings.ToJsonString(), 0, null, 0, null, DateTime.UtcNow, DateTime.UtcNow);
+        var parse = typeof(DramaStepOrchestrator).GetMethod(
+            "ParseSettings", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => parse.Invoke(null, [session]));
+        var error = Assert.IsType<DramaConfigurationException>(thrown.InnerException);
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("agentControl", error.Message);
+        Assert.Contains("ken", error.Message);
+    }
 
     [Theory]
     [InlineData("ReadPlanSituationKind", "PlanJson")]
@@ -157,6 +606,135 @@ public sealed class DramaStepOrchestratorTests
         Assert.NotNull(plan);
         Assert.Null(plan!.Encounter);
         Assert.Null(plan.EncounterId);
+    }
+
+    [Fact]
+    public async Task PlayStep_PreEncounterPrivateRelocation_CommitsMovementWithoutEncounterRoute()
+    {
+        var relocation = DramaFixtures.MakeStorylet(
+            "brief.slip-away.hungry",
+            roles:
+            [
+                DramaFixtures.Role("wife", order: 0),
+                DramaFixtures.Role("other-man", order: 1),
+            ],
+            tags: ["agenda:socialize", "content:relocation"],
+            interest: "30",
+            relocation: StoryletRelocations.Private);
+
+        await using var harness = await Harness.CreateAsync(
+            maxRepairs: 0,
+            [relocation],
+            RenderText,
+            RenderText,
+            VerifierPass,
+            ExtractionEmpty,
+            CloseText);
+
+        var result = await harness.Orchestrator.PlayStepAsync(new DramaStepRequest(
+            SessionId,
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            relocation.Id));
+
+        Assert.Equal(DramaStepStatus.Committed, result.Status);
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(SessionId));
+        var plan = JsonSerializer.Deserialize<StepPlan>(step.PlanJson!, DramaJson.Options);
+        Assert.NotNull(plan);
+        Assert.Null(plan!.EncounterId);
+        Assert.Null(plan.RouteRelocation);
+        Assert.False(plan.RouteApplied);
+        Assert.False(plan.Brief?.SceneOpens == true);
+
+        var snapshot = await harness.Db.Journal.LoadLatestSnapshotAsync(SessionId);
+        Assert.NotNull(snapshot);
+        var state = JsonSerializer.Deserialize<DramaState>(snapshot!.StateJson, DramaJson.Options);
+        Assert.NotNull(state);
+        Assert.Equal("kitchen", state!.Agents["becky"].LocationId);
+        Assert.Equal("kitchen", state.Agents["dean"].LocationId);
+        Assert.DoesNotContain(step.FactsJson!, "\"scene-open\"", StringComparison.Ordinal);
+        Assert.DoesNotContain(step.FactsJson!, "\"encounter-frame\"", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PlayStep_OpenEncounterPrivateRoomRoute_PersistsSuccessorFrameWithDurableIdentity()
+    {
+        var route = DramaFixtures.MakeStorylet(
+            "world.commit.a-private-room",
+            initiatorRole: null,
+            world: true,
+            roles:
+            [
+                DramaFixtures.Role("wife", order: 0),
+                DramaFixtures.Role("other", order: 1),
+            ],
+            tags: ["content:route", "content:world", "content:relocation"],
+            interest: "30",
+            relocation: "private-room");
+        var baselineSetup = BuildScenarioSetup(route.Id);
+        var setup = baselineSetup with
+        {
+            Cast = baselineSetup.Cast
+                .Select(member => member.AgentId == "dean" ? member with { Role = DramaRoles.Other } : member)
+                .ToArray(),
+            Locations = baselineSetup.Locations
+                .Select(location => location.Id == "kitchen" ? location with { OwnerRole = "other" } : location)
+                .ToArray(),
+        };
+        var head = OpenPrivateEncounterHead(setup);
+
+        await using var harness = await Harness.CreateWithInitialStateAsync(
+            maxRepairs: 0,
+            [route],
+            head,
+            setup,
+            BuildEngineSettings() with
+            {
+                Speech = new SpeechSettings(30m, 70m, 1, 2, -1, 2, 45m),
+            },
+            RenderText,
+            RenderText,
+            VerifierPass,
+            ExtractionEmpty,
+            CloseText);
+
+        var result = await harness.Orchestrator.PlayStepAsync(new DramaStepRequest(
+            SessionId,
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            route.Id));
+
+        Assert.True(result.Status == DramaStepStatus.Committed, result.FailureMessage);
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(SessionId));
+        using var planDocument = JsonDocument.Parse(step.PlanJson!);
+        var plan = planDocument.RootElement;
+        var encounterId = EncounterId.ForOpening(1, 1);
+        Assert.Equal(encounterId.Value, plan.GetProperty("encounterId").GetProperty("value").GetString());
+        Assert.Equal("private-room", plan.GetProperty("routeRelocation").GetString());
+        Assert.True(plan.GetProperty("routeApplied").GetBoolean());
+        var brief = plan.GetProperty("brief");
+        Assert.False(brief.GetProperty("sceneOpens").GetBoolean());
+        Assert.True(brief.GetProperty("sceneOpen").GetBoolean());
+
+        var snapshot = await harness.Db.Journal.LoadLatestSnapshotAsync(SessionId);
+        Assert.NotNull(snapshot);
+        var state = JsonSerializer.Deserialize<DramaState>(snapshot!.StateJson, DramaJson.Options);
+        Assert.NotNull(state);
+        var persistedState = state!.NormaliseFactArgs();
+        Assert.Equal("kitchen", persistedState.Agents["becky"].LocationId);
+        Assert.Equal("kitchen", persistedState.Agents["dean"].LocationId);
+        var encounterFrames = persistedState.Facts
+            .Where(fact => fact.FactTypeId == EncounterFrame.FactType
+                && fact.Args.TryGetValue(EncounterFrame.Args.Encounter, out var value)
+                && string.Equals(value as string, encounterId.Value, StringComparison.Ordinal))
+            .OrderBy(fact => fact.StepIndex)
+            .ToList();
+        Assert.Equal(2, encounterFrames.Count);
+        var successor = EncounterFrame.FromFact(encounterFrames[^1])!;
+        Assert.Equal(encounterId, successor.EncounterId);
+        Assert.Equal("living-room", successor.OpenSceneLocationId);
+        Assert.Equal("kitchen", successor.CurrentLocationId);
+        Assert.Equal("kitchen", successor.RouteDestinationId);
+        Assert.Equal(2, successor.RouteCompletedAtStep);
+        Assert.Equal(1, successor.MaterialChangeSeq);
     }
 
     [Fact]
@@ -564,6 +1142,74 @@ public sealed class DramaStepOrchestratorTests
             tags: ["agenda:socialize"],
             interest: "10");
 
+    private static object? InvokePrivate(string methodName, params object?[] arguments)
+    {
+        var method = typeof(DramaStepOrchestrator).GetMethod(
+            methodName,
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        return method.Invoke(null, arguments);
+    }
+
+    private static DramaConfigurationException InvokeConfigurationFailure(string methodName, params object?[] arguments)
+    {
+        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => InvokePrivate(methodName, arguments));
+        return Assert.IsType<DramaConfigurationException>(thrown.InnerException);
+    }
+
+    private static AgentRuntime AgentWithDimensions(
+        string agentId,
+        string role,
+        SortedDictionary<string, decimal> dimensions)
+        => DramaFixtures.Agent(agentId, role) with { Dims = dimensions };
+
+    private static AgentRuntime WithDimensions(AgentRuntime agent, params (string Path, decimal Value)[] dimensions)
+    {
+        var updated = new SortedDictionary<string, decimal>(
+            agent.Dims.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
+            StringComparer.Ordinal);
+        foreach (var (path, value) in dimensions)
+        {
+            updated[path] = value;
+        }
+
+        return agent with { Dims = updated };
+    }
+
+    private static FactTypeEntry TextFactType(string id, string argument, FactCategory category)
+        => new(
+            id,
+            new FactType(
+                category,
+                FactObservability.Observable,
+                OutcomeClass.Presence,
+                [new FactArg(argument, FactArgType.Text, true)],
+                [],
+                [],
+                false,
+                "Engine-written situation state."));
+
+    private static SortedDictionary<string, decimal> ClaimDimensions()
+        => new(StringComparer.Ordinal)
+        {
+            ["disposition.conscience"] = 25m,
+            ["disposition.boundaryFirmness"] = 30m,
+            ["disposition.attachment"] = 35m,
+            ["disposition.receptivity"] = 45m,
+            ["disposition.exhibitionism"] = 55m,
+            ["sex.libido"] = 65m,
+        };
+
+    private static SortedDictionary<string, decimal> SituationDimensions()
+        => new(StringComparer.Ordinal)
+        {
+            ["disposition.exhibitionism"] = 0m,
+            ["affect.thrill"] = 0m,
+            ["affect.arousal"] = 0m,
+            ["disposition.standards"] = 0m,
+            ["disposition.compersion"] = 0m,
+            ["disposition.humiliation"] = 0m,
+        };
+
     private static StoryletEntry Closing()
         => DramaFixtures.MakeStorylet(
             "closing.the-party",
@@ -625,6 +1271,24 @@ public sealed class DramaStepOrchestratorTests
                 DramaProjectionPolicy.Default,
                 responses);
 
+        internal static async Task<Harness> CreateWithInitialStateAsync(
+            int maxRepairs,
+            IReadOnlyList<StoryletEntry> storylets,
+            DramaState initialState,
+            ScenarioSetup scenarioSetup,
+            EngineSettings engineSettings,
+            params string[] responses)
+            => await CreateCoreAsync(
+                maxRepairs,
+                storylets,
+                null,
+                _ => new RecordingProjector(),
+                DramaProjectionPolicy.Default,
+                initialState,
+                scenarioSetup,
+                engineSettings,
+                responses);
+
         /// <summary>
         /// T-S2-41: the projection seam under test. The caller supplies a factory because the harness owns the temp
         /// database the real <c>CompatibilityProjector</c> must read and write.
@@ -654,12 +1318,33 @@ public sealed class DramaStepOrchestratorTests
             params string[] responses)
             => await CreateCoreAsync(maxRepairs, storylets, null, projectorFactory, projectionPolicy, responses);
 
+        private static Task<Harness> CreateCoreAsync(
+            int maxRepairs,
+            IReadOnlyList<StoryletEntry> storylets,
+            Completion? completion,
+            Func<DramaTestDb, IDramaStepProjector> projectorFactory,
+            DramaProjectionPolicy projectionPolicy,
+            params string[] responses)
+            => CreateCoreAsync(
+                maxRepairs,
+                storylets,
+                completion,
+                projectorFactory,
+                projectionPolicy,
+                null,
+                null,
+                null,
+                responses);
+
         private static async Task<Harness> CreateCoreAsync(
             int maxRepairs,
             IReadOnlyList<StoryletEntry> storylets,
             Completion? completion,
             Func<DramaTestDb, IDramaStepProjector> projectorFactory,
             DramaProjectionPolicy projectionPolicy,
+            DramaState? initialState,
+            ScenarioSetup? scenarioSetup,
+            EngineSettings? engineSettings,
             params string[] responses)
         {
             var db = await DramaTestDb.CreateAsync();
@@ -674,9 +1359,9 @@ public sealed class DramaStepOrchestratorTests
             var close = new DramaCloseClient(completionClient, new FixedModelResolver(AppFunction.DramaNarrativeClose));
             var extraction = new DramaExtractionClient(completionClient, new FixedModelResolver(AppFunction.DramaExtraction));
             var repairLoop = new RepairLoop(render, verifier, sink);
-            var catalog = BuildCatalog(maxRepairs, storylets);
+            var catalog = BuildCatalog(maxRepairs, storylets, scenarioSetup, engineSettings);
 
-            var head = DramaFixtures.State(
+            var head = initialState ?? DramaFixtures.State(
                 agents: DefaultAgents(),
                 dyads: [DramaFixtures.Dyad("becky", "dean")],
                 clockMinute: 0,
@@ -744,10 +1429,71 @@ public sealed class DramaStepOrchestratorTests
             DramaFixtures.Agent("ken", "husband", control: AgentControl.Operator, characterDefinitionId: "char.ken"),
         ];
 
-    private static InMemoryDramaCatalogStore BuildCatalog(int maxRepairs, IReadOnlyList<StoryletEntry> storylets)
+    private static DramaState OpenPrivateEncounterHead(ScenarioSetup setup)
+    {
+        var agents = DefaultAgents()
+            .Select(agent => agent with
+            {
+                Role = agent.AgentId == "dean" ? DramaRoles.Other : agent.Role,
+                LocationId = agent.AgentId == "ken" ? null : "living-room",
+            })
+            .ToArray();
+        var state = DramaFixtures.State(
+            agents: agents,
+            dyads: [DramaFixtures.Dyad("becky", "dean")],
+            clockMinute: 100,
+            stepIndex: 1);
+        var context = new EncounterPolicyContext(
+            DreamGenClone.Tests.RolePlay.Drama.Director.EncounterPolicyResolverTests.Resolver(),
+            setup,
+            state,
+            DramaFixtures.Settings(),
+            setup.Locations.ToDictionary(location => location.Id, location => location.Privacy, StringComparer.Ordinal),
+            new RecentBeatWindow(0m, new HashSet<string>(StringComparer.Ordinal)));
+        var encounterId = EncounterId.ForOpening(1, 1);
+        var frame = context.Open(
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+            },
+            sceneNumber: 1,
+            locationId: "living-room",
+            husbandParticipates: false) with
+        {
+            EncounterId = encounterId,
+            MaterialChangeSeq = 0,
+        };
+        var sceneOpen = DramaFixtures.MakeFact(
+            "scene-open:enc:1:1",
+            "scene-open",
+            100,
+            (EncounterFrame.Args.Encounter, encounterId.Value),
+            ("a", "becky"),
+            ("b", "dean"),
+            ("loc", "living-room"),
+            (EncounterFrame.Args.Scene, 1m)) with
+        {
+            Channel = FactChannels.Private,
+        };
+        var frameFact = EncounterFrame.ToFact(
+            "encounter-frame:enc:1:1:0",
+            frame,
+            1m,
+            "Engine",
+            100,
+            1);
+        return state with { Facts = [sceneOpen, frameFact] };
+    }
+
+    private static InMemoryDramaCatalogStore BuildCatalog(
+        int maxRepairs,
+        IReadOnlyList<StoryletEntry> storylets,
+        ScenarioSetup? scenarioSetup = null,
+        EngineSettings? engineSettings = null)
     {
         var catalog = new InMemoryDramaCatalogStore();
-        catalog.AddPayload(CatalogKinds.EngineSettings, "engine", "Global", BuildEngineSettings());
+        catalog.AddPayload(CatalogKinds.EngineSettings, "engine", "Global", engineSettings ?? BuildEngineSettings());
         foreach (var (id, policy) in DramaFixtures.EncounterPolicies())
         {
             catalog.AddPayload(CatalogKinds.EncounterPolicy, id, "Global", policy);
@@ -805,7 +1551,11 @@ public sealed class DramaStepOrchestratorTests
                     }));
         }
 
-        catalog.AddPayload(CatalogKinds.ScenarioSetup, ScenarioId, "Scenario:" + ScenarioId, BuildScenarioSetup(storylets[0].Id));
+        catalog.AddPayload(
+            CatalogKinds.ScenarioSetup,
+            ScenarioId,
+            "Scenario:" + ScenarioId,
+            scenarioSetup ?? BuildScenarioSetup(storylets[0].Id));
 
         // D-506: the position SELF state in words needs the authored band lexicon (no raw-key fallback).
         catalog.AddPayload(
@@ -865,7 +1615,13 @@ public sealed class DramaStepOrchestratorTests
             ExposureRisk: DramaFixtures.ExposureRisk(),
             AdvanceResponse: DramaFixtures.AdvanceResponsePolicy(),
             Finish: DramaFixtures.FinishPolicy(),
-            Encounter: DramaFixtures.EncounterConfiguration());
+            Encounter: DramaFixtures.EncounterConfiguration(),
+            Director: DramaFixtures.DirectorPolicy(),
+            ClaimModes: DramaFixtures.ClaimModePolicy(),
+            DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
+            Placement: DramaFixtures.PlacementPolicy(),
+            PostEncounter: DramaFixtures.PostEncounterPolicy(),
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(
@@ -923,7 +1679,8 @@ public sealed class DramaStepOrchestratorTests
                     Sound: "carries",
                     WalkIn: true,
                     Opportunity: "brief",
-                    OwnerRole: "shared"),
+                    OwnerRole: "shared",
+                    EncounterRisk: 20m),
             ],
             StartPresence:
             [

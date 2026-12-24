@@ -69,6 +69,31 @@
 
                         @if (castSection)
                         {
+                            <div class="mb-3" data-field="maxOtherMen">
+                                <label class="form-label small fw-semibold" for="scenario-max-other-men">
+                                    Maximum other men <span class="text-danger" title="Required">*</span>
+                                </label>
+                                <input id="scenario-max-other-men"
+                                       type="number"
+                                       step="1"
+                                       min="1"
+                                       max="@ScenarioDramaSetup.MaximumConfiguredOtherMen"
+                                       class="form-control form-control-sm"
+                                       style="max-width: 10rem;"
+                                       value="@_model.GetNumberText("maxOtherMen")"
+                                       @onchange="OnMaxOtherMenChanged" />
+                                <div class="form-text">
+                                    The scenario-authored other-man cast capacity (1..@ScenarioDramaSetup.MaximumConfiguredOtherMen). A cast above this limit fails validation; it is never truncated.
+                                </div>
+                            </div>
+
+                            @if (_castValidationError is not null)
+                            {
+                                <div class="alert alert-danger py-2 small" data-testid="scenario-cast-validation-error">
+                                    <span class="fw-semibold">Cast / capacity error:</span> @_castValidationError
+                                </div>
+                            }
+
                             <table class="table table-sm align-middle">
                                 <thead>
                                     <tr>
@@ -219,6 +244,7 @@
     private string? _loadError;
     private string? _error;
     private string? _validationError;
+    private string? _castValidationError;
     private string? _status;
     private bool _busy;
     private string? _loadedScenarioId;
@@ -271,6 +297,7 @@
         _loadError = null;
         _error = null;
         _validationError = null;
+        _castValidationError = null;
         _status = null;
         _newCastAgentId = string.Empty;
 
@@ -291,9 +318,19 @@
     private void ValidateModel()
     {
         _validationError = null;
+        _castValidationError = null;
         if (_model is null)
         {
             return;
+        }
+
+        try
+        {
+            ScenarioDramaSetup.ValidateCast(_model);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _castValidationError = ex.Message;
         }
 
         try
@@ -418,6 +455,24 @@
 
     private static string RowPath(int index, string field) => DramaFieldPath.Child("cast", index, field);
 
+    private void OnMaxOtherMenChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        if (value is null)
+        {
+            value = string.Empty;
+        }
+
+        _model.SetIntegerInput("maxOtherMen", value);
+        _status = null;
+        ValidateModel();
+    }
+
     private void OnAgentChanged(int index, ChangeEventArgs args)
     {
         if (_model is null)
@@ -429,10 +484,12 @@
         if (value is null || value.Length == 0)
         {
             _model.Clear(RowPath(index, "agentId"));
+            ValidateModel();
             return;
         }
 
         _model.SetText(RowPath(index, "agentId"), value);
+        ValidateModel();
     }
 
     private void OnRoleChanged(int index, ChangeEventArgs args)
@@ -446,10 +503,12 @@
         if (value is null || value.Length == 0)
         {
             _model.Clear(RowPath(index, "role"));
+            ValidateModel();
             return;
         }
 
         _model.SetText(RowPath(index, "role"), value);
+        ValidateModel();
     }
 
     private void OnPrincipalChanged(int index, ChangeEventArgs args)
@@ -465,6 +524,7 @@
         }
 
         _model.SetBool(RowPath(index, "principal"), principal);
+        ValidateModel();
     }
 
     private Task OnDefinitionChanged(int index, string value)
@@ -484,6 +544,7 @@
             _model.SetText(path, value);
         }
 
+        ValidateModel();
         return Task.CompletedTask;
     }
 
@@ -551,5 +612,6 @@
         _model.SetText(RowPath(index, "control"), CastControl.Engine.ToString());
         _model.SetBool(RowPath(index, "principal"), !seed.IsBackground);
         _newCastAgentId = string.Empty;
+        ValidateModel();
     }
 }

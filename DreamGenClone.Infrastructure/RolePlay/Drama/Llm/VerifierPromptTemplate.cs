@@ -28,6 +28,9 @@ public static class VerifierPromptTemplate
         - The POSITIONS are each character's own interiority and hidden actions. The shared scene is the public channel;
           an engine position's own <public> is a structural placeholder that the engine DISCARDS. A position is never
           expected to deliver the beat, to hit the scene's word target, or to narrate the exchange.
+          Exception: when "scene" is null (no separate shared scene render was produced), each rendering position's own
+          <public> IS the public prose for that beat — judge each position's render against that position's contract
+          using that position's agentId, and do not report violations for "scene".
 
         The JSON object must have this shape:
         {

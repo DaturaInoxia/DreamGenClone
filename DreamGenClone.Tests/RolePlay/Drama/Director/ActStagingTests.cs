@@ -589,7 +589,10 @@ public sealed class ActStagingTests
 
         var oral = Select("act.oral.her", ["bed", "floor", "wall"], "full");
         Assert.NotNull(oral);
-        Assert.Contains("his mouth and his tongue", ActStaging.Clause(oral!), StringComparison.Ordinal);
+        Assert.Equal("On Her Back (Oral)", oral!.Position);
+        var oralClause = ActStaging.Clause(oral);
+        Assert.Contains("on her back", oralClause, StringComparison.Ordinal);
+        Assert.Contains("his mouth and his tongue", oralClause, StringComparison.Ordinal);
 
         // D-380 (2026-12-14, session b1ed44a5 step 13): the undress (2b) has a staging line and must name its own
         // contact, not the generic organ list. The bare-skin/breast acts (2a/2d) publish no staging/naming clause at all

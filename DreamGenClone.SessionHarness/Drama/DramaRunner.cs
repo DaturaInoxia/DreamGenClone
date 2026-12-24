@@ -266,12 +266,14 @@ internal static class DramaRunner
         CancellationToken cancellationToken)
     {
         long seed = 0;
+        int? initialHead = null;
         try
         {
             var before = await services.SessionStore.GetSessionAsync(sessionId, cancellationToken)
                 ?? throw new InvalidOperationException($"Drama session '{sessionId}' does not exist.");
 
             seed = before.SeedValue;
+            initialHead = before.HeadStepIndex;
             var autoAccepted = false;
             if (before.Status == DramaSessionStatus.Genesis)
             {
@@ -365,7 +367,37 @@ internal static class DramaRunner
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return CrashReport(runIndex, sessionId, seed, DramaSessionStatus.Genesis.ToString(), Describe(ex));
+            try
+            {
+                var session = await services.SessionStore.GetSessionAsync(sessionId, cancellationToken)
+                    ?? throw new InvalidOperationException($"Drama session '{sessionId}' disappeared while reporting the crash.");
+                var committed = await services.Journal.LoadCommittedStepsAsync(sessionId, cancellationToken);
+                var seedRecord = await services.SessionStore.GetSeedAsync(sessionId, cancellationToken);
+                var legacy = await services.LegacySessions.LoadRolePlaySessionAsync(sessionId, cancellationToken);
+                var turns = await services.Turns.LoadTurnsAsync(sessionId, take: 500, cancellationToken: cancellationToken);
+                var interactions = legacy?.Interactions.Count ?? 0;
+                var (boundaries, leaks, deviations) = CountVerification(committed);
+
+                return CrashReport(runIndex, sessionId, seed, session.Status.ToString(), ex.ToString()) with
+                {
+                    Steps = initialHead.HasValue ? Math.Max(0, session.HeadStepIndex - initialHead.Value) : 0,
+                    CommittedSteps = committed.Count,
+                    Turns = turns.Count,
+                    Interactions = interactions,
+                    TranscriptProjected = legacy is not null && turns.Count > 0 && interactions > 0
+                        && session.HeadStepIndex > 0 && session.ProjectionStepIndex == session.HeadStepIndex,
+                    HeadStateHash = session.HeadStateHash,
+                    BoundaryViolations = boundaries,
+                    Leaks = leaks,
+                    Deviations = deviations,
+                    GenesisStepPresent = committed.Any(step => step.StepIndex == 0 && step.Kind == DramaStepKind.Genesis),
+                    GenesisAcceptedBy = seedRecord?.AcceptedBy,
+                };
+            }
+            catch (Exception reportError) when (reportError is not OperationCanceledException)
+            {
+                throw new AggregateException("The run crashed and its persisted progress could not be reported.", ex, reportError);
+            }
         }
     }
 

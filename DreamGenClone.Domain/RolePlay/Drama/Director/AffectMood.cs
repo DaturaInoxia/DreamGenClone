@@ -145,5 +145,5 @@ public static class AffectMood
     };
 
     private static decimal Read(AgentRuntime agent, string dimension)
-        => agent.Dims.TryGetValue(dimension, out var value) ? value : 0m;
+        => RequiredDimension.Read(agent.Dims, dimension, $"agent '{agent.AgentId}'");
 }

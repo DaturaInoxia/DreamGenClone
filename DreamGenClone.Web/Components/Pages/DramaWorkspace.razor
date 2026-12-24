@@ -12,6 +12,7 @@
 @using DreamGenClone.Domain.RolePlay.Drama.State
 @using DreamGenClone.Domain.RolePlay.Drama.World
 @using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.RolePlay.Drama.Genesis
 @using DreamGenClone.Web.Application.RolePlay.Drama.Journal
 @using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration
 @using DreamGenClone.Web.Application.Scenarios
@@ -277,6 +278,247 @@
                       GranularityId="drama-granularity"
                       CountId="drama-autoplay-count" />
 
+        @if (_admissionSuccessMessage is not null)
+        {
+            <div class="alert alert-success py-2 small">@_admissionSuccessMessage</div>
+        }
+
+        @if (CanPlay)
+        {
+            <div class="mb-3">
+                <button type="button"
+                        class="btn btn-sm btn-outline-primary"
+                        disabled="@(_busy || _admissionLoading)"
+                        @onclick="ToggleAdmissionDrawerAsync">
+                    @(_admissionOpen ? "Hide Introduce Other Man" : "Introduce Other Man")
+                </button>
+            </div>
+        }
+
+        @if (_admissionOpen && CanPlay)
+        {
+            <div class="card mb-3 border-primary-subtle">
+                <div class="card-header d-flex justify-content-between align-items-center py-2">
+                    <span class="fw-semibold small">Introduce Other Man</span>
+                    @if (_admissionModel is not null)
+                    {
+                        <span class="badge @(_admissionModel.IsAtCapacity ? "text-bg-warning" : "text-bg-secondary")">
+                            @_admissionModel.CapacityLabel
+                        </span>
+                    }
+                </div>
+                <div class="card-body">
+                    @if (_admissionErrorCode is not null)
+                    {
+                        <div class="alert alert-danger py-2 small" role="alert">
+                            <span class="drama-failure-code fw-semibold">@_admissionErrorCode</span>
+                            <span class="ms-1">@_admissionErrorMessage</span>
+                        </div>
+                    }
+
+                    @if (_admissionLoading)
+                    {
+                        <div class="text-muted small">Loading cast admission options...</div>
+                    }
+                    else if (_admissionModel is not null)
+                    {
+                        @if (_admissionModel.IsAtCapacity)
+                        {
+                            <div class="alert alert-warning py-2 small mb-2">
+                                Other-man capacity reached (@_admissionModel.CapacityLabel). No additional other man can be introduced.
+                            </div>
+                        }
+
+                        <div class="row g-2">
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small fw-semibold mb-1" for="drama-admit-candidate">
+                                    Candidate character
+                                </label>
+                                <select id="drama-admit-candidate"
+                                        class="form-select form-select-sm"
+                                        value="@_admissionModel.SelectedCandidateKey"
+                                        disabled="@(_admissionModel.IsAtCapacity || _busy)"
+                                        @onchange="OnAdmissionCandidateChanged">
+                                    <option value="">(select an other man)</option>
+                                    @foreach (var candidate in _admissionModel.Candidates)
+                                    {
+                                        <option value="@candidate.Key">@candidate.DisplayName (@candidate.SourceLabel)</option>
+                                    }
+                                </select>
+                                @if (_admissionModel.Candidates.Count == 0)
+                                {
+                                    <div class="form-text">No additional active characters are available to introduce.</div>
+                                }
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small fw-semibold mb-1" for="drama-admit-location">
+                                    Arrival location
+                                </label>
+                                <select id="drama-admit-location"
+                                        class="form-select form-select-sm"
+                                        value="@_admissionModel.SelectedLocationKey"
+                                        disabled="@(_admissionModel.IsAtCapacity || _busy)"
+                                        @onchange="OnAdmissionLocationChanged">
+                                    <option value="">(select arrival room or off-stage)</option>
+                                    @foreach (var location in _admissionModel.Locations)
+                                    {
+                                        <option value="@location.Key">@location.Label</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small fw-semibold mb-1" for="drama-admit-personality">
+                                    Personality preset
+                                </label>
+                                <select id="drama-admit-personality"
+                                        class="form-select form-select-sm"
+                                        value="@_admissionModel.SelectedPersonalityKey"
+                                        disabled="@(_admissionModel.IsAtCapacity || _busy)"
+                                        @onchange="OnAdmissionPersonalityChanged">
+                                    <option value="">(select personality preset)</option>
+                                    @foreach (var preset in _admissionModel.PersonalityPresets)
+                                    {
+                                        <option value="@preset.Key">@preset.Label</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small fw-semibold mb-1" for="drama-admit-sexual-self">
+                                    Sexual-Self preset
+                                </label>
+                                <select id="drama-admit-sexual-self"
+                                        class="form-select form-select-sm"
+                                        value="@_admissionModel.SelectedSexualSelfKey"
+                                        disabled="@(_admissionModel.IsAtCapacity || _busy)"
+                                        @onchange="OnAdmissionSexualSelfChanged">
+                                    <option value="">(select sexual-self preset)</option>
+                                    @foreach (var preset in _admissionModel.SexualSelfPresets)
+                                    {
+                                        <option value="@preset.Key">@preset.Label</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+
+                        @if (_admissionModel.SelectedCandidateSpeechAxes is { } axes)
+                        {
+                            <div class="row g-2 mt-2">
+                                <div class="col-12">
+                                    <div class="small fw-semibold text-muted">Speech pins (optional)</div>
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <label class="form-label small mb-1" for="drama-admit-speech-vocal">
+                                        Vocal (@axes.VocalMin-@axes.VocalMax)
+                                    </label>
+                                    <select id="drama-admit-speech-vocal"
+                                            class="form-select form-select-sm"
+                                            value="@_admissionModel.SelectedVocal"
+                                            disabled="@(_admissionModel.IsAtCapacity || _busy)"
+                                            @onchange="OnAdmissionVocalChanged">
+                                        <option value="">(Character's setting)</option>
+                                        @foreach (var choice in _admissionModel.ActiveVocalChoices)
+                                        {
+                                            <option value="@choice.Key">@choice.Label</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <label class="form-label small mb-1" for="drama-admit-speech-explicit">
+                                        Explicit (@axes.ExplicitMin-@axes.ExplicitMax)
+                                    </label>
+                                    <select id="drama-admit-speech-explicit"
+                                            class="form-select form-select-sm"
+                                            value="@_admissionModel.SelectedExplicit"
+                                            disabled="@(_admissionModel.IsAtCapacity || _busy)"
+                                            @onchange="OnAdmissionExplicitChanged">
+                                        <option value="">(Character's setting)</option>
+                                        @foreach (var choice in _admissionModel.ActiveExplicitChoices)
+                                        {
+                                            <option value="@choice.Key">@choice.Label</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <label class="form-label small mb-1" for="drama-admit-speech-adoration">
+                                        Pussy adoration
+                                    </label>
+                                    <select id="drama-admit-speech-adoration"
+                                            class="form-select form-select-sm"
+                                            value="@_admissionModel.SelectedPussyAdoration"
+                                            disabled="@(_admissionModel.IsAtCapacity || _busy)"
+                                            @onchange="OnAdmissionPussyAdorationChanged">
+                                        <option value="">(Character's setting)</option>
+                                        @foreach (var choice in _admissionModel.ActivePussyAdorationChoices)
+                                        {
+                                            <option value="@choice.Key">@choice.Label</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <label class="form-label small mb-1" for="drama-admit-speech-husband-ref">
+                                        Husband reference
+                                    </label>
+                                    <select id="drama-admit-speech-husband-ref"
+                                            class="form-select form-select-sm"
+                                            value="@_admissionModel.SelectedHusbandReference"
+                                            disabled="@(_admissionModel.IsAtCapacity || _busy)"
+                                            @onchange="OnAdmissionHusbandReferenceChanged">
+                                        <option value="">(Character's setting)</option>
+                                        @foreach (var choice in _admissionModel.ActiveHusbandReferenceChoices)
+                                        {
+                                            <option value="@choice.Key">@choice.Label</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                        }
+
+                        @if (_admissionModel.RequiredPartners.Count > 0)
+                        {
+                            <div class="row g-2 mt-2">
+                                <div class="col-12">
+                                    <div class="small fw-semibold text-muted">Required relationship origins</div>
+                                </div>
+                                @foreach (var partner in _admissionModel.RequiredPartners)
+                                {
+                                    <div @key="partner.Key" class="col-12 col-md-4">
+                                        <label class="form-label small mb-1">
+                                            Origin with @partner.DisplayName (@partner.Role)
+                                        </label>
+                                        <select class="form-select form-select-sm"
+                                                value="@_admissionModel.PartnerOriginValue(partner.Key)"
+                                                disabled="@(_admissionModel.IsAtCapacity || _busy)"
+                                                @onchange="@(args => OnAdmissionPartnerOriginChanged(partner.Key, args))">
+                                            <option value="">(select required origin)</option>
+                                            @foreach (var origin in _admissionModel.OriginTypes)
+                                            {
+                                                <option value="@origin.Key">@origin.Label</option>
+                                            }
+                                        </select>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <div class="d-flex align-items-center gap-2 mt-3">
+                            <button type="button"
+                                    class="btn btn-sm btn-primary"
+                                    disabled="@(_admissionModel.IsAtCapacity || _busy || _admissionModel.Candidates.Count == 0)"
+                                    @onclick="AdmitOtherManAsync">
+                                Introduce to Session
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary"
+                                    disabled="@_busy"
+                                    @onclick="CloseAdmissionDrawer">
+                                Cancel
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
         <h2 class="h6 text-uppercase text-muted">The night at a glance</h2>
         @if (_night is { } nightBoard)
         {
@@ -500,6 +742,12 @@
     private string? _repinErrorMessage;
     private string? _loadErrorMessage;
     private DramaEndingOffer? _endingOffer;
+    private bool _admissionOpen;
+    private bool _admissionLoading;
+    private DramaWorkspaceCastAdmissionModel? _admissionModel;
+    private string? _admissionErrorCode;
+    private string? _admissionErrorMessage;
+    private string? _admissionSuccessMessage;
 
     /// <summary>
     /// The operator's choice for the NEXT beat only (TIME-TEMPO-GRANULARITY section 5.1). Collapse resolves the scene in
@@ -742,10 +990,197 @@
         }
     }
 
+    private async Task ToggleAdmissionDrawerAsync()
+    {
+        if (_admissionOpen)
+        {
+            CloseAdmissionDrawer();
+            return;
+        }
+
+        _admissionOpen = true;
+        _admissionErrorCode = null;
+        _admissionErrorMessage = null;
+        _admissionSuccessMessage = null;
+        _admissionModel = null;
+        _admissionLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var options = await Drama.LoadCastAdmissionOptionsAsync(sessionId);
+            _admissionModel = new DramaWorkspaceCastAdmissionModel(options);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _admissionErrorCode = ex.Code;
+            _admissionErrorMessage = StripCode(ex.Code, ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _admissionErrorCode = "DRAMA-APP-001";
+            _admissionErrorMessage = ex.Message;
+        }
+        finally
+        {
+            _admissionLoading = false;
+        }
+    }
+
+    private void CloseAdmissionDrawer()
+    {
+        _admissionOpen = false;
+        _admissionLoading = false;
+        _admissionModel = null;
+        _admissionErrorCode = null;
+        _admissionErrorMessage = null;
+    }
+
+    private void OnAdmissionCandidateChanged(ChangeEventArgs args)
+    {
+        if (_admissionModel is null)
+        {
+            return;
+        }
+
+        _admissionModel.SelectCandidate(args.Value?.ToString());
+        ClearAdmissionError();
+    }
+
+    private void OnAdmissionLocationChanged(ChangeEventArgs args)
+    {
+        if (_admissionModel is null)
+        {
+            return;
+        }
+
+        _admissionModel.SelectedLocationKey = args.Value?.ToString() ?? string.Empty;
+        ClearAdmissionError();
+    }
+
+    private void OnAdmissionPersonalityChanged(ChangeEventArgs args)
+    {
+        if (_admissionModel is null)
+        {
+            return;
+        }
+
+        _admissionModel.SelectedPersonalityKey = args.Value?.ToString() ?? string.Empty;
+        ClearAdmissionError();
+    }
+
+    private void OnAdmissionSexualSelfChanged(ChangeEventArgs args)
+    {
+        if (_admissionModel is null)
+        {
+            return;
+        }
+
+        _admissionModel.SelectedSexualSelfKey = args.Value?.ToString() ?? string.Empty;
+        ClearAdmissionError();
+    }
+
+    private void OnAdmissionVocalChanged(ChangeEventArgs args)
+    {
+        if (_admissionModel is null)
+        {
+            return;
+        }
+
+        _admissionModel.SelectedVocal = args.Value?.ToString() ?? string.Empty;
+        ClearAdmissionError();
+    }
+
+    private void OnAdmissionExplicitChanged(ChangeEventArgs args)
+    {
+        if (_admissionModel is null)
+        {
+            return;
+        }
+
+        _admissionModel.SelectedExplicit = args.Value?.ToString() ?? string.Empty;
+        ClearAdmissionError();
+    }
+
+    private void OnAdmissionPussyAdorationChanged(ChangeEventArgs args)
+    {
+        if (_admissionModel is null)
+        {
+            return;
+        }
+
+        _admissionModel.SelectedPussyAdoration = args.Value?.ToString() ?? string.Empty;
+        ClearAdmissionError();
+    }
+
+    private void OnAdmissionHusbandReferenceChanged(ChangeEventArgs args)
+    {
+        if (_admissionModel is null)
+        {
+            return;
+        }
+
+        _admissionModel.SelectedHusbandReference = args.Value?.ToString() ?? string.Empty;
+        ClearAdmissionError();
+    }
+
+    private void OnAdmissionPartnerOriginChanged(string partnerKey, ChangeEventArgs args)
+    {
+        if (_admissionModel is null)
+        {
+            return;
+        }
+
+        _admissionModel.SetPartnerOrigin(partnerKey, args.Value?.ToString());
+        ClearAdmissionError();
+    }
+
+    private void ClearAdmissionError()
+    {
+        _admissionErrorCode = null;
+        _admissionErrorMessage = null;
+    }
+
+    private async Task AdmitOtherManAsync()
+    {
+        if (!CanPlay || _admissionModel is null)
+        {
+            return;
+        }
+
+        ClearAdmissionError();
+        _admissionSuccessMessage = null;
+        BeginBusy();
+        StateHasChanged();
+        try
+        {
+            var result = await _admissionModel.SubmitAsync(Drama);
+            CloseAdmissionDrawer();
+            await LoadAsync();
+            _admissionSuccessMessage = $"Introduced {result.DisplayName} to the session ({result.CurrentOtherManCount} / {result.MaxOtherMen}).";
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _admissionErrorCode = ex.Code;
+            _admissionErrorMessage = StripCode(ex.Code, ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _admissionErrorCode = "DRAMA-APP-001";
+            _admissionErrorMessage = ex.Message;
+        }
+        finally
+        {
+            EndBusy();
+        }
+    }
+
     private async Task LoadAsync()
     {
         _loadErrorCode = null;
         _loadErrorMessage = null;
+        CloseAdmissionDrawer();
+        _admissionSuccessMessage = null;
         _autoPlayCompleted = false;
         _autoPlayStoppedAtLimit = false;
         _failureCode = null;
@@ -812,7 +1247,14 @@
         // The select starts on the session's standing choice; a change in the select overrides it for the next beat only.
         _granularity = settings.Granularity;
 
-        var catalog = await CatalogBuilder.LoadAsync(_record, settings);
+        var allSteps = await DramaJournal.LoadStepsAsync(sessionId);
+        _currentAttempt = allSteps.Count > 0 ? allSteps[^1] : null;
+        var committedSteps = allSteps
+            .Where(step => step.Status == DramaStepStatus.Committed)
+            .ToList();
+        ReadJournalFailure(allSteps, committedSteps);
+
+        var catalog = await CatalogBuilder.LoadAsync(_record, settings, committedSteps);
         _catalog = catalog;
 
         // The page's auto-play count is the operator's typed number (the Beats box), not this catalog's
@@ -833,13 +1275,6 @@
             var scenario = await Scenarios.GetScenarioAsync(session.ScenarioId);
             _scenarioName = scenario?.Name;
         }
-
-        var allSteps = await DramaJournal.LoadStepsAsync(sessionId);
-        _currentAttempt = allSteps.Count > 0 ? allSteps[^1] : null;
-        var committedSteps = allSteps
-            .Where(step => step.Status == DramaStepStatus.Committed)
-            .ToList();
-        ReadJournalFailure(allSteps, committedSteps);
 
         var snapshot = await DramaJournal.LoadLatestSnapshotAsync(sessionId);
         if (snapshot is null)
@@ -949,7 +1384,7 @@
         var storylets = new SortedDictionary<int, BeatStoryletView>();
         foreach (var pair in committedSteps)
         {
-            if (pair.Value.Kind == DramaStepKind.Genesis)
+            if (pair.Value.Kind is DramaStepKind.Genesis or DramaStepKind.CastAdmission)
             {
                 continue;
             }

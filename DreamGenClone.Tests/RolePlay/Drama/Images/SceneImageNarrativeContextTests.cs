@@ -53,6 +53,18 @@ public sealed class SceneImageNarrativeContextTests
     }
 
     [Fact]
+    public async Task Drama_PlanWithDurableEncounterId_ReturnsThePinnedRungsPhase()
+    {
+        await using var db = await DramaTestDb.CreateAsync();
+        var catalog = Catalog("Climax");
+        await SaveDramaSessionAsync(db, catalog);
+        await AppendStepAsync(db, rung: 4, encounterId: EncounterId.ForOpening(1, 1));
+        var context = new DramaSceneImageNarrativeContext(db.Sessions, db.Journal, catalog);
+
+        Assert.Equal("Climax", await context.GetExplicitnessPhaseNameAsync(SessionId, InteractionId));
+    }
+
+    [Fact]
     public async Task Drama_MissingPhaseName_FailsWithANamedDiagnostic()
     {
         await using var db = await DramaTestDb.CreateAsync();
@@ -80,7 +92,8 @@ public sealed class SceneImageNarrativeContextTests
                 new IntensityDirectives("scene", "prose", "voice", "tone", "focus", "heat"),
                 [],
                 [],
-                phaseName));
+                phaseName,
+                SpeechExplicitnessCeiling: 2));
         return catalog;
     }
 
@@ -110,7 +123,7 @@ public sealed class SceneImageNarrativeContextTests
             now));
     }
 
-    private static async Task AppendStepAsync(DramaTestDb db, int rung)
+    private static async Task AppendStepAsync(DramaTestDb db, int rung, EncounterId? encounterId = null)
     {
         var now = DateTime.UtcNow;
         var plan = new StepPlan(
@@ -127,7 +140,8 @@ public sealed class SceneImageNarrativeContextTests
             [],
             rung,
             "tempo.steady",
-            []);
+            [],
+            EncounterId: encounterId);
 
         await db.Journal.AppendStepAsync(new DramaStepRecord(
             StepId,

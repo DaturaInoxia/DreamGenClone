@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -27,10 +28,19 @@ public sealed record DisplayResponseMap(IReadOnlyList<DisplayResponseEntry> Entr
     public static readonly DisplayResponseMap Empty = new([]);
 
     public DisplayResponseSnapshot For(string wifeId, string viewerId)
-        => Entries.FirstOrDefault(entry =>
+    {
+        var entry = Entries.FirstOrDefault(entry =>
             string.Equals(entry.WifeId, wifeId, StringComparison.Ordinal)
-            && string.Equals(entry.ViewerId, viewerId, StringComparison.Ordinal))?.Response
-            ?? DisplayResponseSnapshot.None;
+            && string.Equals(entry.ViewerId, viewerId, StringComparison.Ordinal));
+        if (entry is null)
+        {
+            return DisplayResponseSnapshot.None;
+        }
+
+        return entry.Response ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-003",
+            $"Display-response entry for wife '{wifeId}' and viewer '{viewerId}' has a null Response.");
+    }
 
     public bool IsOwed(string wifeId, string viewerId) => For(wifeId, viewerId).Owed;
 }
@@ -48,9 +58,15 @@ public static class DisplayResponseState
     /// missed in another. It does not judge the answer: flu, leading-question and proposition can still fall flat
     /// or be refused by their own outcome.
     /// </summary>
-    public static bool WritesAdvanceStarted(StoryletEntry entry, string? initiatorRole = null)
+    public static bool WritesAdvanceStarted(StoryletEntry entry, string? initiatorRole)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        if (string.IsNullOrWhiteSpace(initiatorRole))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Storylet '{entry.Id}': WritesAdvanceStarted requires a nonblank initiatorRole.");
+        }
 
         foreach (var effect in entry.Payload.Effects)
         {
@@ -77,9 +93,12 @@ public static class DisplayResponseState
         return false;
     }
 
-    private static bool WritesAdvanceStarted(string effect, string? initiatorRole)
+    private static bool WritesAdvanceStarted(string effect, string initiatorRole)
         => effect.Contains("fact('" + AdvanceStartedFactType + "'", StringComparison.Ordinal)
-            && effect.Contains("a: " + (initiatorRole ?? "other"), StringComparison.Ordinal)
+            && Regex.IsMatch(
+                effect,
+                @"(?<![A-Za-z0-9_])a\s*:\s*" + Regex.Escape(initiatorRole) + @"(?![A-Za-z0-9_])",
+                RegexOptions.CultureInvariant)
             && effect.Contains("b: wife", StringComparison.Ordinal);
 
     public static DisplayResponseMap ReadAll(

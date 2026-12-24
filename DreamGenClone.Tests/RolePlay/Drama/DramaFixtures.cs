@@ -21,51 +21,52 @@ internal static class DramaFixtures
     /// <summary>D-506: the real authored band lexicon for position prompts that render state in words.</summary>
     internal static IReadOnlyList<DimensionBandWord> DimensionBands() => DimensionBandsLazy.Value;
     /// <summary>The scenario setup the view and prompt tests build against: one room, described once.</summary>
-    /// <summary>The authored encounter exposureRisk block from the content pack (no code default in tests).</summary>
-    internal static ExposureRiskSettings ExposureRisk()
+    private static EngineSettings PackEngineSettings()
     {
         var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "EngineSettings", "engine.md");
         var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
-        var settings = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson)
-            as EngineSettings;
-        return settings?.ExposureRisk
-            ?? throw new InvalidOperationException("The content pack's engine settings declare no exposureRisk block.");
+        return PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson) as EngineSettings
+            ?? throw new InvalidOperationException("The content pack's engine.md did not validate as EngineSettings.");
     }
+
+    /// <summary>The authored encounter exposureRisk block from the content pack (no code default in tests).</summary>
+    internal static ExposureRiskSettings ExposureRisk()
+        => PackEngineSettings().ExposureRisk
+            ?? throw new InvalidOperationException("The content pack's engine settings declare no exposureRisk block.");
 
     /// <summary>
     /// D-513: the authored per-band advance-response table from the content pack. Tests validate the same production
     /// payload and use its rows; they never substitute a code-authored fallback policy.
     /// </summary>
     internal static AdvanceResponseSettings AdvanceResponsePolicy()
-    {
-        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "EngineSettings", "engine.md");
-        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
-        var settings = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson)
-            as EngineSettings;
-        return settings?.AdvanceResponse
+        => PackEngineSettings().AdvanceResponse
             ?? throw new InvalidOperationException(
                 "The content pack's engine settings declare no advanceResponse band table.");
-    }
 
     internal static FinishSettings FinishPolicy()
-    {
-        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "EngineSettings", "engine.md");
-        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
-        var settings = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson)
-            as EngineSettings;
-        return settings?.Finish
-            ?? throw new InvalidOperationException("The content pack's engine settings declare no finish policy.");
-    }
+        => PackEngineSettings().RequireFinish();
+
+    internal static PostEncounterSettings PostEncounterPolicy()
+        => PackEngineSettings().RequirePostEncounter();
 
     internal static EncounterSettings EncounterConfiguration()
-    {
-        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "EngineSettings", "engine.md");
-        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
-        var settings = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson)
-            as EngineSettings;
-        return settings?.Encounter
+        => PackEngineSettings().Encounter
             ?? throw new InvalidOperationException("The content pack's engine settings declare no encounter policy.");
-    }
+
+    internal static DirectorPolicySettings DirectorPolicy()
+        => PackEngineSettings().RequireDirector();
+
+    internal static ClaimModeSettings ClaimModePolicy()
+        => PackEngineSettings().RequireClaimModes();
+
+    internal static DisplayRiskSettings DisplayRiskPolicy()
+        => PackEngineSettings().RequireDisplayRisk();
+
+    internal static PlacementSettings PlacementPolicy()
+        => PackEngineSettings().RequirePlacement();
+
+    internal static PrivateTargetSettings PrivateTargetPolicy()
+        => PackEngineSettings().RequirePrivateTarget();
 
     internal static IReadOnlyList<(string Id, EncounterPolicy Payload)> EncounterPolicies()
     {

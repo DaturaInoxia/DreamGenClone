@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -40,6 +41,19 @@ public static class RoomGraph
     // D-462 (2026-12-18, operator: "act hold is like act kissing, not where the husband or other people can see"):
     // the hold (1e) is part of the face-level family alongside the kiss (1c) and neck (1d). It is not a lap/waist
     // cover act: the cover that hides the hands and lap leaves the two faces and upper bodies in plain view.
+
+    /// <summary>
+    /// Full-body acts (standing, bent-over, hands-and-knees, wall, missionary, prone, riding, spoon, legs-up, pounding
+    /// penetrative sex and 69 mutual oral) cannot hide behind a waist- or chest-height sofa/table/bar cover; they
+    /// require a <c>whole-body</c> cover zone or a private room.
+    /// </summary>
+    public const string FullBodyActFamily = "full-body-act";
+
+    private static readonly string[] SeatedLapBodyCues =
+        ["in his lap", "seated", "chair", "straddling"];
+
+    private static readonly string[] FullBodyPenetrativeDisqualifiers =
+        ["on her feet", "bent over", "hands and knees", "standing", "against the wall", "on her back", "face down"];
 
     /// <summary>The height a vantage's occupant is at.</summary>
     public static readonly IReadOnlyList<string> VantageHeights = ["seated", "standing", "kneeling"];
@@ -425,8 +439,11 @@ public static class RoomGraph
 
     /// <summary>
     /// D-460 (2026-12-18): the one facade-family reader shared by the selector, the brief and the verifier. A kiss/neck
-    /// is a face-level contact (its own family); the remaining warm-up rungs are the lap/standing family; the higher acts
-    /// keep their finish family (manual/oral/grinding/penetrative). A display, an approach or a finish has no family here.
+    /// or hold (1c/1d/1e) is a face-level contact; mutual 69 oral (6a) and non-seated penetrative acts (standing,
+    /// bent-over, hands-and-knees, prone, missionary, wall, riding, spoon, legs-up, pounding) require whole-body cover
+    /// (<see cref="FullBodyActFamily"/>); seated lap penetrative acts keep <c>penetrative</c> (<c>seated-act</c> or
+    /// <c>whole-body</c> cover); remaining warm-up rungs are the lap/standing family; other higher acts keep their
+    /// finish family (manual/oral/grinding). A display, an approach or a finish has no family here.
     /// </summary>
     public static string? FacadeFamily(Storylet storylet)
     {
@@ -437,7 +454,17 @@ public static class RoomGraph
             return FaceLevelWarmUpFamily;
         }
 
+        if (string.Equals(code, "6a", StringComparison.Ordinal))
+        {
+            return FullBodyActFamily;
+        }
+
         var family = ActStaging.FamilyOf(storylet);
+        if (string.Equals(family, "penetrative", StringComparison.Ordinal))
+        {
+            return IsSeatedLapPenetrative(storylet, code) ? "penetrative" : FullBodyActFamily;
+        }
+
         if (family is not null)
         {
             return family;
@@ -446,10 +473,81 @@ public static class RoomGraph
         return code is not null && SceneSelectionContext.LadderRungOf(code) <= 2 ? WarmUpFamily : null;
     }
 
+    /// <summary>
+    /// Shared code-based facade-family mapping for callers that only hold an open-act <c>intimacy-step</c> code
+    /// (such as a finish beat reading the open act's cover in <see cref="SceneBriefBuilder"/>).
+    /// </summary>
+    public static string? FacadeFamilyForCode(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return null;
+        }
+
+        if (code is "1c" or "1d" or "1e")
+        {
+            return FaceLevelWarmUpFamily;
+        }
+
+        if (string.Equals(code, "6a", StringComparison.Ordinal))
+        {
+            return FullBodyActFamily;
+        }
+
+        var family = FinishMoveSelector.ActFamilyOf(code);
+        if (string.Equals(family, "penetrative", StringComparison.Ordinal))
+        {
+            return string.Equals(code, "8f", StringComparison.Ordinal) ? "penetrative" : FullBodyActFamily;
+        }
+
+        if (family is not null)
+        {
+            return family;
+        }
+
+        return SceneSelectionContext.LadderRungOf(code) <= 2 ? WarmUpFamily : null;
+    }
+
+    private static bool IsSeatedLapPenetrative(Storylet storylet, string? code)
+    {
+        var body = storylet.Mechanics?.Body;
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            foreach (var disqualifier in FullBodyPenetrativeDisqualifiers)
+            {
+                if (body.Contains(disqualifier, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (string.Equals(code, "8f", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return false;
+        }
+
+        foreach (var cue in SeatedLapBodyCues)
+        {
+            if (body.Contains(cue, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>What a cover zone must hide for an act family to be staged behind it (null for a non-act beat).</summary>
     private static IReadOnlyList<string>? HidingPartsOf(string? actFamily) => actFamily switch
     {
-        "penetrative" => ["seated-act", "lap", "lower-body"],
+        "penetrative" => ["seated-act", "whole-body"],
+        FullBodyActFamily => ["whole-body"],
         "manual" or "oral" => ["lap", "lower-body"],
         "grinding" => ["lap", "standing-grope"],
         // A warm-up rung is a contact act too: the hold, the clothed touch and the grind are hidden by a table or a bar
@@ -467,6 +565,16 @@ public static class RoomGraph
     /// </summary>
     public static string Describe(LocationDefinition place)
     {
+        var resolvedSightlines = new List<(Sightline Sightline, string FromLabel, string ToLabel)>();
+        if (place.Sightlines is not null)
+        {
+            foreach (var sightline in place.Sightlines)
+            {
+                var labels = ResolveSightlineLabels(place, sightline);
+                resolvedSightlines.Add((sightline, labels.FromLabel, labels.ToLabel));
+            }
+        }
+
         if (!IsComplete(place) || place.CoverZones is null || place.Vantages is null || place.Sightlines is null)
         {
             return string.Empty;
@@ -518,22 +626,55 @@ public static class RoomGraph
         }
 
         var rows = 0;
-        foreach (var sightline in place.Sightlines)
+        foreach (var (sightline, fromLabel, toLabel) in resolvedSightlines)
         {
             if (rows >= 20)
             {
                 break;
             }
 
-            var from = VantageOf(place, sightline.From)?.Label ?? sightline.From;
-            var to = Zone(place, sightline.To)?.Label ?? VantageOf(place, sightline.To)?.Label ?? sightline.To;
-            text.Append("- ").Append(from).Append(" to ").Append(to).Append(": ").Append(sightline.State)
+            text.Append("- ").Append(fromLabel).Append(" to ").Append(toLabel).Append(": ").Append(sightline.State)
                 .Append(" - ").Append(sightline.Reveals).AppendLine();
             rows++;
         }
 
         return text.ToString().TrimEnd();
     }
+
+    private static (string FromLabel, string ToLabel) ResolveSightlineLabels(
+        LocationDefinition place,
+        Sightline sightline)
+    {
+        var source = VantageOf(place, sightline.From);
+        if (source is null)
+        {
+            throw InvalidSightlineEndpoint(place, sightline, "from", sightline.From, "a vantage");
+        }
+
+        var destinationZone = Zone(place, sightline.To);
+        if (destinationZone is not null)
+        {
+            return (source.Label, destinationZone.Label);
+        }
+
+        var destinationVantage = VantageOf(place, sightline.To);
+        if (destinationVantage is null)
+        {
+            throw InvalidSightlineEndpoint(place, sightline, "to", sightline.To, "a vantage or cover zone");
+        }
+
+        return (source.Label, destinationVantage.Label);
+    }
+
+    private static DramaConfigurationException InvalidSightlineEndpoint(
+        LocationDefinition place,
+        Sightline sightline,
+        string endpoint,
+        string endpointId,
+        string requiredReference)
+        => new(
+            "DRAMA-CFG-002",
+            $"Place='{place.Id}', Sightline='{sightline.Id}', Endpoint='{endpoint}' ('{endpointId}'): must reference {requiredReference} in this place.");
 }
 
 /// <summary>

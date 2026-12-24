@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -177,6 +178,45 @@ public sealed class ArcSliceOneCoreTests
     {
         Assert.Null(EncounterRecall.Clause([]));
         Assert.Null(EncounterRecall.Clause([F("finish", 3, ("place", "across her thighs"))]));
+    }
+
+    [Fact]
+    public void Recall_IntimacyStepWithCodeOnly_NamesTheActCodeWithoutInventingProse()
+    {
+        var clause = EncounterRecall.Clause(
+        [
+            F("intimacy-step", 6, ("code", "3b"), ("scene", 1m)),
+        ]);
+
+        Assert.NotNull(clause);
+        Assert.Contains("she carried out act code 3b", clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("(code 3b)", clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("the act", clause, StringComparison.Ordinal);
+        Assert.Contains("scene 1", clause, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("act-in-progress", null, null)]
+    [InlineData("intimacy-step", "", "   ")]
+    public void Recall_CorruptActFactMissingBothWhatAndCode_FailsCfg003(string factType, string? what, string? code)
+    {
+        var args = new List<(string Key, object Value)>();
+        if (what is not null)
+        {
+            args.Add(("what", what));
+        }
+
+        if (code is not null)
+        {
+            args.Add(("code", code));
+        }
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => EncounterRecall.Clause([F(factType, 5, [.. args])]));
+
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains(factType, error.Message, StringComparison.Ordinal);
+        Assert.Contains("neither 'what' nor 'code'", error.Message, StringComparison.Ordinal);
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────────────────────────────────────

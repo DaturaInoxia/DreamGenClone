@@ -54,6 +54,12 @@ public sealed record DramaPreviewSnapshot(
     /// fails <c>DRAMA-CFG-002</c> when a response is evaluated; it never guesses a threshold.
     /// </summary>
     AdvanceResponseSettings AdvanceResponsePolicy,
+    EncounterPolicyResolver EncounterPolicies,
+    DirectorPolicySettings DirectorPolicy,
+    PlacementSettings PlacementPolicy,
+    FinishSettings FinishPolicy,
+    PostEncounterSettings PostEncounterPolicy,
+    PrivateTargetSettings PrivateTarget,
     ActSituationTable? ActSituations = null,
     ActBudgetPolicyTable? ActBudgetPolicies = null)
 {

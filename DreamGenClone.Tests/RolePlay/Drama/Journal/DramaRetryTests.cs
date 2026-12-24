@@ -1,7 +1,12 @@
+using System.Reflection;
+using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Tests.RolePlay.Drama.Orchestration;
+using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Journal;
 
@@ -13,6 +18,22 @@ public sealed class DramaRetryTests
 {
     private const string RetryRender = "<public>He answers with a slow smile and lets the silence work for him.</public>";
     private const string RetryClose = "The moment turns, and the room seems to lean in with it.";
+
+    [Fact]
+    public void RetryPlanReader_PreservesDurableEncounterIdentityAndPlanBytes()
+    {
+        var id = EncounterId.ForOpening(1, 1);
+        var plan = DramaFixtures.Plan("party.smalltalk", stepIndex: 2) with { EncounterId = id };
+        var json = JsonSerializer.Serialize(plan, DramaJson.Options);
+        var reader = typeof(DramaStepOrchestrator).GetMethod(
+            "DeserializePlan", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(reader);
+
+        var restored = Assert.IsType<StepPlan>(reader.Invoke(null, [json, 2]));
+
+        Assert.Equal(id, restored.EncounterId);
+        Assert.Equal(json, JsonSerializer.Serialize(restored, DramaJson.Options));
+    }
 
     [Fact]
     public async Task RetryProse_KeepsThePlanAndDraws_AndOnlyReRendersTheProse()
@@ -73,6 +94,86 @@ public sealed class DramaRetryTests
         Assert.NotNull(session);
         Assert.Equal(2, session!.HeadStepIndex);
         Assert.Equal(replacement.StateHashAfter, session.HeadStateHash);
+    }
+
+    [Fact]
+    public async Task RetryProse_WithRecognizedArcs_JournalsFinalStateArcsAndReplaysCleanly()
+    {
+        var storylet = DramaStepHarness.SmallTalk() with
+        {
+            Payload = DramaStepHarness.SmallTalk().Payload with
+            {
+                Milestones =
+                [
+                    new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.StoryletMilestone("arc.attention", "warmed", null),
+                ],
+            },
+        };
+        var recognizer = DramaFixtures.MakeRecognizer(
+            "arc.attention",
+            roles: [new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ArcRole("wife", "true")],
+            milestones:
+            [
+                new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Milestone(
+                    "warmed",
+                    "warmed",
+                    false,
+                    "agent(wife).need.attention >= 55"),
+            ],
+            basins:
+            [
+                new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Basin(
+                    "noticed",
+                    "noticed",
+                    "ending.noticed",
+                    "agent(wife).need.attention >= 55",
+                    ["closing:noticed"]),
+                new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Basin(
+                    "quiet",
+                    "quiet",
+                    "ending.quiet",
+                    "agent(wife).need.attention < 0",
+                    ["closing:quiet"]),
+            ]);
+        var head = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", characterDefinitionId: "char.becky"),
+                DramaFixtures.Agent("dean", "other", characterDefinitionId: "char.dean"),
+                DramaFixtures.Agent("ken", "husband", control: AgentControl.Operator, characterDefinitionId: "char.ken"),
+            ],
+            dyads: [DramaFixtures.Dyad("becky", "dean")],
+            clockMinute: 0,
+            stepIndex: 1);
+
+        await using var harness = await DramaStepHarness.CreateWithStateAndRecognizersAsync(
+            0,
+            [storylet],
+            [recognizer],
+            head,
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText,
+            RetryRender,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            RetryClose);
+
+        var first = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
+        var retried = await harness.Orchestrator.RetryProseAsync(DramaStepHarness.SessionId, 2);
+
+        Assert.Equal(DramaStepStatus.Committed, retried.Status);
+        Assert.Equal(first.StateHashAfter, retried.StateHashAfter);
+
+        var replacement = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        Assert.NotNull(replacement.DeltasJson);
+        Assert.Contains("\"arcs\"", replacement.DeltasJson!, StringComparison.Ordinal);
+
+        var replayed = await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, 2);
+        Assert.Equal(retried.StateHashAfter, replayed.StateHash);
+        Assert.NotNull(replayed.State.Arcs);
+        Assert.Equal("noticed", Assert.Single(replayed.State.Arcs!).Basin);
     }
 
     [Fact]

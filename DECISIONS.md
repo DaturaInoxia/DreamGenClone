@@ -4935,3 +4935,128 @@ clarifies DQ-10a/DQ-13 rather than making participants hide themselves.
 vantage, then apply `CoverZone.maxCoveredParticipants` (DQ-9). Keep the whole act on one shared zone: different role
 vantages may never be mixed across two zones to manufacture cover. This clarifies the existing DQ-9 capacity +
 whole-room cover architecture; it does not authorize runtime changes. **Status: RULED, NOT IMPLEMENTED.**
+
+### I-59 - pre-encounter movement and validation (operator, 2026-12-22) - APPROVED
+
+A private relocation before an encounter exists is movement, not an encounter policy route. Preserve the movement
+without inventing an encounter. Opening and active encounter routes retain their durable-identity, policy and
+single-route checks; a missing encounter id must not be used to bypass those checks.
+
+The operator approved implementing and testing this correction and continuing the D-527 implementation. One harness
+session may continue a copy of session `ff03136f-f533-4bc2-946f-85e7bd8a8577` up to 40 total beats using its accepted
+profiles. Publishing and restarting the app is authorized as needed; the earlier prohibition on mutating the live
+development database remains. Harness execution in a separate host is not, by itself, running-app UI acceptance.
+
+**Status:** approved; implementation and live acceptance are not implied by this decision.
+
+### I-59 validation addendum - development database (operator, 2026-12-22) - APPROVED
+
+For running-app validation, the operator approved normal app-startup database initialization and seeding and the
+creation of a new test session and journal in the live development database. This supersedes the earlier prohibition
+on those specific writes only; it does not authorize modifying the existing session or unrelated data changes.
+
+### Harness session visibility (operator, 2026-12-22) - REQUIRED
+
+The operator wants harness test sessions visible in the published app. A session held only in the harness's isolated
+database copy does not satisfy this requirement. Session and catalog integrity must be preserved; replacing the live
+database with a harness copy is not authorized.
+
+### Harness session visibility - execution mode (operator, 2026-12-22) - RULED
+
+The operator chose an explicit live-session harness mode: create and run a new test session directly in the live
+development database so it appears in the published app immediately, including when a run fails. Do not replace the
+database or modify the original session. The live mode is not the harness's current isolated-copy behavior.
+
+### Phase 0C baseline repair (operator, 2026-12-22) - APPROVED
+
+The operator approved correcting the shared inspector test fixture to supply the existing required finish policy,
+and changing `SceneVideoPromptTriggers.Apply` to reject a null LoRA list while retaining empty-list behavior, with
+the corresponding test update. The operator also stated: "all fixes are approved, I do not want to interupted for
+fixes any more". This approval does not establish that Phase 0C or the live-session harness is complete.
+
+### Phase 0C dimension readers (operator, 2026-12-22) - APPROVED
+
+The operator confirmed the scoped correction to mood, opening-situation and speaking-register readers: use the
+genesis-seeded agent/dyad values, fail explicitly when required dimensions are missing, and preserve genuinely
+absent-role behavior. A stored zero remains a valid value. The approval includes the corresponding targeted tests.
+
+### Summary relocation test (operator, 2026-12-22) - APPROVED
+
+The operator approved aligning the obsolete close-relocation test with the existing D-192 summary contract: a summary
+is stored but is not relocation-checked. Scene relocation checks remain unchanged.
+
+### Phase 0C post-encounter and consent dimensions (operator, 2026-12-22) - APPROVED
+
+The operator approved requiring seeded dimensions in post-encounter state, crossing and consent selection. Missing
+required values fail `DRAMA-CFG-002`; a genuinely absent husband remains a separate case. The approval includes the
+targeted tests and required design ledgers.
+
+### Phase 0C guard ordering (operator, 2026-12-22) - SUPERSEDED (2026-12-23)
+
+*(Superseded by the 2026-12-23 Phase 0C phase-ratchet ruling below.)*
+The operator chose strict phase gates: finish every Phase 0C guard fix before Phase 1. Do not carry an open Phase 0C
+guard into later phases or claim it passes while findings remain.
+
+### Live harness startup parity (operator, 2026-12-23) - RULED
+
+The earlier prohibition on seeding and unrelated development-database mutation no longer applies. The live harness
+must run the same startup initialization as the web app, including its normal seeders; do not introduce a testing-only
+startup bypass. This supersedes the earlier development-database mutation restriction, not the prohibition on replacing
+the database or changing the source session.
+
+### D-527 expansion - dynamic session cast, mid-session cast introduction & genesis-validating situation harness (operator, 2026-12-23) - RULED (scope accepted; DQ-14..DQ-18 open)
+
+The operator expanded D-527 scope with four binding requirements, downstream of the ruled Phase 0C strict gate:
+
+1. **Fresh-genesis live harness as primary validation mode.** The harness must generate and validate its own fresh
+   genesis through the normal app flow (not only copy an existing accepted genesis). Copying/pinning a known genesis
+   stays a separate regression test mode for validating changes against a fixed starting world.
+2. **Declarative situation-coverage & preset-sensitivity validation through the harness.** The harness must know how
+   to configure, run, and verify target situations — oblivious husband, watchful/concealed watcher, wife preset
+   sensitivity (including restraint: not all wife attributes should trigger `Public + Covered`), 2+ man group with
+   added other-man actor(s), and mid-session cast introduction — and prove that changing an actor's preset produces
+   explainable differences in session decisions and outcomes, without scripting or forcing arcs (I-18; an unobserved
+   situation is `Inconclusive`, never a pass).
+3. **Add/remove other men at `/roleplay/create`.** Operators (and the harness) must be able to add or remove other men
+   in a session's starting cast at session creation, with independent per-actor preset choices, within `maxOtherMen`
+   (`1..9`) and without mutating the shared active `ScenarioSetup` catalog row.
+4. **Mid-session introduction of a brand-new other man.** Operators (and the harness) must also be able to introduce a
+   new other man **who was not previously in the session cast** after a session has already started. Introduction must
+   initialize his preset, state, wardrobe/body, and relationships while preserving the existing session and its
+   replayable journal history (preserving O-14: operator-chosen real character, never LLM-invented). He may then
+   participate in the story; joining an encounter remains a separate consent/lifecycle decision (DQ-4).
+
+**Specification:** `specs/Planning/B-170-rp-engine-holistic-analysis/d527-handoffs/09-DYNAMIC-CAST-AND-SITUATION-HARNESS.md`.
+**Open sub-decisions before implementing this expansion:** `DQ-14` (candidate character pool), `DQ-15` (0 vs 1 minimum
+starting other men at creation), `DQ-16` (mid-session initialization mode/step shape/removal), `DQ-17` (standing harness
+rule reconciliation for situation suites and A-vs-B preset comparisons), `DQ-18` (required directed dyads for newly
+added/introduced other men). **Status: RULED (plan updated; sub-decisions resolved below 2026-12-23), NOT IMPLEMENTED.**
+No runtime code, content, pack, DB, or app change accompanies this entry.
+
+### D-527 Phase 0C guard ratchet & DQ-14..DQ-18 rulings (operator, 2026-12-23) - RULED
+
+**Phase 0C exit gate (supersedes 2026-12-22 "Phase 0C guard ordering").** Finish all genuinely standalone Phase 0C
+runtime fallback fixes and clean Bucket 4/5 scanner classifications in `FallbackScanner` (zero entries added to legacy
+`rp-fallback-debt.json`, zero real fallbacks hidden). Track the remaining ~50 architecture-coupled findings whose
+authoritative fixes belong to Phases 2–7 (`EncounterFrame` v2 cutover in Phase 2; UI-backed `EngineSettings` weights
+and targets in Phases 3/5/6; `EncounterBinder`, participant-set `other ??=` removal, and legacy finish retirement in
+Phase 4; `DramaStepPlanner` unification in Phase 7) under an explicit, test-enforced **per-phase ratchet** in
+`RolePlayNoFallbackGuardTests`: zero new Drama fallbacks may ever enter, every phase retires its assigned hits, and
+`DramaFolders_HaveNoFallbacks` must reach **0/0** by the end of Phase 7.
+
+**DQ-14..DQ-18 RULED (Handoff 09 recommendations adopted):**
+- **DQ-14 = A:** Candidate character pool for adding/introducing an other man is scenario characters not yet in `Cast`
+  **plus** any active library `CharacterDefinition` (binding its stable `identity.ref` GUID as `AgentId`, resolving
+  body/wardrobe when linked); explicit `GEN-011` amendment; zero synthetic/invented characters (O-14 intact).
+- **DQ-15 = B:** Minimum starting other-man count at `/roleplay/create` is **1** (`0` fails `DRAMA-CFG-002`).
+- **DQ-16 = 1 + X + R1:** Mid-session introduction uses deterministic seeded preset/dimension/dyad/wardrobe build with
+  operator-chosen presets, origin, and room (`1`), committed via a dedicated atomic `DramaStepKind.CastAdmission`
+  journal step (`X`), and is introduce-only mid-session (`R1`; add/remove applies at creation).
+- **DQ-17 = A:** Opt-in harness execution keeps single-session default for ad-hoc checks and allows explicit
+  operator-authorized **named situation suites** (1 run per named situation) and **paired A-vs-B preset comparisons**
+  (2 runs: A vs B, same seed); update `AGENTS.md` and `.github/copilot-instructions.md` in the same pass.
+- **DQ-18 = A:** Required directed dyads for any newly added or introduced other man `M` are `(wife, M)` / `(M, wife)`
+  **plus** `(husband, M)` / `(M, husband)` and `(existingOther, M)` / `(M, existingOther)` using explicit authored
+  origins (no guessed fallback).
+
+

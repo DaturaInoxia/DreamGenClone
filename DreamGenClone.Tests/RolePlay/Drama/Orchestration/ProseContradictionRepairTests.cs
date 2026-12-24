@@ -33,11 +33,11 @@ public sealed class ProseContradictionRepairTests
     // must-include term check is any-word, so both scenes carry "attempt" and the step is judged on the PLAN, not on the
     // lexical clause (which would otherwise reject the pass before the contradiction repair is reached).
     private const string ViolatingScene =
-        "<public>She does not stop herself. The attempt is there in her hands, and the moment narrows to the two of them "
+        "<public>In the living room, she does not stop herself. The attempt is there in her hands, and the moment narrows to the two of them "
         + "and " + ViolatingSpan + " before either of them can think better of it.</public>";
     private const string CompliantScene =
-        "<public>She feels the attempt she could make and does not make it. She stays where she is, says goodnight, and "
-        + "lets the moment go.</public>";
+        "<public>In the living room, she reaches for him, but he turns away. The attempt goes nowhere. She stays where she "
+        + "is, says goodnight, and lets the moment go.</public>";
 
     private const string ContradictionExtraction = """
         {"facts":[
@@ -184,8 +184,8 @@ public sealed class ProseContradictionRepairTests
     public async Task MustNotContradiction_IsRepairedBeforeTheClassPolicyCanAcceptIt()
     {
         const string kissScene =
-            "<public>She leans in and lets a kiss land at the corner of his mouth before she steps back.</public>";
-        const string compliantScene = "<public>She keeps the distance between them and says goodnight.</public>";
+            "<public>In the living room, she leans in and lets a kiss land at the corner of his mouth before she steps back.</public>";
+        const string compliantScene = "<public>In the living room, she keeps the distance between them and says goodnight.</public>";
         const string extraction = """
             {"facts":[
               {"agentId":"becky","factTypeId":"forbidden-touch",
@@ -337,7 +337,7 @@ public sealed class ProseContradictionRepairTests
         var scenes = new List<string>();
         foreach (var (system, user) in harness.Completion.Requests)
         {
-            if (system.StartsWith(DramaScenePromptBuilder.SceneTemplate, StringComparison.Ordinal))
+            if (system.Contains("You write one moment of a live drama as a single scene", StringComparison.Ordinal))
             {
                 scenes.Add(user);
             }

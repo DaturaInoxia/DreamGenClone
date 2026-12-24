@@ -65,13 +65,12 @@ public static class ActiveEncounterRegistry
         {
             var id = RequiredEncounterId(fact);
             var frame = EncounterFrame.LatestFor(lifecycleFacts, id);
-            var role = frame?.Axes?.HusbandRole
-                ?? (husbands.Count == 0
-                    ? EncounterHusbandRole.Absent
-                    : ParticipantIds(fact).Contains(husbands[0].AgentId, StringComparer.Ordinal)
-                        ? EncounterHusbandRole.Participant
-                        : EncounterHusbandRole.Outsider);
-            husbandRoles[id.Value] = role;
+            if (frame?.Axes is not { } axes)
+            {
+                throw Invalid($"Open encounter '{id.Value}' requires an encounter-frame with resolved axes.");
+            }
+
+            husbandRoles[id.Value] = axes.HusbandRole;
         }
 
         return Build(lifecycleFacts, agents, headStepIndex, maxOtherMen, husbandRoles);
@@ -287,7 +286,8 @@ public static class ActiveEncounterRegistry
             }
 
             if (string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal)
-                && fact.Truth)
+                && fact.Truth
+                && string.Equals(fact.Provenance, StateCommitter.Provenance, StringComparison.Ordinal))
             {
                 var id = RequiredEncounterId(fact);
                 if (!records.TryGetValue(id, out var record))
@@ -302,7 +302,10 @@ public static class ActiveEncounterRegistry
 
                 if (record.IsOpen)
                 {
-                    record.ActSteps.Add(fact.StepIndex);
+                    EncounterBudgetAccountant.RecordStepCost(
+                        record.ActStepCosts,
+                        fact,
+                        $"encounter '{id.Value}'");
                 }
             }
             else if (string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
@@ -411,7 +414,7 @@ public static class ActiveEncounterRegistry
                 record.OpenedAtStep,
                 frame,
                 participants,
-                record.ActSteps.Count,
+                EncounterBudgetAccountant.SumValues(record.ActStepCosts),
                 participants.FinishedOtherManIds.ToFrozenSet(StringComparer.Ordinal),
                 openActs));
         }
@@ -645,6 +648,6 @@ public static class ActiveEncounterRegistry
 
         public bool HasOpeningFrame { get; set; }
 
-        public HashSet<int> ActSteps { get; } = [];
+        public Dictionary<int, int> ActStepCosts { get; } = [];
     }
 }

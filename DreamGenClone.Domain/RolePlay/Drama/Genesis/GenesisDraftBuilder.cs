@@ -1414,6 +1414,15 @@ public static class GenesisDraftBuilder
             return;
         }
         var key = GenesisCollections.DirectedKey(husbandId, otherId);
+        // Guard: when ScenarioSetup.Pairs declares a separate (husband, other) pair (with its own explicit or open
+        // origin), or the husband->other dyad already has an authored OriginTypeId, never overwrite that pair's origin
+        // or prematurely stamp an open (husband, other) pair as filled.
+        if (HasSeparatePairInSetup(input.Setup.Pairs, husbandId, otherId)
+            || (dyads.TryGetValue(key, out var existingDyad) && existingDyad.OriginTypeId is not null))
+        {
+            return;
+        }
+
         var dyad = GetOrCreateDyad(dyads, input, husbandId, otherId);
         if (origin.Ranges.TrustWithHusband is not null)
         {
@@ -1431,6 +1440,23 @@ public static class GenesisDraftBuilder
 
         dyad.OriginTypeId = originId;
         celState.Dyads[key] = dyad.ToSeed();
+    }
+
+    private static bool HasSeparatePairInSetup(
+        IReadOnlyList<PairDefinition> pairs,
+        string a,
+        string b)
+    {
+        var targetKey = GenesisCollections.OrderedKey(a, b);
+        foreach (var pair in pairs)
+        {
+            if (string.Equals(GenesisCollections.OrderedKey(pair.A, pair.B), targetKey, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

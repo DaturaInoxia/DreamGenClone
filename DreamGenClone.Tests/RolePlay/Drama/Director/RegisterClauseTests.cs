@@ -65,9 +65,22 @@ public sealed class RegisterClauseTests
     }
 
     [Fact]
-    public void _AManTheStateCannotRead_GetsNoInventedVoice()
+    public void WhenNoOtherAgentIsPresent_ThereIsNoRegister()
     {
         Assert.Null(RegisterClause.Of(null));
+    }
+
+    [Fact]
+    public void PresentManWithMissingDimension_FailsWithNamedConfigurationError()
+    {
+        var other = Other(assertiveness: 80m, selfRegard: 70m, sexualConfidence: 70m);
+        other.Dims.Remove("disposition.assertiveness");
+
+        var error = Assert.Throws<DramaConfigurationException>(() => RegisterClause.Of(other));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains(other.AgentId, error.Message, StringComparison.Ordinal);
+        Assert.Contains("disposition.assertiveness", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

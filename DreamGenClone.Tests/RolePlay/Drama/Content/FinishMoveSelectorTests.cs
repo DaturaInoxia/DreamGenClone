@@ -84,6 +84,50 @@ public sealed class FinishMoveSelectorTests
         }
     }
 
+    [Theory]
+    [InlineData("facial-open-mouth", false, "on-face", true)]
+    [InlineData("on-face", true, "facial-open-mouth", false)]
+    [InlineData("facial-open-mouth", true, "on-face", false)]
+    [InlineData("on-face", false, "facial-open-mouth", true)]
+    [InlineData("facial-open-mouth", false, "no-facial-open-mouth", true)]
+    [InlineData("no-facial-open-mouth", true, "facial-open-mouth", false)]
+    [InlineData("on-face", false, "no-on-face", true)]
+    [InlineData("no-on-face", true, "on-face", false)]
+    public void AnyMatchingHardLimit_ExcludesTheMoveRegardlessOfOrder(
+        string firstTag, bool firstHard, string secondTag, bool secondHard)
+    {
+        var his = HisMoves();
+        var move = his.Single(candidate => candidate.Key == "Facial Open Mouth");
+        var request = Request(his, "oral", 0.5,
+            [new Limit(firstTag, firstHard), new Limit(secondTag, secondHard)],
+            hisAssertiveness: 100m);
+
+        Assert.DoesNotContain(move, FinishMoveSelector.Permitted(request));
+        Assert.DoesNotContain(move, FinishSelectionPolicy.PermittedMoves(request, 0.99m, FinishPolicy));
+        var error = Assert.Throws<DramaConfigurationException>(() => FinishMoveSelector.ChoiceFor(request, move));
+        Assert.Equal("DRAMA-CFG-004", error.Code);
+    }
+
+    [Theory]
+    [InlineData("facial-open-mouth")]
+    [InlineData("no-on-face")]
+    public void SoftOnlyLimit_PreservesDominanceAndChoiceBehavior(string tag)
+    {
+        var his = HisMoves();
+        var move = his.Single(candidate => candidate.Key == "Facial Open Mouth");
+        var limits = new List<Limit> { new(tag, Hard: false) };
+        var gentle = Request(his, "oral", 0.5, limits, hisAssertiveness: 0m);
+        var dominant = Request(his, "oral", 0.5, limits, hisAssertiveness: 100m);
+        var unmatched = Request(his, "oral", 0.5, [new Limit("unrelated", Hard: true)], hisAssertiveness: 0m);
+
+        Assert.DoesNotContain(move, FinishMoveSelector.Permitted(gentle));
+        Assert.Contains(move, FinishMoveSelector.Permitted(dominant));
+        Assert.Contains(move, FinishMoveSelector.Permitted(unmatched));
+        var choice = FinishMoveSelector.ChoiceFor(dominant, move);
+        Assert.True(choice.Overridden);
+        Assert.Equal("comply", choice.Willingness);
+    }
+
     /// <summary>
     /// A submission move needs the dominance line; below it, only the non-submission moves are offered.
     /// <para>
@@ -344,6 +388,45 @@ public sealed class FinishMoveSelectorTests
 
         Assert.Equal("DRAMA-CFG-004", error.Code);
         Assert.Contains("not permitted", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Select_RejectsInvalidTierAndOutOfRangeOrNaNDraw_AndAcceptsUpperBoundDrawOne()
+    {
+        var badTierMove = new FinishMove(
+            FinishVocabulary.HisListId,
+            "Invalid Tier",
+            ["manual"],
+            "nothing",
+            Tier: 0,
+            Submission: false,
+            Control: "him",
+            AliasOf: null,
+            Facial: null);
+        var badTierError = Assert.Throws<DramaConfigurationException>(
+            () => FinishMoveSelector.Select(Request([badTierMove], "manual", 0.5, [])));
+        Assert.Equal("DRAMA-CFG-002", badTierError.Code);
+        Assert.Contains("Tier", badTierError.Message, StringComparison.Ordinal);
+
+        var his = HisMoves();
+        foreach (var badDraw in new[] { double.NaN, -0.01d, 1.01d })
+        {
+            var drawError = Assert.Throws<DramaConfigurationException>(
+                () => FinishMoveSelector.Select(Request(his, "manual", badDraw, [])));
+            Assert.Equal("DRAMA-CFG-003", drawError.Code);
+            Assert.Contains("Draw", drawError.Message, StringComparison.Ordinal);
+        }
+
+        // Draw == 1.0 is legal and resolves to the final weighted bucket without clamping silently.
+        var top = FinishMoveSelector.Select(Request(his, "manual", 1.0d, []));
+        Assert.NotNull(top);
+        Assert.Contains("manual", top.Move.Acts);
+
+        // TrySelect returns null when no move is permitted, without catching DRAMA-CFG-002/003 config errors.
+        Assert.Null(FinishMoveSelector.TrySelect(Request(his, string.Empty, 0.5, [])));
+        var propagated = Assert.Throws<DramaConfigurationException>(
+            () => FinishMoveSelector.TrySelect(Request([badTierMove], "manual", 0.5, [])));
+        Assert.Equal("DRAMA-CFG-002", propagated.Code);
     }
 
     private static SortedDictionary<string, object> FactArgs(params (string Key, object Value)[] args)

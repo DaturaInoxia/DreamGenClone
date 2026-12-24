@@ -61,6 +61,7 @@ public sealed class DisplayResponseSelectionTests
                 PlaceUndressLimit: "full",
                 CoLocatedAgentIds: ["becky", "dean", "ken"],
                 Intent: intent,
+                Policy: DramaFixtures.DirectorPolicy(),
                 Phase: EncounterPhase.None,
                 DisplayResponse: new DisplayResponseSnapshot(true, AnswerStep: 3, How: "taken", DisplayWhat: "kneel"),
                 DisplayResponses: new DisplayResponseMap([new DisplayResponseEntry(

@@ -1,7 +1,11 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Social;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
 
@@ -53,6 +57,141 @@ public sealed class PreconditionWindowTests
                 StringComparison.Ordinal);
         }
     }
+
+    [Theory]
+    [InlineData(StoryletRelocations.PrivateIfNeeded)]
+    [InlineData(StoryletRelocations.PrivateRoom)]
+    public void SatisfiedByRelocation_SucceedsWithPlacementSettings_AndFailsFastWithout(string relocation)
+    {
+        var storylet = Load("act.grind.bare") with { Relocation = relocation };
+        var wife = DramaFixtures.Agent("becky", "wife", arousal: 75m, location: DramaFixtures.LivingRoom);
+        var other = DramaFixtures.Agent("dean", "other", arousal: 60m, location: DramaFixtures.LivingRoom);
+        var husband = DramaFixtures.Agent("ken", "husband", arousal: 10m, location: DramaFixtures.Kitchen);
+        var agents = new[] { wife, other, husband };
+        var bindings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife"] = wife.AgentId,
+            ["other"] = other.AgentId,
+        };
+        var places = LocationMap.From(RelocationLocations());
+        var ambient = AffairPlacement.Ambient(agents, window: null, traffic: null, placement: DramaFixtures.PlacementPolicy());
+        var affair = AffairPlacement.ForBeat(ambient, bindings);
+
+        Assert.True(PreconditionWindow.SatisfiedByRelocation(storylet, bindings, agents, places, "act.grind.bare", affair));
+
+        var missingAffair = Assert.Throws<DramaConfigurationException>(
+            () => PreconditionWindow.SatisfiedByRelocation(storylet, bindings, agents, places, "act.grind.bare"));
+        Assert.Equal("DRAMA-CFG-002", missingAffair.Code);
+    }
+
+    [Theory]
+    [InlineData(StoryletRelocations.PrivateIfNeeded)]
+    [InlineData(StoryletRelocations.PrivateRoom)]
+    public void Selector_ThreadsAffairContextIntoPreconditionWindow_ForPrivateRelocation(string relocation)
+    {
+        var storylet = Load("act.grind.bare") with { Relocation = relocation };
+        var entry = new StoryletEntry("act.grind.bare", 1, storylet);
+        var wifeBase = DramaFixtures.Agent("becky", "wife", arousal: 85m, location: DramaFixtures.LivingRoom);
+        var wife = wifeBase with
+        {
+            Dims = new SortedDictionary<string, decimal>(wifeBase.Dims, StringComparer.Ordinal)
+            {
+                ["disposition.exhibitionism"] = 80m,
+                ["affect.thrill"] = 70m,
+            },
+        };
+        var other = DramaFixtures.Agent("dean", "other", arousal: 60m, location: DramaFixtures.LivingRoom);
+        var husband = DramaFixtures.Agent("ken", "husband", arousal: 10m, location: DramaFixtures.Kitchen);
+        var agents = new[] { wife, other, husband };
+        var locations = RelocationLocations();
+        var privacy = locations.ToDictionary(location => location.Id, location => location.Privacy, StringComparer.Ordinal);
+        var state = DramaFixtures.State(
+            agents: agents,
+            dyads: [DramaFixtures.Dyad("becky", "dean", trust: 50m, attraction: 60m)],
+            clockMinute: 120);
+        var settings = DramaFixtures.Settings();
+        var view = new StateCelView(state, settings, privacy, new RecentBeatWindow(0m, new HashSet<string>(StringComparer.Ordinal)));
+        var intentions = IntentionCalculator.Compute(agents, [entry], view);
+        var ambient = AffairPlacement.Ambient(agents, window: null, traffic: null, placement: DramaFixtures.PlacementPolicy());
+
+        var setup = DramaFixtures.ExposureSetup() with { Locations = locations };
+        var outcome = StoryletSelector.TrySelect(new SelectionRequest(
+            [entry],
+            agents,
+            intentions,
+            view,
+            state.Cooldowns,
+            [],
+            [],
+            settings,
+            0.5m,
+            new IntensityWindow(1, 5),
+            "scenario.test",
+            null,
+            1,
+            42UL,
+            0L,
+            0L,
+            locations,
+            Affair: ambient,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            Setup: setup,
+            ExposureRisk: DramaFixtures.ExposureRisk()));
+
+        var candidate = Assert.Single(outcome.Report.Candidates);
+        Assert.True(outcome.Result is not null, string.Join(", ", candidate.Failed));
+        Assert.Equal("act.grind.bare", outcome.Result!.Storylet.Id);
+        Assert.Equal("den", outcome.Result.SceneLocationId);
+    }
+
+    private static IReadOnlyList<LocationDefinition> RelocationLocations() =>
+    [
+        new(
+            DramaFixtures.LivingRoom,
+            "Living room",
+            null,
+            30m,
+            [DramaFixtures.Kitchen, "den"],
+            "Public sitting room.",
+            Surfaces: ["floor", "seat"],
+            UndressLimit: "partial",
+            Facilities: [],
+            Sound: "carries",
+            WalkIn: true,
+            Opportunity: "brief",
+            OwnerRole: "shared",
+            EncounterRisk: 45m),
+        new(
+            DramaFixtures.Kitchen,
+            "Kitchen",
+            null,
+            15m,
+            [DramaFixtures.LivingRoom],
+            "Tiled kitchen.",
+            Surfaces: ["counter", "floor"],
+            UndressLimit: "none",
+            Facilities: ["water"],
+            Sound: "carries",
+            WalkIn: true,
+            Opportunity: "brief",
+            OwnerRole: "shared",
+            EncounterRisk: 60m),
+        new(
+            "den",
+            "Den",
+            null,
+            80m,
+            [DramaFixtures.LivingRoom],
+            "His quiet room off the hall.",
+            Surfaces: ["bed", "floor"],
+            UndressLimit: "full",
+            Facilities: ["lock"],
+            Sound: "muffled",
+            WalkIn: false,
+            Opportunity: "long",
+            OwnerRole: "other",
+            EncounterRisk: 15m),
+    ];
 
     private static Storylet Load(string id)
     {

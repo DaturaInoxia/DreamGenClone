@@ -366,6 +366,47 @@ public static class CelEvaluator
                     AsString(EvalArg(arguments, 0, name, state, bindings), name),
                     AsString(EvalArg(arguments, 1, name, state, bindings), name));
 
+            case "no_visible_outsiders":
+                if (arguments.Count != 2)
+                {
+                    throw RuntimeError("no_visible_outsiders requires 2 arguments.");
+                }
+
+                return CelFunctions.NoVisibleOutsiders(
+                    state,
+                    AsString(EvalArg(arguments, 0, name, state, bindings), name),
+                    AsString(EvalArg(arguments, 1, name, state, bindings), name));
+
+            case "encounter_participants_count":
+                if (arguments.Count != 1)
+                {
+                    throw RuntimeError("encounter_participants_count requires 1 argument.");
+                }
+
+                return CelFunctions.EncounterParticipantsCount(
+                    state,
+                    AsString(EvalArg(arguments, 0, name, state, bindings), name));
+
+            case "in_encounter":
+                if (arguments.Count != 1)
+                {
+                    throw RuntimeError("in_encounter requires 1 argument.");
+                }
+
+                return CelFunctions.InEncounter(
+                    state,
+                    AsString(EvalArg(arguments, 0, name, state, bindings), name));
+
+            case "participant_finished":
+                if (arguments.Count != 1)
+                {
+                    throw RuntimeError("participant_finished requires 1 argument.");
+                }
+
+                return CelFunctions.ParticipantFinished(
+                    state,
+                    AsString(EvalArg(arguments, 0, name, state, bindings), name));
+
             case "display_safe_audience":
                 return CelFunctions.DisplaySafeAudience(
                     state,

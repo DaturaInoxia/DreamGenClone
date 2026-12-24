@@ -34,21 +34,24 @@ internal sealed class PartyPack
             null,
             30m,
             [DramaFixtures.Kitchen, DramaFixtures.Garden],
-            "A long low room with the good sofa at one end."),
+            "A long low room with the good sofa at one end.",
+            Opportunity: "brief", EncounterRisk: 40m),
         new LocationDefinition(
             DramaFixtures.Kitchen,
             "Kitchen",
             null,
             15m,
             [DramaFixtures.LivingRoom],
-            "Bright, tiled, bottles in ranks on the counter."),
+            "Bright, tiled, bottles in ranks on the counter.",
+            Opportunity: "brief", EncounterRisk: 60m),
         new LocationDefinition(
             DramaFixtures.Garden,
             "Garden",
             null,
             80m,
             [DramaFixtures.LivingRoom],
-            "Gravel, a lit path, and the cold coming up off the ground."),
+            "Gravel, a lit path, and the cold coming up off the ground.",
+            Opportunity: "some", EncounterRisk: 20m),
     ];
 
     private PartyPack(
@@ -415,12 +418,19 @@ internal sealed class PartyPack
     private static DramaState BuildInitialState()
     {
         var host = DramaFixtures.Agent("host", "host", attention: 10m, arousal: 0m) with { Principal = false };
+        var dean = DramaFixtures.Agent("dean", "other", attention: 20m, arousal: 30m);
 
         var state = DramaFixtures.State(
             agents:
             [
                 DramaFixtures.Agent("becky", "wife", attention: 60m, arousal: 20m),
-                DramaFixtures.Agent("dean", "other", attention: 20m, arousal: 30m),
+                dean with
+                {
+                    Dims = new SortedDictionary<string, decimal>(dean.Dims, StringComparer.Ordinal)
+                    {
+                        ["drive.pursuit"] = 40m,
+                    },
+                },
                 DramaFixtures.Agent("ken", "husband", attention: 40m, arousal: 10m, control: AgentControl.Operator),
                 host,
             ],
@@ -467,7 +477,10 @@ internal sealed class PartyPack
             [],
             [],
             null,
-            "The cast gathers at a party.");
+            "The cast gathers at a party.",
+            Environments: [new ScenarioEnvironment("party", "The party", "high", "critical", "long", "true")],
+            DefaultEnvironmentId: "party",
+            MaxOtherMen: 1);
     }
 }
 

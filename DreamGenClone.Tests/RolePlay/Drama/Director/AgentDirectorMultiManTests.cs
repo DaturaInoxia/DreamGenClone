@@ -1,6 +1,7 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
 
@@ -63,6 +64,59 @@ public sealed class AgentDirectorMultiManTests
     }
 
     [Fact]
+    public void TwoCoLocatedMen_SelectorEmitsBothProposals_AndDirectorSelectsSamWhenDeanAlreadyActed()
+    {
+        var entry = Storylet("om.pursue", "other");
+        var agents = new[]
+        {
+            Agent(Becky, "wife"),
+            Agent(Dean, "other"),
+            Agent(Ken, "husband"),
+            Agent(Sam, "other"),
+        };
+        var state = DramaFixtures.State(agents: agents, stepIndex: 2);
+        var view = DramaFixtures.View(state);
+        var outcome = StoryletSelector.TrySelect(new SelectionRequest(
+            [entry],
+            agents,
+            IntentionCalculator.Compute(agents, [entry], view),
+            view,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            [],
+            [],
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            DramaFixtures.ScenarioId,
+            null,
+            2,
+            42UL,
+            0,
+            0,
+            DramaFixtures.Locations(),
+            Scene: new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false),
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
+
+        var eligible = outcome.Report.Candidates
+            .Where(candidate => candidate.StoryletId == entry.Id && candidate.Eligible)
+            .ToList();
+        Assert.Equal(2, eligible.Count);
+        Assert.Contains(eligible, candidate => candidate.Bindings["other"] == Dean);
+        Assert.Contains(eligible, candidate => candidate.Bindings["other"] == Sam);
+
+        var turn = AgentDirector.Decide(
+            Input([entry], outcome.Report.Candidates, agents, [Becky, Dean, Ken, Sam]),
+            agentsActedThisRound: new HashSet<string>(StringComparer.Ordinal) { Dean });
+
+        Assert.Equal(2, turn.Proposals.Count);
+        Assert.Contains(turn.Proposals, proposal => proposal.AgentId == Dean);
+        Assert.Contains(turn.Proposals, proposal => proposal.AgentId == Sam);
+        Assert.NotNull(turn.Proposal);
+        Assert.Equal(Sam, turn.Proposal!.AgentId);
+        Assert.Equal(Sam, turn.Proposal.Candidate.Bindings["other"]);
+    }
+
+    [Fact]
     public void MissingBoundInitiator_ThrowsConfigurationDiagnostic()
     {
         var entry = Storylet("om.pursue", "other");
@@ -87,6 +141,7 @@ public sealed class AgentDirectorMultiManTests
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: coLocated,
             Intent: new EncounterIntent("encounter", "other", "finish", "concealed", 1m, []),
+            Policy: DramaFixtures.DirectorPolicy(),
             Phase: EncounterPhase.None);
 
     private static StoryletEntry Storylet(string id, string initiator) => new(
@@ -145,6 +200,8 @@ public sealed class AgentDirectorMultiManTests
             ["need.sexual"] = 70m,
             ["need.attention"] = 80m,
             ["disposition.riskTolerance"] = 50m,
+            ["disposition.compersion"] = 20m,
+            ["disposition.humiliation"] = 20m,
             ["sex.libido"] = 70m,
         };
         return new AgentRuntime(

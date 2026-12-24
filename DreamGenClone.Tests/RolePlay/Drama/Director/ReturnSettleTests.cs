@@ -125,7 +125,7 @@ public sealed class ReturnSettleTests
             DramaFixtures.MakeFact("concealed-1", "concealed", 1150, ("agent", Husband), ("cover", "dark")),
         };
 
-        var scene = SceneSelectionContext.For(facts, DramaFixtures.DefaultAgents(), stepIndex: 3);
+        var scene = SceneSelectionContext.ForLegacy(facts, DramaFixtures.DefaultAgents(), stepIndex: 3, DramaFixtures.PostEncounterPolicy());
 
         Assert.NotNull(scene);
         Assert.True(scene!.WatcherReturnPending);
@@ -164,7 +164,7 @@ public sealed class ReturnSettleTests
             DramaFixtures.MakeFact("returned-1", WatcherReturnFacts.ReturnedFactType, 1220, ("a", Husband)),
         };
 
-        var scene = SceneSelectionContext.For(facts, DramaFixtures.DefaultAgents(), stepIndex: 4);
+        var scene = SceneSelectionContext.ForLegacy(facts, DramaFixtures.DefaultAgents(), stepIndex: 4, DramaFixtures.PostEncounterPolicy());
 
         Assert.NotNull(scene);
         Assert.False(scene!.WatcherReturnPending);

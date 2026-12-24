@@ -1015,6 +1015,11 @@ and writes nothing (a failed route leaves the frame unchanged; a retry runs fres
 no frame is `DRAMA-CFG-003`; a scene this pass closes takes no route. `OpenSceneLocationId` stays the opening place;
 `CurrentLocationId` follows the route. One decision path: the headless simulator journals the same two plan fields.
 
+**I-59 correction (2026-12-22).** A private move before an encounter opens commits movement but does not declare
+an encounter route. Opening/open encounters still require durable route identity and reject repeated routes.
+The live orchestrator has targeted regressions for both pre-encounter movement and an open-encounter route;
+headless planning parity remains a separate open D-527 task.
+
 **5. Visible occupancy (§13.5, V1).** `AffairContext.HusbandVisible` is computed once in `AffairPlacement.Ambient`
 from `ConcealmentState.InForce` (the caller passes the committed facts; a fixture without the read derives the
 empty-fact answer — nobody hidden — which is the pre-S2b behavior, never a second default). `OccupiedByHusband`

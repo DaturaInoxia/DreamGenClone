@@ -544,9 +544,9 @@ public sealed class GroupCollectionCompleteTests
 
         // The group encounter is open for BOTH pairs (the brief's pair read), and the second pair did not open its own.
         var committed = first.NewFacts.Concat(first.StepFacts).ToList();
-        Assert.True(SceneBoundary.PairState(committed, Wife, Dean, 5).IsOpen);
-        Assert.True(SceneBoundary.PairState(committed, Wife, Theo, 5).IsOpen);
-        Assert.Equal(1, SceneBoundary.PairState(committed, Wife, Theo, 5).SceneNumber);
+        Assert.True(SceneBoundary.LegacyPairState(committed, Wife, Dean, 5).IsOpen);
+        Assert.True(SceneBoundary.LegacyPairState(committed, Wife, Theo, 5).IsOpen);
+        Assert.Equal(1, SceneBoundary.LegacyPairState(committed, Wife, Theo, 5).SceneNumber);
 
         // A second group beat is the SAME encounter: no second open.
         var second = SceneBoundary.Apply(new SceneBoundaryRequest(
@@ -590,13 +590,13 @@ public sealed class GroupCollectionCompleteTests
         var finish = Assert.Single(pairInside.StepFacts.Where(fact => fact.FactTypeId == "finish"));
         Assert.Equal(1m, finish.Args["scene"]);
 
-        // A plain pair encounter is unchanged: no group fact, one pair open (the existing model).
+        // A plain pair encounter is unchanged: no group fact, pair-only role bindings, one pair open.
         var pair = SceneBoundary.Apply(new SceneBoundaryRequest(
             [],
             [DramaFixtures.MakeFact("i5", "intimacy-step", 300, ("a", Wife), ("b", Dean), ("code", "2a"))],
             locations,
             [],
-            RoleBindings(),
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = Dean },
             SatietyExpression: null,
             SatietyView: null,
             EndsEncounter: false,
@@ -780,7 +780,8 @@ public sealed class GroupCollectionCompleteTests
             42UL,
             0,
             0,
-            PartySetupFixture.LocationDefinitions());
+            PartySetupFixture.LocationDefinitions(),
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
         return StoryletSelector.TrySelect(request);
     }
 

@@ -3,10 +3,9 @@ using DreamGenClone.Domain.RolePlay.Drama.Director;
 namespace DreamGenClone.Domain.RolePlay.Drama.Verification;
 
 /// <summary>
-/// The must-not clause a verifier's <c>mustNotPresent</c> verdict names, resolved against the beat's plan so the journal
-/// can name the clause and the words the prose actually carried.
+/// The plan clause a verifier's <c>mustNotPresent</c> verdict identifies, if any, plus the verifier's own quoted evidence.
 /// </summary>
-public sealed record MustNotOccurrence(string Clause, string MatchedWords);
+public sealed record MustNotOccurrence(string? Clause, string MatchedWords);
 
 /// <summary>
 /// SESSION SURVIVAL (2026-11-22): the verifier's <c>mustNotPresent</c> class, which used to end a step after the repair
@@ -16,8 +15,8 @@ public sealed record MustNotOccurrence(string Clause, string MatchedWords);
 /// but it is not a decision the plan failed to make: the plan already decided the beat, and the forbidden claim has no
 /// plan fact behind it. So after the repair budget the step commits the plan's step - the prose stands, the plan's facts
 /// and effects apply, and the forbidden CLAIM is not committed - and the deviation is journaled as
-/// <see cref="ProseDeviationCodes.MustNot"/> <c>mustNotDeviatedCommitted</c>, naming the clause, the matched words and
-/// the beat.
+/// <see cref="ProseDeviationCodes.MustNot"/> <c>mustNotDeviatedCommitted</c>, naming a matched clause when one can be
+/// identified, otherwise explicitly recording that no clause was attributed.
 /// </para>
 /// <para>
 /// The class is recognised by its evidence KIND (<c>mustNotPresent</c>), not by the verification class: the model may
@@ -79,9 +78,9 @@ public static class MustNotDeviations
     }
 
     /// <summary>
-    /// Resolves the clause and the matched words of one must-not verdict. The deterministic verifier writes
-    /// <c>forbidden clause '&lt;clause&gt;' (&lt;words&gt;)</c>, which is parsed directly; the model's verdict is a short
-    /// verbatim quote, so its clause is found among the plan's must-not clauses by the same whole-word rule.
+    /// Resolves the clause and the quoted evidence of one must-not verdict. The deterministic verifier writes
+    /// <c>forbidden clause '&lt;clause&gt;' (&lt;words&gt;)</c>, which is parsed directly; a model quote that does not
+    /// uniquely identify a plan clause returns a null clause so the caller can journal it without misattribution.
     /// </summary>
     public static MustNotOccurrence Resolve(VerificationViolation violation, StepPlan plan, string sceneText)
     {
@@ -96,17 +95,11 @@ public static class MustNotDeviations
         var matched = parsedWords is null ? detail.Trim() : parsedWords;
         if (clause is null)
         {
-            clause = FindNegativeMustInclude(plan, detail) ?? FindClause(clauses, sceneText, detail);
+            clause = FindNegativeMustInclude(plan, detail)
+                ?? FindReportedClause(clauses, detail);
         }
 
-        if (clause is null)
-        {
-            clause = clauses.Count > 0
-                ? clauses[0]
-                : "(the verifier named no clause and the beat declares none)";
-        }
-
-        if (string.IsNullOrWhiteSpace(matched))
+        if (string.IsNullOrWhiteSpace(matched) && clause is not null)
         {
             matched = clause;
         }
@@ -177,16 +170,21 @@ public static class MustNotDeviations
             return true;
         }
 
-        // The clause the model's quote belongs to, or the clause the journal would name by fallback: BOTH are the clause a
-        // reader would see this verdict justified by, so both have to be on the page for it to stand.
-        var clause = FindClause(clauses, text, detail) ?? clauses[0];
+        // The model's quote must identify a clause before the deterministic matcher can corroborate that clause on-page.
+        // An unrelated clause appearing in the render does not establish what the model verdict was about.
+        var clause = FindClause(clauses, text, detail);
+        if (clause is null)
+        {
+            return false;
+        }
+
         var words = DeterministicVerifier.ContentWords(clause);
         return words.Count == 0 || DeterministicVerifier.MustNotFires(text, words, clause);
     }
 
     /// <summary>
     /// The journaled record of a must-not claim the deterministic matcher could NOT confirm. It is not a committed
-    /// deviation (nothing about the step changes), but it is not silent either: the claim, the clause it was resolved to
+    /// deviation (nothing about the step changes), but it is not silent either: the claim, any clause it was resolved to
     /// and the prose it was about are kept so an operator can see the model was overruled.
     /// </summary>
     public static string UncorroboratedEvidence(VerificationViolation violation, StepPlan plan, string text)
@@ -195,13 +193,16 @@ public static class MustNotDeviations
         ArgumentNullException.ThrowIfNull(plan);
 
         var occurrence = Resolve(violation, plan, text);
+        var target = occurrence.Clause is null
+            ? "no uniquely matching plan clause was identified, so no clause was attributed"
+            : $"the clause '{occurrence.Clause}'";
         return "DRAMA-VER-003 mustNotUncorroborated: the model verifier reported a must-not verdict on beat "
-            + $"{plan.StepIndex} ('{plan.StoryletId}') for the clause '{occurrence.Clause}', but the deterministic matcher "
-            + "does not find that clause on the page, so the verdict was NOT kept: the prose stands with no violation and "
+            + $"{plan.StepIndex} ('{plan.StoryletId}'); {target}, and the deterministic matcher does not confirm the "
+            + $"reported restriction on the page, so the verdict was NOT kept: the prose stands with no violation and "
             + $"no deviation. The model's own quote: \"{occurrence.MatchedWords}\".";
     }
 
-    /// <summary>The journaled evidence of a committed must-not deviation: the code, clause, matched words and beat.</summary>
+    /// <summary>The journaled evidence of a committed must-not deviation, with a clause only when one was identified.</summary>
     public static string Evidence(VerificationViolation violation, StepPlan plan, string sceneText)
     {
         ArgumentNullException.ThrowIfNull(violation);
@@ -210,20 +211,20 @@ public static class MustNotDeviations
         var occurrence = Resolve(violation, plan, sceneText);
         _ = VerificationKinds.TrySplit(violation.Evidence, out _, out var detail);
         var beat = $"{plan.StepIndex} ('{plan.StoryletId}', step '{plan.StepId}')";
-        return $"{ProseDeviationCodes.MustNot} mustNotDeviatedCommitted: the prose carried the beat's forbidden clause "
-            + $"'{occurrence.Clause}' (matched words: \"{occurrence.MatchedWords}\") in beat {beat}; the verifier "
-            + $"reported {VerificationClasses.Name(violation.Class)} mustNotPresent: {detail.Trim()} The step committed "
-            + "the plan's decision: the prose stands, the plan's facts and effects apply, and the forbidden claim was "
-            + "NOT committed. The class is configured RejectStep, which no longer ends the step once the repair budget "
-            + "is spent.";
+        var attribution = occurrence.Clause is null
+            ? "no unique plan clause could be identified, so no clause was attributed"
+            : $"the prose carried the beat's forbidden clause '{occurrence.Clause}'";
+        return $"{ProseDeviationCodes.MustNot} mustNotDeviatedCommitted: {attribution} in beat {beat}; "
+            + $"the verifier reported {VerificationClasses.Name(violation.Class)} mustNotPresent: {detail.Trim()} "
+            + $"Verifier quote: \"{occurrence.MatchedWords}\". The step committed the plan's decision: the prose "
+            + "stands, the plan's facts and effects apply, and the forbidden claim was NOT committed. The class is "
+            + "configured RejectStep, which no longer ends the step once the repair budget is spent.";
     }
 
     /// <summary>
-    /// The SURGICAL repair instruction for a scene that carries a forbidden phrase: it quotes the clause and the matched
-    /// words and asks for exactly those words (and the sentence stating them) to be removed, not for a general rewrite.
-    /// This is the same successful pattern the refused-outcome repair uses (iteration 11); the old instruction was the
-    /// verifier's raw evidence under a heading that asked the writer to show MORE of the contract, which reproduced the
-    /// violation.
+    /// The SURGICAL repair instruction for a scene that carries a forbidden phrase: when the clause is identified, it
+    /// quotes the clause and matched words and asks for exactly those words (and the sentence stating them) to be removed.
+    /// An unresolved hard-class finding preserves the model's semantic quote without assigning it to an unrelated clause.
     /// </summary>
     public static string RepairInstruction(VerificationViolation violation, StepPlan plan, string sceneText)
     {
@@ -231,6 +232,14 @@ public static class MustNotDeviations
         ArgumentNullException.ThrowIfNull(plan);
 
         var occurrence = Resolve(violation, plan, sceneText);
+        if (occurrence.Clause is null)
+        {
+            return "the verifier's must-not verdict is binding for this repair, but its quote does not uniquely identify "
+                + "a plan clause. Remove the violation described in the verifier's quote "
+                + $"\"{occurrence.MatchedWords}\" without substituting an equivalent act or wording. SURGICAL FIX, not a "
+                + "rewrite: keep every other line of the scene and change nothing else.";
+        }
+
         return $"the beat's must-not clause '{occurrence.Clause}' must not appear: remove exactly the words "
             + $"\"{occurrence.MatchedWords}\" and the sentence(s) that state them. SURGICAL FIX, not a rewrite: do not "
             + "replace them with another way of showing the same thing, keep every other line of the scene, and change "
@@ -300,45 +309,50 @@ public static class MustNotDeviations
     }
 
     /// <summary>
-    /// Finds the plan clause a model's quote belongs to: all of a clause's content words must appear in the scene (the
-    /// same whole-word rule the deterministic check applies), with the clause whose terms appear in the verifier's own
-    /// quote preferred. A null means neither the scene nor the quote identifies one clause unambiguously.
+    /// Finds a uniquely identified plan clause in the model's quote. The quote is checked with the same phrase/whole-word
+    /// rule as the deterministic verifier; a tie between distinct clauses is unresolved rather than assigned by order.
     /// </summary>
-    private static string? FindClause(IReadOnlyList<string> clauses, string sceneText, string detail)
+    private static string? FindReportedClause(IReadOnlyList<string> clauses, string detail)
     {
         string? best = null;
-        var bestScore = -1;
         foreach (var clause in clauses)
         {
-            var words = DeterministicVerifier.ContentWords(clause);
-            if (words.Count == 0)
+            var wording = ClauseWording(clause);
+            var words = DeterministicVerifier.ContentWords(wording);
+            if (words.Count == 0 || !DeterministicVerifier.MustNotFires(detail, words, wording))
             {
                 continue;
             }
 
-            var inDetail = 0;
-            foreach (var word in words)
+            if (best is not null && !string.Equals(best, clause, StringComparison.Ordinal))
             {
-                if (DeterministicVerifier.ContainsWord(detail, word))
-                {
-                    inDetail++;
-                }
+                return null;
             }
 
-            // The same rule the deterministic check uses (D-041): a short clause is identified by its PHRASE, a long one
-            // by its every-word mirror. Pass the clause so a short pronoun+verb clause keeps its own words (D-258).
-            if (!DeterministicVerifier.MustNotFires(sceneText, words, clause))
-            {
-                continue;
-            }
-
-            if (inDetail > bestScore)
-            {
-                best = clause;
-                bestScore = inDetail;
-            }
+            best = clause;
         }
 
         return best;
+    }
+
+    /// <summary>Finds the uniquely reported clause only when its forbidden wording is also present in the render.</summary>
+    private static string? FindClause(IReadOnlyList<string> clauses, string sceneText, string detail)
+    {
+        var clause = FindReportedClause(clauses, detail);
+        if (clause is null)
+        {
+            return null;
+        }
+
+        var words = DeterministicVerifier.ContentWords(ClauseWording(clause));
+        return DeterministicVerifier.MustNotFires(sceneText, words, ClauseWording(clause)) ? clause : null;
+    }
+
+    private static string ClauseWording(string clause)
+    {
+        var trimmed = clause.TrimStart();
+        return HardClass(clause)
+            ? trimmed[HardClassMarker.Length..].TrimStart()
+            : clause;
     }
 }

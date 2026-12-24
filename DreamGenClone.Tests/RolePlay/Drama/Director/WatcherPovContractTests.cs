@@ -77,6 +77,23 @@ public sealed class WatcherPovContractTests
     }
 
     [Fact]
+    public void ConcealedWatcher_RequiresItsOwnControl_AndDoesNotUseTheOpenWatchersControl()
+    {
+        var error = Assert.Throws<DramaConfigurationException>(() => Build(
+            Encounter(), watcherPovAgentId: "ken", watcherAgentId: "another",
+            watcherControl: AgentControl.Operator, watcherPovControl: null));
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("ken", error.Message);
+
+        var positions = Build(Encounter(), watcherPovAgentId: "ken", watcherAgentId: "another",
+            watcherControl: AgentControl.Operator, watcherPovControl: AgentControl.Engine).Positions;
+        var watcher = Assert.Single(positions, position => position.Kind == PositionKind.WatcherPov);
+        Assert.Equal("ken", watcher.AgentId);
+        Assert.Equal(AgentControl.Engine, watcher.Control);
+        Assert.DoesNotContain(positions, position => position.AgentId == "another");
+    }
+
+    [Fact]
     public void TheFirstWatchedEncounter_SwitchesThePrivateToAFirstTimeReaction_AndALaterOneToRecognition()
     {
         // D-432: the novelty belongs in his private reaction, not his cover. The first watched encounter is not written
@@ -770,7 +787,9 @@ public sealed class WatcherPovContractTests
         bool? firstTimeWithThisMan = null,
         bool? firstTimeCheating = null,
         IReadOnlyDictionary<string, SpeechBeat>? speechBands = null,
-        IReadOnlyDictionary<string, AgentRuntime>? agents = null)
+        IReadOnlyDictionary<string, AgentRuntime>? agents = null,
+        AgentControl? watcherControl = AgentControl.Engine,
+        AgentControl? watcherPovControl = AgentControl.Engine)
         => ContractBuilder.Build(new ContractRequest(
             storylet,
             new SortedDictionary<string, string>(StringComparer.Ordinal)
@@ -805,7 +824,9 @@ public sealed class WatcherPovContractTests
             Stance: stance,
             Finish: finish,
             WatcherAgentId: watcherAgentId,
+            WatcherControl: watcherControl,
             WatcherPovAgentId: watcherPovAgentId,
+            WatcherPovControl: watcherPovControl,
             Agents: agents));
 
     private static AgentRuntime With(AgentRuntime agent, params (string Path, decimal Value)[] dims)

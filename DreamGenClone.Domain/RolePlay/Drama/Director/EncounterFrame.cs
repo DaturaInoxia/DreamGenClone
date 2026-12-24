@@ -215,6 +215,8 @@ public sealed record EncounterFrame(
             {
                 string encounterText => EncounterId.Parse(encounterText),
                 decimal => null,
+                null => throw InvalidValue(fact.FactId, Args.Encounter,
+                    "(null)", "a durable encounter id or legacy encounter number"),
                 _ => throw InvalidValue(fact.FactId, Args.Encounter,
                     rawEncounter.ToString() ?? "(null)", "a durable encounter id or legacy encounter number"),
             };

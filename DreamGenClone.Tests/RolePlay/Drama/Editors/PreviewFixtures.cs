@@ -51,7 +51,15 @@ internal static class PreviewFixtures
             Array.Empty<DriftRuleEntry>(),
             PartyPack.TempoId,
             PartyPack.TendencyInfluenceCap,
-            pack.AdvanceResponsePolicy);
+            pack.AdvanceResponsePolicy,
+            DreamGenClone.Tests.RolePlay.Drama.Director.EncounterPolicyResolverTests.Resolver(),
+            DramaFixtures.DirectorPolicy(),
+            DramaFixtures.PlacementPolicy(),
+            DramaFixtures.FinishPolicy(),
+            DramaFixtures.PostEncounterPolicy(),
+            DramaFixtures.PrivateTargetPolicy(),
+            ActSituations: DreamGenClone.Domain.RolePlay.Drama.Director.ActSituationTable.From(
+                DramaFixtures.ActSituations().ToDictionary(row => row.Id, row => row.Payload, StringComparer.Ordinal)));
     }
 
     /// <summary>The pack's seeded entries projected as preview entries, with a title other than the id.</summary>

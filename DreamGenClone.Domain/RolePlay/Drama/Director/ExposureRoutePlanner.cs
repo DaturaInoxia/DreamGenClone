@@ -51,6 +51,13 @@ public static class ExposureRoutePlanner
                 + "decision cannot substitute a default.");
         }
 
+        if (exposureBlocked && string.IsNullOrWhiteSpace(currentGate!.Failure))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"ExposureRoutePlanner: blocked exposure gate for '{selectedAct!.Id}' has no failure reason.");
+        }
+
         if (!exposureBlocked && !framePolicyNeedsPrivate && !stuckNeed)
         {
             return new ExposureRoutePlan(false, false, null, null, null, "not-required");
@@ -75,7 +82,7 @@ public static class ExposureRoutePlanner
         if (chosen is null)
         {
             var need = exposureBlocked
-                ? currentGate!.Failure ?? "exposure"
+                ? currentGate!.Failure
                 : framePolicyNeedsPrivate
                     ? "frame-policy"
                     : "stuck";
@@ -89,7 +96,7 @@ public static class ExposureRoutePlanner
         }
 
         var reason = exposureBlocked
-            ? $"routed {currentGate!.Failure ?? "exposure"} via {chosen.StoryletId} to {chosen.DestinationLocationId}"
+            ? $"routed {currentGate!.Failure} via {chosen.StoryletId} to {chosen.DestinationLocationId}"
             : framePolicyNeedsPrivate
                 ? $"routed the frame policy via {chosen.StoryletId} to {chosen.DestinationLocationId}"
                 : $"routed the stuck need via {chosen.StoryletId} to {chosen.DestinationLocationId}";

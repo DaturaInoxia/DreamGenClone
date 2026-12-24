@@ -417,7 +417,7 @@ public sealed class EncounterIdentityGapTests
             NextFactId: () => $"boundary-{step}-{++nextId}",
             SceneLocationId: Room,
             AgentRoles: agents.ToDictionary(pair => pair.Key, pair => pair.Value.Role, StringComparer.Ordinal),
-            PendingFrame: PendingFrame(Room),
+            PendingFrame: PendingFrame(Room, agents, boundWife, boundOther),
             PendingSpeechModes: pendingSpeechModes,
             MaterialChangeFrames: materialChangeFrames,
             EncounterId: omitPlanEncounterId ? null : encounterId,
@@ -433,8 +433,17 @@ public sealed class EncounterIdentityGapTests
             [id.Value] = successors,
         };
 
-    private static EncounterFrame PendingFrame(string room)
-        => new(
+    private static EncounterFrame PendingFrame(
+        string room,
+        IReadOnlyDictionary<string, AgentRuntime> agents,
+        string wife,
+        string other)
+    {
+        var hasHusband = agents.Values.Any(agent => string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal));
+        var setting = hasHusband ? EncounterSetting.Public : EncounterSetting.Private;
+        var exposure = hasHusband ? EncounterExposure.Covered : EncounterExposure.None;
+        var husbandRole = hasHusband ? EncounterHusbandRole.Outsider : EncounterHusbandRole.Absent;
+        return new(
             EncounterNumber: 0,
             SceneNumber: 0,
             SituationKind: ActSituationKind.Brief,
@@ -451,7 +460,19 @@ public sealed class EncounterIdentityGapTests
             OpenSceneLocationId: room,
             CurrentLocationId: room,
             RouteDestinationId: null,
-            RouteCompletedAtStep: null);
+            RouteCompletedAtStep: null,
+            Axes: new EncounterAxes(
+                setting,
+                exposure,
+                husbandRole,
+                EncounterTime.Some,
+                EncounterOrigin.Spontaneous,
+                EncounterOtherManBand.One),
+            MaterialContext: $"{room}|{wife};{other}",
+            FinishPolicy: EncounterFinishPolicy.SingleFinishEnds,
+            AllowPartialDepartureContinuation: true,
+            Disposition: EncounterDisposition.Active);
+    }
 
     private static IReadOnlyDictionary<string, AgentRuntime> Agents(params string[] idsAndRoles)
     {

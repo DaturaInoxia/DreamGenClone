@@ -34,6 +34,136 @@ public sealed class BetrayalGravityTests
     private const string Husband = "ken";
     private const string PartyScenarioId = "a3f6e87d-a6b0-4161-9888-efec7db35039";
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void CommitRejectsMissingAuthoredActWords(string? what)
+    {
+        var beat = BetrayalTestStorylet("test.beat", 15, what);
+        var error = Assert.Throws<DramaConfigurationException>(() =>
+            ApplyBetrayal(beat, DramaFixtures.State(agents: DramaFixtures.DefaultAgents())));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("test.beat", error.Message);
+        Assert.Contains("betrayalWhat", error.Message);
+    }
+
+    [Fact]
+    public void StateCommitterPropagatesMissingAuthoredActWords()
+    {
+        var beat = DramaFixtures.MakeStorylet(
+            "test.betrayal-commit",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            tags: ["ladder", "agenda:intimacy"],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '4a'}, channel: 'Private')"]);
+        beat = beat with { Payload = beat.Payload with { BetrayalGravity = 15, BetrayalWhat = null } };
+
+        var error = Assert.Throws<DramaConfigurationException>(() =>
+            Commit(beat.Id, beat, DramaFixtures.State(agents: DramaFixtures.DefaultAgents())));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("Storylet 'test.betrayal-commit' declares betrayalGravity but has no betrayalWhat.", error.Message);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void CommitRejectsMissingStagedActWords(string? what)
+    {
+        var beat = BetrayalTestStorylet("test.beat", 15, "first act");
+        var staged = BetrayalTestStorylet("ladder.test", 40, what);
+        var error = Assert.Throws<DramaConfigurationException>(() =>
+            ApplyBetrayal(beat, DramaFixtures.State(agents: DramaFixtures.DefaultAgents()), [staged]));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("ladder.test", error.Message);
+        Assert.Contains("betrayalWhat", error.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CommitRejectsMissingSelectedSceneFloorWordsWithoutChangingHistoricalInspection(bool omitWhat)
+    {
+        var state = OpenSceneState(40m, "");
+        if (omitWhat)
+        {
+            state.Facts.Single(fact => fact.FactTypeId == BetrayalGravity.ActFactType).Args.Remove("what");
+        }
+
+        var beat = BetrayalTestStorylet("test.beat", 15, "first act");
+        Assert.Equal("", BetrayalPass.OpenSceneHigh(state, Wife)!.What);
+
+        var error = Assert.Throws<DramaConfigurationException>(() => ApplyBetrayal(beat, state));
+
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains("open-scene betrayal floor", error.Message);
+        Assert.Contains("what", error.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CommitAndDiagnosticNameTheActOwningTheSelectedFloor(bool stagedFloor)
+    {
+        var beat = BetrayalTestStorylet("test.beat", 15, "first act");
+        var state = stagedFloor
+            ? DramaFixtures.State(agents: DramaFixtures.DefaultAgents())
+            : OpenSceneState(40m, "floor act");
+        var staged = BetrayalTestStorylet("ladder.test", 40, "floor act");
+
+        var result = ApplyBetrayal(beat, state, stagedFloor ? [staged] : null)!;
+
+        var act = Assert.Single(result.Facts, fact => fact.FactTypeId == BetrayalGravity.ActFactType);
+        Assert.Equal(40m, act.Args["gravity"]);
+        Assert.Equal("floor act", act.Args["what"]);
+        Assert.Contains("act:floor act:gravity=40", result.Detail);
+    }
+
+    [Fact]
+    public void CommitAndDiagnosticKeepTheAuthoredActWhenThereIsNoFloor()
+    {
+        var beat = BetrayalTestStorylet("test.beat", 15, "first act");
+        var state = DramaFixtures.State(agents: DramaFixtures.DefaultAgents());
+
+        var result = ApplyBetrayal(beat, state)!;
+
+        var act = Assert.Single(result.Facts, fact => fact.FactTypeId == BetrayalGravity.ActFactType);
+        Assert.Equal("first act", act.Args["what"]);
+        Assert.Contains("act:first act:gravity=15", result.Detail);
+    }
+
+    [Fact]
+    public void RefusedActDoesNotDemandActWordsAtCommit()
+    {
+        var beat = BetrayalTestStorylet("test.beat", 15, null);
+        var state = DramaFixtures.State(agents: DramaFixtures.DefaultAgents());
+        var refused = DramaFixtures.MakeFact(
+            "test:refused", "intimacy-attempt", args: [("a", (object)Wife)]);
+
+        Assert.Null(BetrayalPass.Apply(state, beat.Payload, DramaFixtures.Plan(beat.Id), [refused], DramaFixtures.FactIds()));
+    }
+
+    private static StoryletEntry BetrayalTestStorylet(string id, int gravity, string? what)
+    {
+        var entry = DramaFixtures.MakeStorylet(id);
+        return entry with { Payload = entry.Payload with { BetrayalGravity = gravity, BetrayalWhat = what } };
+    }
+
+    private static BetrayalResult? ApplyBetrayal(
+        StoryletEntry beat,
+        DramaState state,
+        IReadOnlyList<StoryletEntry>? storylets = null)
+    {
+        var landed = DramaFixtures.MakeFact(
+            "test:landed",
+            SceneBoundary.IntimacyStepFactType,
+            args: [("a", (object)Wife), ("b", (object)Other), ("code", (object)"test")]);
+        return BetrayalPass.Apply(state, beat.Payload, DramaFixtures.Plan(beat.Id), [landed], DramaFixtures.FactIds(), storylets);
+    }
+
     // ── (a) the gravity table: authored per rung, differs by rung, group higher ─────────────────────────────────────
 
     /// <summary>

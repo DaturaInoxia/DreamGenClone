@@ -4,6 +4,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 using DreamGenClone.Tests.RolePlay.Drama;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
@@ -34,6 +35,30 @@ public sealed class AdvancePlanTests
         Assert.False(flirtRow.Eligible);
         Assert.Contains("plan:needed", flirtRow.Failed);
         Assert.Equal("brief.slip-away", result.Storylet.Id);
+    }
+
+    [Fact]
+    public void GenesisEstablishedPairWithoutLiveAdvance_DoesNotExcludeFlirtOrDisplayWithPlanNeeded()
+    {
+        var route = Route("brief.slip-away");
+        var flirt = Flirt("wife.flirt.test");
+        var overture = Overture("om.flirt");
+        var blockedAct = BandAct("test.act.2a", preconditions: "false");
+        var backstory = new[]
+        {
+            DramaFixtures.MakeFact("g0", "lovers-before", 0, ("a", "becky"), ("b", "dean")) with { StepIndex = 0 },
+            DramaFixtures.MakeFact("g1", "crossed", 0, ("a", "becky"), ("b", "dean")) with { StepIndex = 0 },
+        };
+
+        var result = Select([route, flirt, overture, blockedAct], backstory);
+
+        var flirtRow = result.Report.Candidates.Single(candidate => candidate.StoryletId == "wife.flirt.test");
+        var overtureRow = result.Report.Candidates.Single(candidate => candidate.StoryletId == "om.flirt");
+
+        Assert.True(flirtRow.Eligible, string.Join(",", flirtRow.Failed));
+        Assert.DoesNotContain("plan:needed", flirtRow.Failed);
+        Assert.True(overtureRow.Eligible, string.Join(",", overtureRow.Failed));
+        Assert.DoesNotContain("plan:needed", overtureRow.Failed);
     }
 
     /// <summary>
@@ -72,7 +97,7 @@ public sealed class AdvancePlanTests
         var facts = new[] { Answer(AdvanceResponse.Accept, stepIndex: 1), Displayed(step: 5), DisplayAnswer(step: 5) };
         var cast = DramaFixtures.DefaultAgents();
         var state = DramaFixtures.State(agents: cast, facts: facts, clockMinute: 300, stepIndex: 6);
-        var scene = SceneSelectionContext.For(facts, cast, stepIndex: 6);
+        var scene = SceneSelectionContext.For(facts, cast, stepIndex: 6, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(scene);
         Assert.False(scene!.MayPreferAct);
 
@@ -95,6 +120,7 @@ public sealed class AdvancePlanTests
             0,
             DramaFixtures.Locations(),
             Scene: scene,
+            Affair: AffairPlacement.Ambient(cast, null, null, placement: DramaFixtures.PlacementPolicy()),
             AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
         var outcome = StoryletSelector.TrySelect(request);
         var drawable = outcome.Report.Candidates
@@ -114,6 +140,7 @@ public sealed class AdvancePlanTests
                 Intent: new EncounterIntent(
                     "encounter", "other", "finish", "concealed", 1m,
                     [EncounterManager.Privacy]),
+                Policy: DramaFixtures.DirectorPolicy(),
                 Phase: scene.Phase,
                 DisplayResponse: scene.DisplayResponse,
                 MayPreferAct: scene.MayPreferAct),
@@ -153,6 +180,7 @@ public sealed class AdvancePlanTests
             0,
             DramaFixtures.Locations(),
             Scene: new SceneSelectionContext(false, true, false) { Phase = EncounterPhase.None },
+            Affair: AffairPlacement.Ambient(cast, null, null, placement: DramaFixtures.PlacementPolicy()),
             AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
         return StoryletSelector.Select(request);
     }

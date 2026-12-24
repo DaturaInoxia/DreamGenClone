@@ -59,15 +59,15 @@ public sealed class SceneLoopTests
             ("reason", "satiety"));
 
         var agents = DefaultAgents();
-        Assert.True(SceneSelectionContext.For([open], agents, 6)!.IsOpen);
-        Assert.False(SceneSelectionContext.For([open], agents, 6)!.GapActive);
+        Assert.True(SceneSelectionContext.ForLegacy([open], agents, 6, DramaFixtures.PostEncounterPolicy())!.IsOpen);
+        Assert.False(SceneSelectionContext.ForLegacy([open], agents, 6, DramaFixtures.PostEncounterPolicy())!.GapActive);
 
-        var closed = SceneSelectionContext.For([open, close], agents, 7)!;
+        var closed = SceneSelectionContext.ForLegacy([open, close], agents, 7, DramaFixtures.PostEncounterPolicy())!;
         Assert.False(closed.IsOpen);
         Assert.True(closed.GapActive);
 
         // The gap is ONE beat: the next selection is free to open the next scene.
-        Assert.False(SceneSelectionContext.For([open, close], agents, 8)!.GapActive);
+        Assert.False(SceneSelectionContext.ForLegacy([open, close], agents, 8, DramaFixtures.PostEncounterPolicy())!.GapActive);
     }
 
     [Fact]
@@ -167,6 +167,27 @@ public sealed class SceneLoopTests
             DramaFixtures.MakeFact("established", "crossed", 1200, ("a", "becky"), ("b", "dean")),
         };
         var state = DramaFixtures.State(agents: agents, facts: stateFacts);
+        var config = NoScript.NoScriptChecksTests.Config(1);
+        if (scene.IsOpen)
+        {
+            var id = EncounterId.ForOpening(1, 1);
+            stateFacts = stateFacts.Select(fact => fact.FactTypeId == SceneBoundary.OpenFactType
+                ? fact with
+                {
+                    Args = new SortedDictionary<string, object>(fact.Args, StringComparer.Ordinal)
+                    {
+                        [EncounterFrame.Args.Encounter] = id.Value,
+                    },
+                }
+                : fact).ToList();
+            var context = new EncounterPolicyContext(config.EncounterPolicies, config.Setup, state,
+                config.Settings, config.LocationPrivacy, new RecentBeatWindow(0m, new HashSet<string>()));
+            var frame = context.Open(new Dictionary<string, string> { ["wife"] = "becky", ["other"] = "dean" },
+                1, DramaFixtures.LivingRoom, false) with { EncounterId = id, MaterialChangeSeq = 0 };
+            stateFacts.Add(EncounterFrame.ToFact("frame", frame, 1m, "Engine", 100, 1));
+            state = state with { Facts = stateFacts };
+            scene = scene with { EncounterId = id, Frame = frame, OtherAgentId = "dean" };
+        }
         var view = DramaFixtures.View(state);
         var intentions = IntentionCalculator.Compute(agents, storylets, view);
 
@@ -189,7 +210,8 @@ public sealed class SceneLoopTests
             0,
             DramaFixtures.Locations(),
             scene,
-            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            Setup: config.Setup));
     }
 
     private static IReadOnlyList<AgentRuntime> DefaultAgents()

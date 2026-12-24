@@ -19,7 +19,9 @@ public static class CelTypeChecker
     private static readonly HashSet<string> Functions = new(StringComparer.Ordinal)
     {
         "min", "max", "clamp", "abs", "exists", "count", "since", "beats_since",
-        "together", "colocated", "alone", "visible_alone", "display_safe_audience", "unobservable", "finish_unobservable", "sees", "present", "spouse", "married", "hidden",
+        "together", "colocated", "alone", "visible_alone", "no_visible_outsiders",
+        "encounter_participants_count", "in_encounter", "participant_finished",
+        "display_safe_audience", "unobservable", "finish_unobservable", "sees", "present", "spouse", "married", "hidden",
         "overlap", "has",
         "set", "add", "believe", "fact", "milestone", "cooldown", "move", "move_to",
     };
@@ -207,6 +209,22 @@ public static class CelTypeChecker
                 Infer(ArgValue(arguments, 1, name), context);
                 return CelType.Bool;
 
+            case "no_visible_outsiders":
+                RequireArity(arguments, 2, name);
+                RequireAgent(ArgValue(arguments, 0, name), name, context);
+                RequireAgent(ArgValue(arguments, 1, name), name, context);
+                return CelType.Bool;
+
+            case "encounter_participants_count":
+                RequireArity(arguments, 1, name);
+                RequireAgent(ArgValue(arguments, 0, name), name, context);
+                return CelType.Number;
+
+            case "in_encounter" or "participant_finished":
+                RequireArity(arguments, 1, name);
+                RequireAgent(ArgValue(arguments, 0, name), name, context);
+                return CelType.Bool;
+
             case "present" or "married" or "hidden":
                 Infer(ArgValue(arguments, 0, name), context);
                 return CelType.Bool;
@@ -382,6 +400,23 @@ public static class CelTypeChecker
         if (type != CelType.List)
         {
             throw TypeError("V-002", $"{what} requires a list argument, found {type}.");
+        }
+    }
+
+    private static void RequireArity(IReadOnlyList<CelArgument> arguments, int expected, string name)
+    {
+        if (arguments.Count != expected)
+        {
+            throw TypeError("V-002", $"{name} requires exactly {expected} argument(s), found {arguments.Count}.");
+        }
+    }
+
+    private static void RequireAgent(CelExpression expression, string what, CelContext context)
+    {
+        var type = Infer(expression, context);
+        if (expression is CelObject || (type != CelType.Object && type != CelType.String))
+        {
+            throw TypeError("V-002", $"{what} requires an agent binding or string id, found {type}.");
         }
     }
 

@@ -94,10 +94,11 @@ you catch yourself guessing, say `[inference]` and stop, or verify it and re-sta
   class/namespace/test name (e.g. `dotnet test DreamGenClone.Tests --no-build --nologo --filter
   "FullyQualifiedName~FinishMoveSelector"`); report any pre-existing reds separately. The full suite is slow and its
   noise hides the change's own reds.
-- **The harness is opt-in — one session.** Do not run the SessionHarness (the `drama-create` nights, the seeded runs)
-  unless the operator explicitly asks to include it. When asked, run **exactly one session** (`--runs 1`) to validate;
-  no multi-seed sweeps, no repeated nights. The harness is a validation aid, not the default proof; the operator's own
-  app session is the acceptance.
+- **The harness is opt-in — single-session default (DQ-17 = A).** Do not run the SessionHarness (the `drama-create`
+  nights, the seeded runs) unless the operator explicitly asks to include it. For ad-hoc checks, run **exactly one
+  session** (`--runs 1`); no unapproved multi-seed sweeps. When explicitly authorized by the operator, named situation
+  suites (1 run per named situation) and paired A-vs-B preset comparisons (2 runs: A vs B, same seed) are permitted.
+  The harness is a validation aid, not the default proof; the operator's own app session is the acceptance.
 - **One night per claim.** When a night is the evidence, report the session id, the beats that mattered, and the
   observation verbatim.
 - **Do not renumber backlog items.** New items take the next free number; the implementer and the verifier share the

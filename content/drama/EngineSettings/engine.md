@@ -6,7 +6,7 @@ title: Engine settings
 ---
 
 ## Description
-Engine-wide settings: snapshot every committed step, prompt retention 20 steps, top-5 suggestions, tendency influence cap 0.5, genesis click spread 20, one genesis repair, the prompt section budgets, the A-35 channel tags (public/covert/private), the per-role model seeds, auto-play capped at 12 steps, session defaults with the seeded genesis mode Review, the D-161 open-commitment policy, the Slice 2 encounter exposureRisk block (encounter-only; display never reads it), and the D-437 speech progression block.
+Engine-wide settings: snapshot every committed step, prompt retention 20 steps, top-5 suggestions, tendency influence cap 0.5, genesis click spread 20, one genesis repair, the prompt section budgets, the A-35 channel tags (public/covert/private), the per-role model seeds, auto-play capped at 12 steps, session defaults with the seeded genesis mode Review, the D-161 open-commitment policy, the Slice 2 encounter exposureRisk block (encounter-only; display never reads it), the D-437 speech progression block, and the D-527 behavioral policies (advanceResponse, finish, postEncounter, director, claimModes, displayRisk, placement, privateTarget).
 
 ## Source
 - generated: CONTENT-S2.md (EngineSettings engine)
@@ -23,7 +23,7 @@ Engine-wide settings: snapshot every committed step, prompt retention 20 steps, 
     "maxRepairsGenesis":  1,
     "sectionBudgets":  {
                            "system":  8000,
-                           "self":  11000,
+                           "self":  15000,
                            "location":  2000,
                            "history":  12000,
                            "beliefs":  4000,
@@ -233,10 +233,54 @@ Engine-wide settings: snapshot every committed step, prompt retention 20 steps, 
                                             "otherStakesWeight":  0.1,
                                             "otherAttentionWeight":  0.05
                                         },
-                            "deferralMinutes":  60
+                            "deferralMinutes":  60,
+                            "nonActBand":  1
                         },
     "finish":  {
-                   "intenseWifeHeatThreshold":  0.65
-               }
+                   "intenseWifeHeatThreshold":  0.65,
+                   "refractoryBase":  9,
+                   "refractoryRecoverySlope":  0.07,
+                   "refractoryMinBeats":  2,
+                   "refractoryMaxBeats":  8
+               },
+    "postEncounter":  {
+                          "maxBeats":  10,
+                          "worldBeatsBeforeRealization":  2
+                      },
+    "director":  {
+                     "husbandAlignedUtility":  0.80,
+                     "husbandUnalignedUtility":  0.20,
+                     "displayBaseUtility":  0.70,
+                     "displayExhibitionismScale":  0.30,
+                     "displayMinUtility":  0.70,
+                     "displayMaxUtility":  1.0,
+                     "urgencyMin":  0.0,
+                     "urgencyMax":  1.0,
+                     "maxOpenActContinuationBeats":  1
+                 },
+    "claimModes":  {
+                       "attachmentCeiling":  100,
+                       "facadeThemeBonus":  40,
+                       "stagThemeBonus":  40,
+                       "husbandJoinsBonus":  70,
+                       "husbandWatchesBonus":  20,
+                       "permittedArrangementWeight":  40,
+                       "permittedNoArrangementWeight":  1
+                   },
+    "displayRisk":  {
+                        "knownAttentiveFloor":  40,
+                        "attentiveNearRisk":  1.0,
+                        "obliviousNearRisk":  0.5,
+                        "believedNearThrillBonus":  1.0
+                    },
+    "placement":  {
+                      "quietHouseMultiplier":  0.8,
+                      "normalHouseMultiplier":  1.0
+                  },
+    "privateTarget":  {
+                          "minWords":  20,
+                          "maxWords":  80,
+                          "maxSentences":  2
+                      }
 }
 ```

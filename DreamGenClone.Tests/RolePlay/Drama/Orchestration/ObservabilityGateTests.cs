@@ -111,7 +111,7 @@ public sealed class ObservabilityGateTests
     [Fact]
     public async Task ProseOriginatedObservableFact_ViolatingAMustNotClause_CommitsWithTheNamedDeviation()
     {
-        const string sceneBody = "She keeps the moment light and ordinary.";
+        const string sceneBody = "In the Living room, she keeps the moment light and ordinary.";
         const string position = "<public>She keeps the moment light.</public>"
             + "<private>I let a forbidden touch linger and say nothing.</private>";
         const string extraction = """

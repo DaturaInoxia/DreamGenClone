@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -118,6 +119,90 @@ public sealed class ExposureRiskTests
         Assert.Contains("drive.pursuit", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void NegativeStateBonusMaxTiers_FailsEvenWhenStateScoreIsBelowThreshold()
+    {
+        var state = State(
+            WifeFor(exhibitionism: 0m, libido: 0m, arousal: 0m, thrill: 0m, receptivity: 0m, boundary: 0m),
+            HusbandAt(Kitchen, attentive: false),
+            [SeenHusband()]);
+        var settings = WithStateBonus(
+            maxTiers: -1,
+            threshold: 1m,
+            weights: new Dictionary<string, decimal> { ["affect.arousal"] = 1m });
+
+        var error = Assert.Throws<DramaConfigurationException>(() => Risk(state, settings));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("exposureRisk.stateBonus.maxTiers", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void ValidStateBonusMaxTiers_IsUsedUnchangedWhenThresholdIsMet(int maxTiers)
+    {
+        var state = State(
+            WifeFor(exhibitionism: 0m, libido: 0m, arousal: 50m, thrill: 0m, receptivity: 0m, boundary: 0m),
+            HusbandAt(Kitchen, attentive: false),
+            [SeenHusband()]);
+        var settings = WithStateBonus(
+            maxTiers,
+            threshold: 0m,
+            weights: new Dictionary<string, decimal> { ["affect.arousal"] = 1m });
+
+        Assert.Equal(maxTiers, Risk(state, settings).StateBonus);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    public void InvalidOtherManMaxTierDelta_FailsDramaCfg002(int invalidDelta)
+    {
+        var state = State(
+            WifeFor(exhibitionism: 80m, libido: 80m, arousal: 80m, thrill: 70m, receptivity: 70m, boundary: 30m),
+            HusbandAt(Kitchen, attentive: false),
+            [SeenHusband()]);
+        var settings = DramaFixtures.ExposureRisk();
+        settings = settings with
+        {
+            OtherMan = settings.OtherMan with { MaxTierDelta = invalidDelta },
+        };
+
+        var error = Assert.Throws<DramaConfigurationException>(() => Risk(state, settings));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("exposureRisk.otherMan.maxTierDelta", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, 80, 0)]
+    [InlineData(1, 80, 1)]
+    [InlineData(1, 0, -1)]
+    public void ValidOtherManMaxTierDelta_AppliesSignWithoutClamping(int maxTierDelta, int pursuit, int expectedDelta)
+    {
+        var other = DramaFixtures.Agent(Other, "other", location: Garden);
+        other.Dims["drive.pursuit"] = pursuit;
+        other.Dims["disposition.assertiveness"] = pursuit;
+        other.Dims["disposition.discretion"] = pursuit == 0 ? 100m : 0m;
+        var state = DramaFixtures.State(
+            agents:
+            [
+                WifeFor(exhibitionism: 80m, libido: 80m, arousal: 80m, thrill: 70m, receptivity: 70m, boundary: 30m),
+                other,
+                HusbandAt(Kitchen, attentive: false),
+            ],
+            facts: [SeenHusband()]);
+        var settings = DramaFixtures.ExposureRisk();
+        settings = settings with
+        {
+            OtherMan = settings.OtherMan with { MaxTierDelta = maxTierDelta },
+        };
+
+        Assert.Equal(expectedDelta, Risk(state, settings).OtherManDelta);
+    }
+
     private static ExposureRiskReading Risk(DramaState state, bool openKnowledge = false)
         => ExposureRisk.Of(
             DramaFixtures.View(state),
@@ -127,6 +212,36 @@ public sealed class ExposureRiskTests
             Other,
             Husband,
             openKnowledge);
+
+    private static ExposureRiskReading Risk(
+        DramaState state,
+        ExposureRiskSettings settings,
+        bool openKnowledge = false)
+        => ExposureRisk.Of(
+            DramaFixtures.View(state),
+            settings,
+            Garden,
+            Wife,
+            Other,
+            Husband,
+            openKnowledge);
+
+    private static ExposureRiskSettings WithStateBonus(
+        int maxTiers,
+        decimal threshold,
+        IReadOnlyDictionary<string, decimal> weights)
+    {
+        var settings = DramaFixtures.ExposureRisk();
+        return settings with
+        {
+            StateBonus = settings.StateBonus with
+            {
+                MaxTiers = maxTiers,
+                Threshold = threshold,
+                Weights = weights
+            }
+        };
+    }
 
     private static DramaState State(AgentRuntime husband, IReadOnlyList<Fact> facts)
         => State(WifeFor(80m, 80m, 80m, 70m, 70m, 30m), husband, facts);

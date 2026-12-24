@@ -81,19 +81,26 @@
             </div>
         </div>
 
-        @foreach (var descriptorSection in _model.Descriptor.Sections)
+        @if (string.Equals(_model.Kind, DreamGenClone.Domain.RolePlay.Drama.Catalog.CatalogKinds.EncounterPolicy, StringComparison.Ordinal))
         {
-            <details class="card mb-3">
-                <summary class="card-header fw-semibold">@descriptorSection.Title</summary>
-                <div class="card-body">
-                    <p class="small text-muted">@descriptorSection.Help</p>
-                    @foreach (var field in descriptorSection.Fields)
-                    {
-                        <DramaField Model="_model" Field="@field" Path="@field.JsonPath" Scope="@_model.Scope" />
-                    }
-                </div>
-            </details>
+            <EncounterPolicyCoverageCard Model="_model" Revision="@_coverageRevision" />
         }
+
+        <div @onchange="OnFieldChanged">
+            @foreach (var descriptorSection in _model.Descriptor.Sections)
+            {
+                <details class="card mb-3">
+                    <summary class="card-header fw-semibold">@descriptorSection.Title</summary>
+                    <div class="card-body">
+                        <p class="small text-muted">@descriptorSection.Help</p>
+                        @foreach (var field in descriptorSection.Fields)
+                        {
+                            <DramaField Model="_model" Field="@field" Path="@field.JsonPath" Scope="@_model.Scope" />
+                        }
+                    </div>
+                </details>
+            }
+        </div>
 
         <details class="card mb-3">
             <summary class="card-header fw-semibold">Read-only JSON</summary>
@@ -138,6 +145,7 @@
     private string? _status;
     private bool _saving;
     private string? _loadedKey;
+    private int _coverageRevision;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -158,6 +166,7 @@
         try
         {
             _model = await CreateModelAsync();
+            _coverageRevision++;
         }
         catch (DramaConfigurationException ex)
         {
@@ -250,6 +259,10 @@
         {
             _error = ex.Message;
         }
+        finally
+        {
+            _coverageRevision++;
+        }
     }
 
     private async Task SaveAsync()
@@ -278,6 +291,7 @@
         finally
         {
             _saving = false;
+            _coverageRevision++;
         }
     }
 
@@ -307,6 +321,11 @@
         }
     }
 
+    private void OnFieldChanged(ChangeEventArgs _)
+    {
+        _coverageRevision++;
+    }
+
     private void OnEntryIdChanged(ChangeEventArgs args)
     {
         if (_model is null)
@@ -316,6 +335,7 @@
 
         var value = args.Value?.ToString();
         _model.EntryId = value is null ? string.Empty : value.Trim();
+        _coverageRevision++;
     }
 
     private void OnTitleChanged(ChangeEventArgs args)

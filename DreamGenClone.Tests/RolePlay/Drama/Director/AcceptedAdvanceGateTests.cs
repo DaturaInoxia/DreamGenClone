@@ -190,6 +190,50 @@ public sealed class AcceptedAdvanceGateTests
         Assert.Null(AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
     }
 
+    [Fact]
+    public void GenesisBackstoryEstablishedPair_DoesNotCountAsLiveAcceptedAdvanceForPlanNeeded()
+    {
+        var backstoryOnly = new[]
+        {
+            DramaFixtures.MakeFact("g0", "lovers-before", 0, ("a", Wife), ("b", Other)) with { StepIndex = 0 },
+            DramaFixtures.MakeFact("g1", "crossed", 0, ("a", Wife), ("b", Other)) with { StepIndex = 0 },
+        };
+
+        Assert.False(AcceptedAdvanceGate.HasAccepted(backstoryOnly, Wife, Other));
+        Assert.Null(AcceptedAdvanceGate.Fail(backstoryOnly, Wife, Other, Act("2a")));
+    }
+
+    [Fact]
+    public void ClosedEncounterAdvance_DoesNotTriggerPlanNeededBeforeNextOverture()
+    {
+        var facts = new[]
+        {
+            DramaFixtures.MakeFact(
+                "a1",
+                AdvanceResponse.FactType,
+                10,
+                ("a", Other),
+                ("b", Wife),
+                ("kind", AdvanceResponse.Formal),
+                ("verdict", AdvanceResponse.Accept)) with { StepIndex = 3 },
+            DramaFixtures.MakeFact("c1", "scene-close", 30, ("a", Wife), ("b", Other), ("scene", 1m)) with { StepIndex = 8 },
+        };
+
+        Assert.False(AcceptedAdvanceGate.HasAccepted(facts, Wife, Other));
+
+        var afterNewAdvance = facts.Append(
+            DramaFixtures.MakeFact(
+                "a2",
+                AdvanceResponse.FactType,
+                40,
+                ("a", Other),
+                ("b", Wife),
+                ("kind", AdvanceResponse.Formal),
+                ("verdict", AdvanceResponse.Accept)) with { StepIndex = 9 }).ToList();
+
+        Assert.True(AcceptedAdvanceGate.HasAccepted(afterNewAdvance, Wife, Other));
+    }
+
     [Theory]
     [InlineData("crossed")]
     [InlineData("lovers-before")]

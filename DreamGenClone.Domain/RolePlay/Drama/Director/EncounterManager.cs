@@ -34,72 +34,15 @@ public sealed record EncounterVerdict(
     string? MatchNote = null);
 
 /// <summary>
-/// THE ENCOUNTER MANAGER (D-168/D-186; soft conditions retired by D-385). It enforces the HARD conditions only — the
-/// genuine boundary/limit/consent. The old soft privacy/cast/cover conditions were intensity-band proxies; the authored
-/// exposure metadata, the live place/actor gate, and `ExposureRoutePlanner` now own them. The scene's register (the low
-/// drive/the reluctance) is never a veto; it is the prose's tone.
+/// Legacy encounter condition label constants retained for reading historical journals (D-178 panel).
+/// Live pre-pick legality and phase intent matching are owned by <see cref="EncounterLegalityEvaluator"/> (D-527 Phase 3).
 /// </summary>
 public static class EncounterManager
 {
-    // Legacy journal labels (D-178 panel): historical rows may carry these conditions; the current manager does not
+    // Legacy journal labels (D-178 panel): historical rows may carry these conditions; the current evaluator does not
     // produce them and the live exposure gate does not read them.
     public const string Privacy = "privacy";
     public const string CastExclusive = "cast-exclusive";
     public const string Cover = "cover";
     public const string Boundary = "boundary";
-
-    public static EncounterVerdict Check(
-        AgentProposal proposal,
-        EncounterIntent intent,
-        string placeUndressLimit,
-        IReadOnlyCollection<string> coLocatedAgentIds)
-    {
-        ArgumentNullException.ThrowIfNull(proposal);
-
-        return Check(proposal.Candidate, intent, placeUndressLimit, coLocatedAgentIds);
-    }
-
-    /// <summary>
-    /// D-177 (2026-12-04, operator: "why would manager pick something it would veto why not just not pick it in the
-    /// first place"): the candidate-level check. The director filters with THIS before it proposes.
-    /// </summary>
-    public static EncounterVerdict Check(
-        AgentCandidate candidate,
-        EncounterIntent intent,
-        string placeUndressLimit,
-        IReadOnlyCollection<string> coLocatedAgentIds)
-    {
-        ArgumentNullException.ThrowIfNull(candidate);
-        ArgumentNullException.ThrowIfNull(intent);
-        ArgumentNullException.ThrowIfNull(coLocatedAgentIds);
-
-        // D-385: the soft privacy/cast/cover conditions are retired. The manager's hard condition is the genuine
-        // boundary/limit/consent, checked through the boundary rules at the caller; it never produces soft unmet.
-        return new EncounterVerdict(
-            Allowed: true,
-            FailedCondition: null,
-            Unmet: null);
-    }
-
-    /// <summary>
-    /// §12 (ENCOUNTER-STATE-MACHINE-DESIGN): the manager's phase check. The hard conditions are unchanged (the only
-    /// veto); the new part is <see cref="EncounterVerdict.IntentMatch"/> for EVERY proposal, act or not, so the scheduler
-    /// can drop a non-act while an act is legal (the proposition/seduction/world as the encounter's beat).
-    /// </summary>
-    public static EncounterVerdict Check(
-        AgentCandidate candidate,
-        EncounterState state,
-        string placeUndressLimit,
-        IReadOnlyCollection<string> coLocatedAgentIds)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-
-        var verdict = Check(candidate, state.Intent, placeUndressLimit, coLocatedAgentIds);
-        var serves = EncounterPhasePolicy.Serves(candidate, state);
-        return verdict with
-        {
-            IntentMatch = serves,
-            MatchNote = serves ? null : $"this beat does not serve the {state.Phase} phase",
-        };
-    }
 }

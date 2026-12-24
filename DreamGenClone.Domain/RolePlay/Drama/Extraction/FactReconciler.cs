@@ -1087,7 +1087,10 @@ public static class FactReconciler
             // discovery of the affair" is realized by `discovered`/`found-out`; the step-14 fact's evidence was the
             // sighting ("stopped cold at the open side of the pergola"), so the lexical rule alone let the discovery
             // through. The family match is checked first; the lexical rule still covers every other clause.
-            if (MustNotFactFamilies.Matches(words, fact.FactTypeId))
+            // Suitor-separation prohibitions forbid swapping one suitor's part onto the other, not a bound-pair touch.
+            if (!(IsSuitorSeparationClause(clause)
+                    && string.Equals(fact.FactTypeId, "forbidden-touch", StringComparison.Ordinal))
+                && MustNotFactFamilies.Matches(words, fact.FactTypeId))
             {
                 return clause;
             }
@@ -1110,6 +1113,10 @@ public static class FactReconciler
 
         return null;
     }
+
+    private static bool IsSuitorSeparationClause(string clause)
+        => string.Equals(clause, ContractBuilder.OtherManBindingProhibition, StringComparison.Ordinal)
+            || clause.StartsWith("one other man taking the other's part", StringComparison.OrdinalIgnoreCase);
 
     private static string DescribeAgents(IReadOnlyCollection<string> agentIds)
         => agentIds.Count == 0 ? "no role" : string.Join(", ", agentIds.Select(agentId => $"'{agentId}'"));

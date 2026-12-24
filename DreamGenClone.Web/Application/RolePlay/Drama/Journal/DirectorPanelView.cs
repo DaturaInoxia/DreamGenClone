@@ -3,6 +3,7 @@ using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
 
@@ -64,7 +65,8 @@ public sealed record DirectorAdvanceResponseView(
     string TargetDisplayName,
     string Verdict,
     decimal Willingness,
-    int? AppointmentMinute);
+    int? AppointmentMinute,
+    string? TargetRole = null);
 
 /// <summary>
 /// D-508: the display-answer state at this beat. "taken" is his answer to her display, not accepted consent; the
@@ -77,6 +79,61 @@ public sealed record DirectorDisplayResponseView(
     string? DisplayWhat,
     int? OvertureStep,
     string? OvertureBeat);
+
+/// <summary>D-527: one per-viewer entry from <see cref="DisplayResponseMap"/>.</summary>
+public sealed record DirectorDisplayResponseEntryView(
+    string WifeAgentId,
+    string WifeDisplayName,
+    string ViewerAgentId,
+    string ViewerDisplayName,
+    bool Owed,
+    string? How,
+    int? AnswerStep,
+    string? DisplayWhat,
+    int? OvertureStep,
+    string? OvertureBeat);
+
+/// <summary>D-527: the five encounter axes derived for the step's encounter frame.</summary>
+public sealed record DirectorEncounterAxesView(
+    string Setting,
+    string Exposure,
+    string HusbandRole,
+    string Time,
+    string Origin,
+    string OtherManBand,
+    string? MaterialContext);
+
+/// <summary>D-527: the matched <c>EncounterPolicy</c> id, budget, finish policy, and axes on the encounter frame.</summary>
+public sealed record DirectorEncounterPolicyView(
+    string? EncounterId,
+    int? MaterialChangeSeq,
+    string PolicyId,
+    string? Disposition,
+    int ActBudget,
+    bool FinishAllowed,
+    string? FinishPolicy,
+    string? LocationPolicy,
+    decimal? PrivacyFloor,
+    bool? AllowPartialDepartureContinuation,
+    string? BudgetReason,
+    DirectorEncounterAxesView? Axes,
+    IReadOnlyList<DirectorEncounterPolicyView> SuccessorFrames);
+
+/// <summary>D-527: encounter membership (active/finished/departed other men + husband role).</summary>
+public sealed record DirectorEncounterParticipantsView(
+    string? WifeAgentId,
+    string? WifeDisplayName,
+    IReadOnlyList<DirectorStagedView> ActiveOtherMen,
+    IReadOnlyList<DirectorStagedView> FinishedOtherMen,
+    IReadOnlyList<DirectorStagedView> DepartedOtherMen,
+    string? HusbandRole,
+    string? HusbandAgentId,
+    string? HusbandDisplayName,
+    IReadOnlyList<DirectorStagedView> ThirdParticipants,
+    int? MaxOtherMen);
+
+/// <summary>D-527: engine-only concealed observer truth (<see cref="ObserverContext"/>). Never shown to pair prompts.</summary>
+public sealed record DirectorObserverContextView(IReadOnlyList<DirectorStagedView> Observers);
 
 /// <summary>One staged rendering position: the agent id and the display name the state gives it.</summary>
 public sealed record DirectorStagedView(string AgentId, string DisplayName);
@@ -224,7 +281,12 @@ public sealed record DirectorPanelView(
     DirectorAgentDirectionView? AgentDirection = null,
     DirectorThreadView? Thread = null,
     DirectorAdvanceResponseView? Advance = null,
-    DirectorDisplayResponseView? DisplayResponse = null);
+    DirectorDisplayResponseView? DisplayResponse = null,
+    DirectorEncounterPolicyView? EncounterPolicy = null,
+    DirectorEncounterParticipantsView? EncounterParticipants = null,
+    IReadOnlyList<DirectorAdvanceResponseView>? AdvanceResponses = null,
+    IReadOnlyList<DirectorDisplayResponseEntryView>? DisplayResponses = null,
+    DirectorObserverContextView? ObserverContext = null);
 
 /// <summary>
 /// Read-only compatibility for two historical journal fields only: pre-D-178 plans omit blocked candidates, and
@@ -284,7 +346,9 @@ public static class DirectorPanelViewBuilder
         [],
         null,
         null,
-        []);
+        [],
+        AdvanceResponses: [],
+        DisplayResponses: []);
 
     public static DirectorPanelView Build(
         DramaStepRecord step,
@@ -309,6 +373,15 @@ public static class DirectorPanelViewBuilder
         }
 
         var plan = TryRead<StepPlan>(step.PlanJson, "PlanJson", step.StepIndex);
+        JsonElement? planRoot = null;
+        if (!string.IsNullOrWhiteSpace(step.PlanJson))
+        {
+            using var planDocument = JsonDocument.Parse(step.PlanJson);
+            if (planDocument.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                planRoot = planDocument.RootElement.Clone();
+            }
+        }
         var eligibility = TryRead<EligibilityReport>(step.EligibilityJson, "EligibilityJson", step.StepIndex);
         var facts = TryRead<List<Fact>>(step.FactsJson, "FactsJson", step.StepIndex);
         if (facts is null)
@@ -444,6 +517,13 @@ public static class DirectorPanelViewBuilder
             storyletDescription = description;
         }
 
+        var encounterPolicy = BuildEncounterPolicy(plan, planRoot);
+        var encounterParticipants = BuildEncounterParticipants(plan, planRoot, facts, names);
+        var advanceResponses = BuildAdvanceResponses(plan, planRoot, names);
+        var primaryAdvance = advanceResponses.Count > 0 ? advanceResponses[0] : null;
+        var displayResponses = BuildDisplayResponses(plan, names);
+        var observerContext = BuildObserverContext(plan, planRoot, facts, encounterParticipants, names);
+
         return new DirectorPanelView(
             plan is null ? null : plan.StoryletId,
             storyletDescription,
@@ -462,8 +542,13 @@ public static class DirectorPanelViewBuilder
             TruthPresence(plan, facts, names),
             BuildAgentDirection(plan, names, storyletDescriptions),
             BuildThread(plan, storyletDescriptions),
-            BuildAdvance(plan, names),
-            BuildDisplayResponse(plan));
+            primaryAdvance,
+            BuildDisplayResponse(plan),
+            encounterPolicy,
+            encounterParticipants,
+            advanceResponses,
+            displayResponses,
+            observerContext);
     }
 
     private static DirectorDisplayResponseView? BuildDisplayResponse(StepPlan? plan)
@@ -482,30 +567,580 @@ public static class DirectorPanelViewBuilder
             state.OvertureBeat);
     }
 
-    /// <summary>
-    /// D-446: the journaled advance response. The path is initiator -> advance -> target -> verdict (plus the
-    /// appointment minute on a defer). Nothing is re-decided here.
-    /// </summary>
-    private static DirectorAdvanceResponseView? BuildAdvance(
+    private static IReadOnlyList<DirectorDisplayResponseEntryView> BuildDisplayResponses(
         StepPlan? plan,
         IReadOnlyDictionary<string, string> names)
     {
-        if (plan?.AdvanceResponse is not { } advance)
+        if (plan?.AgentDirection?.DisplayResponses is not { Entries: { Count: > 0 } entries })
+        {
+            return [];
+        }
+
+        var list = new List<DirectorDisplayResponseEntryView>(entries.Count);
+        foreach (var entry in entries)
+        {
+            var response = entry.Response;
+            list.Add(new DirectorDisplayResponseEntryView(
+                entry.WifeId,
+                NameOf(names, entry.WifeId),
+                entry.ViewerId,
+                NameOf(names, entry.ViewerId),
+                response.Owed,
+                response.How,
+                response.AnswerStep,
+                response.DisplayWhat,
+                response.OvertureStep,
+                response.OvertureBeat));
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// D-446 / D-527: the journaled advance response(s). Single-target plans yield one row; multi-man
+    /// <see cref="AdvanceResponseDecision.AdditionalTargets"/> or a JSON <c>advanceResponses</c> array yield one row
+    /// per target. Nothing is re-decided here.
+    /// </summary>
+    private static IReadOnlyList<DirectorAdvanceResponseView> BuildAdvanceResponses(
+        StepPlan? plan,
+        JsonElement? planRoot,
+        IReadOnlyDictionary<string, string> names)
+    {
+        var list = new List<DirectorAdvanceResponseView>();
+        if (plan?.AdvanceResponse is { } advance)
+        {
+            list.Add(new DirectorAdvanceResponseView(
+                advance.StoryletId,
+                advance.Kind,
+                advance.InitiatorAgentId,
+                NameOf(names, advance.InitiatorAgentId),
+                advance.TargetAgentId,
+                NameOf(names, advance.TargetAgentId),
+                advance.Verdict,
+                advance.Willingness,
+                advance.AppointmentMinute,
+                advance.TargetRole));
+
+            if (advance.AdditionalTargets is { Count: > 0 } additional)
+            {
+                foreach (var target in additional)
+                {
+                    list.Add(new DirectorAdvanceResponseView(
+                        advance.StoryletId,
+                        advance.Kind,
+                        advance.InitiatorAgentId,
+                        NameOf(names, advance.InitiatorAgentId),
+                        target.TargetAgentId,
+                        NameOf(names, target.TargetAgentId),
+                        target.Verdict,
+                        target.Willingness,
+                        advance.AppointmentMinute,
+                        target.TargetRole));
+                }
+            }
+
+            return list;
+        }
+
+        if (planRoot is { } root
+            && root.TryGetProperty("advanceResponses", out var array)
+            && array.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in array.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var storyletId = StringProperty(item, "storyletId");
+                var kind = StringProperty(item, "kind");
+                var initiatorId = StringProperty(item, "initiatorAgentId");
+                var targetId = StringProperty(item, "targetAgentId");
+                var verdict = StringProperty(item, "verdict");
+                if (storyletId is null || kind is null || initiatorId is null || targetId is null || verdict is null)
+                {
+                    continue;
+                }
+
+                var willingness = DecimalProperty(item, "willingness");
+                if (willingness is null)
+                {
+                    continue;
+                }
+
+                list.Add(new DirectorAdvanceResponseView(
+                    storyletId,
+                    kind,
+                    initiatorId,
+                    NameOf(names, initiatorId),
+                    targetId,
+                    NameOf(names, targetId),
+                    verdict,
+                    willingness.Value,
+                    IntProperty(item, "appointmentMinute"),
+                    StringProperty(item, "targetRole")));
+            }
+        }
+
+        return list;
+    }
+
+    private static DirectorEncounterPolicyView? BuildEncounterPolicy(StepPlan? plan, JsonElement? planRoot)
+    {
+        var successors = new List<DirectorEncounterPolicyView>();
+        if (plan?.MaterialChangeFrames is { Count: > 0 } material)
+        {
+            foreach (var pair in material.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+            {
+                if (pair.Value is null)
+                {
+                    continue;
+                }
+
+                foreach (var frame in pair.Value)
+                {
+                    successors.Add(ProjectEncounterFrame(frame, []));
+                }
+            }
+        }
+
+        if (plan?.EncounterFrame is { } primary)
+        {
+            return ProjectEncounterFrame(primary, successors);
+        }
+
+        if (successors.Count > 0)
+        {
+            var first = successors[0];
+            var rest = successors.Count > 1 ? successors.Skip(1).ToList() : new List<DirectorEncounterPolicyView>();
+            return first with { SuccessorFrames = rest };
+        }
+
+        if (planRoot is { } root
+            && root.TryGetProperty("encounterPolicy", out var policyJson)
+            && policyJson.ValueKind == JsonValueKind.Object)
+        {
+            var policyId = StringProperty(policyJson, "id");
+            if (policyId is null)
+            {
+                policyId = StringProperty(policyJson, "policyId");
+            }
+
+            var actBudget = IntProperty(policyJson, "actBudget");
+            var finishAllowed = BoolProperty(policyJson, "finishAllowed");
+            if (policyId is not null && actBudget is not null && finishAllowed is not null)
+            {
+                DirectorEncounterAxesView? axes = null;
+                if (root.TryGetProperty("encounterAxes", out var axesJson)
+                    && axesJson.ValueKind == JsonValueKind.Object)
+                {
+                    axes = ReadAxesJson(axesJson);
+                }
+
+                return new DirectorEncounterPolicyView(
+                    plan?.EncounterId?.Value,
+                    null,
+                    policyId,
+                    StringProperty(policyJson, "disposition"),
+                    actBudget.Value,
+                    finishAllowed.Value,
+                    StringProperty(policyJson, "finishPolicy"),
+                    StringProperty(policyJson, "locationPolicy"),
+                    DecimalProperty(policyJson, "privacyFloor"),
+                    BoolProperty(policyJson, "allowPartialDepartureContinuation"),
+                    StringProperty(policyJson, "budgetReason"),
+                    axes,
+                    []);
+            }
+        }
+
+        return null;
+    }
+
+    private static DirectorEncounterPolicyView ProjectEncounterFrame(
+        EncounterFrame frame,
+        IReadOnlyList<DirectorEncounterPolicyView> successors)
+    {
+        DirectorEncounterAxesView? axes = null;
+        if (frame.Axes is { } frameAxes)
+        {
+            axes = new DirectorEncounterAxesView(
+                frameAxes.Setting.ToString(),
+                frameAxes.Exposure.ToString(),
+                frameAxes.HusbandRole.ToString(),
+                frameAxes.Time.ToString(),
+                frameAxes.Origin.ToString(),
+                frameAxes.OtherManBand.ToString(),
+                frame.MaterialContext);
+        }
+
+        return new DirectorEncounterPolicyView(
+            frame.EncounterId is { } id ? id.Value : null,
+            frame.MaterialChangeSeq,
+            frame.PolicyId,
+            frame.Disposition is { } disposition ? disposition.ToString() : null,
+            frame.ActBudget,
+            frame.FinishAllowed,
+            frame.FinishPolicy is { } finishPolicy ? finishPolicy.ToString() : null,
+            frame.LocationPolicy.ToString(),
+            frame.PrivacyFloor,
+            frame.AllowPartialDepartureContinuation,
+            frame.BudgetReason,
+            axes,
+            successors);
+    }
+
+    private static DirectorEncounterAxesView? ReadAxesJson(JsonElement element)
+    {
+        var setting = StringProperty(element, "setting");
+        var exposure = StringProperty(element, "exposure");
+        var husbandRole = StringProperty(element, "husbandRole");
+        var time = StringProperty(element, "time");
+        var origin = StringProperty(element, "origin");
+        var otherManBand = StringProperty(element, "otherManBand");
+        if (setting is null || exposure is null || husbandRole is null || time is null || origin is null || otherManBand is null)
         {
             return null;
         }
 
-        return new DirectorAdvanceResponseView(
-            advance.StoryletId,
-            advance.Kind,
-            advance.InitiatorAgentId,
-            NameOf(names, advance.InitiatorAgentId),
-            advance.TargetAgentId,
-            NameOf(names, advance.TargetAgentId),
-            advance.Verdict,
-            advance.Willingness,
-            advance.AppointmentMinute);
+        return new DirectorEncounterAxesView(
+            setting,
+            exposure,
+            husbandRole,
+            time,
+            origin,
+            otherManBand,
+            StringProperty(element, "materialContext"));
     }
+
+    private static DirectorEncounterParticipantsView? BuildEncounterParticipants(
+        StepPlan? plan,
+        JsonElement? planRoot,
+        IReadOnlyList<Fact> facts,
+        IReadOnlyDictionary<string, string> names)
+    {
+        if (planRoot is { } root
+            && root.TryGetProperty("encounterParticipants", out var participantsJson)
+            && participantsJson.ValueKind == JsonValueKind.Object)
+        {
+            var wifeId = StringProperty(participantsJson, "wifeId");
+            var husbandId = StringProperty(participantsJson, "husbandId");
+            var activeIds = StringArrayProperty(participantsJson, "activeOtherManIds");
+            var finishedIds = StringArrayProperty(participantsJson, "finishedOtherManIds");
+            var departedIds = StringArrayProperty(participantsJson, "departedOtherManIds");
+            var thirdIds = StringArrayProperty(participantsJson, "thirdParticipantIds");
+            var husbandRole = StringProperty(participantsJson, "husbandRole");
+            var maxOtherMen = IntProperty(participantsJson, "maxOtherMen");
+            if (maxOtherMen is null && plan is not null)
+            {
+                maxOtherMen = plan.MaxOtherMen;
+            }
+
+            return new DirectorEncounterParticipantsView(
+                wifeId,
+                wifeId is null ? null : NameOf(names, wifeId),
+                ToStagedList(activeIds, names),
+                ToStagedList(finishedIds, names),
+                ToStagedList(departedIds, names),
+                husbandRole,
+                husbandId,
+                husbandId is null ? null : NameOf(names, husbandId),
+                ToStagedList(thirdIds, names),
+                maxOtherMen);
+        }
+
+        if (plan is null)
+        {
+            return null;
+        }
+
+        var hasEncounterContext = plan.EncounterFrame is not null
+            || plan.EncounterId is not null
+            || (plan.MaterialChangeFrames is { Count: > 0 });
+        if (!hasEncounterContext)
+        {
+            return null;
+        }
+
+        string? derivedWifeId = null;
+        string? derivedHusbandId = null;
+        var orderedMen = new List<string>();
+        var knownMen = new HashSet<string>(StringComparer.Ordinal);
+        void AddMan(string? agentId)
+        {
+            if (!string.IsNullOrWhiteSpace(agentId) && knownMen.Add(agentId))
+            {
+                orderedMen.Add(agentId);
+            }
+        }
+
+        if (plan.RoleBindings is not null)
+        {
+            foreach (var pair in plan.RoleBindings)
+            {
+                if (string.Equals(pair.Key, DramaRoles.Wife, StringComparison.Ordinal))
+                {
+                    derivedWifeId = pair.Value;
+                }
+                else if (string.Equals(pair.Key, DramaRoles.Husband, StringComparison.Ordinal))
+                {
+                    derivedHusbandId = pair.Value;
+                }
+                else if (DramaRoles.IsOtherMan(pair.Key))
+                {
+                    AddMan(pair.Value);
+                }
+            }
+        }
+
+        var departedSet = new HashSet<string>(StringComparer.Ordinal);
+        var finishedSet = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var fact in facts)
+        {
+            if (string.Equals(fact.FactTypeId, ActiveEncounterRegistry.JoinedFactType, StringComparison.Ordinal))
+            {
+                AddMan(Arg(fact, "agent"));
+                continue;
+            }
+
+            if (string.Equals(fact.FactTypeId, ActiveEncounterRegistry.LeftFactType, StringComparison.Ordinal))
+            {
+                var leftAgent = Arg(fact, "agent");
+                if (leftAgent is not null)
+                {
+                    AddMan(leftAgent);
+                    departedSet.Add(leftAgent);
+                }
+
+                continue;
+            }
+
+            if (string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
+                && !IsInActFinish(fact))
+            {
+                var finisher = Arg(fact, "a");
+                if (finisher is not null && !string.Equals(finisher, derivedWifeId, StringComparison.Ordinal))
+                {
+                    AddMan(finisher);
+                    finishedSet.Add(finisher);
+                }
+            }
+        }
+
+        var active = new List<string>();
+        var finished = new List<string>();
+        var departed = new List<string>();
+        foreach (var manId in orderedMen)
+        {
+            if (departedSet.Contains(manId))
+            {
+                departed.Add(manId);
+            }
+            else if (finishedSet.Contains(manId))
+            {
+                finished.Add(manId);
+            }
+            else
+            {
+                active.Add(manId);
+            }
+        }
+
+        string? derivedHusbandRole = null;
+        if (plan.EncounterFrame?.Axes is { } frameAxes)
+        {
+            derivedHusbandRole = frameAxes.HusbandRole.ToString();
+        }
+        else if (plan.MaterialChangeFrames is { Count: > 0 } materialFrames)
+        {
+            foreach (var list in materialFrames.Values)
+            {
+                var lastAxes = list?.LastOrDefault()?.Axes;
+                if (lastAxes is not null)
+                {
+                    derivedHusbandRole = lastAxes.HusbandRole.ToString();
+                    break;
+                }
+            }
+        }
+
+        if (derivedWifeId is null && orderedMen.Count == 0 && derivedHusbandRole is null)
+        {
+            return null;
+        }
+
+        return new DirectorEncounterParticipantsView(
+            derivedWifeId,
+            derivedWifeId is null ? null : NameOf(names, derivedWifeId),
+            ToStagedList(active, names),
+            ToStagedList(finished, names),
+            ToStagedList(departed, names),
+            derivedHusbandRole,
+            derivedHusbandId,
+            derivedHusbandId is null ? null : NameOf(names, derivedHusbandId),
+            [],
+            plan.MaxOtherMen);
+    }
+
+    private static DirectorObserverContextView? BuildObserverContext(
+        StepPlan? plan,
+        JsonElement? planRoot,
+        IReadOnlyList<Fact> facts,
+        DirectorEncounterParticipantsView? participants,
+        IReadOnlyDictionary<string, string> names)
+    {
+        if (planRoot is { } root
+            && root.TryGetProperty("observerContext", out var observerJson)
+            && observerJson.ValueKind == JsonValueKind.Object)
+        {
+            var ids = StringArrayProperty(observerJson, "observerAgentIds");
+            return new DirectorObserverContextView(ToStagedList(ids, names));
+        }
+
+        var innerCircle = new HashSet<string>(StringComparer.Ordinal);
+        if (participants is not null)
+        {
+            if (participants.WifeAgentId is not null)
+            {
+                innerCircle.Add(participants.WifeAgentId);
+            }
+
+            foreach (var man in participants.ActiveOtherMen)
+            {
+                innerCircle.Add(man.AgentId);
+            }
+
+            foreach (var man in participants.FinishedOtherMen)
+            {
+                innerCircle.Add(man.AgentId);
+            }
+
+            foreach (var third in participants.ThirdParticipants)
+            {
+                innerCircle.Add(third.AgentId);
+            }
+
+            if (participants.HusbandAgentId is not null
+                && (string.Equals(participants.HusbandRole, EncounterHusbandRole.Participant.ToString(), StringComparison.Ordinal)
+                    || string.Equals(participants.HusbandRole, EncounterHusbandRole.KnownWatcher.ToString(), StringComparison.Ordinal)))
+            {
+                innerCircle.Add(participants.HusbandAgentId);
+            }
+        }
+
+        var observerIds = new SortedSet<string>(StringComparer.Ordinal);
+        if (plan?.Positions is not null)
+        {
+            foreach (var position in plan.Positions)
+            {
+                if (position.Kind == PositionKind.WatcherPov && !string.IsNullOrWhiteSpace(position.AgentId))
+                {
+                    observerIds.Add(position.AgentId);
+                }
+            }
+        }
+
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, "concealed", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var agentId = Arg(fact, "agent");
+            var cover = Arg(fact, "cover");
+            if (agentId is null || string.Equals(cover, "none", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!innerCircle.Contains(agentId))
+            {
+                observerIds.Add(agentId);
+            }
+        }
+
+        if (observerIds.Count == 0)
+        {
+            return null;
+        }
+
+        return new DirectorObserverContextView(ToStagedList(observerIds, names));
+    }
+
+    private static bool IsInActFinish(Fact fact)
+    {
+        if (FinishTerminal.IsInAct(fact))
+        {
+            return true;
+        }
+
+        return fact.Args.TryGetValue(FinishTerminal.InActArgument, out var raw)
+            && raw is JsonElement element
+            && element.ValueKind == JsonValueKind.Number
+            && element.TryGetDecimal(out var number)
+            && number != 0m;
+    }
+
+    private static IReadOnlyList<DirectorStagedView> ToStagedList(
+        IEnumerable<string> agentIds,
+        IReadOnlyDictionary<string, string> names)
+    {
+        var list = new List<DirectorStagedView>();
+        foreach (var id in agentIds)
+        {
+            if (!string.IsNullOrWhiteSpace(id))
+            {
+                list.Add(new DirectorStagedView(id, NameOf(names, id)));
+            }
+        }
+
+        return list;
+    }
+
+    private static IReadOnlyList<string> StringArrayProperty(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var result = new List<string>();
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String)
+            {
+                var value = item.GetString();
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    result.Add(value);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static int? IntProperty(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.Number
+            && value.TryGetInt32(out var number)
+            ? number
+            : null;
+
+    private static decimal? DecimalProperty(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.Number
+            && value.TryGetDecimal(out var number)
+            ? number
+            : null;
+
+    private static bool? BoolProperty(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value)
+            && (value.ValueKind == JsonValueKind.True || value.ValueKind == JsonValueKind.False)
+            ? value.GetBoolean()
+            : null;
 
     /// <summary>
     /// D-444: the thread classifier report. Excluded candidates sort first: the whole point of the record is the

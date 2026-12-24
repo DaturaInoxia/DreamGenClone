@@ -146,16 +146,19 @@ public sealed record BeatContract(
 /// its word band or its dimension notes.
 /// </summary>
 /// <summary>
-/// D-378: the journal's terminal finish in a form the return contracts can state without inventing detail. <c>Place</c>
-/// is the finish-locations value (e.g. Creampie) and <c>Act</c> is the act family (e.g. penetrative). <c>ResolvedHow</c>
-/// comes from the matching finish-resolved fact; null before resolve. Neutral ids stay internal — the caller may map
-/// them to authored wording.
+/// D-378 / D-527: the journal's terminal finish(es) in a form the return contracts can state without inventing detail.
+/// <c>Place</c> is the finish-locations value (e.g. Creampie) and <c>Act</c> is the act family (e.g. penetrative).
+/// <c>ResolvedHow</c> comes from the matching finish-resolved fact; null before resolve. <c>FinisherName</c> names the
+/// man who finished, and <c>AdditionalFinishes</c> carries the remaining finishers of a shared multi-man encounter;
+/// both trailing properties omit when null so existing serialized plans remain byte-compatible.
 /// </summary>
 public sealed record FinishMemory(
     string Place,
     string Act,
     int ClockMinute,
-    string? ResolvedHow = null);
+    string? ResolvedHow = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FinisherName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FinishMemory>? AdditionalFinishes = null);
 
 /// <summary>
 /// D-378: the fact a rendered watcher-return beat writes. Its presence is the marker that lets the wife's

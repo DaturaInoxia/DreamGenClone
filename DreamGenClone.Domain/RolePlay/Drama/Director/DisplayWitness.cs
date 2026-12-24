@@ -102,13 +102,20 @@ public static class DisplayWitness
         string sceneLocationId,
         ulong sessionSeed,
         long drawIndex,
-        IReadOnlyDictionary<string, AgentControl> agentControls)
+        IReadOnlyDictionary<string, AgentControl> agentControls,
+        DisplayRiskSettings displayRisk)
     {
         ArgumentNullException.ThrowIfNull(storylet);
         ArgumentNullException.ThrowIfNull(bindings);
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(agentControls);
         ArgumentException.ThrowIfNullOrWhiteSpace(sceneLocationId);
+        if (displayRisk is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Display witness: EngineSettings.displayRisk is required; display risk and thrill policy has no code defaults.");
+        }
 
         if (!storylet.Payload.Tags.Contains(WitnessTag, StringComparer.Ordinal))
         {
@@ -166,10 +173,10 @@ public static class DisplayWitness
         }
 
         var perception = sees ? PerceptionSees : PerceptionMiss;
-        var knowledge = KnowledgeOf(sees, mode, husband);
+        var knowledge = KnowledgeOf(sees, mode, husband, displayRisk.KnownAttentiveFloor);
         var response = ResponseOf(state, sees, knowledge, mode, husband, wifeId);
 
-        var risk = DisplayRisk.Of(state, sceneLocationId, wifeId, husband.AgentId, state.StepIndex + 1);
+        var risk = DisplayRisk.Of(state, sceneLocationId, wifeId, husband.AgentId, state.StepIndex + 1, displayRisk);
         var (drive, reading) = ResponseDrive(state, response, husband, wifeId);
         if (response == Misses)
         {
@@ -231,7 +238,7 @@ public static class DisplayWitness
         return null;
     }
 
-    private static string KnowledgeOf(bool sees, string? mode, AgentRuntime husband)
+    private static string KnowledgeOf(bool sees, string? mode, AgentRuntime husband, decimal knownAttentiveFloor)
     {
         if (!sees)
         {
@@ -243,7 +250,7 @@ public static class DisplayWitness
             return KnowledgeKnows;
         }
 
-        if (ReadDimension(husband, "disposition.attentiveness") >= AttentionFloor)
+        if (ReadDimension(husband, "disposition.attentiveness") >= knownAttentiveFloor)
         {
             return KnowledgeKnows;
         }

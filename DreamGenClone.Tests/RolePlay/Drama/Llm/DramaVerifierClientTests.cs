@@ -59,6 +59,13 @@ public sealed class DramaVerifierClientTests
     }
 
     [Fact]
+    public void SystemPrompt_DocumentsNullScenePerPositionRule()
+    {
+        Assert.Contains("when \"scene\" is null", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("using that position's agentId", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Verify_ViolationVerdict_ReturnsClassAndKindPrefixedEvidence()
     {
         var completion = new ScriptedCompletionClient(ViolationVerdict);

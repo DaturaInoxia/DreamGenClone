@@ -124,11 +124,17 @@ public sealed class MultiOtherMenCompleteTests
     [Fact]
     public void LevelProofB_AnOtherBoundBeatBindsBySlotIndex_AndNeverMixesTheTwo()
     {
-        // OPERATOR CORRECTION (2026-11-24): `other` is OtherMan 1 by CAST ORDER, not whichever suitor is handiest.
-        // Case 1: Dean (1st) is in the kitchen; Sam (2nd) is with her. The beat bound to `other` must NOT slip to Sam —
-        // it is ineligible because slot 1's man is not with her.
-        var elsewhere = TrySelectCourted(deanLocation: Kitchen, samLocation: LivingRoom);
-        Assert.Null(elsewhere.Result);
+        // D-527 dynamic pool binding (EncounterBinder, Exact(1) AnyEligiblePool): whichever eligible suitor is in the
+        // room with her fills `other` without mixing the two men, and when neither man is with her the beat is null.
+        var neither = TrySelectCourted(deanLocation: Kitchen, samLocation: Kitchen);
+        Assert.Null(neither.Result);
+
+        // Case 1: Dean is in the kitchen; Sam is with her. Dynamic pool binding binds `other` to Sam (and never also
+        // binds `other2` or Dean).
+        var withSecond = TrySelectCourted(deanLocation: Kitchen, samLocation: LivingRoom);
+        Assert.NotNull(withSecond.Result);
+        Assert.Equal(Sam, withSecond.Result!.Bindings["other"]);
+        Assert.DoesNotContain("other2", withSecond.Result.Bindings.Keys);
 
         // Case 1b: the 1st man is with her; the `other` slot binds Dean, and the one-on-one entry does not also bind
         // the second man.

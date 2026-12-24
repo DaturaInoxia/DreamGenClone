@@ -117,6 +117,7 @@ running a SessionHarness session/night, or publishing/restarting the app. A pass
 - New `EncounterPolicy` guided editor (`DramaKindDescriptors.cs`) with axis multi-select pickers, CEL `when` builder, priority, and **V-015 live 132-cell coverage matrix preview** highlighting any gap or priority tie!
 - `DramaKindDescriptors.cs`: guided editors for all new `EngineSettings` subsections (`cast`, `encounter`, `director`, `advanceResponse` weights, `finish`, `postEncounter`, `commit`, `selector`).
 - `DirectorPanelView.cs` / `DirectorPanel.razor`: render 5 axes, `EncounterParticipantSet`, matched `EncounterPolicy`, `AdvanceResponses[]`, `DisplayResponseMap`, and `ObserverContext` truth!
+- **2026-12-23 Expansion ([Handoff 09](./09-DYNAMIC-CAST-AND-SITUATION-HARNESS.md) §§3–4, `I-67`/`I-68`, pending `DQ-14..DQ-16, DQ-18`):** extend `DramaSessionOptions.razor` (`/roleplay/create`) with per-session other-man add/remove + live per-man preset/speech selectors (updating only `ResolvedSetupJson`), and add the guided "Introduce Other Man" panel to `DramaWorkspace.razor` for journaled mid-session admission of a new cast member.
 
 ---
 
@@ -166,3 +167,11 @@ DramaStepPlanner.PlanStep(PlanStepInput) -> PlanStepOutput:
 The result paragraph above is the acceptance target, not the current state. Phase 7 remains in progress until the
 remaining parity items above are implemented and the exact approved test filter is green. The separate Phase 8 live
 operator-session acceptance remains required.
+
+**2026-12-23 Harness Expansion ([Handoff 09 §5](./09-DYNAMIC-CAST-AND-SITUATION-HARNESS.md), `I-66`, pending `DQ-17`):**
+Phase 7 also owns upgrading the app-visible live harness so it generates and validates its own fresh genesis through the
+normal creation/genesis flow by default (retaining `PinGenesisAsync` copying as a dedicated regression mode), replacing
+`DramaCreateRunner.cs:1098`'s `Role == "other"` preset broadcast with concrete per-`AgentId`/slot overrides + cast
+add/remove + mid-session `CastAdmission` hooks, and providing the non-scripted situation-coverage and paired A-vs-B
+preset-sensitivity comparison runner.
+

@@ -35,6 +35,162 @@ public sealed class DramaPersistenceTests
         await db.Sessions.UpsertSessionAsync(old with { EngineSchemaVersion = 2 });
         Assert.Equal(2, (await db.Sessions.GetSessionAsync("old"))!.EngineSchemaVersion);
     }
+
+    [Fact]
+    public async Task AppendCommittedStepAndUpdateSession_CommitsAtomicallyAndRollsBackOnFailure()
+    {
+        var db = await DramaTestDb.CreateAsync();
+        try
+        {
+            var created = new DateTime(2026, 12, 23, 18, 0, 0, DateTimeKind.Utc);
+            var originalSession = new DramaSessionRecord(
+                "session-atomic",
+                "scenario-1",
+                DramaSessionStatus.Ready,
+                42,
+                "{\"EngineSettings\":{\"engine\":1}}",
+                "{\"granularity\":\"Normal\"}",
+                0,
+                "hash-0",
+                0,
+                null,
+                created,
+                created,
+                ResolvedSetupJson: "{\"scenario\":\"keep-me\"}",
+                EngineSchemaVersion: 2);
+            await db.Sessions.UpsertSessionAsync(originalSession);
+
+            // 1. Happy path: inserts step, snapshot, fact AND updates DramaSessions atomically.
+            var step1State = MakeEmptyState("session-atomic", 1);
+            var step1Hash = StateHasher.Compute(step1State);
+            var step1Fact = new Fact(
+                "fact-admit-1",
+                "cast-admitted",
+                new SortedDictionary<string, object>(StringComparer.Ordinal) { ["agent"] = "sam" },
+                "Engine",
+                "Public",
+                true,
+                10,
+                1,
+                false,
+                null,
+                null);
+            var step1UpdatedAt = created.AddMinutes(5);
+            var updatedSession1 = originalSession with
+            {
+                Status = DramaSessionStatus.Running,
+                PinnedCatalogJson = "{\"CharacterDefinition\":{\"char.sam\":1},\"EngineSettings\":{\"engine\":1}}",
+                SettingsJson = "{\"granularity\":\"Normal\",\"admitted\":\"sam\"}",
+                HeadStepIndex = 1,
+                HeadStateHash = step1Hash,
+                ProjectionStepIndex = 1,
+                UpdatedUtc = step1UpdatedAt,
+            };
+
+            await db.Journal.AppendCommittedStepAndUpdateSessionAsync(
+                MakeAtomicStep("step-1", "session-atomic", 1, 1),
+                [],
+                step1State,
+                [step1Fact],
+                updatedSession1);
+
+            var persistedSession = await db.Sessions.GetSessionAsync("session-atomic");
+            Assert.NotNull(persistedSession);
+            Assert.Equal(DramaSessionStatus.Running, persistedSession!.Status);
+            Assert.Equal(updatedSession1.PinnedCatalogJson, persistedSession.PinnedCatalogJson);
+            Assert.Equal(updatedSession1.SettingsJson, persistedSession.SettingsJson);
+            Assert.Equal(1, persistedSession.HeadStepIndex);
+            Assert.Equal(step1Hash, persistedSession.HeadStateHash);
+            Assert.Equal(1, persistedSession.ProjectionStepIndex);
+            Assert.Equal(step1UpdatedAt, persistedSession.UpdatedUtc);
+            Assert.Equal(created, persistedSession.CreatedUtc);
+            Assert.Equal("{\"scenario\":\"keep-me\"}", persistedSession.ResolvedSetupJson);
+            Assert.Single(await db.Journal.LoadCommittedStepsAsync("session-atomic"));
+            Assert.Equal(1, (await db.Journal.LoadLatestSnapshotAsync("session-atomic"))!.StepIndex);
+            Assert.Single(await db.Journal.LoadFactsAsync("session-atomic"));
+
+            // 2. Rollback path A: duplicate committed step index fails UX_DramaSteps_Committed -> session header untouched!
+            var conflictingSession = updatedSession1 with
+            {
+                PinnedCatalogJson = "{\"should-not\":\"persist\"}",
+                HeadStepIndex = 99,
+            };
+            await Assert.ThrowsAsync<SqliteException>(() => db.Journal.AppendCommittedStepAndUpdateSessionAsync(
+                MakeAtomicStep("step-1-dup", "session-atomic", 1, 2),
+                [],
+                MakeEmptyState("session-atomic", 1),
+                [step1Fact with { FactId = "fact-dup" }],
+                conflictingSession));
+
+            var afterStepFail = await db.Sessions.GetSessionAsync("session-atomic");
+            Assert.Equal(updatedSession1.PinnedCatalogJson, afterStepFail!.PinnedCatalogJson);
+            Assert.Equal(1, afterStepFail.HeadStepIndex);
+            Assert.Single(await db.Journal.LoadFactsAsync("session-atomic"));
+
+            // 3. Rollback path B: missing DramaSessions row fails update -> step, snapshot, and facts ALL rolled back!
+            var ghostSession = originalSession with { SessionId = "session-missing", HeadStepIndex = 1 };
+            var missingErr = await Assert.ThrowsAsync<DramaConfigurationException>(() =>
+                db.Journal.AppendCommittedStepAndUpdateSessionAsync(
+                    MakeAtomicStep("step-ghost", "session-missing", 1, 1),
+                    [],
+                    MakeEmptyState("session-missing", 1),
+                    [step1Fact with { FactId = "fact-ghost" }],
+                    ghostSession));
+            Assert.Equal("DRAMA-JRN-001", missingErr.Code);
+            Assert.Empty(await db.Journal.LoadCommittedStepsAsync("session-missing"));
+            Assert.Null(await db.Journal.LoadLatestSnapshotAsync("session-missing"));
+            Assert.Empty(await db.Journal.LoadFactsAsync("session-missing"));
+
+            // 4. Rollback path C: SQLite trigger aborts DramaSessions UPDATE -> step 2, snapshot 2, and fact 2 ALL rolled back!
+            await using (var connection = db.OpenConnection())
+            {
+                await connection.OpenAsync();
+                await using var trigger = connection.CreateCommand();
+                trigger.CommandText = """
+                    CREATE TRIGGER TR_Abort_Session_Update
+                    BEFORE UPDATE ON DramaSessions
+                    BEGIN
+                        SELECT RAISE(ABORT, 'simulated session update failure');
+                    END;
+                    """;
+                await trigger.ExecuteNonQueryAsync();
+            }
+
+            await Assert.ThrowsAsync<SqliteException>(() => db.Journal.AppendCommittedStepAndUpdateSessionAsync(
+                MakeAtomicStep("step-2", "session-atomic", 2, 1),
+                [],
+                MakeEmptyState("session-atomic", 2),
+                [step1Fact with { FactId = "fact-step-2", StepIndex = 2 }],
+                updatedSession1 with { HeadStepIndex = 2, PinnedCatalogJson = "{\"rolled-back\":true}" }));
+
+            Assert.Single(await db.Journal.LoadCommittedStepsAsync("session-atomic"));
+            Assert.Equal(1, (await db.Journal.LoadLatestSnapshotAsync("session-atomic"))!.StepIndex);
+            Assert.Single(await db.Journal.LoadFactsAsync("session-atomic"));
+            Assert.Equal(updatedSession1.PinnedCatalogJson, (await db.Sessions.GetSessionAsync("session-atomic"))!.PinnedCatalogJson);
+        }
+        finally
+        {
+            await db.DisposeAsync();
+        }
+    }
+
+    private static DramaStepRecord MakeAtomicStep(string stepId, string sessionId, int stepIndex, int attempt) => new(
+        stepId, sessionId, stepIndex, attempt, DramaStepStatus.Committed, DramaStepKind.CastAdmission, null,
+        "{\"kind\":\"castAdmission\"}", null, null, null, "[]", null, null, null, null,
+        null, null, null, null, null, null, DateTime.UtcNow);
+
+    private static DramaState MakeEmptyState(string sessionId, int stepIndex) => new(
+        sessionId, stepIndex, new WorldClock(0),
+        new SortedDictionary<string, AgentRuntime>(StringComparer.Ordinal),
+        new SortedDictionary<string, DyadRuntime>(StringComparer.Ordinal),
+        new SortedDictionary<string, CoupleRuntime>(StringComparer.Ordinal),
+        new SortedDictionary<string, ReasonTrack>(StringComparer.Ordinal),
+        new SortedDictionary<string, Belief>(StringComparer.Ordinal),
+        new List<Fact>(),
+        new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+        new SortedDictionary<string, long>(StringComparer.Ordinal),
+        "arrangement",
+        null);
 }
 
 public sealed class DramaDdlTests

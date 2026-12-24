@@ -1,7 +1,84 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Application.RolePlay.Drama;
+
+/// <summary>D-527 Phase 6 Slice 6C (I-68; DQ-14=A): one real authored candidate offered for mid-session other-man introduction.</summary>
+public sealed record DramaCastAdmissionCandidateOption(
+    string AgentId,
+    string DisplayName,
+    string CharacterDefinitionId,
+    string SourceLabel,
+    SpeechProfile? SpeechAxes = null);
+
+/// <summary>D-527 Phase 6 Slice 6C (I-68): one role-filtered preset choice for mid-session introduction.</summary>
+public sealed record DramaCastAdmissionPresetOption(string PresetId, string Label);
+
+/// <summary>D-527 Phase 6 Slice 6C (I-68; DQ-18=A): one active origin type choice for a required partner dyad.</summary>
+public sealed record DramaCastAdmissionOriginOption(string OriginTypeId, string Label);
+
+/// <summary>D-527 Phase 6 Slice 6C (I-68; DQ-18=A): one existing cast member requiring an explicit OriginType with the admitted man.</summary>
+public sealed record DramaCastAdmissionPartnerOption(string AgentId, string DisplayName, string Role);
+
+/// <summary>D-527 Phase 6 Slice 6C (I-68): one arrival location choice (authored scenario room or explicit off-stage).</summary>
+public sealed record DramaCastAdmissionLocationOption(string LocationId, string Label, bool IsOffStage = false);
+
+/// <summary>D-527 Phase 6 Slice 6C (I-68): one labeled choice on a 4-axis speech pin ladder.</summary>
+public sealed record DramaCastAdmissionSpeechChoice(string Value, string Label);
+
+/// <summary>
+/// D-527 Phase 6 Slice 6C (I-68; DQ-14=A, DQ-16=1+X+R1, DQ-18=A): UI-backed option set for introducing a brand-new
+/// other man mid-session. Every option is loaded from live state, effective setup, and active catalog entries.
+/// </summary>
+public sealed record DramaCastAdmissionOptions(
+    string SessionId,
+    string ScenarioId,
+    int CurrentOtherManCount,
+    int MaxOtherMen,
+    bool CanAdmit,
+    IReadOnlyList<DramaCastAdmissionCandidateOption> Candidates,
+    IReadOnlyList<DramaCastAdmissionPresetOption> PersonalityPresets,
+    IReadOnlyList<DramaCastAdmissionPresetOption> SexualSelfPresets,
+    IReadOnlyList<DramaCastAdmissionOriginOption> OriginTypes,
+    IReadOnlyList<DramaCastAdmissionPartnerOption> RequiredPartners,
+    IReadOnlyList<DramaCastAdmissionLocationOption> Locations,
+    IReadOnlyList<DramaCastAdmissionSpeechChoice> VocalChoices,
+    IReadOnlyList<DramaCastAdmissionSpeechChoice> ExplicitChoices,
+    IReadOnlyList<DramaCastAdmissionSpeechChoice> PussyAdorationChoices,
+    IReadOnlyList<DramaCastAdmissionSpeechChoice> HusbandReferenceChoices);
+
+/// <summary>
+/// D-527 Phase 6 Slice 6C (I-68; DQ-14=A, DQ-16=1+X+R1, DQ-18=A): operator-selected mid-session other-man introduction
+/// request. Every field is explicit; missing presets, origins, definitions, or locations fail fast.
+/// </summary>
+public sealed record DramaCastAdmissionRequest(
+    string SessionId,
+    string AgentId,
+    string CharacterDefinitionId,
+    string PersonalityPresetId,
+    string SexualSelfPresetId,
+    string? ArrivalLocationId,
+    IReadOnlyDictionary<string, string> PairOrigins,
+    bool OffStage = false,
+    string? DisplayName = null,
+    string? CircumstancePresetId = null,
+    int? SpeechVocal = null,
+    int? SpeechExplicit = null,
+    SpeechAdoration? SpeechAdoration = null,
+    SpeechHusbandReference? SpeechHusbandReference = null);
+
+/// <summary>D-527 Phase 6 Slice 6C (I-68): atomic journaled result of a committed mid-session cast admission step.</summary>
+public sealed record DramaCastAdmissionResult(
+    string StepId,
+    int StepIndex,
+    string AgentId,
+    string DisplayName,
+    string? LocationId,
+    string StateHashBefore,
+    string StateHashAfter,
+    int CurrentOtherManCount,
+    int MaxOtherMen);
 
 /// <summary>
 /// B-170 DATA-MODEL 2.4/7, B-193 8.1: the Drama session service. S2's genesis slice implements draft, edit, accept,
@@ -108,4 +185,26 @@ public interface IDramaSessionService
         string sessionId,
         int stepIndex,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// D-527 Phase 6 Slice 6C (I-68; DQ-14=A, DQ-16=1+X+R1, DQ-18=A): loads the mid-session "Introduce Other Man"
+    /// options (capacity, candidate pool, role-filtered presets, required partner origins, locations + off-stage, and
+    /// 4-axis speech pin lists) from the session's live state, effective setup, and active catalog.
+    /// </summary>
+    Task<DramaCastAdmissionOptions> LoadCastAdmissionOptionsAsync(
+        string sessionId,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            "This IDramaSessionService implementation does not support mid-session cast admission options.");
+
+    /// <summary>
+    /// D-527 Phase 6 Slice 6C (I-68; DQ-14=A, DQ-16=1+X+R1, DQ-18=A): atomically admits a real authored other man
+    /// mid-session as a committed <see cref="DramaStepKind.CastAdmission"/> journal step, extending
+    /// <c>PinnedCatalogJson</c> without downgrading existing pins and updating <c>SettingsJson</c>.
+    /// </summary>
+    Task<DramaCastAdmissionResult> AdmitOtherManAsync(
+        DramaCastAdmissionRequest request,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            "This IDramaSessionService implementation does not support mid-session cast admission.");
 }

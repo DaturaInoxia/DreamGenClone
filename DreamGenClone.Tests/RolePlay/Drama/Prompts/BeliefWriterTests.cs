@@ -67,6 +67,21 @@ public sealed class BeliefWriterTests
     }
 
     [Fact]
+    public void DiscoveredBeliefWithConcreteEvidence_RendersCleanly_AndPresentAtPrefixStaysSuppressed()
+    {
+        var view = View(
+            new BeliefView("discovered(a=becky,b=dean)", true, 0.9m, 2, "dean", "he knows and shows nothing", "f-1", "a note in his jacket pocket"),
+            new BeliefView("present-at:living-room", true, 1m, 2, "ken", string.Empty, "f-2", "Living room"));
+
+        var text = BeliefWriter.Render(view);
+
+        Assert.Equal("You believe that you discovered about Dean: a note in his jacket pocket.", text);
+        Assert.DoesNotContain("present-at:", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("he knows and shows nothing", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("f-1", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ABelievedFalse_IsANaturalNegative_NotEqualsFalse()
     {
         var view = View(new BeliefView("asked(a=dean,b=becky)", false, 0.7m, 2, null, string.Empty, null));

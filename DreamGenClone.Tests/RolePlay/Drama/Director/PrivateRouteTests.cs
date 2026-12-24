@@ -4,6 +4,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
 using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
@@ -358,6 +359,7 @@ public sealed class PrivateRouteTests
             0,
             DramaFixtures.Locations(),
             Scene: scene,
+            Affair: AffairPlacement.Ambient(agents, null, null, placement: DramaFixtures.PlacementPolicy()),
             Setup: DramaFixtures.ExposureSetup() with { MaxOtherMen = 2 },
             ExposureRisk: DramaFixtures.ExposureRisk(),
             AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));

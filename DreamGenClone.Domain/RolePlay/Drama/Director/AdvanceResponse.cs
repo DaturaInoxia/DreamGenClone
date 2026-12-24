@@ -191,7 +191,7 @@ public static class AdvanceResponse
                 $"Join storylet '{entry.Id}' requires the durable id of its open encounter.");
         }
 
-        var band = string.Equals(kind, Act, StringComparison.Ordinal) ? BandOf(entry.Payload) : 1;
+        var band = string.Equals(kind, Act, StringComparison.Ordinal) ? BandOf(entry.Payload) : policy.RequireNonActBand();
         var willingness = Willingness(state, targetId, initiatorId, targetRole, policy, band);
         var verdict = VerdictForScore(willingness, policy, band);
         var clauses = Clauses(kind, verdict, targetRole);

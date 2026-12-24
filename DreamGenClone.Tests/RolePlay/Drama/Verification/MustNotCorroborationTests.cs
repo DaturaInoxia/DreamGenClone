@@ -38,6 +38,55 @@ public sealed class MustNotCorroborationTests
     }
 
     [Fact]
+    public void AnUnmatchedModelClaim_IsNotCorroboratedByAnUnrelatedClauseOnThePage()
+    {
+        var plan = Plan(mustNot: ["a kiss", "the husband sees the display"]);
+        var claim = Claim("the stranger entered");
+
+        Assert.False(MustNotDeviations.Corroborated(claim, plan, "There was a kiss before she left."));
+    }
+
+    [Fact]
+    public void ResolvingAnUnmatchedModelClaim_LeavesItsClauseUnattributed()
+    {
+        var plan = Plan(mustNot: ["a kiss", "the husband sees the display"]);
+        var claim = Claim("the stranger entered");
+
+        var occurrence = MustNotDeviations.Resolve(claim, plan, "There was a kiss before she left.");
+
+        Assert.Null(occurrence.Clause);
+        Assert.Equal("the stranger entered", occurrence.MatchedWords);
+    }
+
+    [Fact]
+    public void AnUnmatchedFindingStillStandsWhenThePlanContainsAHardMustNot()
+    {
+        var plan = Plan(mustNot: ["[hard] a stranger watching"]);
+        var claim = Claim("the husband is watching");
+
+        Assert.True(MustNotDeviations.Corroborated(claim, plan, "Ken is standing by the door."));
+
+        var occurrence = MustNotDeviations.Resolve(claim, plan, "Ken is standing by the door.");
+        var instruction = MustNotDeviations.RepairInstruction(claim, plan, "Ken is standing by the door.");
+
+        Assert.Null(occurrence.Clause);
+        Assert.Contains("must-not verdict is binding", instruction, StringComparison.Ordinal);
+        Assert.Contains("the husband is watching", instruction, StringComparison.Ordinal);
+        Assert.DoesNotContain("[hard] a stranger watching", instruction, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AHardMustNotIsResolvedWhenTheModelNamesItsForbiddenWording()
+    {
+        const string hardClause = "[hard] a stranger watching";
+        var plan = Plan(mustNot: [hardClause]);
+        var claim = Claim("a stranger watching");
+
+        Assert.True(MustNotDeviations.Corroborated(claim, plan, "Ken is standing by the door."));
+        Assert.Equal(hardClause, MustNotDeviations.Resolve(claim, plan, "Ken is standing by the door.").Clause);
+    }
+
+    [Fact]
     public void TheDeterministicVerifiersOwnVerdict_IsSelfConfirming()
     {
         var plan = Plan(mustNot: ["a kiss"]);
@@ -100,6 +149,8 @@ public sealed class MustNotCorroborationTests
 
         Assert.True(MustNotDeviations.Corroborated(claim, plan, "The fire cracked. Ken watched."));
 
+        Assert.Equal(watchClause, MustNotDeviations.Resolve(claim, plan, "The fire cracked. Ken watched.").Clause);
+
         var instruction = MustNotDeviations.RepairInstruction(claim, plan, "The fire cracked. Ken watched.");
         Assert.Contains("He is in the room and excluded from it", instruction, StringComparison.Ordinal);
         Assert.Contains("not spoken to", instruction, StringComparison.Ordinal);
@@ -107,7 +158,7 @@ public sealed class MustNotCorroborationTests
     }
 
     [Fact]
-    public void TheDroppedClaim_IsStillRecordedByName()
+    public void TheDroppedClaim_IsRecordedWithoutInventingAClause()
     {
         var plan = Plan(mustNot: ["a kiss"]);
         var claim = Claim("Priya leaned in");
@@ -115,7 +166,8 @@ public sealed class MustNotCorroborationTests
         var evidence = MustNotDeviations.UncorroboratedEvidence(claim, plan, "He pulled out and stepped back.");
 
         Assert.Contains("DRAMA-VER-003 mustNotUncorroborated", evidence, StringComparison.Ordinal);
-        Assert.Contains("'a kiss'", evidence, StringComparison.Ordinal);
+        Assert.Contains("no uniquely matching plan clause was identified", evidence, StringComparison.Ordinal);
+        Assert.DoesNotContain("'a kiss'", evidence, StringComparison.Ordinal);
         Assert.Contains("Priya leaned in", evidence, StringComparison.Ordinal);
         Assert.Contains("NOT kept", evidence, StringComparison.Ordinal);
     }

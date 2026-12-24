@@ -158,6 +158,53 @@ public sealed class SexualTraitGuideTests
         Assert.Contains("cock: an above average length, above average girth cock", pair, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ResolvedFemaleGenitalia_UsesCanonicalFieldOrLegacyVaginalTightnessAlias()
+    {
+        var baseAttributes = FixedBecky().PhysicalAttributes!;
+
+        var canonical = baseAttributes with { FemaleGenitalia = "Extremely tight", VaginalTightness = "Tight" };
+        Assert.Equal("Extremely tight", canonical.ResolvedFemaleGenitalia());
+
+        var legacyOnly = baseAttributes with { FemaleGenitalia = null, VaginalTightness = "Snug" };
+        Assert.Equal("Snug", legacyOnly.ResolvedFemaleGenitalia());
+
+        var whitespaceCanonical = baseAttributes with { FemaleGenitalia = "   ", VaginalTightness = "Snug" };
+        Assert.Equal("Snug", whitespaceCanonical.ResolvedFemaleGenitalia());
+
+        var absent = baseAttributes with { FemaleGenitalia = null, VaginalTightness = null };
+        Assert.Null(absent.ResolvedFemaleGenitalia());
+
+        var legacyBecky = FixedBecky() with { PhysicalAttributes = legacyOnly };
+        Assert.Contains("a snug cunt", CharacterDescriptionBuilder.Text(legacyBecky), StringComparison.Ordinal);
+        Assert.Contains("Her cunt is snug", Assert.IsType<string>(SexualTraitGuide.Summary(legacyBecky)), StringComparison.Ordinal);
+        Assert.Contains(
+            "cunt: snug",
+            Assert.IsType<string>(SexualTraitGuide.Pair(legacyBecky, FixedDean(), "Becky", "Dean")),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EndowmentPhrase_SingleDescriptor_UsesCorrectArticleForLengthOrGirthOnly()
+    {
+        var baseAttributes = FixedDean().PhysicalAttributes!;
+
+        Assert.Equal(
+            "an average length cock",
+            SexualTraitGuide.EndowmentPhrase(baseAttributes with { EndowmentLength = "Average length", EndowmentGirth = null }));
+        Assert.Equal(
+            "a long cock",
+            SexualTraitGuide.EndowmentPhrase(baseAttributes with { EndowmentLength = "Long", EndowmentGirth = null }));
+        Assert.Equal(
+            "an above average girth cock",
+            SexualTraitGuide.EndowmentPhrase(baseAttributes with { EndowmentLength = null, EndowmentGirth = "Above average girth" }));
+        Assert.Equal(
+            "a thick cock",
+            SexualTraitGuide.EndowmentPhrase(baseAttributes with { EndowmentLength = null, EndowmentGirth = "Thick" }));
+        Assert.Null(
+            SexualTraitGuide.EndowmentPhrase(baseAttributes with { EndowmentLength = null, EndowmentGirth = null }));
+    }
+
     private static CharacterDefinition FixedBecky() => WithSexual(Load("char.becky"), a => a with
     {
         SexualSkill = "Skilled — above average with good technique",

@@ -87,6 +87,42 @@ public sealed class RoleBinderRealGuidTests
     }
 
     [Fact]
+    public void SharedPlanner_SamBoundAsOther_AttributesProposalToSam()
+    {
+        var source = OneManStorylet();
+        var storylet = source with { Payload = source.Payload with { Tags = ["agenda:pursue"] } };
+        var agents = PartyCast(Kitchen, LivingRoom);
+        var state = DramaFixtures.State(agents: agents, stepIndex: 2);
+        var view = DramaFixtures.View(state);
+        var request = new SelectionRequest(
+            [storylet], agents, IntentionCalculator.Compute(agents, [storylet], view), view,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal), [], [], DramaFixtures.Settings(),
+            1m, new IntensityWindow(1, 5), ScenarioId, null, 2, 42UL, 0, 0, DramaFixtures.Locations(),
+            Scene: new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false),
+            AgentTiebreakDrawIndex: 0,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast = agents.Select(agent => new CastMember(
+                agent.AgentId, agent.DisplayName, agent.CharacterDefinitionId, agent.Role,
+                CastControl.Engine, true, [])).ToList(),
+        };
+
+        var plan = DramaStepPlanner.PlanStep(new DramaStepPlanningInput(
+            request,
+            [storylet],
+            setup,
+            true,
+            DirectorPolicy: DramaFixtures.DirectorPolicy()));
+
+        var selected = Assert.IsType<SelectionResult>(plan.Selection.Result);
+        Assert.Equal(Sam, selected.Bindings["other"]);
+        var direction = Assert.IsType<AgentTurnJournal>(selected.AgentDirection);
+        Assert.Equal(Sam, Assert.Single(direction.Proposals).AgentId);
+        Assert.Equal(Sam, direction.ChosenAgentId);
+    }
+
+    [Fact]
     public void DeanAndSam_BindOtherToDean_AndOther2ToSam()
     {
         var result = Select(
@@ -138,6 +174,149 @@ public sealed class RoleBinderRealGuidTests
         Assert.Equal("compete.chooses", result.Result!.Storylet.Id);
         Assert.Equal(Dean, result.Result.Bindings["other"]);
         Assert.Equal(Sam, result.Result.Bindings["other2"]);
+    }
+
+    [Fact]
+    public void BothMenCoLocated_TrySelectEmitsCandidatesForBothDeanAndSam()
+    {
+        var storylet = OneManStorylet();
+        var agents = PartyCast(LivingRoom, LivingRoom);
+
+        var outcome = Select(storylet, agents, dyads: []);
+
+        Assert.NotNull(outcome.Result);
+        var eligible = outcome.Report.Candidates
+            .Where(candidate => candidate.StoryletId == storylet.Id && candidate.Eligible)
+            .ToList();
+        Assert.Equal(2, eligible.Count);
+        Assert.Contains(eligible, candidate => candidate.Bindings["other"] == Dean);
+        Assert.Contains(eligible, candidate => candidate.Bindings["other"] == Sam);
+
+        var state = DramaFixtures.State(agents: agents, stepIndex: 2);
+        var view = DramaFixtures.View(state);
+        var constrained = StoryletSelector.TrySelect(new SelectionRequest(
+            [storylet],
+            agents,
+            IntentionCalculator.Compute(agents, [storylet], view),
+            view,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            [],
+            [],
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            ScenarioId,
+            null,
+            2,
+            42UL,
+            0,
+            0,
+            DramaFixtures.Locations(),
+            Scene: new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false),
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            PickedInitiatorAgentId: Sam));
+
+        Assert.NotNull(constrained.Result);
+        Assert.Equal(Sam, constrained.Result!.Bindings["other"]);
+    }
+
+    [Fact]
+    public void BothMenCoLocated_PlanStepPreservesSamsPickWhenSamWinsAgentDirector()
+    {
+        var source = OneManStorylet();
+        var storylet = source with { Payload = source.Payload with { Tags = ["agenda:pursue"] } };
+        var agents = PartyCast(LivingRoom, LivingRoom);
+        var state = DramaFixtures.State(agents: agents, stepIndex: 2);
+        var view = DramaFixtures.View(state);
+        var request = new SelectionRequest(
+            [storylet], agents, IntentionCalculator.Compute(agents, [storylet], view), view,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal), [], [], DramaFixtures.Settings(),
+            1m, new IntensityWindow(1, 5), ScenarioId, null, 2, 42UL, 0, 0, DramaFixtures.Locations(),
+            Scene: new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false),
+            AgentTiebreakDrawIndex: 0,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast = agents.Select(agent => new CastMember(
+                agent.AgentId, agent.DisplayName, agent.CharacterDefinitionId, agent.Role,
+                CastControl.Engine, true, [])).ToList(),
+        };
+
+        var plan = DramaStepPlanner.PlanStep(new DramaStepPlanningInput(
+            request,
+            [storylet],
+            setup,
+            AgentDirected: true,
+            AgentsActedThisRound: new HashSet<string>(StringComparer.Ordinal) { Dean },
+            DirectorPolicy: DramaFixtures.DirectorPolicy()));
+
+        var selected = Assert.IsType<SelectionResult>(plan.Selection.Result);
+        Assert.Equal(storylet.Id, selected.Storylet.Id);
+        Assert.Equal(Sam, selected.Bindings["other"]);
+        var direction = Assert.IsType<AgentTurnJournal>(selected.AgentDirection);
+        Assert.Equal(2, direction.Proposals.Count);
+        Assert.Contains(direction.Proposals, proposal => proposal.AgentId == Dean);
+        Assert.Contains(direction.Proposals, proposal => proposal.AgentId == Sam);
+        Assert.Equal(Sam, direction.ChosenAgentId);
+        Assert.Equal("re-selected the director's pick", direction.Note);
+    }
+
+    [Fact]
+    public void WifeInitiatedSingleOther_EmitsBothRealGuidMen_AndPickedPartnerConstrainsOtherToSam()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "test.real-guid.wife-one-other",
+            initiatorRole: "wife",
+            intentionPredicate: "true",
+            intentionStrength: "1",
+            preconditions: "present(wife) and present(other) and together(wife, other)",
+            tags: ["agenda:intimacy"],
+            roles:
+            [
+                DramaFixtures.Role("wife"),
+                DramaFixtures.Role("other", order: 1),
+            ]);
+        var agents = PartyCast(LivingRoom, LivingRoom);
+
+        var outcome = Select(storylet, agents, dyads: []);
+
+        Assert.NotNull(outcome.Result);
+        Assert.Equal(Dean, outcome.Result!.Bindings["other"]);
+        var eligible = outcome.Report.Candidates
+            .Where(candidate => candidate.StoryletId == storylet.Id && candidate.Eligible)
+            .ToList();
+        Assert.Equal(2, eligible.Count);
+        Assert.Contains(eligible, candidate => candidate.Bindings["other"] == Dean);
+        Assert.Contains(eligible, candidate => candidate.Bindings["other"] == Sam);
+
+        var state = DramaFixtures.State(agents: agents, stepIndex: 2);
+        var view = DramaFixtures.View(state);
+        var constrained = StoryletSelector.TrySelect(new SelectionRequest(
+            [storylet],
+            agents,
+            IntentionCalculator.Compute(agents, [storylet], view),
+            view,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            [],
+            [],
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            ScenarioId,
+            PickedStoryletId: storylet.Id,
+            StepIndex: 2,
+            SessionSeed: 42UL,
+            SelectDrawIndex: 0,
+            TiebreakDrawIndex: 0,
+            Locations: DramaFixtures.Locations(),
+            Scene: new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false),
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            PickedInitiatorAgentId: Becky,
+            PickedPartnerAgentId: Sam));
+
+        Assert.NotNull(constrained.Result);
+        Assert.Equal(Becky, constrained.Result!.Bindings["wife"]);
+        Assert.Equal(Sam, constrained.Result.Bindings["other"]);
     }
 
     [Fact]

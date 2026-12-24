@@ -425,6 +425,13 @@ public static class FrameBands
         new("Scissors", ["penetrative", "grinding", "manual"], ["bed", "floor"], "either",
             "on their sides, legs scissored together"),
         new("Piledriver", ["penetrative"], ["bed"], "him", "legs folded back over her"),
+        // D-527 (session f17bcda1 step 8, 2026-12-23): act.oral.her's own body says "she is on her back, her hips
+        // lifted to his mouth, her knees over his shoulders"; with only Face-Sitting ("seated over his mouth") hosting
+        // 5a, ActStaging contradicted the act's mechanics.
+        new("On Her Back (Oral)", ["oral"], ["bed", "seat", "floor"], "him",
+            "on her back, her hips lifted to his mouth, her knees over his shoulders",
+            HostedCodes: ["5a"],
+            FinishPosition: false),
         new("Face-Sitting", ["oral"], ["bed", "seat", "floor"], "her", "seated over his mouth",
             HostedCodes: ["5a"]),
         new("Side-by-Side (Face to Face)", ["penetrative", "manual", "grinding"], ["bed", "floor"], "either",

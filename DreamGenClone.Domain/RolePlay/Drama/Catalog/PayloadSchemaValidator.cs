@@ -146,7 +146,7 @@ public static class PayloadSchemaValidator
             RequireTimeframeMemoryPresence(entryId, payloadJson);
         }
 
-        ValidateCore(kind, entryId, payload);
+        ValidateCore(kind, entryId, payload, payloadJson);
         return payload;
     }
 
@@ -190,7 +190,7 @@ public static class PayloadSchemaValidator
             + "tier settings is not valid and has no code default.");
     }
 
-    private static void ValidateCore(string kind, string entryId, object payload)
+    private static void ValidateCore(string kind, string entryId, object payload, string payloadJson)
     {
         switch (payload)
         {
@@ -233,7 +233,7 @@ public static class PayloadSchemaValidator
                 ValidateTendencyBundle(kind, entryId, p);
                 break;
             case EngineSettings p:
-                ValidateEngineSettings(kind, entryId, p);
+                ValidateEngineSettings(kind, entryId, p, payloadJson);
                 break;
             case WritingStyle p:
                 ValidateWritingStyle(kind, entryId, p);
@@ -272,9 +272,7 @@ public static class PayloadSchemaValidator
                 ValidateActBudgetPolicy(kind, entryId, p);
                 break;
             case EncounterPolicy p:
-                if (!string.Equals(entryId, p.Id, StringComparison.Ordinal))
-                    throw Invalid(kind, entryId, "id", "must match the catalog entry id.");
-                DreamGenClone.Domain.RolePlay.Drama.Director.EncounterPolicyResolver.ValidateRow(p);
+                ValidateEncounterPolicy(kind, entryId, p);
                 break;
             case ActBudgetPolicyPacket p:
                 ValidateActBudgetPolicyPacket(kind, entryId, p);
@@ -1155,7 +1153,7 @@ public static class PayloadSchemaValidator
         RequireOptionalString(kind, entryId, "scenarioDistinction", p.ScenarioDistinction);
     }
 
-    private static void ValidateEngineSettings(string kind, string entryId, EngineSettings p)
+    private static void ValidateEngineSettings(string kind, string entryId, EngineSettings p, string payloadJson)
     {
         // D-034/D-045 (2026-11-28): the pack must SAY whether the close goes through the extractor. A missing field is a
         // configuration error with a named message, never a silent default.
@@ -1242,41 +1240,156 @@ public static class PayloadSchemaValidator
             throw Invalid(kind, entryId, "advanceResponse.formula", "is required; willingness has no code formula.");
         if (p.AdvanceResponse.DeferralMinutes is null or <= 0)
             throw Invalid(kind, entryId, "advanceResponse.deferralMinutes", "must be greater than zero; no code interval is used.");
+        if (p.AdvanceResponse.NonActBand is not { } nonActBand || nonActBand < 1)
+            throw Invalid(kind, entryId, "advanceResponse.nonActBand", "is required and must be at least 1; no code band default is used.");
+        if (!p.AdvanceResponse.Bands.Any(row => row.Band == nonActBand))
+            throw Invalid(kind, entryId, "advanceResponse.nonActBand", $"must match an authored band in advanceResponse.bands (got {nonActBand}).");
 
         if (p.Finish is null)
-            throw Invalid(kind, entryId, "finish", "is required; the intense-finish heat threshold has no code default.");
+            throw Invalid(kind, entryId, "finish", "is required; the intense-finish heat threshold and refractory policy have no code defaults.");
         RequireUnitInterval(kind, entryId, "finish.intenseWifeHeatThreshold", p.Finish.IntenseWifeHeatThreshold);
+        if (p.Finish.RefractoryBase is not { } refractoryBase || refractoryBase <= 0m)
+            throw Invalid(kind, entryId, "finish.refractoryBase", "is required and must be positive.");
+        if (p.Finish.RefractoryRecoverySlope is not { } refractoryRecoverySlope || refractoryRecoverySlope < 0m)
+            throw Invalid(kind, entryId, "finish.refractoryRecoverySlope", "is required and must be non-negative.");
+        if (p.Finish.RefractoryMinBeats is not { } refractoryMinBeats || refractoryMinBeats < 0m)
+            throw Invalid(kind, entryId, "finish.refractoryMinBeats", "is required and must be non-negative.");
+        if (p.Finish.RefractoryMaxBeats is not { } refractoryMaxBeats || refractoryMaxBeats < refractoryMinBeats)
+            throw Invalid(kind, entryId, "finish.refractoryMaxBeats", "is required and must be at least finish.refractoryMinBeats.");
 
-        if (p.ExposureRisk is null)
-            throw Invalid(
-                kind,
-                entryId,
-                "exposureRisk",
-                "is required: the encounter actor-risk block is authored data and has no code default.");
+        if (p.PostEncounter is null)
+            throw Invalid(kind, entryId, "postEncounter", "is required; post-encounter window bounds have no code defaults.");
+        if (p.PostEncounter.MaxBeats < 1)
+            throw Invalid(kind, entryId, "postEncounter.maxBeats", "must be at least 1.");
+        if (p.PostEncounter.WorldBeatsBeforeRealization < 0)
+            throw Invalid(kind, entryId, "postEncounter.worldBeatsBeforeRealization", "must be non-negative.");
+        if (p.PostEncounter.WorldBeatsBeforeRealization > p.PostEncounter.MaxBeats)
+            throw Invalid(kind, entryId, "postEncounter.worldBeatsBeforeRealization", "must not exceed postEncounter.maxBeats.");
 
-        RequireWeights(kind, entryId, "exposureRisk.wifeWillingness.weights", p.ExposureRisk.WifeWillingness.Weights);
-        var thresholds = p.ExposureRisk.WifeWillingness.TierThresholds;
+        if (p.Director is null)
+            throw Invalid(kind, entryId, "director", "is required; director utility and urgency bounds have no code defaults.");
+        RequireBoundedDecimal(kind, entryId, "director.husbandAlignedUtility", p.Director.HusbandAlignedUtility, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.husbandUnalignedUtility", p.Director.HusbandUnalignedUtility, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.displayBaseUtility", p.Director.DisplayBaseUtility, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.displayExhibitionismScale", p.Director.DisplayExhibitionismScale, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.displayMinUtility", p.Director.DisplayMinUtility, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.displayMaxUtility", p.Director.DisplayMaxUtility, 0m, 2m);
+        if (p.Director.DisplayMinUtility > p.Director.DisplayMaxUtility)
+            throw Invalid(kind, entryId, "director.displayMinUtility", "must not exceed director.displayMaxUtility.");
+        RequireBoundedDecimal(kind, entryId, "director.urgencyMin", p.Director.UrgencyMin, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.urgencyMax", p.Director.UrgencyMax, 0m, 2m);
+        if (p.Director.UrgencyMin > p.Director.UrgencyMax)
+            throw Invalid(kind, entryId, "director.urgencyMin", "must not exceed director.urgencyMax.");
+        if (p.Director.MaxOpenActContinuationBeats is not { } maxOpenActContinuationBeats || maxOpenActContinuationBeats < 0)
+            throw Invalid(kind, entryId, "director.maxOpenActContinuationBeats", "is required and must be non-negative.");
+
+        if (p.ClaimModes is null)
+            throw Invalid(kind, entryId, "claimModes", "is required; claim-mode weights and bonuses have no code defaults.");
+        if (p.ClaimModes.AttachmentCeiling <= 0m)
+            throw Invalid(kind, entryId, "claimModes.attachmentCeiling", "must be positive.");
+        if (p.ClaimModes.FacadeThemeBonus < 0m)
+            throw Invalid(kind, entryId, "claimModes.facadeThemeBonus", "must be non-negative.");
+        if (p.ClaimModes.StagThemeBonus < 0m)
+            throw Invalid(kind, entryId, "claimModes.stagThemeBonus", "must be non-negative.");
+        if (p.ClaimModes.HusbandJoinsBonus < 0m)
+            throw Invalid(kind, entryId, "claimModes.husbandJoinsBonus", "must be non-negative.");
+        if (p.ClaimModes.HusbandWatchesBonus < 0m)
+            throw Invalid(kind, entryId, "claimModes.husbandWatchesBonus", "must be non-negative.");
+        if (p.ClaimModes.PermittedArrangementWeight <= 0m)
+            throw Invalid(kind, entryId, "claimModes.permittedArrangementWeight", "must be positive.");
+        if (p.ClaimModes.PermittedNoArrangementWeight <= 0m)
+            throw Invalid(kind, entryId, "claimModes.permittedNoArrangementWeight", "must be positive.");
+
+        if (p.DisplayRisk is null)
+            throw Invalid(kind, entryId, "displayRisk", "is required; display risk and thrill policy has no code defaults.");
+        RequireBoundedDecimal(kind, entryId, "displayRisk.knownAttentiveFloor", p.DisplayRisk.KnownAttentiveFloor, 0m, 100m);
+        if (p.DisplayRisk.AttentiveNearRisk < 0m)
+            throw Invalid(kind, entryId, "displayRisk.attentiveNearRisk", "must be non-negative.");
+        if (p.DisplayRisk.ObliviousNearRisk < 0m)
+            throw Invalid(kind, entryId, "displayRisk.obliviousNearRisk", "must be non-negative.");
+        if (p.DisplayRisk.BelievedNearThrillBonus < 0m)
+            throw Invalid(kind, entryId, "displayRisk.believedNearThrillBonus", "must be non-negative.");
+
+        if (p.Placement is null)
+            throw Invalid(kind, entryId, "placement", "is required; affair placement house multipliers have no code defaults.");
+        if (p.Placement.QuietHouseMultiplier <= 0m)
+            throw Invalid(kind, entryId, "placement.quietHouseMultiplier", "must be positive.");
+        if (p.Placement.NormalHouseMultiplier <= 0m)
+            throw Invalid(kind, entryId, "placement.normalHouseMultiplier", "must be positive.");
+
+        if (p.PrivateTarget is null)
+            throw Invalid(kind, entryId, "privateTarget", "is required; position private word and sentence targets have no code defaults.");
+        if (p.PrivateTarget.MinWords < 1)
+            throw Invalid(kind, entryId, "privateTarget.minWords", "must be at least 1.");
+        if (p.PrivateTarget.MaxWords < p.PrivateTarget.MinWords)
+            throw Invalid(kind, entryId, "privateTarget.maxWords", "must be at least privateTarget.minWords.");
+        if (p.PrivateTarget.MaxSentences < 1)
+            throw Invalid(kind, entryId, "privateTarget.maxSentences", "must be at least 1.");
+
+        RequireExposureRiskPresence(entryId, payloadJson);
+
+        var exposureRisk = p.ExposureRisk!;
+        if (exposureRisk.WifeWillingness is null)
+            throw Invalid(kind, entryId, "exposureRisk.wifeWillingness", "is required.");
+        RequireWeights(kind, entryId, "exposureRisk.wifeWillingness.weights", exposureRisk.WifeWillingness.Weights);
+        if (exposureRisk.WifeWillingness.TierThresholds is null)
+            throw Invalid(kind, entryId, "exposureRisk.wifeWillingness.tierThresholds", "is required.");
+        var thresholds = exposureRisk.WifeWillingness.TierThresholds;
         if (thresholds.Freed < 0m || thresholds.Bare < thresholds.Freed || thresholds.Undressed < thresholds.Bare)
             throw Invalid(kind, entryId, "exposureRisk.wifeWillingness.tierThresholds", "must be ordered 0 <= freed <= bare <= undressed.");
-        if (p.ExposureRisk.StateBonus.MaxTiers < 0)
+        if (exposureRisk.StateBonus is null)
+            throw Invalid(kind, entryId, "exposureRisk.stateBonus", "is required.");
+        if (exposureRisk.StateBonus.MaxTiers < 0)
             throw Invalid(kind, entryId, "exposureRisk.stateBonus.maxTiers", "must be non-negative.");
-        if (p.ExposureRisk.StateBonus.Threshold < 0m || p.ExposureRisk.StateBonus.Threshold > 100m)
+        if (exposureRisk.StateBonus.Threshold < 0m || exposureRisk.StateBonus.Threshold > 100m)
             throw Invalid(kind, entryId, "exposureRisk.stateBonus.threshold", "must be in 0..100.");
-        RequireWeights(kind, entryId, "exposureRisk.stateBonus.weights", p.ExposureRisk.StateBonus.Weights);
-        if (p.ExposureRisk.HusbandCaution.WatchfulFloor < 0m || p.ExposureRisk.HusbandCaution.WatchfulFloor > 100m)
+        RequireWeights(kind, entryId, "exposureRisk.stateBonus.weights", exposureRisk.StateBonus.Weights);
+        if (exposureRisk.HusbandCaution is null)
+            throw Invalid(kind, entryId, "exposureRisk.husbandCaution", "is required.");
+        if (exposureRisk.HusbandCaution.WatchfulFloor < 0m || exposureRisk.HusbandCaution.WatchfulFloor > 100m)
             throw Invalid(kind, entryId, "exposureRisk.husbandCaution.watchfulFloor", "must be in 0..100.");
-        RequireTierCap(kind, entryId, "exposureRisk.husbandCaution.nearWatchfulCap", p.ExposureRisk.HusbandCaution.NearWatchfulCap);
-        RequireTierCap(kind, entryId, "exposureRisk.husbandCaution.nearObliviousCap", p.ExposureRisk.HusbandCaution.NearObliviousCap);
-        RequireTierCap(kind, entryId, "exposureRisk.husbandCaution.believedFarCap", p.ExposureRisk.HusbandCaution.BelievedFarCap);
-        RequireTierCap(kind, entryId, "exposureRisk.husbandCaution.unknownCap", p.ExposureRisk.HusbandCaution.UnknownCap);
-        if (p.ExposureRisk.OtherMan.MaxTierDelta < 0 || p.ExposureRisk.OtherMan.MaxTierDelta > 3)
-            throw Invalid(kind, entryId, "exposureRisk.otherMan.maxTierDelta", "must be in 0..3.");
-        RequireWeights(kind, entryId, "exposureRisk.otherMan.weights", p.ExposureRisk.OtherMan.Weights);
-        RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.visibleBystanderCap", p.ExposureRisk.HardCeilings.VisibleBystanderCap);
-        RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.walkInUnlockedCap", p.ExposureRisk.HardCeilings.WalkInUnlockedCap);
-        RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.highTrafficCap", p.ExposureRisk.HardCeilings.HighTrafficCap);
-        RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.nearbyPeopleCap", p.ExposureRisk.HardCeilings.NearbyPeopleCap);
+        RequireTierCap(kind, entryId, "exposureRisk.husbandCaution.nearWatchfulCap", exposureRisk.HusbandCaution.NearWatchfulCap);
+        RequireTierCap(kind, entryId, "exposureRisk.husbandCaution.nearObliviousCap", exposureRisk.HusbandCaution.NearObliviousCap);
+        RequireTierCap(kind, entryId, "exposureRisk.husbandCaution.believedFarCap", exposureRisk.HusbandCaution.BelievedFarCap);
+        RequireTierCap(kind, entryId, "exposureRisk.husbandCaution.unknownCap", exposureRisk.HusbandCaution.UnknownCap);
+        if (exposureRisk.OtherMan is null)
+            throw Invalid(kind, entryId, "exposureRisk.otherMan", "is required.");
+        if (exposureRisk.OtherMan.MaxTierDelta < 0 || exposureRisk.OtherMan.MaxTierDelta > 1)
+            throw Invalid(kind, entryId, "exposureRisk.otherMan.maxTierDelta", "must be in 0..1.");
+        RequireWeights(kind, entryId, "exposureRisk.otherMan.weights", exposureRisk.OtherMan.Weights);
+        if (exposureRisk.HardCeilings is null)
+            throw Invalid(kind, entryId, "exposureRisk.hardCeilings", "is required.");
+        RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.visibleBystanderCap", exposureRisk.HardCeilings.VisibleBystanderCap);
+        RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.walkInUnlockedCap", exposureRisk.HardCeilings.WalkInUnlockedCap);
+        RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.highTrafficCap", exposureRisk.HardCeilings.HighTrafficCap);
+        RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.nearbyPeopleCap", exposureRisk.HardCeilings.NearbyPeopleCap);
     }
+
+    private static void RequireExposureRiskPresence(string entryId, string payloadJson)
+    {
+        using var document = JsonDocument.Parse(payloadJson);
+        var root = document.RootElement;
+        if (!root.TryGetProperty("exposureRisk", out var exposureRisk) || exposureRisk.ValueKind != JsonValueKind.Object)
+            throw MissingExposureStateBonus(entryId, "exposureRisk");
+        if (!exposureRisk.TryGetProperty("stateBonus", out var stateBonus) || stateBonus.ValueKind != JsonValueKind.Object)
+            throw MissingExposureStateBonus(entryId, "exposureRisk.stateBonus");
+        if (!stateBonus.TryGetProperty("maxTiers", out var maxTiers) || maxTiers.ValueKind == JsonValueKind.Null)
+            throw MissingExposureStateBonus(entryId, "exposureRisk.stateBonus.maxTiers");
+        if (exposureRisk.TryGetProperty("otherMan", out var otherMan)
+            && otherMan.ValueKind == JsonValueKind.Object
+            && (!otherMan.TryGetProperty("maxTierDelta", out var maxTierDelta) || maxTierDelta.ValueKind == JsonValueKind.Null))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{CatalogKinds.EngineSettings}', EntryId='{entryId}', Field='exposureRisk.otherMan.maxTierDelta': "
+                + "is required; the other-man exposure tier delta has no code default.");
+        }
+    }
+
+    private static DramaConfigurationException MissingExposureStateBonus(string entryId, string field) =>
+        new("DRAMA-CFG-002",
+            $"Kind='{CatalogKinds.EngineSettings}', EntryId='{entryId}', Field='{field}': is required; "
+            + "the exposure state-bonus maximum has no code default.");
 
     private static void ValidateAdvanceResponseBands(
         string kind,
@@ -2393,6 +2506,18 @@ public static class PayloadSchemaValidator
     private delegate bool BandParser<T>(string? value, out T parsed)
         where T : struct, Enum;
 
+    private static void ValidateEncounterPolicy(string kind, string entryId, EncounterPolicy p)
+    {
+        if (!string.Equals(entryId, p.Id, StringComparison.Ordinal))
+        {
+            throw Invalid(kind, entryId, "id", "must match the catalog entry id.");
+        }
+
+        // Upper budget ceiling is owned exclusively by persisted EngineSettings.encounter.maxActBudget
+        // (enforced by EncounterPolicyResolver and CatalogValidator V-015), never a hardcoded C# cap.
+        DreamGenClone.Domain.RolePlay.Drama.Director.EncounterPolicyResolver.ValidateRow(p);
+    }
+
     private static void ValidateActBudgetCeiling(string kind, string entryId, int actBudget)
     {
         if (actBudget < 0 || actBudget > ActBudgetCeiling)
@@ -2575,6 +2700,12 @@ public static class PayloadSchemaValidator
     {
         if (value < 0m || value > 1m)
             throw Invalid(kind, entryId, field, $"must be between 0 and 1 (found {value}).");
+    }
+
+    private static void RequireBoundedDecimal(string kind, string entryId, string field, decimal value, decimal min, decimal max)
+    {
+        if (value < min || value > max)
+            throw Invalid(kind, entryId, field, $"must be in {min}..{max} (found {value}).");
     }
 
     private static void RequireNonNegative(string kind, string entryId, string field, int value)

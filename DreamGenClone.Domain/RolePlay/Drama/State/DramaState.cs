@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DreamGenClone.Domain.RolePlay.Drama.State;
 
 /// <summary>B-170 DATA-MODEL section 6.1: story time, in clock minutes since the session start.</summary>
@@ -28,21 +30,23 @@ public sealed record Fact(
     string? PlannedCheckId,
     string? EvidenceSpan);
 
-/// <summary>B-170 DATA-MODEL section 6.1: the whole runtime state (the canonical hash target).</summary>
+/// <summary>B-170 DATA-MODEL section 6.1 / D-527 DQ-11: the whole runtime state (the canonical hash target).</summary>
 public sealed record DramaState(
-    string SessionId,
-    int StepIndex,
-    WorldClock Clock,
-    SortedDictionary<string, AgentRuntime> Agents,
-    SortedDictionary<string, DyadRuntime> Dyads,
-    SortedDictionary<string, CoupleRuntime> Couples,
-    SortedDictionary<string, ReasonTrack> Reasons,
-    SortedDictionary<string, Belief> Beliefs,
-    IReadOnlyList<Fact> Facts,
-    SortedDictionary<string, Cooldown> Cooldowns,
-    SortedDictionary<string, long> Rng,
-    string Arrangement,
-    Completion? Completion)
+    [property: JsonPropertyOrder(0)] string SessionId,
+    [property: JsonPropertyOrder(1)] int StepIndex,
+    [property: JsonPropertyOrder(2)] WorldClock Clock,
+    [property: JsonPropertyOrder(3)] SortedDictionary<string, AgentRuntime> Agents,
+    [property: JsonPropertyOrder(4)] SortedDictionary<string, DyadRuntime> Dyads,
+    [property: JsonPropertyOrder(5)] SortedDictionary<string, CoupleRuntime> Couples,
+    [property: JsonPropertyOrder(6)] SortedDictionary<string, ReasonTrack> Reasons,
+    [property: JsonPropertyOrder(7)] SortedDictionary<string, Belief> Beliefs,
+    [property: JsonPropertyOrder(8)] IReadOnlyList<Fact> Facts,
+    [property: JsonPropertyOrder(10)] SortedDictionary<string, Cooldown> Cooldowns,
+    [property: JsonPropertyOrder(11)] SortedDictionary<string, long> Rng,
+    [property: JsonPropertyOrder(12)] string Arrangement,
+    [property: JsonPropertyOrder(13)] Completion? Completion,
+    [property: JsonPropertyOrder(9), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<ArcInstance>? Arcs = null)
 {
     /// <summary>
     /// A fact read back from the journal or a snapshot carries its args as <c>JsonElement</c> nodes, while the runtime

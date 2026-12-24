@@ -74,9 +74,15 @@ internal static class HeadlessRunner
                 catalog.Engine.AdvanceResponse ?? throw new DramaConfigurationException(
                     "DRAMA-CFG-002",
                     "Kind='EngineSettings', EntryId='engine' field 'advanceResponse': one authored verdict-floor row per act band is required; there is no code default."),
+                catalog.EncounterPolicies,
                 Activities: catalog.Setup.Activities,
                 ActSituations: catalog.ActSituations,
-                ActBudgetPolicies: catalog.ActBudgetPolicies);
+                ActBudgetPolicies: catalog.ActBudgetPolicies,
+                DirectorPolicy: catalog.Engine.RequireDirector(),
+                PlacementPolicy: catalog.Engine.RequirePlacement(),
+                FinishPolicy: catalog.Engine.RequireFinish(),
+                PostEncounterPolicy: catalog.Engine.RequirePostEncounter(),
+                PrivateTarget: catalog.Engine.RequirePrivateTarget());
 
             return HeadlessSimulator.RunBatch(config, runs);
         }

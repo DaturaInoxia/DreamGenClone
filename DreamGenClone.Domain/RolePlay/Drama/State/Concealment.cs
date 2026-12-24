@@ -23,9 +23,10 @@ public sealed record ConcealmentRecord(
 /// <list type="bullet">
 /// <item><c>concealed(agent, cover)</c> - a SINGLE agent hiding himself: the watcher behind the curtain, in the dark, in a
 /// crowd. It hides that one agent from everyone outside his group; it never hides the pair he is watching.</item>
-/// <item><c>cover(a, b, kind)</c> - a DYAD under one cover: the pair under the table/blanket/water, the two behind the same
-/// counter. It hides BOTH of them together, and they see each other because they share the group. It does not grant a
-/// third party's cover and it is not a watcher's concealment.</item>
+/// <item><c>cover(a, b, kind[, participants])</c> - a DYAD or multi-participant set under one cover: the pair (or wife +
+/// 2+ active men) under the table/blanket/water or behind the same counter/sofa. It hides all named participants
+/// together, and they see each other because they share the group. It does not grant an outside third party cover and it
+/// is not a watcher's concealment.</item>
 /// </list>
 /// <para>
 /// A cover of <see cref="NoCover"/> (<c>none</c>) is the explicit release: it clears that fact type's concealment for the
@@ -47,8 +48,11 @@ public sealed class ConcealmentState
     /// <summary>The fact type a single agent hides himself with (the watcher's concealment).</summary>
     public const string AgentConcealmentFactType = "concealed";
 
-    /// <summary>The fact type a dyad is hidden together with (the pair's cover).</summary>
+    /// <summary>The fact type a dyad or participant set is hidden together with (the pair or group's cover).</summary>
     public const string DyadCoverFactType = "cover";
+
+    /// <summary>The optional participant-set argument on a <c>cover</c> fact (canonical semicolon-separated agent ids).</summary>
+    public const string ParticipantsArg = "participants";
 
     /// <summary>The cover value that explicitly releases a concealment.</summary>
     public const string NoCover = "none";
@@ -147,31 +151,17 @@ public sealed class ConcealmentState
                 continue;
             }
 
-            var isDyad = string.Equals(fact.FactTypeId, DyadCoverFactType, StringComparison.Ordinal);
-            var agents = new List<string>(2);
-            if (isDyad)
-            {
-                if (fact.Args.TryGetValue("a", out var a) && a is string first
-                    && fact.Args.TryGetValue("b", out var b) && b is string second)
-                {
-                    agents.Add(first);
-                    if (!string.Equals(first, second, StringComparison.Ordinal))
-                    {
-                        agents.Add(second);
-                    }
-                }
-            }
-            else if (fact.Args.TryGetValue("agent", out var only) && only is string agent)
-            {
-                agents.Add(agent);
-            }
+            var isCover = string.Equals(fact.FactTypeId, DyadCoverFactType, StringComparison.Ordinal);
+            var agents = isCover
+                ? ReadCoverAgents(fact)
+                : ReadConcealedAgent(fact);
 
             if (agents.Count == 0)
             {
                 continue;
             }
 
-            var coverKey = isDyad ? "kind" : "cover";
+            var coverKey = isCover ? "kind" : "cover";
             var cover = fact.Args.TryGetValue(coverKey, out var rawCover) && rawCover is string text
                 ? text
                 : string.Empty;
@@ -199,10 +189,86 @@ public sealed class ConcealmentState
             .Distinct()
             .OrderBy(record => record.StepIndex)
             .ThenBy(record => record.Order)
+            .Select(record => ActiveRecord(record, byAgent))
             .ToList();
         return new ConcealmentState(records);
     }
 
     /// <summary>An empty concealment state (nobody hidden).</summary>
     public static ConcealmentState None() => Empty;
+
+    private static ConcealmentRecord ActiveRecord(
+        ConcealmentRecord record,
+        IReadOnlyDictionary<string, ConcealmentRecord> byAgent)
+    {
+        var activeAgents = new List<string>(record.Agents.Count);
+        foreach (var agentId in record.Agents)
+        {
+            if (byAgent.TryGetValue(agentId, out var current) && ReferenceEquals(current, record))
+            {
+                activeAgents.Add(agentId);
+            }
+        }
+
+        return activeAgents.Count == record.Agents.Count
+            ? record
+            : record with { Agents = activeAgents };
+    }
+
+    private static List<string> ReadCoverAgents(Fact fact)
+    {
+        if (fact.Args.TryGetValue(ParticipantsArg, out var rawParticipants)
+            && rawParticipants is string participantsText)
+        {
+            var agents = new List<string>(3);
+            foreach (var part in participantsText.Split(';'))
+            {
+                var trimmed = part.Trim();
+                if (!string.IsNullOrWhiteSpace(trimmed) && !agents.Contains(trimmed, StringComparer.Ordinal))
+                {
+                    agents.Add(trimmed);
+                }
+            }
+
+            AddValidAgent(agents, fact.Args, "a");
+            AddValidAgent(agents, fact.Args, "b");
+            return agents;
+        }
+
+        var legacy = new List<string>(2);
+        if (fact.Args.TryGetValue("a", out var a) && a is string first
+            && fact.Args.TryGetValue("b", out var b) && b is string second)
+        {
+            legacy.Add(first);
+            if (!string.Equals(first, second, StringComparison.Ordinal))
+            {
+                legacy.Add(second);
+            }
+        }
+
+        return legacy;
+    }
+
+    private static List<string> ReadConcealedAgent(Fact fact)
+    {
+        var agents = new List<string>(1);
+        if (fact.Args.TryGetValue("agent", out var only) && only is string agent)
+        {
+            agents.Add(agent);
+        }
+
+        return agents;
+    }
+
+    private static void AddValidAgent(List<string> agents, IReadOnlyDictionary<string, object> args, string key)
+    {
+        if (args.TryGetValue(key, out var raw) && raw is string value)
+        {
+            var trimmed = value.Trim();
+            if (!string.IsNullOrWhiteSpace(trimmed) && !agents.Contains(trimmed, StringComparer.Ordinal))
+            {
+                agents.Add(trimmed);
+            }
+        }
+    }
 }

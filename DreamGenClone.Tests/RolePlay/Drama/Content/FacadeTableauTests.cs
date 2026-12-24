@@ -7,6 +7,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
+using DreamGenClone.Web.Domain.Scenarios;
 using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
@@ -45,11 +46,15 @@ public sealed class FacadeTableauTests
     private const string GameRoom = "game-room";
 
     [Fact]
-    public void TheTableauBeat_IsReachableAtHalfPastMidnight_InATableRoom_AndRefusedInTheKitchenBySurface()
+    public async Task TheTableauBeat_IsReachableAtHalfPastMidnight_InATableRoom_AndRefusedInTheKitchenBySurface()
     {
+        var scenario = new Scenario { Id = PartyScenario };
+        DramaPartyAssets.Link(scenario);
+        var setup = await DramaPartyAssets.ProjectAsync(scenario);
+
         // The measured night: the façade ignites around 00:30. The old gate (`world.clock.minute >= 60`) made the table
         // physically impossible until 01:00; it is gone. The tableau now needs the arena's `gathered` fact and a table.
-        var atTable = Select([Storylet(AtTable)], ThemeState.None, clockMinute: 30, room: LivingRoom, gathered: true);
+        var atTable = Select(setup, [Storylet(AtTable)], ThemeState.None, clockMinute: 30, room: LivingRoom, gathered: true);
         var candidate = Assert.Single(atTable.Report.Candidates);
         Assert.True(candidate.Eligible, "world.at-the-table must be eligible at 00:30 in the living room");
         Assert.Equal(AtTable, atTable.Result!.Storylet.Id);
@@ -57,6 +62,7 @@ public sealed class FacadeTableauTests
         // The room is the gate, not the clock: the same state in the kitchen (surfaces counter/floor/wall) is refused by
         // name, and the reason survives into the journal.
         var kitchen = Select(
+            setup,
             [Storylet(AtTable), Storylet(Ordinary)],
             ThemeState.None,
             clockMinute: 30,
@@ -69,7 +75,7 @@ public sealed class FacadeTableauTests
         Assert.Equal(Ordinary, kitchen.Result!.Storylet.Id);
 
         // ... and the arena fact is still required: a table room without `gathered` has no tableau.
-        var notGathered = Select([Storylet(AtTable)], ThemeState.None, clockMinute: 30, room: LivingRoom, gathered: false);
+        var notGathered = Select(setup, [Storylet(AtTable)], ThemeState.None, clockMinute: 30, room: LivingRoom, gathered: false);
         Assert.False(Assert.Single(notGathered.Report.Candidates).Eligible);
     }
 
@@ -177,8 +183,19 @@ public sealed class FacadeTableauTests
         bool atTable = false,
         decimal husbandAttentiveness = 10m,
         string? husbandRoom = null)
+        => Select(PartySetup(), storylets, themes, clockMinute, room, gathered, atTable, husbandAttentiveness, husbandRoom);
+
+    private static SelectionOutcome Select(
+        ScenarioSetup setup,
+        IReadOnlyList<StoryletEntry> storylets,
+        ThemeState themes,
+        int clockMinute,
+        string room,
+        bool gathered,
+        bool atTable = false,
+        decimal husbandAttentiveness = 10m,
+        string? husbandRoom = null)
     {
-        var setup = PartySetup();
         var privacy = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
         foreach (var place in setup.Locations)
         {

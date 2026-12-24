@@ -1,0 +1,150 @@
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@inject IDramaCatalogStore Store
+
+<div class="card mb-3" data-testid="encounter-policy-coverage-card">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <h3 class="h6 mb-0">V-015 policy coverage (132 reachable cells)</h3>
+            @if (_loading)
+            {
+                <span class="badge text-bg-secondary" data-testid="encounter-policy-coverage-badge">Checking...</span>
+            }
+            else if (_report is { IsComplete: true })
+            {
+                <span class="badge text-bg-success" data-testid="encounter-policy-coverage-badge">
+                    @_report.CoveredCells/@_report.TotalReachableCells covered
+                </span>
+            }
+            else if (_report is not null)
+            {
+                <span class="badge text-bg-danger" data-testid="encounter-policy-coverage-badge">
+                    @_report.CoveredCells/@_report.TotalReachableCells covered (@_report.ValidationErrorCode)
+                </span>
+            }
+            else if (_errorCode is not null)
+            {
+                <span class="badge text-bg-danger" data-testid="encounter-policy-coverage-badge">@_errorCode</span>
+            }
+        </div>
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary"
+                @onclick="RefreshAsync"
+                disabled="@_loading">
+            Re-check coverage
+        </button>
+    </div>
+    <div class="card-body">
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger py-2 small mb-0" data-testid="encounter-policy-coverage-error">
+                <strong>@_errorCode:</strong> @_error
+            </div>
+        }
+        else if (_report is null)
+        {
+            <div class="small text-muted">Checking V-015 coverage across all reachable encounter axes...</div>
+        }
+        else
+        {
+            <div class="d-flex flex-wrap gap-3 small text-muted mb-2">
+                <span><strong>Active policies:</strong> @_report.ActivePolicyCount</span>
+                <span><strong>Max act budget:</strong> @_report.MaxActBudget</span>
+                <span><strong>Gaps:</strong> @_report.GapCount</span>
+                <span><strong>Priority ties:</strong> @_report.AmbiguousCount</span>
+            </div>
+
+            @if (_report.IsComplete)
+            {
+                <div class="small text-success mb-0">
+                    All @_report.TotalReachableCells reachable encounter cells resolve to a unique highest-priority policy (V-015).
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-danger py-2 small mb-2" data-testid="encounter-policy-coverage-error">
+                    <strong>@_report.ValidationErrorCode:</strong> @_report.ValidationErrorMessage
+                </div>
+
+                <details open>
+                    <summary class="small fw-semibold">
+                        Unresolved or ambiguous cells (@_report.Issues.Count)
+                    </summary>
+                    <div class="table-responsive mt-2">
+                        <table class="table table-sm table-striped align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Code</th>
+                                    <th scope="col">Axes</th>
+                                    <th scope="col">Detail</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var issue in _report.Issues.Take(MaxShownIssues))
+                                {
+                                    <tr>
+                                        <td><code>@issue.Code</code></td>
+                                        <td><code>@issue.Axes</code></td>
+                                        <td>@issue.Detail</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (_report.Issues.Count > MaxShownIssues)
+                    {
+                        <div class="form-text">
+                            Showing first @MaxShownIssues of @_report.Issues.Count failing cells.
+                        </div>
+                    }
+                </details>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private const int MaxShownIssues = 20;
+
+    /// <summary>The live EncounterPolicy editor document whose unsaved draft overlays the stored entry.</summary>
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    /// <summary>Incremented by the host editor whenever a field changes, validates, or saves.</summary>
+    [Parameter]
+    public int Revision { get; set; }
+
+    private EncounterPolicyCoverageReport? _report;
+    private string? _errorCode;
+    private string? _error;
+    private bool _loading;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        _loading = true;
+        _report = null;
+        _errorCode = null;
+        _error = null;
+
+        try
+        {
+            _report = await EncounterPolicyCoveragePreview.EvaluateFromStoreAsync(Store, Model.Scope, Model);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _errorCode = ex.Code;
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

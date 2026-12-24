@@ -96,11 +96,24 @@ public static class EngineClauseCorroboration
         ArgumentNullException.ThrowIfNull(violation);
         ArgumentNullException.ThrowIfNull(plan);
 
-        _ = VerificationKinds.TrySplit(violation.Evidence, out _, out var detail);
-        var clause = plan.Positions.Count > 0
-            ? FindClause(plan.Positions[0].Contract.MustInclude, detail) ?? plan.Positions[0].Contract.MustInclude.FirstOrDefault()
-            : null;
-        var words = clause is null ? [] : DeterministicVerifier.ContentWords(clause);
+        if (!VerificationKinds.TrySplit(violation.Evidence, out var kind, out var detail)
+            || !string.Equals(kind, VerificationKinds.MustIncludeMissing, StringComparison.Ordinal)
+            || plan.Positions.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Step '{plan.StepId}' has no matching engine clause for its uncorroborated verifier diagnostic.");
+        }
+
+        var clause = FindClause(plan.Positions[0].Contract.MustInclude, detail);
+        if (clause is null || !EngineClauses.IsEngineAdded(clause))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Step '{plan.StepId}' has no matching engine clause for its uncorroborated verifier diagnostic.");
+        }
+
+        var words = DeterministicVerifier.ContentWords(clause);
         var lower = text.ToLowerInvariant();
         var present = words.Count(word => lower.Contains(word, StringComparison.Ordinal));
 

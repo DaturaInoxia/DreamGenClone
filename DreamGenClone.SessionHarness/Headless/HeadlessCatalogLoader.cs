@@ -2,6 +2,7 @@ using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using EncounterPolicyResolver = DreamGenClone.Domain.RolePlay.Drama.Director.EncounterPolicyResolver;
 using ActBudgetPolicyTable = DreamGenClone.Domain.RolePlay.Drama.Director.ActBudgetPolicyTable;
 using ActSituationTable = DreamGenClone.Domain.RolePlay.Drama.Director.ActSituationTable;
 
@@ -21,7 +22,8 @@ internal sealed record HeadlessCatalog(
     ActBudgetPolicyTable ActBudgetPolicies,
     TimeframeProfile Timeframe,
     IReadOnlyDictionary<string, TempoBounds> Tempos,
-    EngineSettings Engine);
+    EngineSettings Engine,
+    EncounterPolicyResolver EncounterPolicies);
 
 /// <summary>
 /// B-170 T-S2-44: loads the headless catalog from the working database copy. A <c>Scenario:&lt;id&gt;</c> entry wins
@@ -54,6 +56,7 @@ internal static class HeadlessCatalogLoader
         var actSituations = await LoadAsync<ActSituation>(store, CatalogKinds.ActSituation, recipe.ScenarioId, ct).ConfigureAwait(false);
         var budgetPolicies = await LoadAsync<ActBudgetPolicy>(store, CatalogKinds.ActBudgetPolicy, recipe.ScenarioId, ct).ConfigureAwait(false);
         var budgetPackets = await LoadAsync<ActBudgetPolicyPacket>(store, CatalogKinds.ActBudgetPolicyPacket, recipe.ScenarioId, ct).ConfigureAwait(false);
+        var encounterPolicies = await LoadAsync<EncounterPolicy>(store, CatalogKinds.EncounterPolicy, recipe.ScenarioId, ct).ConfigureAwait(false);
 
         if (!timeframes.TryGetValue(recipe.TimeframeId, out var timeframe))
         {
@@ -105,7 +108,10 @@ internal static class HeadlessCatalogLoader
             budgetPolicyTable,
             timeframe.Payload,
             tempoMap,
-            engine.Payload);
+            engine.Payload,
+            new EncounterPolicyResolver(encounterPolicies.Values.Select(row => row.Payload).ToList(),
+                engine.Payload.Encounter ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-002", "EngineSettings.encounter is required for a v2 headless run.")));
     }
 
     private static IReadOnlyList<TEntry> Build<T, TEntry>(

@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -78,7 +79,8 @@ public sealed record SceneBoundaryRequest(
     EncounterId? EncounterId = null,
     IReadOnlyDictionary<string, AgentRuntime>? AgentRuntimes = null,
     int? MaxOtherMen = null,
-    EncounterPolicyContext? PolicyContext = null);
+    EncounterPolicyContext? PolicyContext = null,
+    StoryletEntry? Storylet = null);
 
 /// <summary>
 /// The result of one boundary pass: the step's facts with every scene-scoped fact STAMPED, the boundary facts this pass
@@ -196,14 +198,40 @@ public static class SceneBoundary
         int headStepIndex)
     {
         ArgumentNullException.ThrowIfNull(facts);
+        RequireV2Lifecycle(facts, headStepIndex);
+        return DurablePairState(facts, a, b, headStepIndex);
+    }
 
+    public static void RequireV2Lifecycle(IReadOnlyList<Fact> facts, int headStepIndex)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        var boundaries = facts.Where(fact => fact.StepIndex <= headStepIndex
+            && (fact.FactTypeId is OpenFactType or CloseFactType or EncounterFrame.FactType
+                    or ActiveEncounterRegistry.JoinedFactType or ActiveEncounterRegistry.LeftFactType or FinishFactType
+                || (fact.FactTypeId == IntimacyStepFactType
+                    && (ActRungs.OpensEncounter(CodeOf(fact)) || fact.Args.ContainsKey("scene")
+                        || fact.Args.ContainsKey(EncounterFrame.Args.Encounter)))));
+        foreach (var fact in boundaries)
+        {
+            if (!fact.Args.TryGetValue(EncounterFrame.Args.Encounter, out var raw)
+                || raw is not string id || string.IsNullOrWhiteSpace(id))
+                throw new DramaConfigurationException("DRAMA-CFG-003",
+                    $"V2 lifecycle fact '{fact.FactId}' requires a durable encounter id.");
+            _ = EncounterId.Parse(id);
+        }
+    }
+
+    /// <summary>Read-only compatibility projection through the requested head for journals without durable encounter lifecycle identities.</summary>
+    public static PairSceneState LegacyPairState(IReadOnlyList<Fact> facts, string a, string b, int headStepIndex)
+    {
+        var committed = facts.Where(fact => fact.StepIndex <= headStepIndex).ToList();
         var opens = 0;
         var closes = 0;
         var scene = 0;
         var openedAt = 0;
         var totalOpens = 0;
         EncounterId? encounterId = null;
-        foreach (var fact in facts)
+        foreach (var fact in committed)
         {
             if (!string.Equals(fact.FactTypeId, OpenFactType, StringComparison.Ordinal)
                 && !string.Equals(fact.FactTypeId, CloseFactType, StringComparison.Ordinal))
@@ -255,23 +283,73 @@ public static class SceneBoundary
             // 2026-12-13: count DISTINCT ACT-PRODUCING STEPS, not every rung fact in the step. One planned act can carry
             // an authored engine rung and (before extraction filtering) a prose-read rival; that must not spend two budget
             // units (session 093d0854 and 52e13422). The selector's ActsLandedInKind uses the same unit.
-            var actSteps = new HashSet<int>();
-            foreach (var fact in facts)
+            if (encounterId is not null)
             {
-                if (string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal)
-                    && fact.StepIndex >= openedAt
-                    && Covers(fact, a, b))
+                actBeats = EncounterBudgetAccountant.ActsLanded(committed, encounterId);
+            }
+            else
+            {
+                var scopedActs = new List<Fact>();
+                foreach (var fact in committed)
                 {
-                    actSteps.Add(fact.StepIndex);
+                    if (string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal)
+                        && fact.Truth
+                        && fact.StepIndex >= openedAt
+                        && Covers(fact, a, b))
+                    {
+                        scopedActs.Add(fact);
+                    }
                 }
+
+                actBeats = EncounterBudgetAccountant.SumDistinctStepCosts(
+                    scopedActs,
+                    $"legacy scene {scene.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
             }
 
-            actBeats = actSteps.Count;
             openScene = scene;
             openedAtStep = openedAt;
         }
 
         return new PairSceneState(isOpen, openScene, openedAtStep, beats, actBeats, encounterId);
+    }
+
+    private static PairSceneState DurablePairState(IReadOnlyList<Fact> facts, string a, string b, int head)
+    {
+        var committed = facts.Where(fact => fact.StepIndex <= head).ToList();
+        var pairs = new Dictionary<string, PairScene>(StringComparer.Ordinal);
+        var groups = new Dictionary<string, PairScene>(StringComparer.Ordinal);
+        var total = 0;
+        foreach (var fact in committed)
+        {
+            if (ReadEncounterId(fact) is not null)
+                Count(fact, pairs, groups, ref total);
+        }
+
+        var histories = pairs.Values.Concat(groups.Values)
+            .Where(scene => scene.ParticipantsEver.Contains(a, StringComparer.Ordinal)
+                && scene.ParticipantsEver.Contains(b, StringComparer.Ordinal))
+            .Select(scene => (Scene: scene, Opening: committed.Single(fact =>
+                fact.FactTypeId == OpenFactType && ReadEncounterId(fact) == scene.EncounterId)))
+            .OrderByDescending(item => item.Opening.StepIndex)
+            .ThenByDescending(item => SceneOf(item.Opening)).ToList();
+        if (histories.Count == 0)
+            return new PairSceneState(false, 0, 0, 0);
+
+        var latest = histories[0];
+        var number = checked((int)SceneOf(latest.Opening));
+        if (!latest.Scene.IsOpen || !latest.Scene.Contains(a) || !latest.Scene.Contains(b))
+            return new PairSceneState(false, number, 0, 0);
+
+        var openedAt = latest.Opening.StepIndex;
+        if (latest.Scene.EncounterId is not { } encounterId)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Open durable scene {number} has no durable encounter id.");
+        }
+
+        var acts = EncounterBudgetAccountant.ActsLanded(committed, encounterId);
+        return new PairSceneState(true, number, openedAt, head - openedAt + 1, acts, encounterId);
     }
 
     /// <summary>The fact types stamped with the scene in force when they commit.</summary>
@@ -324,6 +402,17 @@ public static class SceneBoundary
         foreach (var fact in request.StateFacts)
         {
             Count(fact, pairs, groups, ref totalOpens);
+        }
+
+        if (request.PolicyContext is not null)
+        {
+            foreach (var fact in request.StepFacts)
+            {
+                if (fact.FactTypeId == ActiveEncounterRegistry.JoinedFactType)
+                {
+                    Count(fact, pairs, groups, ref totalOpens);
+                }
+            }
         }
 
         var newFacts = new List<Fact>();
@@ -476,6 +565,7 @@ public static class SceneBoundary
 
             var scene = totalOpens + 1;
             var encounterId = EncounterIdForOpening(request, scene);
+            var third = OpeningThirdParticipants(request, a, b);
             newFacts.Add(BoundaryFact(
                 request,
                 OpenFactType,
@@ -485,7 +575,7 @@ public static class SceneBoundary
                 reason: null,
                 locationId: request.SceneLocationId,
                 encounterId: encounterId,
-                third: OpeningThirdParticipants(request, a, b)));
+                third: third));
             if (request.PendingFrame is { } pendingFrame)
             {
                 newFacts.Add(FrameFact(request, OpeningFrame(request, pendingFrame), scene, encounterId,
@@ -493,9 +583,25 @@ public static class SceneBoundary
             }
             newFacts.AddRange(SpeechModeFacts(request, scene, encounterId));
             totalOpens = scene;
-            pair.Opens++;
-            pair.Scene = scene;
-            pair.EncounterId = encounterId;
+            if (third.Count > 0)
+            {
+                var participants = new[] { a, b }.Concat(third).ToList();
+                var group = new PairScene(ParticipantsKey(participants), a, b, third)
+                {
+                    Opens = 1,
+                    Scene = scene,
+                    EncounterId = encounterId,
+                };
+                groups[group.Key] = group;
+                openedThisStep.Add(group.Key);
+            }
+            else
+            {
+                pair.Opens++;
+                pair.Scene = scene;
+                pair.EncounterId = encounterId;
+                pair.ParticipantsEver = [a, b];
+            }
             openedThisStep.Add(key);
             events.Add(new SceneEvent(OpenFactType, $"{key}:{scene}"));
         }
@@ -524,15 +630,36 @@ public static class SceneBoundary
             var encounter = FindPairScene(pairs, groups, a, b) is { IsOpen: true } openScene
                 ? openScene.EncounterId
                 : null;
-            stamped.Add(Stamp(fact, scene, encounter));
+            int? budgetCost = null;
+            if (scene > NoScene
+                && request.Storylet is { Payload.ParticipantSpec: not null } storylet
+                && string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal)
+                && string.Equals(fact.Provenance, StateCommitter.Provenance, StringComparison.Ordinal))
+            {
+                budgetCost = EncounterBudgetAccountant.CostOf(storylet);
+            }
+
+            stamped.Add(Stamp(fact, scene, encounter, budgetCost));
             events.Add(new SceneEvent(
                 "scene-stamp",
                 $"{fact.FactTypeId}:{fact.FactId}:{scene.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
         }
 
+        if (request.PolicyContext is not null)
+        {
+            foreach (var fact in stamped)
+            {
+                if (fact.FactTypeId == ActiveEncounterRegistry.LeftFactType)
+                {
+                    Count(fact, pairs, groups, ref totalOpens);
+                }
+            }
+        }
+
         // --- Stage 3: closers. A close requires an open (the pair-scoped alternation invariant), and it is counted AFTER
         //     the step's facts are stamped, so the facts of this step belong to the scene it closes. The groups close
         //     first: a group encounter is one scene, so its pairs must not be closed by the pair loop underneath it. ---
+        var releasedCoverGroups = new HashSet<string>(StringComparer.Ordinal);
         foreach (var group in groups.Values)
         {
             if (!group.IsOpen)
@@ -546,25 +673,22 @@ public static class SceneBoundary
                 continue;
             }
 
+            var groupParticipants = ClosingParticipants(request, stamped, newFacts, group);
             newFacts.Add(BoundaryFact(
                 request,
                 CloseFactType,
-                group.A,
-                group.B,
+                groupParticipants[0],
+                groupParticipants[1],
                 group.Scene,
                 reason,
-                third: group.Third,
+                third: groupParticipants.Skip(2).ToList(),
                 encounterId: group.EncounterId));
-            var groupParticipants = new[] { group.A, group.B }
-                .Concat(group.Third)
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
             for (var first = 0; first < groupParticipants.Count; first++)
             {
                 for (var second = first + 1; second < groupParticipants.Count; second++)
                 {
                     if (SceneClosedActClose(
-                        request,
+                        request with { StepFacts = stamped },
                         groupParticipants[first],
                         groupParticipants[second],
                         group.Scene,
@@ -575,6 +699,15 @@ public static class SceneBoundary
                     }
                 }
             }
+
+            ReleaseEncounterCovers(
+                request,
+                stamped,
+                newFacts,
+                releasedCoverGroups,
+                groupParticipants,
+                group.Scene,
+                group.EncounterId);
 
             group.Closes++;
             events.Add(new SceneEvent(
@@ -595,18 +728,34 @@ public static class SceneBoundary
                 continue;
             }
 
+            var pairParticipants = ClosingParticipants(request, stamped, newFacts, pair);
             newFacts.Add(BoundaryFact(
                 request,
                 CloseFactType,
-                pair.A,
-                pair.B,
+                pairParticipants[0],
+                pairParticipants[1],
                 pair.Scene,
                 reason,
+                third: pairParticipants.Skip(2).ToList(),
                 encounterId: pair.EncounterId));
-            if (SceneClosedActClose(request, pair.A, pair.B, pair.Scene, reason, pair.EncounterId) is { } pairClose)
+            for (var first = 0; first < pairParticipants.Count; first++)
             {
-                newFacts.Add(pairClose);
+                for (var second = first + 1; second < pairParticipants.Count; second++)
+                {
+                    if (SceneClosedActClose(request with { StepFacts = stamped }, pairParticipants[first],
+                        pairParticipants[second], pair.Scene, reason, pair.EncounterId) is { } pairClose)
+                        newFacts.Add(pairClose);
+                }
             }
+
+            ReleaseEncounterCovers(
+                request,
+                stamped,
+                newFacts,
+                releasedCoverGroups,
+                pairParticipants,
+                pair.Scene,
+                pair.EncounterId);
 
             pair.Closes++;
             events.Add(new SceneEvent(
@@ -682,6 +831,8 @@ public static class SceneBoundary
             AppendPolicySuccessorFrames(request, policyContext, stamped, newFacts, events);
         else
             AppendMembershipSuccessorFrames(request, stamped, newFacts, events);
+
+        AppendJoinerSpeechModes(request, stamped, newFacts, events);
 
         // --- Stage 4: the occasion wrapper (decision 6). One climax-event per step that committed finishes. ---
         var occasion = Occasion(stamped, request, events);
@@ -798,6 +949,9 @@ public static class SceneBoundary
             throw new DramaConfigurationException("DRAMA-CFG-003",
                 $"Encounter '{scene.EncounterId!.Value}' has no D-527 finish/departure policy.");
         var facts = request.StateFacts.Concat(request.StepFacts).ToList();
+        if (request.StepFacts.Any(fact => fact.FactTypeId == ActiveEncounterRegistry.JoinedFactType
+            && ReadEncounterId(fact) == scene.EncounterId))
+            frame = request.PolicyContext!.Successor(frame, facts, force: true);
         var members = request.PolicyContext!.Participants(frame, facts);
         var men = members.ActiveOtherManIds.Union(members.FinishedOtherManIds)
             .Except(members.DepartedOtherManIds).ToList();
@@ -1180,7 +1334,7 @@ public static class SceneBoundary
             var fact = request.StepFacts[i];
             if (string.Equals(fact.FactTypeId, "cover", StringComparison.Ordinal) && CoversPair(fact, pair))
             {
-                return fact;
+                return IsCoverRelease(fact) ? null : fact;
             }
         }
 
@@ -1189,12 +1343,17 @@ public static class SceneBoundary
             var fact = request.StateFacts[i];
             if (string.Equals(fact.FactTypeId, "cover", StringComparison.Ordinal) && CoversPair(fact, pair))
             {
-                return fact;
+                return IsCoverRelease(fact) ? null : fact;
             }
         }
 
         return null;
     }
+
+    private static bool IsCoverRelease(Fact fact)
+        => fact.Args.TryGetValue("kind", out var kindValue)
+            && kindValue is string kind
+            && string.Equals(kind, ConcealmentState.NoCover, StringComparison.OrdinalIgnoreCase);
 
     private static bool CoversPair(Fact fact, PairScene pair)
         => fact.Args.TryGetValue("a", out var a)
@@ -1208,11 +1367,15 @@ public static class SceneBoundary
 
     private static CoverZone? PairCoverZone(LocationDefinition place, Fact cover)
     {
+        var zones = place.CoverZones ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-003",
+            $"Room interruption for place '{place.Id}' requires its complete room graph's cover zones.");
+
         if (cover.Args.TryGetValue("kind", out var kindValue)
             && kindValue is string kind
             && !string.IsNullOrWhiteSpace(kind))
         {
-            foreach (var zone in place.CoverZones ?? [])
+            foreach (var zone in zones)
             {
                 if (string.Equals(zone.Kind, kind, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(zone.Id, kind, StringComparison.OrdinalIgnoreCase)
@@ -1336,6 +1499,39 @@ public static class SceneBoundary
         return occasion;
     }
 
+    private static IReadOnlyList<string> ClosingParticipants(
+        SceneBoundaryRequest request,
+        IReadOnlyList<Fact> stamped,
+        IReadOnlyList<Fact> newFacts,
+        PairScene scene)
+    {
+        if (scene.EncounterId is not { } id)
+            return new[] { scene.A, scene.B }.Concat(scene.Third).ToList();
+
+        var facts = request.StateFacts.Concat(stamped).Concat(newFacts)
+            .Where(fact => ReadEncounterId(fact) == id).ToList();
+        var openings = facts.Where(fact => fact.FactTypeId == OpenFactType).ToList();
+        if (openings.Count != 1)
+            throw new DramaConfigurationException("DRAMA-CFG-003",
+                $"Encounter '{id.Value}' requires exactly one opening to close; found {openings.Count}.");
+
+        var participants = ActiveEncounterRegistry.ParticipantIds(openings[0]).ToList();
+        foreach (var join in facts.Where(fact => fact.FactTypeId == ActiveEncounterRegistry.JoinedFactType))
+        {
+            if (!join.Args.TryGetValue("agent", out var value) || value is not string agent
+                || string.IsNullOrWhiteSpace(agent) || participants.Contains(agent, StringComparer.Ordinal))
+                throw new DramaConfigurationException("DRAMA-CFG-003",
+                    $"Join fact '{join.FactId}' requires a distinct participant for encounter '{id.Value}'.");
+            participants.Add(agent);
+        }
+
+        var current = new[] { scene.A, scene.B }.Concat(scene.Third).ToList();
+        if (current.Any(agent => !participants.Contains(agent, StringComparer.Ordinal)))
+            throw new DramaConfigurationException("DRAMA-CFG-003",
+                $"Encounter '{id.Value}' contains a participant absent from its opening and joins.");
+        return current.Concat(participants.Where(agent => !current.Contains(agent, StringComparer.Ordinal))).ToList();
+    }
+
     private static void Count(
         Fact fact,
         Dictionary<string, PairScene> pairs,
@@ -1361,6 +1557,9 @@ public static class SceneBoundary
             var updated = new PairScene(membershipKey, changed[0], changed[1], changed.Skip(2).ToList())
             {
                 Opens = current.Opens, Closes = current.Closes, Scene = current.Scene, EncounterId = membershipId,
+                ParticipantsEver = fact.FactTypeId == ActiveEncounterRegistry.JoinedFactType
+                    ? current.ParticipantsEver.Append(agent).ToList()
+                    : current.ParticipantsEver,
             };
             (changed.Count > 2 ? groups : pairs)[membershipKey] = updated;
             return;
@@ -1368,6 +1567,21 @@ public static class SceneBoundary
         if (!string.Equals(fact.FactTypeId, OpenFactType, StringComparison.Ordinal)
             && !string.Equals(fact.FactTypeId, CloseFactType, StringComparison.Ordinal))
         {
+            return;
+        }
+
+        if (fact.FactTypeId == CloseFactType && ReadEncounterId(fact) is { } closeId)
+        {
+            var current = pairs.Values.Concat(groups.Values)
+                .SingleOrDefault(value => value.IsOpen && value.EncounterId == closeId)
+                ?? throw new DramaConfigurationException("DRAMA-CFG-003",
+                    $"Close fact '{fact.FactId}' has no open encounter '{closeId.Value}'.");
+            if (!current.ParticipantsEver.ToHashSet(StringComparer.Ordinal)
+                .SetEquals(ActiveEncounterRegistry.ParticipantIds(fact)))
+                throw new DramaConfigurationException("DRAMA-CFG-003",
+                    $"Close fact '{fact.FactId}' does not name every participant of encounter '{closeId.Value}'.");
+            current.Closes++;
+            current.Scene = NoScene;
             return;
         }
 
@@ -1396,6 +1610,7 @@ public static class SceneBoundary
             totalOpens++;
             pair.Opens++;
             pair.Scene = SceneOf(fact);
+            pair.ParticipantsEver = participants.ToList();
             if (fact.Args.TryGetValue(EncounterFrame.Args.Encounter, out var rawId))
             {
                 if (rawId is not string encounterText)
@@ -1459,13 +1674,15 @@ public static class SceneBoundary
     private static decimal SceneOf(Fact fact)
         => fact.Args.TryGetValue("scene", out var value) && value is decimal scene ? scene : NoScene;
 
-    private static Fact Stamp(Fact fact, decimal scene, EncounterId? encounterId)
+    private static Fact Stamp(Fact fact, decimal scene, EncounterId? encounterId, int? budgetCost = null)
     {
         var args = new SortedDictionary<string, object>(StringComparer.Ordinal);
         foreach (var pair in fact.Args)
         {
             if (!string.Equals(pair.Key, "scene", StringComparison.Ordinal)
-                && !string.Equals(pair.Key, EncounterFrame.Args.Encounter, StringComparison.Ordinal))
+                && !string.Equals(pair.Key, EncounterFrame.Args.Encounter, StringComparison.Ordinal)
+                && !(budgetCost.HasValue
+                    && string.Equals(pair.Key, EncounterBudgetAccountant.BudgetCostArg, StringComparison.Ordinal)))
             {
                 args[pair.Key] = pair.Value;
             }
@@ -1475,6 +1692,11 @@ public static class SceneBoundary
         if (encounterId is not null)
         {
             args[EncounterFrame.Args.Encounter] = encounterId.Value;
+        }
+
+        if (budgetCost.HasValue)
+        {
+            args[EncounterBudgetAccountant.BudgetCostArg] = (decimal)budgetCost.Value;
         }
 
         return fact with { Args = args };
@@ -1553,6 +1775,153 @@ public static class SceneBoundary
             IsMilestone: false,
             PlannedCheckId: null,
             EvidenceSpan: null);
+    }
+
+    /// <summary>
+    /// Releases every active encounter <c>cover</c> fact naming any participant of the encounter closing in this step,
+    /// leaving single-agent watcher <c>concealed</c> facts untouched. Appends an Engine <c>cover</c> fact with
+    /// <c>kind: none</c> (preserving <c>participants</c> for 3+ covered agents) so post-encounter perception and later
+    /// steps do not leave the pair or group stuck concealed under a closed encounter's cover.
+    /// </summary>
+    private static void ReleaseEncounterCovers(
+        SceneBoundaryRequest request,
+        IReadOnlyList<Fact> stampedStepFacts,
+        List<Fact> newFacts,
+        HashSet<string> releasedCoverGroups,
+        IReadOnlyList<string> closingParticipants,
+        decimal scene,
+        EncounterId? encounterId)
+    {
+        if (closingParticipants.Count == 0)
+        {
+            return;
+        }
+
+        var closingSet = new HashSet<string>(closingParticipants, StringComparer.Ordinal);
+        var committedFactsSoFar = new List<Fact>(
+            request.StateFacts.Count + stampedStepFacts.Count + newFacts.Count);
+        committedFactsSoFar.AddRange(request.StateFacts);
+        committedFactsSoFar.AddRange(stampedStepFacts);
+        committedFactsSoFar.AddRange(newFacts);
+
+        var concealment = ConcealmentState.InForce(committedFactsSoFar);
+        if (concealment.Records.Count == 0)
+        {
+            return;
+        }
+
+        var hasBoundWife = request.RoleBindings.TryGetValue(DramaRoles.Wife, out var boundWife)
+            && !string.IsNullOrWhiteSpace(boundWife);
+
+        foreach (var record in concealment.Records)
+        {
+            if (!string.Equals(record.FactTypeId, ConcealmentState.DyadCoverFactType, StringComparison.Ordinal)
+                || string.Equals(record.Cover, ConcealmentState.NoCover, StringComparison.OrdinalIgnoreCase)
+                || record.Agents.Count == 0
+                || releasedCoverGroups.Contains(record.GroupId))
+            {
+                continue;
+            }
+
+            var sourceFact = record.Order >= 1 && record.Order <= committedFactsSoFar.Count
+                ? committedFactsSoFar[record.Order - 1]
+                : null;
+            var matchedClosingEncounter = false;
+            if (sourceFact is not null)
+            {
+                if (sourceFact.Args.TryGetValue(EncounterFrame.Args.Encounter, out var encValue)
+                    && encValue is string sourceEncounter
+                    && !string.IsNullOrWhiteSpace(sourceEncounter))
+                {
+                    if (encounterId is not null)
+                    {
+                        if (!string.Equals(sourceEncounter, encounterId.Value, StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        matchedClosingEncounter = true;
+                    }
+                }
+                else if (encounterId is null)
+                {
+                    var sourceScene = SceneOf(sourceFact);
+                    if (sourceScene > 0m && sourceScene != scene)
+                    {
+                        continue;
+                    }
+                }
+            }
+
+            if (!matchedClosingEncounter)
+            {
+                var allInClosing = true;
+                foreach (var agentId in record.Agents)
+                {
+                    if (!closingSet.Contains(agentId))
+                    {
+                        allInClosing = false;
+                        break;
+                    }
+                }
+
+                if (!allInClosing)
+                {
+                    continue;
+                }
+            }
+
+            string first;
+            string second;
+            if (record.Agents.Count == 1)
+            {
+                first = record.Agents[0];
+                second = record.Agents[0];
+            }
+            else if (hasBoundWife
+                && boundWife is not null
+                && record.Agents.Contains(boundWife, StringComparer.Ordinal))
+            {
+                first = boundWife;
+                second = record.Agents.First(agent => !string.Equals(agent, boundWife, StringComparison.Ordinal));
+            }
+            else
+            {
+                first = record.Agents[0];
+                second = record.Agents[1];
+            }
+
+            var args = new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["a"] = first,
+                ["b"] = second,
+                ["kind"] = ConcealmentState.NoCover,
+                ["scene"] = scene,
+            };
+            if (record.Agents.Count >= 3)
+            {
+                args[ConcealmentState.ParticipantsArg] = string.Join(";", record.Agents);
+            }
+
+            if (encounterId is not null)
+            {
+                args[EncounterFrame.Args.Encounter] = encounterId.Value;
+            }
+
+            newFacts.Add(new Fact(
+                request.NextFactId(),
+                ConcealmentState.DyadCoverFactType,
+                args,
+                StateCommitter.Provenance,
+                FactChannels.Private,
+                Truth: true,
+                request.ClockMinute,
+                request.StepIndex,
+                IsMilestone: false,
+                PlannedCheckId: null,
+                EvidenceSpan: null));
+            releasedCoverGroups.Add(record.GroupId);
+        }
     }
 
     /// <summary>True when the two names are the pair in either order: the facts of a beat may name them the other way round.</summary>
@@ -1803,6 +2172,95 @@ public static class SceneBoundary
     /// scene), so the modes' identity is this pass's truth and never the plan's prediction. Empty when the beat drew
     /// none.
     /// </summary>
+    /// <summary>
+    /// D-527 Phase 4: when an accepted <c>advance:join</c> beat adds a man to an already-open encounter, commit his
+    /// seeded <c>speech-mode</c> baseline from <see cref="SceneBoundaryRequest.PendingSpeechModes"/> so the very next
+    /// beat's <c>SpeechBandsFor</c> finds his committed speech mode without inventing one.
+    /// </summary>
+    private static void AppendJoinerSpeechModes(
+        SceneBoundaryRequest request,
+        IReadOnlyList<Fact> stampedStepFacts,
+        List<Fact> newFacts,
+        List<SceneEvent> events)
+    {
+        if (request.PendingSpeechModes is not { Count: > 0 } pendingModes)
+        {
+            return;
+        }
+
+        var history = request.StateFacts.Concat(newFacts).ToList();
+        var emitted = new HashSet<(string EncounterId, string AgentId)>();
+        foreach (var fact in stampedStepFacts)
+        {
+            if (!string.Equals(fact.FactTypeId, ActiveEncounterRegistry.JoinedFactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var encounterId = ReadEncounterId(fact);
+            if (encounterId is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Step {request.StepIndex} committed '{ActiveEncounterRegistry.JoinedFactType}' without a durable encounter id.");
+            }
+
+            if (newFacts.Any(candidate =>
+                string.Equals(candidate.FactTypeId, CloseFactType, StringComparison.Ordinal)
+                && ReadEncounterId(candidate) == encounterId))
+            {
+                continue;
+            }
+
+            if (!fact.Args.TryGetValue("agent", out var rawAgent)
+                || rawAgent is not string joinerId
+                || string.IsNullOrWhiteSpace(joinerId))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Step {request.StepIndex} committed '{ActiveEncounterRegistry.JoinedFactType}' without a joining agent id.");
+            }
+
+            if (SpeechMode.LatestFor(history, encounterId, joinerId) is not null)
+            {
+                continue;
+            }
+
+            var mode = pendingModes.FirstOrDefault(candidate =>
+                string.Equals(candidate.AgentId, joinerId, StringComparison.Ordinal));
+            if (mode is null)
+            {
+                continue;
+            }
+
+            if (!emitted.Add((encounterId.Value, joinerId)))
+            {
+                continue;
+            }
+
+            var scene = SceneOf(fact);
+            if (scene <= NoScene)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Step {request.StepIndex} committed '{ActiveEncounterRegistry.JoinedFactType}' for encounter "
+                    + $"'{encounterId.Value}' without a positive scene number.");
+            }
+
+            var speechFact = SpeechMode.ToFact(
+                request.NextFactId(),
+                mode with { SceneNumber = checked((int)scene), EncounterId = encounterId },
+                StateCommitter.Provenance,
+                request.ClockMinute,
+                request.StepIndex);
+            newFacts.Add(speechFact);
+            history.Add(speechFact);
+            events.Add(new SceneEvent(
+                SpeechMode.FactType,
+                $"{encounterId.Value}:{scene}:join:{joinerId}"));
+        }
+    }
+
     private static IEnumerable<Fact> SpeechModeFacts(SceneBoundaryRequest request, decimal scene, EncounterId? encounterId)
     {
         if (request.PendingSpeechModes is not { Count: > 0 } modes)
@@ -1825,10 +2283,17 @@ public static class SceneBoundary
         string b,
         decimal scene,
         string? reason,
+        IReadOnlyList<string> third,
         string? locationId = null,
-        IReadOnlyList<string>? third = null,
         EncounterId? encounterId = null)
     {
+        if (third is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Step {request.StepIndex} cannot write '{factTypeId}': the additional participant list is missing.");
+        }
+
         var args = new SortedDictionary<string, object>(StringComparer.Ordinal)
         {
             ["a"] = a,
@@ -1844,7 +2309,7 @@ public static class SceneBoundary
             args["reason"] = reason;
         }
         if (encounterId is not null)
-            args["participants"] = string.Join(";", new[] { a, b }.Concat(third ?? []));
+            args["participants"] = string.Join(";", new[] { a, b }.Concat(third));
 
         if (!string.IsNullOrWhiteSpace(locationId))
         {
@@ -1891,9 +2356,19 @@ public static class SceneBoundary
         var third = new List<string>();
         foreach (var pair in request.RoleBindings)
         {
-            if (!DramaRoles.IsOtherMan(pair.Key)
-                || string.IsNullOrWhiteSpace(pair.Value)
-                || !participants.Add(pair.Value))
+            if (!DramaRoles.IsOtherMan(pair.Key))
+            {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(pair.Value))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Step {request.StepIndex} cannot open an encounter: bound role '{pair.Key}' has no agent identity.");
+            }
+
+            if (!participants.Add(pair.Value))
             {
                 continue;
             }
@@ -2034,6 +2509,9 @@ public static class SceneBoundary
         /// from the group reads the same encounter.
         /// </summary>
         public IReadOnlyList<string> Third { get; } = third is null ? NoThird : third;
+
+        public IReadOnlyList<string> ParticipantsEver { get; set; }
+            = new[] { a, b }.Concat(third is null ? NoThird : third).ToList();
 
         public int Opens { get; set; }
 

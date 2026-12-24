@@ -438,6 +438,51 @@ public sealed class ExposureStateTests
         Assert.Contains(ExposurePolicy.HardCeilingFailure, bare.Failed);
     }
 
+    [Theory]
+    [InlineData(60, false)]
+    [InlineData(110, true)]
+    public void ExposurePolicy_UsesTheScenarioEnvironmentAtTheCommittedClock(int clockMinute, bool eligible)
+    {
+        var risk = DramaFixtures.ExposureRisk();
+        risk = risk with { HardCeilings = risk.HardCeilings with { HighTrafficCap = 0 } };
+        var agents = new List<AgentRuntime>
+        {
+            WarmWife("garden"),
+            DramaFixtures.Agent(Other, "other", location: "garden"),
+            DramaFixtures.Agent(Husband, "husband", location: "kitchen"),
+        };
+        var outcome = SelectActs(
+            ["act.bare-skin"], Locations, agents, [HusbandKnownInKitchen()], frame: null,
+            setup: DramaFixtures.ExposureSetup(), clockMinute: clockMinute, risk: risk);
+
+        var bare = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.bare-skin");
+        Assert.Equal(eligible, bare.Eligible);
+        if (!eligible)
+            Assert.Contains(ExposurePolicy.HardCeilingFailure, bare.Failed);
+    }
+
+    [Fact]
+    public void ExposurePolicy_MissingScenarioEnvironment_FailsExplicitly()
+    {
+        var state = DramaFixtures.State(
+            agents:
+            [
+                WarmWife("garden"),
+                DramaFixtures.Agent(Other, "other", location: "garden"),
+                DramaFixtures.Agent(Husband, "husband", location: "kitchen"),
+            ],
+            facts: [HusbandKnownInKitchen()], clockMinute: 60, stepIndex: 6);
+        var setup = DramaFixtures.ExposureSetup() with { Environments = [] };
+
+        var error = Assert.Throws<DramaConfigurationException>(() => ExposurePolicy.Evaluate(
+            DramaFixtures.View(state), setup, Locations.Single(location => location.Id == "garden"),
+            "garden", LoadStorylet("act.bare-skin"), DramaFixtures.ExposureRisk(),
+            Wife, Other, Husband, new HashSet<string>([Wife, Other], StringComparer.Ordinal), openKnowledge: false));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("environment", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void CoveredContact_UnderAPairCover_WithAVisibleGuest_IsNotHardCapped()
     {

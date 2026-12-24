@@ -89,7 +89,7 @@ public sealed class OutcomeSeamTests
 
         // A5-03: the close is told the same resolved outcome, so it cannot close the moment as a success.
         var close = Assert.Single(harness.Completion.Requests, request =>
-            request.System.Contains("closing paragraph", StringComparison.Ordinal));
+            request.System.StartsWith(DramaPromptBuilder.CloseTemplate, StringComparison.Ordinal));
         Assert.Contains("## RESOLVED OUTCOME", close.User, StringComparison.Ordinal);
         Assert.Contains("does NOT land", close.User, StringComparison.Ordinal);
     }
@@ -184,7 +184,7 @@ public sealed class OutcomeSeamTests
         // The writer reads the clause: the scene the reader receives can depict the noticing.
         var sceneRequest = Assert.Single(
             harness.Completion.Requests,
-            request => request.System.StartsWith(DramaScenePromptBuilder.SceneTemplate, StringComparison.Ordinal));
+            request => request.System.Contains("You write one moment of a live drama as a single scene", StringComparison.Ordinal));
         Assert.Contains("becky notices something about ken", sceneRequest.User, StringComparison.Ordinal);
 
         // The committed public prose â€” not just the scripted input â€” is the scene that shows the noticing.
