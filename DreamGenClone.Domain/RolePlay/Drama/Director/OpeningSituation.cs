@@ -85,11 +85,18 @@ public static class OpeningSituation
     }
 
     private static decimal Dimension(AgentRuntime agent, string dimension)
-        => agent.Dims.TryGetValue(dimension, out var value) ? value : 0m;
+        => RequiredDimension.Read(agent.Dims, dimension, $"agent '{agent.AgentId}'");
 
     private static decimal Dyad(DramaState state, string a, string b, string dimension)
     {
         var key = StateCelView.CoupleKey(a, b);
-        return state.Dyads.TryGetValue(key, out var dyad) && dyad.Dims.TryGetValue(dimension, out var value) ? value : 0m;
+        if (!state.Dyads.TryGetValue(key, out var dyad))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"OpeningSituation requires seeded dyad '{key}' for dimension '{dimension}'.");
+        }
+
+        return RequiredDimension.Read(dyad.Dims, dimension, $"dyad '{key}'");
     }
 }

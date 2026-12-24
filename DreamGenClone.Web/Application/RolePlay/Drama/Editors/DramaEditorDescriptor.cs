@@ -80,7 +80,8 @@ public sealed record DramaFieldDescriptor(
     DramaCelContext? CelContext = null,
     decimal? Min = null,
     decimal? Max = null,
-    string? ItemLabel = null)
+    string? ItemLabel = null,
+    bool IsInteger = false)
 {
     /// <summary>True when the field resolves an entry of <see cref="ReferenceKind"/> (one value or a list).</summary>
     public bool IsReference => Editor is DramaFieldEditor.Picker or DramaFieldEditor.PickerList;

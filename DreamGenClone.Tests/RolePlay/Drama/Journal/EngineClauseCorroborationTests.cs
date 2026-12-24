@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -67,6 +68,32 @@ public sealed class EngineClauseCorroborationTests
             "ladderRungOutrun: the prose landed rung 2a");
 
         Assert.True(EngineClauseCorroboration.Corroborated(violation, plan, "prose"));
+    }
+
+    [Fact]
+    public void AnUncorroboratedEngineClause_DiagnosticNamesTheMatchedClause()
+    {
+        var plan = Plan(LandedClause);
+        var violation = Missing(LandedClause);
+        const string text = "He looked.";
+
+        Assert.False(EngineClauseCorroboration.Corroborated(violation, plan, text));
+        var evidence = EngineClauseCorroboration.UncorroboratedEvidence(violation, plan, text);
+
+        Assert.Contains(LandedClause, evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnmatchedEngineClauseDiagnostic_FailsInsteadOfNamingAnUnrelatedClause()
+    {
+        var plan = Plan(LandedClause);
+        var violation = Missing("Some different clause");
+
+        var exception = Assert.Throws<DramaConfigurationException>(
+            () => EngineClauseCorroboration.UncorroboratedEvidence(violation, plan, "He looked."));
+
+        Assert.Equal("DRAMA-CFG-003", exception.Code);
+        Assert.Contains(plan.StepId, exception.Message, StringComparison.Ordinal);
     }
 
     private static VerificationViolation Missing(string clause)

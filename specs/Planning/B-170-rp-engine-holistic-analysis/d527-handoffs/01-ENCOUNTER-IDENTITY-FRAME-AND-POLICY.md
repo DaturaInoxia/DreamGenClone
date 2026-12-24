@@ -1,6 +1,7 @@
 # D-527 Specialist Handoff 01 — Encounter Identity, Participant Set, Frame v2 & Complete Policy Coverage
 
-**Status:** PROPOSED (second-pass red-team handoff; no implementation authorised without operator rulings in
+**Status:** D-527 policy-resolution slice implemented and targeted-tested (2026-12-21); the remaining handoff is
+PROPOSED (second-pass red-team handoff; no implementation authorised without operator rulings in
 [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md §6](../DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md#6-consolidated-decision-queue-dq-1dq-13)).
 **Addresses:** Second-pass Challenges #2 (durable encounter identity), #3 (exhaustive policy coverage), Finding F /
 `I-527-G` (single `ActBudget` range owner), and `I-45`, `I-47`, `I-49`.
@@ -72,7 +73,9 @@ ActiveEncounter
 - **Setting (`Private | Public`):** `Private` iff `VisibleOutsiders(location, innerCircle, concealment).Count == 0` (plus optional `privacyFloor` per DQ-10); else `Public`. **Never** reads `HiddenObservers` or `HusbandPresent`.
 - **Exposure (`None | Covered | Exposed`):** `None` iff `Setting == Private`; `Covered` iff `Setting == Public` and either a participant-set `cover` fact is in force OR a single shared `CoverZone` covers the contact from ALL `VisibleOutsiders`; else `Exposed`.
 - **Company (`OtherManCountBand`, `HusbandRole`):** `OtherManCountBand` = `One` (`1`) or `Multiple` (`2..MaxOtherMen`); `HusbandRole` = `Absent | Outsider | KnownWatcher | Participant`. **Hidden observers are NEVER in `Company`.**
-- **Time (`Brief | Some | Long`):** derived from authored `EngineSettings.Encounter.TimeBandMatrix(environment.Opportunity, place.Opportunity)` (no hardcoded precedence!).
+- **Time (`Brief | Some | Long`):** the existing authored place/environment `OpportunityBand`, narrowed through
+  `FrameBands.Narrower`; `Brief` and `Some` retain their identities, and `Long`/`Open` map to D-527 `Long`.
+  There is no new time matrix, threshold or alternative time source. Missing/invalid opportunity fails `DRAMA-CFG-002`.
 - **Origin (`Spontaneous | Planned`):** `Planned` iff since the last scene close an engine planning/arrangement/route fact exists for the opening participant(s) (`secret-meeting`, `world.commit.a-private-room`, `brief.slip-away`, `offer-answered {answer: 'accepted'}`, or `advance-answered {kind: 'formal', verdict: 'accept'}` + route); else `Spontaneous`.
 
 ---
@@ -140,7 +143,7 @@ complete without ever introducing a hidden C# default!)*
 |---|---|---|
 | `Private + Covered` or `Private + Husband=Outsider` | **Structurally Impossible (N/A)** | Unconstructible in `EncounterAxes` (invariant check throws `DRAMA-CFG-002` if authored in a policy `match`!). |
 | `Public + Exposed` when no `publicContact == Open` acts exist in pack | **Legitimately Policy-Supported, Zero Eligible Acts Today** | Policy resolves cleanly (`policy.public.exposed.exhibition`); `EncounterLegalityEvaluator` finds no `Open` contact act and offers display/flirt/route cleanly instead of crashing. |
-| Reachable cell matches `0` active policies OR `>= 2` active policies at identical highest `priority` | **Invalid Configuration** | Fails statically at pack/editor validation (`CatalogValidator` V-015) AND fails fast at runtime (`DRAMA-CFG-002` naming exact 5-axis tuple & matched policy IDs). **Never** a silent no-op or default cell! |
+| Reachable cell matches `0` active policies OR `>= 2` active policies at identical highest `priority` | **Invalid Configuration** | Fails statically at pack/editor validation (`CatalogValidator` V-015) AND fails fast at runtime (missing: `DRAMA-CFG-002`; tied highest priority: `DRAMA-CFG-003`, naming the exact tuple & matched policy IDs). **Never** a silent no-op or default cell! |
 
 ---
 
@@ -173,3 +176,27 @@ a live `Setting`/`Exposure`/`Time` shift):
 **Target single owner:** retire both `ActBudgetPolicy` and `ActSituation` runtime validation ceilings and enforce ONE
 range in `PayloadSchemaValidator.ValidateEncounterPolicy`: `0 <= ActBudget <= EngineSettings.Encounter.MaxActBudget`
 (seeded `8`, single persisted bound, editable in UI; `FinishAllowed == true` still requires `ActBudget >= 1`).
+
+## 6. Implemented policy-resolution slice (2026-12-21)
+
+- `[code]` `EncounterAxesDerivation` owns live opportunity narrowing and visible-outside-audience derivation;
+  `EncounterPolicyResolver` owns selection and V-015. The ten `content/drama/EncounterPolicy` rows above are the
+  runtime budget, finish and route source. `EngineSettings.encounter.maxActBudget` is persisted and exposed by
+  `DramaKindDescriptors`; missing/invalid configuration has explicit diagnostics.
+- `[code]` Genesis pins every active scope-resolved `EncounterPolicy` version with the session. A non-empty session
+  missing the policy kind fails `DRAMA-CFG-001`; the active catalog cannot replace a missing session pin.
+- `[code]` `EncounterPolicyContext` resolves openings and material successors. `SceneBoundary` writes append-only
+  successors after committed presence/membership changes, preserving the durable ID, opening location and landed
+  intimacy-step history. An unchanged material signature returns the existing frame without selecting another policy.
+- `[code]` Each base row explicitly permits partial-departure continuation; shared rows wait for all non-departed
+  other men to finish. A finished man remains in the encounter's company count until departure.
+- `[code]` V2 opens persist canonical semicolon-separated participants; `ActiveEncounterRegistry.ParticipantIds`
+  is the shared reader, retaining the explicit named-field schema for historical facts. Boundary folding applies
+  committed joins/leaves before later acts or finishes, rather than treating a newly joined man as a new opener.
+- `[code]` Weighted `storylet.budgetCost` accounting is NOT implemented by this slice: `Storylet` currently has no
+  such authored field. Existing distinct landed `intimacy-step` counting is preserved; world beats do not consume
+  it. DQ-2's weighted accountant remains a separate implementation requirement, not a claimed result here.
+- `[code]` Evidence: `EncounterAxesDerivationTests` executes production construction for 288 tuples (132 valid,
+  156 rejected); `EncounterPolicyResolverTests` checks exact row distribution, missing/tied policies, V-015,
+  shared finishes, joined-member finishes, partial departure, audience and committed-route successors.
+  No DB mutation, app restart, harness or real-night acceptance is included.

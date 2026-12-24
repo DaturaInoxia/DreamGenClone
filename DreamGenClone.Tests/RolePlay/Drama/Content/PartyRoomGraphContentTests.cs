@@ -8,10 +8,8 @@ using DreamGenClone.Tests.Architecture;
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 
 /// <summary>
-/// D-239 (2026-12-08): the authored Party room graph is content, and content that ships must validate. This reads
-/// <c>content/drama/room-graph/party.json</c> and runs every room through the same <c>ValidateRoomGraph</c> the pack and
-/// the projection use, so a future edit that breaks a vocabulary, an endpoint or a half graph fails here instead of at
-/// session creation. It also pins the shape the design records: 12 location assets and the game room's couch.
+/// D-239/D-527: the authored Party room graph is content. This reads <c>party.json</c>, validates its graph structure
+/// with the authored capacity, and separately proves that deliberately stripping capacity is invalid.
 /// </summary>
 public sealed class PartyRoomGraphContentTests
 {
@@ -21,15 +19,15 @@ public sealed class PartyRoomGraphContentTests
     };
 
     [Fact]
-    public void EveryPartyRoom_Validates()
+    public void EveryPartyRoomGraph_ValidatesWithExplicitTestCapacity()
     {
         var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "room-graph", "party.json");
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         var rooms = document.RootElement.GetProperty("rooms");
 
-        // D-527 Phase 0A: assert the invariants, not stale hard-coded counts from the old 12-room pack. The current
-        // source has 13 rooms (including guest-room-two); totals were measured as 43 cover / 50 vantages / 70
-        // sightlines. Keep the per-room validation below for every authored room.
+        // D-527 Phase 0A/6A: assert the invariants, not stale hard-coded counts from the old 12-room pack. The current
+        // source has 13 rooms (including guest-room-two); totals are 43 cover / 50 vantages / 72 sightlines (including
+        // the two Phase 6A physical sightlines living-room.couch-window->couch-back-hearth and game-room.card-chair->bar).
         Assert.Equal(13, rooms.GetArrayLength());
 
         var cover = 0;
@@ -40,6 +38,7 @@ public sealed class PartyRoomGraphContentTests
             var dramaId = room.GetProperty("dramaId").GetString()!;
             var label = room.GetProperty("label").GetString()!;
             var coverZones = JsonSerializer.Deserialize<List<CoverZone>>(room.GetProperty("cover").GetRawText(), Options)!;
+            Assert.All(coverZones, zone => Assert.Equal(3, zone.MaxCoveredParticipants));
             var vantagesList = JsonSerializer.Deserialize<List<Vantage>>(room.GetProperty("vantages").GetRawText(), Options)!;
             var sightlineList = JsonSerializer.Deserialize<List<Sightline>>(room.GetProperty("sightlines").GetRawText(), Options)!;
 
@@ -70,11 +69,25 @@ public sealed class PartyRoomGraphContentTests
             sightlines += sightlineList.Count;
         }
 
-        // The authored totals at the D-527 review baseline. These are data counts, not behavior defaults; update them
+        // The authored totals at the D-527 Phase 6A baseline. These are data counts, not behavior defaults; update them
         // deliberately when room content changes.
         Assert.Equal(43, cover);
         Assert.Equal(50, vantages);
-        Assert.Equal(70, sightlines);
+        Assert.Equal(72, sightlines);
+    }
+
+    [Fact]
+    public void PartyCoverWithoutAuthoredCapacity_IsInvalidConfiguration()
+    {
+        var living = Probes(withTestCapacity: false).Single(place => place.Id == "living-room");
+
+        Assert.Throws<DramaConfigurationException>(() =>
+            PayloadSchemaValidator.ValidateRoomGraph(
+                living.Id,
+                living,
+                (field, reason) => new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"{living.Id}: {field} {reason}")));
     }
 
     /// <summary>
@@ -104,11 +117,63 @@ public sealed class PartyRoomGraphContentTests
     public void TheLivingRoomCouchBack_CarriesItsSofaCoverKind()
     {
         var living = Assert.Single(Probes(), place => place.Id == "living-room");
-        var reading = RoomGraph.ReadFacadeForAudience(living, ["husband", "guests"], "warm-up");
+        var reading = RoomGraph.ReadFacadeForAudience(living, ["husband"], "warm-up", 2);
 
         Assert.NotNull(reading);
         Assert.Equal("living-room.couch-back-hearth", reading!.ZoneId);
         Assert.Equal("sofa", reading.ZoneKind);
+    }
+
+    [Fact]
+    public void TheLivingRoomCouchWindowWithoutASightline_IsNotProvenGuestCover()
+    {
+        var living = Assert.Single(Probes(), place => place.Id == "living-room");
+        var stripped = living with
+        {
+            Sightlines = living.Sightlines!
+                .Where(line => line.Id != "living-room.couch-window->couch-back-hearth")
+                .ToList(),
+        };
+
+        Assert.Null(RoomGraph.ReadFacadeForAudience(stripped, ["husband", "guests"], "warm-up", 2));
+    }
+
+    [Fact]
+    public void TheThreePublicPartyRooms_ProveSharedCover_ForHusbandAndGuests()
+    {
+        var probes = Probes().ToDictionary(place => place.Id, StringComparer.Ordinal);
+        var expected = new (string RoomId, string ZoneId)[]
+        {
+            ("living-room", "living-room.couch-back-hearth"),
+            ("kitchen", "kitchen.counter"),
+            ("game-room", "game-room.bar"),
+        };
+
+        foreach (var (roomId, zoneId) in expected)
+        {
+            var place = probes[roomId];
+            var pairCover = RoomGraph.ReadFacadeForAudience(place, ["husband", "guests"], RoomGraph.WarmUpFamily, 2);
+            var trioCover = RoomGraph.ReadFacadeForAudience(place, ["husband", "guests"], RoomGraph.WarmUpFamily, 3);
+
+            Assert.NotNull(pairCover);
+            Assert.Equal(zoneId, pairCover!.ZoneId);
+            Assert.Equal("partial", pairCover.State);
+
+            Assert.NotNull(trioCover);
+            Assert.Equal(zoneId, trioCover!.ZoneId);
+            Assert.Equal("partial", trioCover.State);
+        }
+    }
+
+    [Fact]
+    public void TheGameRoomClearCardChairVantage_DisqualifiesTheCouch()
+    {
+        var gameRoom = Assert.Single(Probes(), place => place.Id == "game-room");
+
+        var reading = RoomGraph.ReadFacadeForAudience(gameRoom, ["husband"], "warm-up", 2);
+
+        Assert.NotNull(reading);
+        Assert.NotEqual("game-room.couch", reading!.ZoneId);
     }
 
     /// <summary>
@@ -133,7 +198,7 @@ public sealed class PartyRoomGraphContentTests
             found.OrderBy(id => id, StringComparer.Ordinal).ToArray());
     }
 
-    private static IReadOnlyList<LocationDefinition> Probes()
+    private static IReadOnlyList<LocationDefinition> Probes(bool withTestCapacity = true)
     {
         var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "room-graph", "party.json");
         using var document = JsonDocument.Parse(File.ReadAllText(path));
@@ -142,6 +207,14 @@ public sealed class PartyRoomGraphContentTests
         {
             var dramaId = room.GetProperty("dramaId").GetString()!;
             var label = room.GetProperty("label").GetString()!;
+            var coverZones = JsonSerializer.Deserialize<List<CoverZone>>(room.GetProperty("cover").GetRawText(), Options);
+            if (!withTestCapacity && coverZones is not null)
+            {
+                coverZones = coverZones
+                    .Select(zone => zone with { MaxCoveredParticipants = null })
+                    .ToList();
+            }
+
             probes.Add(new LocationDefinition(
                 dramaId,
                 label,
@@ -156,7 +229,7 @@ public sealed class PartyRoomGraphContentTests
                 WalkIn: true,
                 Opportunity: "brief",
                 OwnerRole: "shared",
-                CoverZones: JsonSerializer.Deserialize<List<CoverZone>>(room.GetProperty("cover").GetRawText(), Options),
+                CoverZones: coverZones,
                 Vantages: JsonSerializer.Deserialize<List<Vantage>>(room.GetProperty("vantages").GetRawText(), Options),
                 Sightlines: JsonSerializer.Deserialize<List<Sightline>>(room.GetProperty("sightlines").GetRawText(), Options)));
         }
@@ -178,8 +251,11 @@ public sealed class PartyRoomGraphContentTests
         Assert.Null(RoomGraph.ReadFacadeForAudience(
             livingRoom,
             ["husband", "guests"],
-            RoomGraph.FaceLevelWarmUpFamily));
-        Assert.NotNull(RoomGraph.ReadFacadeForAudience(livingRoom, ["husband", "guests"], RoomGraph.WarmUpFamily));
+            RoomGraph.FaceLevelWarmUpFamily,
+            2));
+        var warmUp = RoomGraph.ReadFacadeForAudience(livingRoom, ["husband", "guests"], RoomGraph.WarmUpFamily, 2);
+        Assert.NotNull(warmUp);
+        Assert.Equal("living-room.couch-back-hearth", warmUp!.ZoneId);
     }
 
     [Fact]

@@ -1257,3 +1257,35 @@ nights. Open decisions put to the operator: D1 files-vs-rows-vs-register, D2 act
 - Next: the operator rules DQ-A..DQ-F (the M1/M2 fork first); then the ruled slice — `C` piloted (M2) or the `D`
   competition beat (M1) — with its test and its night.
 - Rulings needed: DQ-A..DQ-F in `SECOND-OTHER-MAN-DESIGN.md` §7.
+
+### 2026-12-21 · D-527 Phase 3 review follow-up · blocked
+- [code] `AdvanceMatrix.TargetsFor` infers the joining man from the highest bound other slot; `StoryletSelector`
+  excludes a join on a non-accept before its response can be committed. `ContactAudienceRoles` omits principal
+  outsiders. The retry path in `DramaStepOrchestrator.Retry.cs` does not collect additional response effects.
+- [code] `AdvanceResponse.EffectsOf` has no `encounter-joined` effect; handoffs 04 and 05 require its `path` but do
+  not define that field's source or values. `content/drama/FactType` has no `encounter-joined` entry, and
+  `MaterialChangeFramesFor` counts membership effects only from authored storylet/check effects, not engine responses.
+- Requested targeted baseline: **103 passed, 0 failed**. No production code was changed.
+- Next: resolve the required join `path` contract and production fact-type/content prerequisite, then implement the
+  approved review gaps together with focused lifecycle and audience tests. Operator-session acceptance remains open.
+
+### 2026-12-21 · D-527 Phase 3 join follow-up · blocked on policy prerequisite
+- [code] `EncounterFrameResolver.Resolve` only reads `ActBudgetPolicyTable` and `ActSituationKind`; it cannot
+  resolve the five-axis policy for an expanded participant set. `SceneSelectionContext` does not carry the
+  `EncounterParticipantSet`, and `ActiveEncounterRegistry` is currently called by `SceneBoundary` for validation,
+  not by selection. Handoff 01 §2–3 requires participant-dependent policy resolution for a membership successor.
+- Requested `--no-build` targeted baseline: **116 passed, 0 failed**; this tests the existing binaries, not a change.
+  No production code, content, database, app or harness was changed.
+- Next: implement the prerequisite participant-aware `EncounterPolicy` catalog/resolver and selection wiring under
+  an approved scope, then complete the authored-path join lifecycle and its focused tests. Operator-session acceptance
+  remains open.
+
+### 2026-12-21 · D-527 participant-aware policy foundation · blocked on authored inputs
+- [code] `EncounterFrameResolver.Resolve` still selects `ActBudgetPolicyTable` by situation; `SceneBoundary` routes
+  by copying the old frame, and `DramaStepOrchestrator.MaterialChangeFramesFor` resolves that same situation again.
+- [inference] Handoff 01 requires an authored `EngineSettings.Encounter.TimeBandMatrix`, but specifies no entries;
+  neither the settings payload nor the content pack contains that matrix. It also names
+  `AllowPartialDepartureContinuation` without specifying values for its policy rows. Inventing either would violate
+  the configured-values-only rule. No implementation, content, database or tests were changed in this attempt.
+- Next: obtain the authored time-band matrix and partial-departure policy values, then implement the requested policy
+  foundation and run the specified targeted tests. Operator-session acceptance remains open.

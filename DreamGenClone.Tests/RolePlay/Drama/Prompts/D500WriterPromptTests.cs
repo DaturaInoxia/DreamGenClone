@@ -188,7 +188,9 @@ public sealed class D500WriterPromptTests
             [ContractBuilder.WatcherPovCovertId],
             [],
             [],
-            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget);
+            PrivateWordTarget: ContractBuilder.WatcherPrivateWordTarget,
+            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget,
+            PrivateSentenceTarget: DramaFixtures.PrivateTargetPolicy().SentenceRange());
         var memory = new ActorMemory(
             "becky",
             [new MemoryEntry(1, 300, "The pair's scene.", null, ["An older covert line."], "My private.", [])]);
@@ -203,6 +205,24 @@ public sealed class D500WriterPromptTests
         Assert.Contains("An older covert line.", prompt.Text, StringComparison.Ordinal);
         Assert.Contains("My private.", prompt.Text, StringComparison.Ordinal);
         Assert.Contains(DramaPromptBuilder.PreviousWatcherCoverHeading, prompt.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DiscoveredBeliefWithConcreteEvidence_RendersInWriterBeliefsAndVerifierRawBeliefs()
+    {
+        var view = View(
+            beliefs:
+            [
+                new BeliefView("discovered(a=becky,b=dean)", true, 0.9m, 2, "dean", string.Empty, SourceFactId, "his note on the nightstand"),
+            ]);
+
+        var prompt = DramaPromptBuilder.Build(Request(view, ActorMemory.Empty("becky")));
+
+        Assert.Contains("You believe that you discovered about Dean: his note on the nightstand.", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("discovered(", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(SourceFactId, prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("discovered(a=becky,b=dean) = true", prompt.ViewReference, StringComparison.Ordinal);
+        Assert.Contains(", evidence: his note on the nightstand)", prompt.ViewReference, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -293,7 +313,8 @@ public sealed class D500WriterPromptTests
             [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
             new AutoPlay(10),
             new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review),
-            Commitments: CommitmentFixtures.Settings);
+            Commitments: CommitmentFixtures.Settings,
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
 
     private static SectionBudgets BigBudgets() => new(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 2000);
 
@@ -317,7 +338,9 @@ public sealed class D500WriterPromptTests
             new WordRange(200, 400),
             [],
             [],
-            []);
+            [],
+            PrivateWordTarget: DramaFixtures.PrivateTargetPolicy().WordRange(),
+            PrivateSentenceTarget: DramaFixtures.PrivateTargetPolicy().SentenceRange());
 
     private static ActorView View(
         int stepIndex = 8,

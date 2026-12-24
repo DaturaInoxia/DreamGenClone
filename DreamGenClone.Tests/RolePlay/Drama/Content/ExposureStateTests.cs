@@ -438,6 +438,51 @@ public sealed class ExposureStateTests
         Assert.Contains(ExposurePolicy.HardCeilingFailure, bare.Failed);
     }
 
+    [Theory]
+    [InlineData(60, false)]
+    [InlineData(110, true)]
+    public void ExposurePolicy_UsesTheScenarioEnvironmentAtTheCommittedClock(int clockMinute, bool eligible)
+    {
+        var risk = DramaFixtures.ExposureRisk();
+        risk = risk with { HardCeilings = risk.HardCeilings with { HighTrafficCap = 0 } };
+        var agents = new List<AgentRuntime>
+        {
+            WarmWife("garden"),
+            DramaFixtures.Agent(Other, "other", location: "garden"),
+            DramaFixtures.Agent(Husband, "husband", location: "kitchen"),
+        };
+        var outcome = SelectActs(
+            ["act.bare-skin"], Locations, agents, [HusbandKnownInKitchen()], frame: null,
+            setup: DramaFixtures.ExposureSetup(), clockMinute: clockMinute, risk: risk);
+
+        var bare = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.bare-skin");
+        Assert.Equal(eligible, bare.Eligible);
+        if (!eligible)
+            Assert.Contains(ExposurePolicy.HardCeilingFailure, bare.Failed);
+    }
+
+    [Fact]
+    public void ExposurePolicy_MissingScenarioEnvironment_FailsExplicitly()
+    {
+        var state = DramaFixtures.State(
+            agents:
+            [
+                WarmWife("garden"),
+                DramaFixtures.Agent(Other, "other", location: "garden"),
+                DramaFixtures.Agent(Husband, "husband", location: "kitchen"),
+            ],
+            facts: [HusbandKnownInKitchen()], clockMinute: 60, stepIndex: 6);
+        var setup = DramaFixtures.ExposureSetup() with { Environments = [] };
+
+        var error = Assert.Throws<DramaConfigurationException>(() => ExposurePolicy.Evaluate(
+            DramaFixtures.View(state), setup, Locations.Single(location => location.Id == "garden"),
+            "garden", LoadStorylet("act.bare-skin"), DramaFixtures.ExposureRisk(),
+            Wife, Other, Husband, new HashSet<string>([Wife, Other], StringComparer.Ordinal), openKnowledge: false));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("environment", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void CoveredContact_UnderAPairCover_WithAVisibleGuest_IsNotHardCapped()
     {
@@ -533,7 +578,32 @@ public sealed class ExposureStateTests
         ExposureRiskSettings? risk = null)
     {
         var candidates = actIds.Select(LoadStorylet).ToList();
-        var state = DramaFixtures.State(agents: agents.ToList(), facts: facts.ToList(), clockMinute: clockMinute, stepIndex: 6);
+        var committedFacts = facts.ToList();
+        if (frame is not null)
+        {
+            var encounterId = frame.EncounterId ?? EncounterId.ForOpening(5, 1);
+            var axes = frame.SituationKind == ActSituationKind.Private
+                ? new EncounterAxes(EncounterSetting.Private, EncounterExposure.None, EncounterHusbandRole.KnownWatcher,
+                    EncounterTime.Some, EncounterOrigin.Planned, EncounterOtherManBand.One)
+                : new EncounterAxes(EncounterSetting.Public, EncounterExposure.Covered, EncounterHusbandRole.Absent,
+                    EncounterTime.Brief, EncounterOrigin.Planned, EncounterOtherManBand.One);
+            frame = frame with
+            {
+                EncounterId = encounterId,
+                MaterialChangeSeq = 0,
+                Axes = axes,
+                Disposition = EncounterDisposition.Active,
+            };
+            committedFacts.Add(DramaFixtures.MakeFact(
+                "open-exposure-test",
+                "scene-open",
+                5,
+                ("encounter", encounterId.Value),
+                ("scene", 1m),
+                ("participants", Wife + ";" + Other)));
+        }
+
+        var state = DramaFixtures.State(agents: agents.ToList(), facts: committedFacts, clockMinute: clockMinute, stepIndex: 6);
         var privacy = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
         foreach (var location in locations)
         {
@@ -555,6 +625,11 @@ public sealed class ExposureStateTests
                 Frame = frame,
                 StartRung = frame.StartRungMode,
             };
+        var scenario = setup ?? DramaFixtures.ExposureSetup();
+        if (frame is not null && scenario.MaxOtherMen is null)
+        {
+            scenario = scenario with { MaxOtherMen = 2 };
+        }
 
         return StoryletSelector.TrySelect(new SelectionRequest(
             candidates,
@@ -575,7 +650,7 @@ public sealed class ExposureStateTests
             0,
             locations,
             Scene: scene,
-            Setup: setup ?? DramaFixtures.ExposureSetup(),
+            Setup: scenario,
             ExposureRisk: risk ?? DramaFixtures.ExposureRisk(),
             AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
@@ -630,7 +705,8 @@ public sealed class ExposureStateTests
             garden,
             "garden",
             Wife,
-            Other);
+            Other,
+            new HashSet<string>([Wife, Other], StringComparer.Ordinal));
 
         Assert.True(read.RoomCover);
         Assert.Equal("pergola", read.CoverKind);
@@ -659,7 +735,8 @@ public sealed class ExposureStateTests
                 place,
                 "garden",
                 Wife,
-                Other));
+                Other,
+                new HashSet<string>([Wife, Other], StringComparer.Ordinal)));
 
         Assert.Equal("DRAMA-CFG-002", error.Code);
     }
@@ -688,9 +765,46 @@ public sealed class ExposureStateTests
                 Wife,
                 Other,
                 Husband,
+                new HashSet<string>([Wife, Other], StringComparer.Ordinal),
                 openKnowledge: false));
 
         Assert.Equal("DRAMA-CFG-002", error.Code);
+    }
+
+    [Fact]
+    public void ExposureInnerCircle_ExcludesEncounterMembersButRetainsVisibleOutsiders()
+    {
+        var garden = Locations.Single(location => location.Id == "garden");
+        var innerCircle = new HashSet<string>([Wife, Other, Husband], StringComparer.Ordinal);
+        var members = new List<AgentRuntime>
+        {
+            WarmWife("garden"),
+            DramaFixtures.Agent(Other, "other", location: "garden"),
+            DramaFixtures.Agent(Husband, "husband", location: "garden"),
+        };
+        var memberView = DramaFixtures.View(DramaFixtures.State(agents: members, facts: []));
+
+        var withoutOutsider = ExposureContextReader.Read(
+            memberView,
+            DramaFixtures.ExposureSetup(),
+            garden,
+            "garden",
+            Wife,
+            Other,
+            innerCircle);
+        Assert.False(withoutOutsider.VisibleBystander);
+
+        members.Add(DramaFixtures.Agent("sam", "other2", location: "garden"));
+        var outsiderView = DramaFixtures.View(DramaFixtures.State(agents: members, facts: []));
+        var withOutsider = ExposureContextReader.Read(
+            outsiderView,
+            DramaFixtures.ExposureSetup(),
+            garden,
+            "garden",
+            Wife,
+            Other,
+            innerCircle);
+        Assert.True(withOutsider.VisibleBystander);
     }
 
     private static Fact HusbandKnownInKitchen()

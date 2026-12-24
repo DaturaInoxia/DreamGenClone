@@ -31,6 +31,53 @@ public sealed class SceneBoundaryTests
     private const string Garden = "garden";
     private const string PackRoot = "content/drama";
 
+    [Theory]
+    [InlineData(SceneBoundary.OpenFactType)]
+    [InlineData(SceneBoundary.CloseFactType)]
+    [InlineData(ActiveEncounterRegistry.JoinedFactType)]
+    [InlineData(ActiveEncounterRegistry.LeftFactType)]
+    [InlineData(EncounterFrame.FactType)]
+    [InlineData(SceneBoundary.IntimacyStepFactType)]
+    [InlineData(SceneBoundary.FinishFactType)]
+    public void LiveProjection_RejectsMissingLifecycleIdentity_EvenWithoutABoundaryOrCast(string type)
+    {
+        var fact = Fact("missing-id", type, ("a", Wife), ("b", Other), ("code", "1c"), ("scene", 1m));
+
+        Assert.Equal("DRAMA-CFG-003", Assert.Throws<DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException>(
+            () => SceneBoundary.PairState([fact], Wife, Other, 1)).Code);
+        Assert.Equal("DRAMA-CFG-003", Assert.Throws<DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException>(
+            () => SceneSelectionContext.For([fact], [], 2, DramaFixtures.PostEncounterPolicy())).Code);
+        Assert.False(SceneBoundary.PairState([fact], Wife, Other, 0).IsOpen);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("bad-id")]
+    [InlineData(1)]
+    public void LiveProjection_RejectsMalformedIdentity(object? value)
+    {
+        var fact = Fact("bad-id", SceneBoundary.OpenFactType,
+            ("a", Wife), ("b", Other), ("scene", 1m), (EncounterFrame.Args.Encounter, value!));
+
+        Assert.Equal("DRAMA-CFG-003", Assert.Throws<DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException>(
+            () => SceneBoundary.PairState([fact], Wife, Other, 1)).Code);
+    }
+
+    [Fact]
+    public void EmptyV2History_AndPreEncounterWarmUp_AreValidWithoutInventingAnIdentity()
+    {
+        Assert.False(SceneBoundary.PairState([], Wife, Other, 0).IsOpen);
+        Assert.False(SceneBoundary.PairState(
+            [Fact("warmup", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1b"))],
+            Wife, Other, 1).IsOpen);
+        Assert.Null(SceneSelectionContext.For([], [], 1, DramaFixtures.PostEncounterPolicy()));
+        Assert.Equal("DRAMA-CFG-003", Assert.Throws<DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException>(
+            () => SceneBoundary.PairState(
+                [Fact("scoped-warmup", SceneBoundary.IntimacyStepFactType,
+                    ("a", Wife), ("b", Other), ("code", "1b"), ("scene", 1m))], Wife, Other, 1)).Code);
+    }
+
     [Fact]
     public void FirstIntimacyStep_OpensOneScene_AndStampsTheFactWithIt()
     {
@@ -47,6 +94,134 @@ public sealed class SceneBoundaryTests
 
         var stamped = Assert.Single(result.StepFacts);
         Assert.Equal(1m, stamped.Args["scene"]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void PairOpening_RejectsBlankBoundAdditionalParticipant(string missingId)
+    {
+        var step = new[] { Fact("act", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")) };
+        var request = new SceneBoundaryRequest(
+            [], step, new Dictionary<string, string?> { [Wife] = GuestRoom, [Other] = GuestRoom }, [],
+            new Dictionary<string, string> { ["wife"] = Wife, ["other"] = Other, ["other2"] = missingId },
+            null, null, false, 1, 301, () => "boundary");
+
+        var error = Assert.Throws<DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException>(
+            () => SceneBoundary.Apply(request));
+
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains("other2", error.Message);
+    }
+
+    [Fact]
+    public void SharedEncounter_EndingClosesEveryOpenPairAct()
+    {
+        const string sam = "sam";
+        var roles = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [Wife] = "wife",
+            [Other] = "other",
+            [sam] = "other2",
+        };
+        var locations = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [Wife] = GuestRoom,
+            [Other] = GuestRoom,
+            [sam] = GuestRoom,
+        };
+        var opened = Apply(
+            [
+                Fact("group-open", SceneBoundary.GroupFactType, ("a", Wife), ("b", Other), ("c", sam)),
+                Fact("act-open", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")),
+                Fact(
+                    "act-dean",
+                    ActContinuity.InProgressFactType,
+                    ("a", Wife),
+                    ("b", Other),
+                    ("code", "kiss"),
+                    ("what", "a kiss"),
+                    ("started", 1m)),
+                Fact(
+                    "act-sam",
+                    ActContinuity.InProgressFactType,
+                    ("a", Wife),
+                    ("b", sam),
+                    ("code", "kiss"),
+                    ("what", "a kiss"),
+                    ("started", 1m)),
+            ],
+            locations: locations,
+            agentRoles: roles,
+            pendingFrame: TestFrame());
+        var ended = Apply(
+            [],
+            prior: [.. opened.NewFacts, .. opened.StepFacts],
+            locations: locations,
+            agentRoles: roles,
+            endsEncounter: true,
+            stepIndex: 2);
+
+        var close = Assert.Single(ended.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(SceneBoundary.DeclaredReason, close.Args["reason"]);
+        Assert.Equal(2, ended.NewFacts.Count(fact => fact.FactTypeId == ActContinuity.ClosedFactType));
+    }
+
+    [Theory]
+    [InlineData(true, SceneBoundary.DeclaredReason)]
+    [InlineData(false, SceneBoundary.InterruptionReason)]
+    public void PairOpeningWithAdditionalParticipant_ClosesTheWholeEncounterInTheSameStep(
+        bool declared, string expectedReason)
+    {
+        const string sam = "sam";
+        var id = EncounterId.ForOpening(1, 1);
+        var agents = new[] {
+            DramaFixtures.Agent(Wife, "wife", location: GuestRoom),
+            DramaFixtures.Agent(Other, "other", location: GuestRoom),
+            DramaFixtures.Agent(sam, "other", location: GuestRoom),
+        }.ToDictionary(agent => agent.AgentId, StringComparer.Ordinal);
+        var step = new List<Fact>
+        {
+            Fact("dean-act", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")),
+            Fact("sam-act", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", sam), ("code", "1c")),
+            Fact("dean-progress", ActContinuity.InProgressFactType,
+                ("a", Wife), ("b", Other), ("code", "kiss"), ("what", "a kiss"), ("started", 1m)),
+            Fact("sam-progress", ActContinuity.InProgressFactType,
+                ("a", Wife), ("b", sam), ("code", "kiss"), ("what", "a kiss"), ("started", 1m)),
+        };
+        if (!declared)
+            step.Add(Fact("discovery", SceneBoundary.DiscoveredFactType, ("a", Wife), ("b", sam)));
+        var next = 0;
+        var result = SceneBoundary.Apply(new SceneBoundaryRequest(
+            [], step, agents.ToDictionary(item => item.Key, item => item.Value.LocationId), [],
+            new Dictionary<string, string> { ["wife"] = Wife, ["other"] = Other, ["other2"] = sam },
+            null, null, declared, 1, 301, () => $"boundary-{++next}", GuestRoom,
+            PendingFrame: V2TestFrame(id),
+            EncounterId: id, AgentRuntimes: agents, MaxOtherMen: 2));
+
+        var open = Assert.Single(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
+        var close = Assert.Single(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(expectedReason, close.Args["reason"]);
+        Assert.Equal(new[] { Wife, Other, sam }, ActiveEncounterRegistry.ParticipantIds(open));
+        Assert.Equal(ActiveEncounterRegistry.ParticipantIds(open), ActiveEncounterRegistry.ParticipantIds(close));
+        Assert.All(result.StepFacts.Take(4), fact =>
+        {
+            Assert.Equal(1m, fact.Args["scene"]);
+            Assert.Equal(id.Value, fact.Args[EncounterFrame.Args.Encounter]);
+        });
+        var history = result.NewFacts.Concat(result.StepFacts).ToList();
+        var closedActs = result.NewFacts.Where(fact => fact.FactTypeId == ActContinuity.ClosedFactType).ToList();
+        Assert.Equal(2, closedActs.Count);
+        Assert.Contains(closedActs, fact => Equals(fact.Args["b"], Other));
+        Assert.Contains(closedActs, fact => Equals(fact.Args["b"], sam));
+        Assert.False(SceneBoundary.PairState(history, Wife, Other, 1).IsOpen);
+        Assert.False(SceneBoundary.PairState(history, Wife, sam, 1).IsOpen);
+        Assert.Empty(ActiveEncounterRegistry.ValidateCommittedState(history, agents, 1, 2, id));
+        var replay = SceneBoundary.Apply(new SceneBoundaryRequest(
+            history, [], agents.ToDictionary(item => item.Key, item => item.Value.LocationId), [],
+            new Dictionary<string, string> { ["wife"] = Wife, ["other"] = Other, ["other2"] = sam },
+            null, null, true, 2, 302, () => $"replay-{++next}", GuestRoom));
+        Assert.DoesNotContain(replay.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
     }
 
     [Fact]
@@ -556,7 +731,13 @@ public sealed class SceneBoundaryTests
     {
         var prior = new List<Fact>
         {
-            Fact("open", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("loc", GuestRoom), ("scene", 1)),
+            Fact(
+                "open",
+                SceneBoundary.OpenFactType,
+                ("a", Wife),
+                ("b", Other),
+                ("loc", GuestRoom),
+                ("scene", 1m)),
             Fact("cover", "cover", ("a", Wife), ("b", Other), ("kind", "table")),
         };
 
@@ -578,7 +759,13 @@ public sealed class SceneBoundaryTests
     {
         var prior = new List<Fact>
         {
-            Fact("open", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("loc", GuestRoom), ("scene", 1)),
+            Fact(
+                "open",
+                SceneBoundary.OpenFactType,
+                ("a", Wife),
+                ("b", Other),
+                ("loc", GuestRoom),
+                ("scene", 1m)),
             Fact("cover", "cover", ("a", Wife), ("b", Other), ("kind", "table")),
         };
 
@@ -636,8 +823,22 @@ public sealed class SceneBoundaryTests
     {
         var facts = new List<Fact>
         {
-            Fact("open", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("loc", GuestRoom), ("scene", 1)),
-            Fact("act", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"), ("scene", 1)),
+            Fact(
+                "open",
+                SceneBoundary.OpenFactType,
+                ("a", Wife),
+                ("b", Other),
+                ("loc", GuestRoom),
+                ("scene", 1m),
+                (EncounterFrame.Args.Encounter, "enc:1:1")),
+            Fact(
+                "act",
+                SceneBoundary.IntimacyStepFactType,
+                ("a", Wife),
+                ("b", Other),
+                ("code", "1c"),
+                ("scene", 1m),
+                (EncounterFrame.Args.Encounter, "enc:1:1")),
             Fact("frame", "opportunity-change", ("a", Wife), ("b", Other), ("to", "open")),
         };
 
@@ -645,6 +846,606 @@ public sealed class SceneBoundaryTests
 
         Assert.Equal(3, state.BeatsInScene);
         Assert.Equal(1, state.ActBeatsInScene);
+    }
+
+    [Theory]
+    [InlineData(SceneBoundary.OpenFactType)]
+    [InlineData(SceneBoundary.CloseFactType)]
+    [InlineData(SceneBoundary.IntimacyStepFactType)]
+    public void LegacyPairState_HistoricalHeadExcludesFutureBoundariesAndActs(string futureType)
+    {
+        var facts = new List<Fact>
+        {
+            Fact("open", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("scene", 1m))
+                with { StepIndex = 2 },
+            Fact("act", SceneBoundary.IntimacyStepFactType,
+                ("a", Wife), ("b", Other), ("scene", 1m), ("code", "1c"))
+                with { StepIndex = 2 },
+        };
+        if (futureType == SceneBoundary.OpenFactType)
+        {
+            facts.Add(Fact("close", SceneBoundary.CloseFactType,
+                ("a", Wife), ("b", Other), ("scene", 1m)) with { StepIndex = 4 });
+        }
+        facts.Add(Fact("future", futureType, ("a", Wife), ("b", Other),
+            ("scene", futureType == SceneBoundary.OpenFactType ? 2m : 1m), ("code", "1d"))
+            with { StepIndex = 6 });
+
+        var earlier = SceneBoundary.LegacyPairState(facts, Wife, Other, headStepIndex: 3);
+
+        Assert.True(earlier.IsOpen);
+        Assert.Equal(1, earlier.SceneNumber);
+        Assert.Equal(2, earlier.OpenedAtStepIndex);
+        Assert.Equal(2, earlier.BeatsInScene);
+        Assert.Equal(1, earlier.ActBeatsInScene);
+        Assert.Equal(new SceneBoundary.PairSceneState(true, 1, 2, 1, 1),
+            SceneBoundary.LegacyPairState(facts, Wife, Other, headStepIndex: 2));
+        Assert.Equal(new SceneBoundary.PairSceneState(false, 0, 0, 0),
+            SceneBoundary.LegacyPairState(facts, Wife, Other, headStepIndex: 1));
+    }
+
+    [Fact]
+    public void EncounterJoined_CommitsJoinerSpeechMode_AndSkipsDuplicates()
+    {
+        var encounterId = EncounterId.ForOpening(1, 1);
+        var openFrame = V2TestFrame(encounterId);
+        var successorFrame = openFrame with { MaterialChangeSeq = 1 };
+        var prior = new List<Fact>
+        {
+            Fact("open-1", SceneBoundary.OpenFactType,
+                ("a", Wife), ("b", Other), ("loc", GuestRoom), ("scene", 1m), ("encounter", encounterId.Value),
+                ("participants", $"{Wife};{Other}")),
+            EncounterFrame.ToFact("frame-0", openFrame, 1m, StateCommitter.Provenance, 301, 1),
+            SpeechMode.ToFact(
+                "speech-dean",
+                new SpeechMode(1, Other, 3, 2, SpeechAdoration.Praise, SpeechHusbandReference.None, 0.2m, 0.3m, encounterId),
+                StateCommitter.Provenance,
+                301,
+                1),
+        };
+        var joined = Fact(
+            "join-sam",
+            ActiveEncounterRegistry.JoinedFactType,
+            ("encounter", encounterId.Value),
+            ("scene", 1m),
+            ("agent", "sam"),
+            ("by", Wife),
+            ("path", "wife-invites")) with { StepIndex = 2 };
+        var pending = new[]
+        {
+            new SpeechMode(1, "sam", 2, 1, SpeechAdoration.None, SpeechHusbandReference.None, 0.4m, 0.5m, encounterId),
+            new SpeechMode(1, Other, 5, 3, SpeechAdoration.Adore, SpeechHusbandReference.Claim, 0.9m, 0.9m, encounterId),
+        };
+
+        var runtimes = new Dictionary<string, AgentRuntime>(StringComparer.Ordinal)
+        {
+            [Wife] = DramaFixtures.Agent(Wife, "wife", location: GuestRoom),
+            [Other] = DramaFixtures.Agent(Other, "other", location: GuestRoom),
+            ["sam"] = DramaFixtures.Agent("sam", "other", location: GuestRoom),
+            ["marcus"] = DramaFixtures.Agent("marcus", "other", location: GuestRoom),
+        };
+        var factId = 0;
+        var result = SceneBoundary.Apply(new SceneBoundaryRequest(
+            prior,
+            [joined],
+            new Dictionary<string, string?>(StringComparer.Ordinal) { [Wife] = GuestRoom, [Other] = GuestRoom, ["sam"] = GuestRoom, ["marcus"] = GuestRoom },
+            [],
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = "sam" },
+            SatietyExpression: null,
+            SatietyView: null,
+            EndsEncounter: false,
+            StepIndex: 2,
+            ClockMinute: 302,
+            NextFactId: () => "boundary-" + (++factId),
+            SceneLocationId: GuestRoom,
+            PendingSpeechModes: pending,
+            MaterialChangeFrames: new Dictionary<string, IReadOnlyList<EncounterFrame>>(StringComparer.Ordinal)
+            {
+                [encounterId.Value] = [successorFrame],
+            },
+            EncounterId: encounterId,
+            AgentRuntimes: runtimes,
+            MaxOtherMen: 3));
+
+        var speechFacts = result.NewFacts
+            .Where(fact => string.Equals(fact.FactTypeId, SpeechMode.FactType, StringComparison.Ordinal))
+            .ToList();
+        var written = Assert.Single(speechFacts);
+        var mode = SpeechMode.FromFact(written);
+        Assert.NotNull(mode);
+        Assert.Equal("sam", mode!.AgentId);
+        Assert.Equal(encounterId, mode.EncounterId);
+        Assert.Equal(1, mode.SceneNumber);
+        Assert.Equal(2, mode.VocalBaseline);
+        Assert.Equal(1, mode.ExplicitBaseline);
+
+        // When Marcus joins while already having a committed speech-mode in history, no duplicate speech-mode is written.
+        var withMarcusMode = prior.Concat(result.StepFacts).Concat(result.NewFacts).Append(
+            SpeechMode.ToFact(
+                "speech-marcus-existing",
+                new SpeechMode(1, "marcus", 3, 1, SpeechAdoration.None, SpeechHusbandReference.None, 0.1m, 0.1m, encounterId),
+                StateCommitter.Provenance,
+                302,
+                2)).ToList();
+        var marcusJoined = Fact(
+            "join-marcus",
+            ActiveEncounterRegistry.JoinedFactType,
+            ("encounter", encounterId.Value),
+            ("scene", 1m),
+            ("agent", "marcus"),
+            ("by", Wife),
+            ("path", "wife-invites")) with { StepIndex = 3 };
+        var second = SceneBoundary.Apply(new SceneBoundaryRequest(
+            withMarcusMode,
+            [marcusJoined],
+            new Dictionary<string, string?>(StringComparer.Ordinal) { [Wife] = GuestRoom, [Other] = GuestRoom, ["sam"] = GuestRoom, ["marcus"] = GuestRoom },
+            [],
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = "marcus" },
+            SatietyExpression: null,
+            SatietyView: null,
+            EndsEncounter: false,
+            StepIndex: 3,
+            ClockMinute: 303,
+            NextFactId: () => "boundary-" + (++factId),
+            SceneLocationId: GuestRoom,
+            PendingSpeechModes:
+            [
+                new SpeechMode(1, "marcus", 5, 3, SpeechAdoration.Adore, SpeechHusbandReference.Claim, 0.9m, 0.9m, encounterId),
+            ],
+            MaterialChangeFrames: new Dictionary<string, IReadOnlyList<EncounterFrame>>(StringComparer.Ordinal)
+            {
+                [encounterId.Value] = [successorFrame with { MaterialChangeSeq = 2 }],
+            },
+            EncounterId: encounterId,
+            AgentRuntimes: runtimes,
+            MaxOtherMen: 3));
+        Assert.DoesNotContain(second.NewFacts, fact =>
+            string.Equals(fact.FactTypeId, SpeechMode.FactType, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void PartialDepartureInEncounter1_DoesNotPoisonParticipantsEverForEncounter2()
+    {
+        const string sam = "sam";
+        var enc1 = EncounterId.ForOpening(1, 1);
+        var enc2 = EncounterId.ForOpening(5, 2);
+        var frame1 = V2TestFrame(enc1);
+        var frame2 = V2TestFrame(enc2) with
+        {
+            EncounterNumber = 2,
+            SceneNumber = 2,
+            Axes = new EncounterAxes(
+                EncounterSetting.Private,
+                EncounterExposure.None,
+                EncounterHusbandRole.Absent,
+                EncounterTime.Some,
+                EncounterOrigin.Spontaneous,
+                EncounterOtherManBand.One),
+            MaterialContext = $"{GuestRoom}|{Wife};{Other}",
+        };
+        var locations = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [Wife] = GuestRoom,
+            [Other] = GuestRoom,
+            [sam] = DramaFixtures.LivingRoom,
+        };
+        var runtimes = new Dictionary<string, AgentRuntime>(StringComparer.Ordinal)
+        {
+            [Wife] = DramaFixtures.Agent(Wife, "wife", location: GuestRoom),
+            [Other] = DramaFixtures.Agent(Other, "other", location: GuestRoom),
+            [sam] = DramaFixtures.Agent(sam, "other", location: DramaFixtures.LivingRoom),
+        };
+
+        // Encounter 1 opens (wife, dean, sam), sam departs via encounter-left, then encounter 1 closes naming all 3.
+        var history = new List<Fact>
+        {
+            Fact("open-1", SceneBoundary.OpenFactType,
+                ("a", Wife), ("b", Other), ("c", sam), ("loc", GuestRoom), ("scene", 1m),
+                (EncounterFrame.Args.Encounter, enc1.Value),
+                ("participants", $"{Wife};{Other};{sam}")) with { StepIndex = 1 },
+            EncounterFrame.ToFact("frame-1-0", frame1, 1m, StateCommitter.Provenance, 301, 1),
+            Fact("left-sam", ActiveEncounterRegistry.LeftFactType,
+                ("encounter", enc1.Value), ("scene", 1m), ("agent", sam), ("reason", "departed")) with { StepIndex = 2 },
+            Fact("close-1", SceneBoundary.CloseFactType,
+                ("a", Wife), ("b", Other), ("c", sam), ("scene", 1m), ("reason", SceneBoundary.SatietyReason),
+                (EncounterFrame.Args.Encounter, enc1.Value),
+                ("participants", $"{Wife};{Other};{sam}")) with { StepIndex = 3 },
+        };
+
+        // Encounter 2 opens (wife, dean) via SceneBoundary.Apply (reusing the pair entry in Stage 1b).
+        var factId = 0;
+        var open2Step = SceneBoundary.Apply(new SceneBoundaryRequest(
+            history,
+            [Fact("act-2", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "3b")) with { StepIndex = 5 }],
+            locations,
+            [],
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = Other },
+            SatietyExpression: null,
+            SatietyView: null,
+            EndsEncounter: false,
+            StepIndex: 5,
+            ClockMinute: 305,
+            NextFactId: () => "enc2-" + (++factId),
+            SceneLocationId: GuestRoom,
+            PendingFrame: frame2,
+            EncounterId: enc2,
+            AgentRuntimes: runtimes,
+            MaxOtherMen: 3));
+
+        var open2Fact = Assert.Single(open2Step.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
+        Assert.Equal($"{Wife};{Other}", open2Fact.Args["participants"]);
+        history.AddRange(open2Step.StepFacts);
+        history.AddRange(open2Step.NewFacts);
+
+        // During encounter 2: (wife, dean) is open at scene 2, while (wife, sam) does NOT match encounter 2.
+        var deanOpen = SceneBoundary.PairState(history, Wife, Other, headStepIndex: 5);
+        Assert.True(deanOpen.IsOpen);
+        Assert.Equal(2, deanOpen.SceneNumber);
+        Assert.Equal(enc2, deanOpen.EncounterId);
+
+        var samDuringEnc2 = SceneBoundary.PairState(history, Wife, sam, headStepIndex: 5);
+        Assert.False(samDuringEnc2.IsOpen);
+        Assert.NotEqual(2, samDuringEnc2.SceneNumber);
+        Assert.NotEqual(enc2, samDuringEnc2.EncounterId);
+
+        // Encounter 2 finishes and closes (wife, dean) cleanly with zero DRAMA-CFG-003.
+        var close2Step = SceneBoundary.Apply(new SceneBoundaryRequest(
+            history,
+            [Fact("fin-2", SceneBoundary.FinishFactType, ("a", Other), ("b", Wife), ("place", "Creampie"), ("act", "penetrative")) with { StepIndex = 6 }],
+            locations,
+            [],
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = Other },
+            SatietyExpression: null,
+            SatietyView: null,
+            EndsEncounter: true,
+            StepIndex: 6,
+            ClockMinute: 306,
+            NextFactId: () => "enc2-" + (++factId),
+            SceneLocationId: GuestRoom,
+            EncounterId: enc2,
+            AgentRuntimes: runtimes,
+            MaxOtherMen: 3));
+
+        var close2Fact = Assert.Single(close2Step.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal($"{Wife};{Other}", close2Fact.Args["participants"]);
+        history.AddRange(close2Step.StepFacts);
+        history.AddRange(close2Step.NewFacts);
+
+        // Replaying the complete history through SceneBoundary.PairState succeeds cleanly with zero DRAMA-CFG-003.
+        var deanClosed = SceneBoundary.PairState(history, Wife, Other, headStepIndex: 6);
+        Assert.False(deanClosed.IsOpen);
+        Assert.Equal(2, deanClosed.SceneNumber);
+
+        var samAfterEnc2 = SceneBoundary.PairState(history, Wife, sam, headStepIndex: 6);
+        Assert.False(samAfterEnc2.IsOpen);
+        Assert.NotEqual(2, samAfterEnc2.SceneNumber);
+        Assert.NotEqual(enc2, samAfterEnc2.EncounterId);
+    }
+
+    [Theory]
+    [InlineData(SceneBoundary.SatietyReason)]
+    [InlineData(SceneBoundary.InterruptionReason)]
+    public void FacadeCover_IsReleasedOnSceneClose_ForSatietyAndInterruption(string expectedReason)
+    {
+        var locations = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [Wife] = DramaFixtures.LivingRoom,
+            [Other] = DramaFixtures.LivingRoom,
+            [Ken] = DramaFixtures.LivingRoom,
+        };
+        var watcherConcealed = Fact(
+            "watcher-concealed",
+            ConcealmentState.AgentConcealmentFactType,
+            ("agent", Ken),
+            ("cover", "dark"));
+
+        var opened = Apply(
+            [
+                Fact("act-1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1f")),
+                Fact("cover-1", ConcealmentState.DyadCoverFactType,
+                    ("a", Wife), ("b", Other), ("kind", "sofa"), (FacadeCover.ScopeArg, FacadeCover.FacadeScope)),
+            ],
+            prior: [watcherConcealed],
+            locations: locations,
+            sceneLocation: DramaFixtures.LivingRoom,
+            stepIndex: 1);
+
+        var afterOpen = new List<Fact> { watcherConcealed };
+        afterOpen.AddRange(opened.StepFacts);
+        afterOpen.AddRange(opened.NewFacts);
+
+        var openConcealment = ConcealmentState.InForce(afterOpen);
+        Assert.True(openConcealment.IsConcealed(Wife));
+        Assert.True(openConcealment.IsConcealed(Other));
+        Assert.True(openConcealment.IsConcealed(Ken));
+        Assert.True(FacadeCover.IsFacadeScopedCover(afterOpen, Wife, Other));
+
+        var closingStepFacts = expectedReason == SceneBoundary.SatietyReason
+            ? new List<Fact>
+            {
+                Fact("fin-2", SceneBoundary.FinishFactType,
+                    ("a", Other), ("b", Wife), ("place", "On Stomach"), ("act", "manual")) with { StepIndex = 2 },
+            }
+            : new List<Fact>
+            {
+                Fact("disc-2", SceneBoundary.DiscoveredFactType,
+                    ("a", Wife), ("b", Other)) with { StepIndex = 2 },
+            };
+
+        var closed = Apply(
+            closingStepFacts,
+            prior: afterOpen,
+            locations: locations,
+            sceneLocation: DramaFixtures.LivingRoom,
+            stepIndex: 2);
+
+        var close = Assert.Single(closed.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(expectedReason, close.Args["reason"]);
+
+        var release = Assert.Single(closed.NewFacts, fact => fact.FactTypeId == ConcealmentState.DyadCoverFactType);
+        Assert.Equal(ConcealmentState.NoCover, release.Args["kind"]);
+        Assert.Equal(Wife, release.Args["a"]);
+        Assert.Equal(Other, release.Args["b"]);
+        Assert.Equal(1m, release.Args["scene"]);
+        Assert.Equal(StateCommitter.Provenance, release.Provenance);
+        Assert.Equal(FactChannels.Private, release.Channel);
+        Assert.True(release.Truth);
+        Assert.Equal(2, release.StepIndex);
+
+        var afterClose = afterOpen.Concat(closed.StepFacts).Concat(closed.NewFacts).ToList();
+        var closedConcealment = ConcealmentState.InForce(afterClose);
+        Assert.False(closedConcealment.IsConcealed(Wife));
+        Assert.False(closedConcealment.IsConcealed(Other));
+        Assert.True(closedConcealment.IsConcealed(Ken));
+        Assert.False(FacadeCover.HasCoverInForce(afterClose, Wife, Other));
+        Assert.False(FacadeCover.IsFacadeScopedCover(afterClose, Wife, Other));
+    }
+
+    [Fact]
+    public void ThreePersonParticipantSetCover_ReleasesAllThreeParticipants_OnSceneClose()
+    {
+        const string sam = "sam";
+        var id = EncounterId.ForOpening(1, 1);
+        var agents = new Dictionary<string, AgentRuntime>(StringComparer.Ordinal)
+        {
+            [Wife] = DramaFixtures.Agent(Wife, "wife", location: DramaFixtures.LivingRoom),
+            [Other] = DramaFixtures.Agent(Other, "other", location: DramaFixtures.LivingRoom),
+            [sam] = DramaFixtures.Agent(sam, "other", location: DramaFixtures.LivingRoom),
+        };
+        var locations = agents.ToDictionary(pair => pair.Key, pair => pair.Value.LocationId, StringComparer.Ordinal);
+        var bindings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife"] = Wife,
+            ["other"] = Other,
+            ["other2"] = sam,
+        };
+        var next = 0;
+
+        var opened = SceneBoundary.Apply(new SceneBoundaryRequest(
+            [],
+            [
+                Fact("act-1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1f")),
+                Fact("cover-3", ConcealmentState.DyadCoverFactType,
+                    ("a", Wife),
+                    ("b", Other),
+                    (ConcealmentState.ParticipantsArg, $"{Wife};{Other};{sam}"),
+                    ("kind", "sofa"),
+                    (FacadeCover.ScopeArg, FacadeCover.FacadeScope)),
+            ],
+            locations,
+            [],
+            bindings,
+            null,
+            null,
+            false,
+            StepIndex: 1,
+            ClockMinute: 301,
+            NextFactId: () => $"trio-{++next}",
+            SceneLocationId: DramaFixtures.LivingRoom,
+            PendingFrame: V2TestFrame(id) with
+            {
+                OpenSceneLocationId = DramaFixtures.LivingRoom,
+                CurrentLocationId = DramaFixtures.LivingRoom,
+                MaterialContext = $"{DramaFixtures.LivingRoom}|{Wife};{Other};{sam}",
+            },
+            EncounterId: id,
+            AgentRuntimes: agents,
+            MaxOtherMen: 2));
+
+        var afterOpen = opened.StepFacts.Concat(opened.NewFacts).ToList();
+        var openConcealment = ConcealmentState.InForce(afterOpen);
+        Assert.True(openConcealment.IsConcealed(Wife));
+        Assert.True(openConcealment.IsConcealed(Other));
+        Assert.True(openConcealment.IsConcealed(sam));
+
+        var closed = SceneBoundary.Apply(new SceneBoundaryRequest(
+            afterOpen,
+            [],
+            locations,
+            [],
+            bindings,
+            null,
+            null,
+            EndsEncounter: true,
+            StepIndex: 2,
+            ClockMinute: 302,
+            NextFactId: () => $"trio-{++next}",
+            SceneLocationId: DramaFixtures.LivingRoom,
+            EncounterId: id,
+            AgentRuntimes: agents,
+            MaxOtherMen: 2));
+
+        var close = Assert.Single(closed.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(SceneBoundary.DeclaredReason, close.Args["reason"]);
+
+        var release = Assert.Single(closed.NewFacts, fact => fact.FactTypeId == ConcealmentState.DyadCoverFactType);
+        Assert.Equal(ConcealmentState.NoCover, release.Args["kind"]);
+        Assert.Equal(Wife, release.Args["a"]);
+        Assert.Equal(Other, release.Args["b"]);
+        Assert.Equal($"{Wife};{Other};{sam}", release.Args[ConcealmentState.ParticipantsArg]);
+        Assert.Equal(1m, release.Args["scene"]);
+        Assert.Equal(id.Value, release.Args[EncounterFrame.Args.Encounter]);
+        Assert.Equal(StateCommitter.Provenance, release.Provenance);
+        Assert.Equal(FactChannels.Private, release.Channel);
+
+        var afterClose = afterOpen.Concat(closed.StepFacts).Concat(closed.NewFacts).ToList();
+        var closedConcealment = ConcealmentState.InForce(afterClose);
+        Assert.False(closedConcealment.IsConcealed(Wife));
+        Assert.False(closedConcealment.IsConcealed(Other));
+        Assert.False(closedConcealment.IsConcealed(sam));
+        Assert.False(FacadeCover.HasCoverInForce(afterClose, Wife, Other));
+        Assert.False(FacadeCover.HasCoverInForce(afterClose, Wife, sam));
+        Assert.Empty(ActiveEncounterRegistry.ValidateCommittedState(afterClose, agents, 2, 2, id));
+    }
+
+    [Fact]
+    public void ClosingEncounterWithNoActiveCover_EmitsNoSpuriousCoverReleaseFact()
+    {
+        var opened = Apply([Fact("act-1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]);
+
+        var closedNoCover = Apply([], prior: [.. opened.StepFacts, .. opened.NewFacts], endsEncounter: true, stepIndex: 2);
+
+        Assert.Contains(closedNoCover.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.DoesNotContain(closedNoCover.NewFacts, fact => fact.FactTypeId == ConcealmentState.DyadCoverFactType);
+
+        // An encounter whose cover was already released before closing also emits no duplicate cover release fact.
+        List<Fact> priorWithReleasedCover =
+        [
+            .. opened.StepFacts,
+            .. opened.NewFacts,
+            Fact("cover-on", ConcealmentState.DyadCoverFactType, ("a", Wife), ("b", Other), ("kind", "sofa")) with { StepIndex = 1 },
+            Fact("cover-off", ConcealmentState.DyadCoverFactType, ("a", Wife), ("b", Other), ("kind", ConcealmentState.NoCover)) with { StepIndex = 2 },
+        ];
+        var closedAfterManualRelease = Apply([], prior: priorWithReleasedCover, endsEncounter: true, stepIndex: 3);
+
+        Assert.Contains(closedAfterManualRelease.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.DoesNotContain(closedAfterManualRelease.NewFacts, fact => fact.FactTypeId == ConcealmentState.DyadCoverFactType);
+    }
+
+    [Fact]
+    public void CoverReleaseFact_IsNotTreatedAsActiveCoverByRoomInterruption_AndClosingOnePairNeverWipesAnotherPairsNewCover()
+    {
+        // Regression for review Findings #3 & #4:
+        // 1) A released cover(kind: "none") from an earlier closed encounter must NOT cause RoomInterruption to read
+        //    an unrelated cover zone on a later uncovered encounter.
+        // 2) Closing (wife, dean) on the same step (wife, sam) opens a brand-new covered encounter must NOT wipe out
+        //    (wife, sam)'s cover.
+        const string sam = "sam";
+        const string husband = "ken";
+        const string livingRoom = "living-room";
+        const string garden = "garden";
+        var roomWithClearSofa = new LocationDefinition(
+            livingRoom,
+            "Living room",
+            "public",
+            20m,
+            [garden],
+            "Open room.",
+            WalkIn: true,
+            CoverZones:
+            [
+                new CoverZone(
+                    "living-room.sofa",
+                    "the sofa",
+                    "sofa",
+                    "waist",
+                    "opaque",
+                    "fixed",
+                    ["lap", "lower-body", "standing-grope", "seated-act"],
+                    "by the hearth",
+                    MaxCoveredParticipants: 2),
+            ],
+            Vantages:
+            [
+                new Vantage("living-room.door", "the door", "doorway", "standing", ["husband"], "the sofa", "door"),
+            ],
+            Sightlines:
+            [
+                new Sightline("door->sofa", "living-room.door", "living-room.sofa", [], "clear", "everything behind the sofa"),
+            ]);
+
+        // Prior step released (wife, dean)'s cover with kind: "none", then an uncovered encounter opened in living-room.
+        List<Fact> priorUncovered =
+        [
+            Fact("c-on", ConcealmentState.DyadCoverFactType, ("a", Wife), ("b", Other), ("kind", "sofa")) with { StepIndex = 1 },
+            Fact("c-off", ConcealmentState.DyadCoverFactType, ("a", Wife), ("b", Other), ("kind", ConcealmentState.NoCover)) with { StepIndex = 2 },
+            Fact("open-2", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("scene", 2m)) with { StepIndex = 3 },
+            Fact("act-2", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"), ("scene", 2m)) with { StepIndex = 3 },
+        ];
+
+        // Husband enters living-room on step 4: because CoverFact returns null for kind:"none", RoomInterruption must
+        // NOT falsely read the sofa's clear sightline as an active-cover breach.
+        var afterWalkIn = Apply(
+            [],
+            prior: priorUncovered,
+            locations: new Dictionary<string, string?> { [Wife] = livingRoom, [Other] = livingRoom, [husband] = garden },
+            moves: [new MoveUpdate(husband, livingRoom)],
+            sceneLocation: livingRoom,
+            scenePlace: roomWithClearSofa,
+            agentRoles: new Dictionary<string, string> { [Wife] = "wife", [Other] = "other", [husband] = "husband" },
+            stepIndex: 4);
+        Assert.DoesNotContain(afterWalkIn.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+
+        // Now test same-step close of (wife, dean) while (wife, sam) opens a new covered encounter in garden:
+        var enc1 = EncounterId.ForOpening(1, 1);
+        var enc2 = EncounterId.ForOpening(5, 2);
+        var frame1 = V2TestFrame(enc1) with
+        {
+            SceneNumber = 1,
+            OpenSceneLocationId = livingRoom,
+            CurrentLocationId = livingRoom,
+            MaterialContext = $"{livingRoom}|{Wife};{Other}",
+        };
+        var frame2 = V2TestFrame(enc2) with
+        {
+            SceneNumber = 2,
+            OpenSceneLocationId = garden,
+            CurrentLocationId = garden,
+            MaterialContext = $"{garden}|{Wife};{sam}",
+        };
+        var agents = new Dictionary<string, AgentRuntime>(StringComparer.Ordinal)
+        {
+            [Wife] = DramaFixtures.Agent(Wife, "wife", location: garden),
+            [Other] = DramaFixtures.Agent(Other, "other", location: livingRoom),
+            [sam] = DramaFixtures.Agent(sam, "other", location: garden),
+        };
+        List<Fact> priorPair1 =
+        [
+            Fact("open-1", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("participants", $"{Wife};{Other}"), ("scene", 1m), (EncounterFrame.Args.Encounter, enc1.Value)) with { StepIndex = 1 },
+            EncounterFrame.ToFact("frame-1", frame1, 1m, StateCommitter.Provenance, 100, 1),
+            Fact("cover-1", ConcealmentState.DyadCoverFactType, ("a", Wife), ("b", Other), ("kind", "sofa"), ("scene", 1m), (EncounterFrame.Args.Encounter, enc1.Value)) with { StepIndex = 1 },
+        ];
+        List<Fact> stepOpen2 =
+        [
+            Fact("act-sam", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", sam), ("code", "1c")) with { StepIndex = 5 },
+            Fact("cover-sam", ConcealmentState.DyadCoverFactType, ("a", Wife), ("b", sam), ("kind", "hedge")) with { StepIndex = 5 },
+        ];
+
+        var nextId = 0;
+        var transition = SceneBoundary.Apply(new SceneBoundaryRequest(
+            priorPair1,
+            stepOpen2,
+            new Dictionary<string, string?> { [Wife] = garden, [Other] = livingRoom, [sam] = garden },
+            [new MoveUpdate(Wife, garden)],
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = sam },
+            null,
+            null,
+            EndsEncounter: false,
+            StepIndex: 5,
+            ClockMinute: 500,
+            NextFactId: () => $"boundary-{++nextId}",
+            SceneLocationId: garden,
+            PendingFrame: frame2,
+            EncounterId: enc2,
+            AgentRuntimes: agents,
+            MaxOtherMen: 2));
+
+        var allAfter = priorPair1.Concat(transition.StepFacts).Concat(transition.NewFacts).ToList();
+        var concealment = ConcealmentState.InForce(allAfter);
+        // (wife, dean)'s cover MUST be released while (wife, sam)'s brand-new hedge cover MUST remain intact.
+        Assert.False(concealment.IsConcealed(Other));
+        Assert.True(concealment.SharesGroupWith(Wife, sam));
+        Assert.Equal("hedge", concealment.CoverOf(sam));
     }
 
     private static SceneBoundaryResult Apply(
@@ -658,7 +1459,8 @@ public sealed class SceneBoundaryTests
         string? sceneLocation = null,
         LocationDefinition? scenePlace = null,
         IReadOnlyDictionary<string, string>? agentRoles = null,
-        EncounterFrame? pendingFrame = null)
+        EncounterFrame? pendingFrame = null,
+        int stepIndex = 1)
     {
         var factId = 0;
         return SceneBoundary.Apply(new SceneBoundaryRequest(
@@ -670,14 +1472,46 @@ public sealed class SceneBoundaryTests
             satiety,
             view,
             endsEncounter,
-            StepIndex: 1,
-            ClockMinute: 300,
+            StepIndex: stepIndex,
+            ClockMinute: 300 + stepIndex,
             NextFactId: () => "boundary-" + (++factId),
             SceneLocationId: sceneLocation,
             ScenePlace: scenePlace,
-            AgentRoles: agentRoles,
+            AgentRoles: agentRoles ?? new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [Wife] = "wife",
+                [Other] = "other",
+                [Ken] = "husband",
+            },
             PendingFrame: pendingFrame));
     }
+
+    private static EncounterFrame TestFrame()
+        => EncounterFrameResolver.Resolve(
+            DramaFixtures.BudgetPolicyTable(),
+            ActSituationKind.Brief,
+            encounterNumber: 1,
+            sceneNumber: 1,
+            openSceneLocationId: GuestRoom,
+            currentLocationId: GuestRoom);
+
+    private static EncounterFrame V2TestFrame(EncounterId id)
+        => TestFrame() with
+        {
+            EncounterId = id,
+            MaterialChangeSeq = 0,
+            Axes = new EncounterAxes(
+                EncounterSetting.Private,
+                EncounterExposure.None,
+                EncounterHusbandRole.Absent,
+                EncounterTime.Some,
+                EncounterOrigin.Spontaneous,
+                EncounterOtherManBand.Multiple),
+            MaterialContext = $"{GuestRoom}|{Wife};{Other};sam",
+            FinishPolicy = EncounterFinishPolicy.AllActiveMenMustFinish,
+            AllowPartialDepartureContinuation = true,
+            Disposition = EncounterDisposition.Active,
+        };
 
     private static FakeCelState SatietyView(decimal arousal, decimal oversensitivity)
     {

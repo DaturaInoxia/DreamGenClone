@@ -416,6 +416,7 @@ public sealed class StepProseTests
         var plan = DramaFixtures.Plan("party.duo", stepIndex: 2, clockEnd: 300) with
         {
             Positions = Positions(positions.ToArray()),
+            EncounterId = EncounterId.ForOpening(1, 1),
         };
 
         return new DramaStepRecord(

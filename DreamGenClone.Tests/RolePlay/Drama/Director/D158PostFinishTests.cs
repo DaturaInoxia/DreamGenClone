@@ -1,5 +1,7 @@
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Tests.Architecture;
 
@@ -25,11 +27,26 @@ public sealed class D158PostFinishTests
             text,
             StringComparison.Ordinal);
 
-        // The helper evaluates the same clamp: floor 2, ceiling 8, slope 0.07 from a base of 9.
-        Assert.Equal(8m, FinishRefractory.BeatsOf(0m));
-        Assert.Equal(7.6m, FinishRefractory.BeatsOf(20m));
-        Assert.Equal(2m, FinishRefractory.BeatsOf(100m));
-        Assert.Equal(2m, FinishRefractory.BeatsOf(1000m));
+        // The helper evaluates the persisted EngineSettings.finish refractory policy (floor 2, ceiling 8, slope 0.07, base 9).
+        var settings = DramaFixtures.FinishPolicy();
+        Assert.Equal(8m, FinishRefractory.BeatsOf(0m, settings));
+        Assert.Equal(7.6m, FinishRefractory.BeatsOf(20m, settings));
+        Assert.Equal(2m, FinishRefractory.BeatsOf(100m, settings));
+        Assert.Equal(2m, FinishRefractory.BeatsOf(1000m, settings));
+
+        // Custom authored values change the window with no hardcoded bounds.
+        var custom = new FinishSettings(0.65m, RefractoryBase: 12m, RefractoryRecoverySlope: 0.1m, RefractoryMinBeats: 3m, RefractoryMaxBeats: 10m);
+        Assert.Equal(10m, FinishRefractory.BeatsOf(0m, custom));
+        Assert.Equal(9m, FinishRefractory.BeatsOf(30m, custom));
+        Assert.Equal(3m, FinishRefractory.BeatsOf(100m, custom));
+
+        var missing = Assert.Throws<DramaConfigurationException>(() => FinishRefractory.BeatsOf(20m, null!));
+        Assert.Equal("DRAMA-CFG-002", missing.Code);
+
+        var partial = new FinishSettings(0.65m);
+        var missingField = Assert.Throws<DramaConfigurationException>(() => FinishRefractory.BeatsOf(20m, partial));
+        Assert.Equal("DRAMA-CFG-002", missingField.Code);
+        Assert.Contains("refractoryBase", missingField.Message, StringComparison.Ordinal);
     }
 
     // â”€â”€ The opening rule â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -51,7 +68,7 @@ public sealed class D158PostFinishTests
             MakeFact("scene-close", 3, ("a", "w"), ("b", "o"), ("reason", "declared"), ("scene", 1)),
         };
 
-        var context = SceneSelectionContext.For(facts, [wife, other], stepIndex: 4);
+        var context = SceneSelectionContext.ForLegacy(facts, [wife, other], stepIndex: 4, DramaFixtures.PostEncounterPolicy());
 
         Assert.NotNull(context);
         Assert.False(context!.IsOpen);
@@ -74,11 +91,75 @@ public sealed class D158PostFinishTests
             MakeFact("scene-close", 3, ("a", "w"), ("b", "o"), ("reason", "separation"), ("scene", 1)),
         };
 
-        var context = SceneSelectionContext.For(facts, [wife, other], stepIndex: 4);
+        var context = SceneSelectionContext.ForLegacy(facts, [wife, other], stepIndex: 4, DramaFixtures.PostEncounterPolicy());
 
         Assert.NotNull(context);
         Assert.Equal("separation", context!.LastCloseReason);
         Assert.Null(context.BeatsSinceHisFinish);
+    }
+
+    [Fact]
+    public void OpeningGate_RequiresFinishPolicyAndEnforcesAuthoredRefractoryWindow()
+    {
+        var wife = DramaFixtures.Agent("w", DramaRoles.Wife);
+        var other = DramaFixtures.Agent("o", DramaRoles.Other);
+        other.Dims["sex.recovery"] = 50m;
+        var facts = new List<Fact>
+        {
+            MakeFact("advance-accepted", 1, ("a", "w"), ("b", "o"), ("what", "touch")),
+            MakeFact("scene-open", 1, ("a", "w"), ("b", "o"), ("scene", 1)),
+            MakeFact("intimacy-step", 2, ("a", "w"), ("b", "o"), ("code", "3a"), ("scene", 1)),
+            MakeFact("finish", 3, ("a", "o"), ("b", "w"), ("scene", 1)),
+            MakeFact("scene-close", 3, ("a", "w"), ("b", "o"), ("reason", "satiety"), ("scene", 1)),
+            MakeFact("finish-resolved", 4, ("a", "w"), ("b", "o"), ("how", "leave")),
+            MakeFact("aftermath", 5, ("a", "w"), ("kind", "return")),
+            MakeFact("got-away", 6, ("a", "w"), ("what", "got away")),
+        };
+
+        var act = DramaFixtures.MakeStorylet(
+            "act.manual.her",
+            initiatorRole: "wife",
+            tags: ["ladder", "agenda:pursue"],
+            preconditions: "true",
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '3a'}, channel: 'Public')"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var agents = new[] { wife, other };
+        var state = DramaFixtures.State(agents: agents, facts: facts, stepIndex: 7);
+        var view = DramaFixtures.View(state);
+        var scene = SceneSelectionContext.ForLegacy(facts, agents, stepIndex: 7, DramaFixtures.PostEncounterPolicy())!;
+        Assert.Equal(3m, scene.BeatsSinceHisFinish);
+
+        SelectionRequest Build(FinishSettings? finishPolicy) => new(
+            [act],
+            agents,
+            IntentionCalculator.Compute(agents, [act], view),
+            view,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            [],
+            [],
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            DramaFixtures.ScenarioId,
+            null,
+            7,
+            42UL,
+            0,
+            0,
+            DramaFixtures.Locations(),
+            Scene: scene,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            FinishPolicy: finishPolicy);
+
+        var missing = Assert.Throws<DramaConfigurationException>(() => StoryletSelector.TrySelect(Build(null)));
+        Assert.Equal("DRAMA-CFG-002", missing.Code);
+        Assert.Contains("EngineSettings.finish", missing.Message, StringComparison.Ordinal);
+
+        // With recovery=50 and pack settings (9 - 0.07*50 = 5.5 beats), 3 beats since finish is still inside refractory.
+        var blocked = StoryletSelector.TrySelect(Build(DramaFixtures.FinishPolicy()));
+        var candidate = Assert.Single(blocked.Report.Candidates);
+        Assert.False(candidate.Eligible);
+        Assert.Contains(candidate.Failed, failure => failure.StartsWith("ladder:aftermath", StringComparison.Ordinal));
     }
 
     // â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

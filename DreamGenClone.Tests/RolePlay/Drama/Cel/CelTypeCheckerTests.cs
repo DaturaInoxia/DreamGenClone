@@ -188,6 +188,10 @@ public sealed class CelTypeCheckerTests
     [InlineData("1 + 2", CelType.Number)]
     [InlineData("agent(x).need.intimacy > 50", CelType.Bool)]
     [InlineData("hidden(x)", CelType.Bool)]
+    [InlineData("no_visible_outsiders(x, y)", CelType.Bool)]
+    [InlineData("encounter_participants_count(x)", CelType.Number)]
+    [InlineData("in_encounter(y)", CelType.Bool)]
+    [InlineData("participant_finished(y)", CelType.Bool)]
     [InlineData("'hello'", CelType.String)]
     [InlineData("[1, 2, 3]", CelType.List)]
     [InlineData("{ a: 1 }", CelType.Object)]
@@ -195,6 +199,60 @@ public sealed class CelTypeCheckerTests
     [InlineData("dyad(x, y).trust", CelType.Number)]
     public void InferType_ReturnsExpected(string source, CelType expected)
         => Assert.Equal(expected, CelTypeChecker.InferType(CelParser.Parse(source), Storylet));
+
+    [Fact]
+    public void D527EncounterFunctions_TypeCheckCleanly_WithRoleBindingsAndStringIds()
+    {
+        var context = new CelContext(CelContextKind.Storylet, Bind("wife", "other"));
+
+        Assert.Equal(CelType.Bool, CelTypeChecker.InferType(CelParser.Parse("no_visible_outsiders(wife, other)"), context));
+        Assert.Equal(CelType.Number, CelTypeChecker.InferType(CelParser.Parse("encounter_participants_count(wife)"), context));
+        Assert.Equal(CelType.Bool, CelTypeChecker.InferType(CelParser.Parse("in_encounter(other)"), context));
+        Assert.Equal(CelType.Bool, CelTypeChecker.InferType(CelParser.Parse("participant_finished(other)"), context));
+
+        Check(
+            "no_visible_outsiders(wife, other) and in_encounter(other) and encounter_participants_count(wife) >= 3 and not participant_finished('dean')",
+            context);
+        Check("no_visible_outsiders(wife, spouse(wife))", context);
+    }
+
+    [Theory]
+    [InlineData("no_visible_outsiders()")]
+    [InlineData("no_visible_outsiders(x)")]
+    [InlineData("no_visible_outsiders(x, y, 'extra')")]
+    [InlineData("encounter_participants_count()")]
+    [InlineData("encounter_participants_count(x, y)")]
+    [InlineData("in_encounter()")]
+    [InlineData("in_encounter(x, y)")]
+    [InlineData("participant_finished()")]
+    [InlineData("participant_finished(x, y)")]
+    public void D527EncounterFunctions_RejectWrongArity_ThrowsV002(string source)
+    {
+        var ex = Throws(source, Storylet);
+        Assert.Equal("DRAMA-CEL-002", ex.Code);
+        Assert.Contains("V-002", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("no_visible_outsiders(1, y)")]
+    [InlineData("no_visible_outsiders(x, true)")]
+    [InlineData("no_visible_outsiders(['a'], y)")]
+    [InlineData("no_visible_outsiders({ a: 1 }, y)")]
+    [InlineData("encounter_participants_count(42)")]
+    [InlineData("encounter_participants_count(true)")]
+    [InlineData("encounter_participants_count(['a'])")]
+    [InlineData("in_encounter(1)")]
+    [InlineData("in_encounter(false)")]
+    [InlineData("in_encounter({ a: 1 })")]
+    [InlineData("participant_finished(1 + 2)")]
+    [InlineData("participant_finished(true)")]
+    [InlineData("participant_finished(['dean'])")]
+    public void D527EncounterFunctions_RejectWrongArgumentTypes_ThrowsV002(string source)
+    {
+        var ex = Throws(source, Storylet);
+        Assert.Equal("DRAMA-CEL-002", ex.Code);
+        Assert.Contains("V-002", ex.Message);
+    }
 
     private static CelContext ContextByName(string name)
         => name switch

@@ -34,7 +34,7 @@ public sealed class PostEncounterTests
             F("f-4", "hides-knows", 1100, 10, ("a", Husband), ("b", Wife)),
             F("f-5", "aftermath", 1200, 13, ("a", Wife), ("kind", "return")),
         };
-        var pre = SceneSelectionContext.For(facts, Agents(wifeArousal: 58.77m), stepIndex: 14);
+        var pre = SceneSelectionContext.ForLegacy(facts, Agents(wifeArousal: 58.77m), stepIndex: 14, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(pre);
         Assert.Equal(EncounterPhase.PostEncounter, pre!.Phase);
         var state = Assert.IsType<PostEncounterState>(pre.PostEncounter);
@@ -65,7 +65,7 @@ public sealed class PostEncounterTests
             // One world.movement beat writes joined-activity and scene-beat (run 1 f06fe161 step 15); it is ONE beat.
             F("f-7b", "joined-activity", 1400, 17, ("activity", "the terrace")),
         };
-        var world = SceneSelectionContext.For(worldFacts, Agents(wifeArousal: 58.77m), stepIndex: 18);
+        var world = SceneSelectionContext.ForLegacy(worldFacts, Agents(wifeArousal: 58.77m), stepIndex: 18, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(world);
         Assert.Equal(EncounterPhase.PostEncounter, world!.Phase);
         var worldState = Assert.IsType<PostEncounterState>(world.PostEncounter);
@@ -79,7 +79,7 @@ public sealed class PostEncounterTests
         {
             F("f-8", "scene-beat", 1410, 18, ("code", "world.background-conversation")),
         };
-        var secondWorld = SceneSelectionContext.For(secondWorldFacts, Agents(wifeArousal: 58.77m), stepIndex: 19);
+        var secondWorld = SceneSelectionContext.ForLegacy(secondWorldFacts, Agents(wifeArousal: 58.77m), stepIndex: 19, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(secondWorld);
         var secondWorldState = Assert.IsType<PostEncounterState>(secondWorld!.PostEncounter);
         Assert.Equal(PostEncounterStage.World, secondWorldState.Stage);
@@ -93,7 +93,7 @@ public sealed class PostEncounterTests
         {
             F("f-9", "got-away", 1500, 20, ("a", Wife), ("what", "she got away with it")),
         };
-        var realized = SceneSelectionContext.For(realizedFacts, Agents(wifeArousal: 58.77m), stepIndex: 21);
+        var realized = SceneSelectionContext.ForLegacy(realizedFacts, Agents(wifeArousal: 58.77m), stepIndex: 21, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(realized);
         Assert.Equal(EncounterPhase.None, realized!.Phase);
         var realizedState = Assert.IsType<PostEncounterState>(realized.PostEncounter);
@@ -115,6 +115,48 @@ public sealed class PostEncounterTests
         Assert.Equal(ConsentFrame.Stag, realizedState.ConsentFrame);
     }
 
+    [Theory]
+    [InlineData(DramaRoles.Wife, "affect.arousal")]
+    [InlineData(DramaRoles.Wife, "affect.thrill")]
+    [InlineData(DramaRoles.Wife, "disposition.standards")]
+    [InlineData(DramaRoles.Wife, "disposition.exhibitionism")]
+    [InlineData(DramaRoles.Husband, "disposition.compersion")]
+    [InlineData(DramaRoles.Husband, "disposition.humiliation")]
+    public void MissingRequiredDimension_FailsWithAgentAndDimensionNamed(string role, string dimension)
+    {
+        var agents = Agents(wifeArousal: 58.77m).ToList();
+        var agent = agents.Single(candidate => string.Equals(candidate.Role, role, StringComparison.Ordinal));
+        agent.Dims.Remove(dimension);
+        var facts = new[]
+        {
+            F("f-return", "aftermath", 1200, 13, ("a", Wife), ("kind", "return")),
+        };
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PostEncounterState.Of(facts, agents, head: 14, DramaFixtures.PostEncounterPolicy()));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains(agent.AgentId, error.Message, StringComparison.Ordinal);
+        Assert.Contains(dimension, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AbsentHusband_DoesNotRequireHusbandDimensions_AndKeepsNoneConsent()
+    {
+        var agents = Agents(wifeArousal: 58.77m)
+            .Where(agent => !string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal))
+            .ToArray();
+        var facts = new[]
+        {
+            F("f-return", "aftermath", 1200, 13, ("a", Wife), ("kind", "return")),
+        };
+
+        var post = Assert.IsType<PostEncounterState>(PostEncounterState.Of(facts, agents, head: 14, DramaFixtures.PostEncounterPolicy()));
+
+        Assert.Equal(KnowledgeState.Unaware, post.Knowledge);
+        Assert.Equal(ConsentFrame.None, post.ConsentFrame);
+    }
+
     [Fact]
     public void ThePostEncounterIntent_IsNotTheClosedEncounter_AndTheKnowledgeIsReal()
     {
@@ -124,7 +166,7 @@ public sealed class PostEncounterTests
             F("f-2", "hides-knows", 1100, 10, ("a", Husband), ("b", Wife)),
             F("f-3", "aftermath", 1200, 13, ("a", Wife), ("kind", "return")),
         };
-        var scene = SceneSelectionContext.For(facts, Agents(wifeArousal: 58.77m), stepIndex: 14);
+        var scene = SceneSelectionContext.ForLegacy(facts, Agents(wifeArousal: 58.77m), stepIndex: 14, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(scene);
         var post = Assert.IsType<PostEncounterState>(scene!.PostEncounter);
 
@@ -154,7 +196,7 @@ public sealed class PostEncounterTests
             F("f-7", "thread-start", 1260, 15, ("a", Wife), ("b", Husband), ("kind", "social"), ("scene", 0)),
         };
 
-        var scene = SceneSelectionContext.For(facts, Agents(wifeArousal: 58.77m), stepIndex: 16);
+        var scene = SceneSelectionContext.ForLegacy(facts, Agents(wifeArousal: 58.77m), stepIndex: 16, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(scene);
         var post = Assert.IsType<PostEncounterState>(scene!.PostEncounter);
         Assert.True(post.Active);
@@ -251,7 +293,7 @@ public sealed class PostEncounterTests
     [Fact]
     public void AfterRealization_ThePhaseIsNone_SoThePostWindowCannotLoop()
     {
-        var ctx = SceneSelectionContext.For(
+        var ctx = SceneSelectionContext.ForLegacy(
             [
                 F("f-1", "crossed", 900, 9, ("a", Wife), ("b", Other)),
                 F("f-2", "aftermath", 1000, 10, ("a", Wife), ("kind", "return")),
@@ -260,7 +302,8 @@ public sealed class PostEncounterTests
                 F("f-5", "got-away", 1300, 13, ("a", Wife), ("what", "she got away with it")),
             ],
             Agents(wifeArousal: 58.77m),
-            stepIndex: 14);
+            stepIndex: 14,
+            DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(ctx);
         Assert.Equal(EncounterPhase.None, ctx!.Phase);
         Assert.False(ctx.PostEncounter!.Active);
@@ -289,7 +332,7 @@ public sealed class PostEncounterTests
 
         // The second finish is resolved and its return is due; the first window's realized state must not already
         // close the second window.
-        var resolved = SceneSelectionContext.For(facts, Agents(wifeArousal: 58.77m), stepIndex: 29);
+        var resolved = SceneSelectionContext.ForLegacy(facts, Agents(wifeArousal: 58.77m), stepIndex: 29, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(resolved);
         Assert.Equal(EncounterPhase.Resolved, resolved!.Phase);
         Assert.True(resolved.FinishReturnPending);
@@ -299,7 +342,7 @@ public sealed class PostEncounterTests
         {
             F("r-11", "aftermath", 1520, 29, ("a", Wife), ("kind", "return")),
         };
-        var secondWindow = SceneSelectionContext.For(secondWindowFacts, Agents(wifeArousal: 58.77m), stepIndex: 30);
+        var secondWindow = SceneSelectionContext.ForLegacy(secondWindowFacts, Agents(wifeArousal: 58.77m), stepIndex: 30, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(secondWindow);
         Assert.Equal(EncounterPhase.PostEncounter, secondWindow!.Phase);
         var state = Assert.IsType<PostEncounterState>(secondWindow.PostEncounter);
@@ -319,7 +362,7 @@ public sealed class PostEncounterTests
             F("r-13", "thread-start", 1530, 30, ("a", Wife), ("b", Husband), ("kind", "conceal"), ("scene", 0)),
         };
         var composedState = Assert.IsType<PostEncounterState>(
-            SceneSelectionContext.For(composeFacts, Agents(wifeArousal: 58.77m), stepIndex: 31)!.PostEncounter);
+            SceneSelectionContext.ForLegacy(composeFacts, Agents(wifeArousal: 58.77m), stepIndex: 31, DramaFixtures.PostEncounterPolicy())!.PostEncounter);
         Assert.True(composedState.Active);
         Assert.True(composedState.Composed);
         Assert.False(composedState.Noticed);
@@ -331,7 +374,7 @@ public sealed class PostEncounterTests
             F("r-15", "scene-beat", 1550, 32, ("code", "world.movement.husband-cards")),
         };
         var worldState = Assert.IsType<PostEncounterState>(
-            SceneSelectionContext.For(worldFacts, Agents(wifeArousal: 58.77m), stepIndex: 33)!.PostEncounter);
+            SceneSelectionContext.ForLegacy(worldFacts, Agents(wifeArousal: 58.77m), stepIndex: 33, DramaFixtures.PostEncounterPolicy())!.PostEncounter);
         Assert.True(worldState.Active);
         Assert.Equal(PostEncounterStage.World, worldState.Stage);
         Assert.True(worldState.WorldWindow);
@@ -341,7 +384,7 @@ public sealed class PostEncounterTests
         {
             F("r-16", "got-away", 1560, 33, ("a", Wife), ("what", "she got away with it")),
         };
-        var realized = SceneSelectionContext.For(realizedFacts, Agents(wifeArousal: 58.77m), stepIndex: 34);
+        var realized = SceneSelectionContext.ForLegacy(realizedFacts, Agents(wifeArousal: 58.77m), stepIndex: 34, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(realized);
         Assert.Equal(EncounterPhase.None, realized!.Phase);
         var realizedState = Assert.IsType<PostEncounterState>(realized.PostEncounter);
@@ -562,7 +605,7 @@ public sealed class PostEncounterTests
                 ? agent with { LocationId = "garden" }
                 : agent)
             .ToList();
-        var scene = SceneSelectionContext.For(facts, agents, stepIndex: 15)
+        var scene = SceneSelectionContext.ForLegacy(facts, agents, stepIndex: 15, DramaFixtures.PostEncounterPolicy())
             ?? throw new InvalidOperationException("the fixture has no wife/other pair");
         var outcome = Select([probe], facts, stepIndex: 15, scene: scene, agents: agents);
 
@@ -604,6 +647,7 @@ public sealed class PostEncounterTests
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: [Wife, Other, Husband],
             Intent: EncounterIntentBuilder.PostEncounter(),
+            Policy: DramaFixtures.DirectorPolicy(),
             Phase: EncounterPhase.PostEncounter,
             OtherManAway: true);
 
@@ -652,6 +696,195 @@ public sealed class PostEncounterTests
         Assert.Equal(SceneThread.PostEncounterWorldCap, row.InterestMultiplier);
         var candidate = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "world.regular");
         Assert.Equal(10m * SceneThread.PostEncounterWorldCap, candidate.Interest);
+    }
+
+    [Fact]
+    public void DQ7b_OtherMenAway_ContainsOnlyClosedEncounterParticipants_LeavingUninvolvedCastMenFree()
+    {
+        const string sam = "sam";
+        var baseAgents = Agents(wifeArousal: 58.77m).ToList();
+        var dean = baseAgents.Single(agent => agent.AgentId == Other) with { LocationId = "garden" };
+        var samAgent = DramaFixtures.Agent(sam, DramaRoles.Other) with { LocationId = "living-room" };
+        var agents = new List<AgentRuntime>
+        {
+            baseAgents.Single(agent => agent.AgentId == Wife),
+            baseAgents.Single(agent => agent.AgentId == Husband),
+            dean,
+            samAgent,
+        };
+
+        // Dean had the closed encounter; Sam was uninvolved (even with an earlier genesis crossing).
+        const string encounterId = "enc:10:1";
+        var facts = new List<Fact>
+        {
+            F("g-sam", "crossed", 0, 0, ("a", Wife), ("b", sam)),
+            F("e-open", SceneBoundary.OpenFactType, 1100, 10, ("a", Wife), ("b", Other), ("scene", 1m), (EncounterFrame.Args.Encounter, encounterId), ("participants", $"{Wife};{Other}")),
+            F("e-fin", SceneBoundary.FinishFactType, 1180, 12, ("a", Other), ("b", Wife), ("scene", 1m), (EncounterFrame.Args.Encounter, encounterId)),
+            F("e-close", SceneBoundary.CloseFactType, 1180, 12, ("a", Wife), ("b", Other), ("scene", 1m), ("reason", "satiety"), (EncounterFrame.Args.Encounter, encounterId), ("participants", $"{Wife};{Other}")),
+            F("e-resolve", "finish-resolved", 1190, 13, ("a", Wife), ("b", Other), ("how", "leave")),
+            F("e-return", "aftermath", 1200, 14, ("a", Wife), ("kind", "return")),
+            F("e-composed", "returned-composed", 1210, 15, ("a", Wife), ("b", Husband), ("what", "composed")),
+        };
+
+        var post = Assert.IsType<PostEncounterState>(
+            PostEncounterState.Of(facts, agents, head: 16, DramaFixtures.PostEncounterPolicy()));
+
+        Assert.True(post.Active);
+        Assert.True(post.OtherManAway);
+        Assert.Single(post.OtherMenAway);
+        Assert.True(post.IsOtherManAway(Other));
+        Assert.False(post.IsOtherManAway(sam));
+
+        // Selector: a social beat binding `other` binds Sam (uninvolved) and stays eligible,
+        // while a world movement at Dean's place (garden) is excluded as post-encounter:other-man-away,
+        // and a world movement at Sam's place (living-room) remains eligible.
+        var partyWithOther = DramaFixtures.MakeStorylet(
+            "party.chat-other",
+            initiatorRole: "wife",
+            tags: ["agenda:socialize"],
+            preconditions: "true",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var deanOnlyBeat = DramaFixtures.MakeStorylet(
+            "party.chat-dean-only",
+            initiatorRole: "wife",
+            tags: ["agenda:socialize"],
+            preconditions: "true",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", eligibility: "other == 'dean'", order: 1)]);
+        var moveAtDeansPlace = DramaFixtures.MakeStorylet(
+            "world.movement.to-garden",
+            initiatorRole: null,
+            world: true,
+            tags: ["content:world"],
+            preconditions: "true",
+            effects: ["move('wife', 'garden')", "move('husband', 'garden')"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("husband", order: 1)],
+            location: "garden");
+        var moveAtSamsPlace = DramaFixtures.MakeStorylet(
+            "world.movement.to-living-room",
+            initiatorRole: null,
+            world: true,
+            tags: ["content:world"],
+            preconditions: "true",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("husband", order: 1)],
+            location: "living-room");
+
+        // Dean is co-located in living-room here to verify DQ-7b presence-scope blocking by participant identity,
+        // even without physical room departure: Dean-only beat is blocked as post-encounter:other-man-away, while
+        // a general beat binding `other` binds Sam (uninvolved) and stays eligible!
+        var coLocatedAgents = agents
+            .Select(agent => agent.AgentId == Other ? agent with { LocationId = "living-room" } : agent)
+            .ToList();
+        var coLocatedScene = SceneSelectionContext.For(facts, coLocatedAgents, stepIndex: 17, DramaFixtures.PostEncounterPolicy())!;
+        var coLocatedOutcome = Select([partyWithOther, deanOnlyBeat], facts, stepIndex: 17, scene: coLocatedScene, agents: coLocatedAgents);
+
+        var chatCandidate = coLocatedOutcome.Report.Candidates.Single(c => c.StoryletId == "party.chat-other");
+        Assert.Equal(sam, chatCandidate.Bindings["other"]);
+        Assert.DoesNotContain(EncounterPhasePolicy.PostCounterOtherManAwayFailure, chatCandidate.Failed);
+        Assert.Contains(EncounterPhasePolicy.PostCounterOtherManAwayFailure, CandidateFailure(coLocatedOutcome, "party.chat-dean-only"));
+
+        // With Dean in garden and Sam in living-room, world movement at Dean's place (garden) is excluded while
+        // world movement at Sam's place (living-room) remains eligible.
+        var scene = SceneSelectionContext.For(facts, agents, stepIndex: 17, DramaFixtures.PostEncounterPolicy())!;
+        var outcome = Select([moveAtDeansPlace, moveAtSamsPlace], facts, stepIndex: 17, scene: scene, agents: agents);
+
+        Assert.Contains(EncounterPhasePolicy.PostCounterOtherManAwayFailure, CandidateFailure(outcome, "world.movement.to-garden"));
+        Assert.True(CandidateEligible(outcome, "world.movement.to-living-room"));
+
+        // Agent-directed DramaStepPlanner also keeps Sam's beat unblocked when only Dean is away.
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast = agents.Select(agent => new CastMember(agent.AgentId, agent.AgentId, "char." + agent.AgentId, agent.Role, CastControl.Engine, true, [])).ToList(),
+        };
+        var plannerState = DramaFixtures.State(agents: agents, facts: facts, stepIndex: 17);
+        var plannerView = DramaFixtures.View(plannerState);
+        var plannerStorylets = new[] { partyWithOther };
+        var plannerRequest = new SelectionRequest(
+            plannerStorylets,
+            agents,
+            IntentionCalculator.Compute(agents, plannerStorylets, plannerView),
+            plannerView,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            [],
+            [],
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            DramaFixtures.ScenarioId,
+            null,
+            17,
+            42UL,
+            0,
+            0,
+            setup.Locations,
+            Scene: scene,
+            Setup: setup,
+            AgentTiebreakDrawIndex: 0,
+            FinishPolicy: DramaFixtures.FinishPolicy());
+        var planned = DramaStepPlanner.PlanStep(new DramaStepPlanningInput(
+            plannerRequest,
+            plannerStorylets,
+            setup,
+            AgentDirected: true,
+            DirectorPolicy: DramaFixtures.DirectorPolicy()));
+        Assert.NotNull(planned.Selection.Result);
+        Assert.Equal("party.chat-other", planned.Selection.Result!.Storylet.Id);
+        Assert.Equal(sam, planned.Selection.Result!.Bindings["other"]);
+
+        // Shared encounter where Sam joined: BOTH Dean and Sam are in OtherMenAway.
+        var sharedFacts = new List<Fact>(facts);
+        sharedFacts.Insert(2, F("e-join", ActiveEncounterRegistry.JoinedFactType, 1120, 11, (EncounterFrame.Args.Encounter, encounterId), ("scene", 1m), ("agent", sam)));
+        var sharedPost = Assert.IsType<PostEncounterState>(
+            PostEncounterState.Of(sharedFacts, agents, head: 16, DramaFixtures.PostEncounterPolicy()));
+        Assert.Equal(2, sharedPost.OtherMenAway.Count);
+        Assert.True(sharedPost.IsOtherManAway(Other));
+        Assert.True(sharedPost.IsOtherManAway(sam));
+    }
+
+    [Fact]
+    public void PostEncounterState_UsesAuthoredPostEncounterSettings_AndRejectsInvalidBounds()
+    {
+        var agents = Agents(wifeArousal: 58.77m);
+        var facts = new List<Fact>
+        {
+            F("c-1", "crossed", 900, 9, ("a", Wife), ("b", Other)),
+            F("c-2", "aftermath", 1200, 13, ("a", Wife), ("kind", "return")),
+            F("c-3", "scene-beat", 1250, 14, ("code", "world.regular")),
+        };
+
+        // Custom worldBeatsBeforeRealization = 1 opens World after a single world beat.
+        var fastWorld = new PostEncounterSettings(MaxBeats: 3, WorldBeatsBeforeRealization: 1);
+        var atBeat15 = Assert.IsType<PostEncounterState>(PostEncounterState.Of(facts, agents, head: 15, fastWorld));
+        Assert.True(atBeat15.Active);
+        Assert.True(atBeat15.WorldWindow);
+        Assert.Equal(PostEncounterStage.World, atBeat15.Stage);
+
+        // Custom maxBeats = 3 closes the window once head - returnStep > 3.
+        var expired = Assert.IsType<PostEncounterState>(PostEncounterState.Of(facts, agents, head: 17, fastWorld));
+        Assert.False(expired.Active);
+        Assert.Equal(PostEncounterStage.None, expired.Stage);
+
+        // Null settings fail fast with DRAMA-CFG-002 (no silent fallback to 10/2).
+        Assert.Equal("DRAMA-CFG-002", Assert.Throws<DramaConfigurationException>(
+            () => PostEncounterState.Of(facts, agents, head: 15, null!)).Code);
+        Assert.Equal("DRAMA-CFG-002", Assert.Throws<DramaConfigurationException>(
+            () => SceneSelectionContext.For(facts, agents, stepIndex: 16, null!)).Code);
+        Assert.Equal("DRAMA-CFG-002", Assert.Throws<DramaConfigurationException>(
+            () => SceneSelectionContext.ForLegacy(facts, agents, stepIndex: 16, null!)).Code);
+
+        // Custom MaxBeats = 15 keeps the window active at returnStep + 11 (where legacy 10 would have expired).
+        var extendedWindow = new PostEncounterSettings(MaxBeats: 15, WorldBeatsBeforeRealization: 2);
+        var atReturnPlus11 = Assert.IsType<PostEncounterState>(PostEncounterState.Of(facts, agents, head: 13 + 11, extendedWindow));
+        Assert.True(atReturnPlus11.Active);
+        Assert.Equal(11, atReturnPlus11.BeatsSinceReturn);
+        var defaultAtReturnPlus11 = Assert.IsType<PostEncounterState>(
+            PostEncounterState.Of(facts, agents, head: 13 + 11, DramaFixtures.PostEncounterPolicy()));
+        Assert.False(defaultAtReturnPlus11.Active);
+
+        // Invalid settings fail fast with DRAMA-CFG-002.
+        Assert.Equal("DRAMA-CFG-002", Assert.Throws<DramaConfigurationException>(
+            () => PostEncounterState.Of(facts, agents, head: 15, new PostEncounterSettings(0, 0))).Code);
+        Assert.Equal("DRAMA-CFG-002", Assert.Throws<DramaConfigurationException>(
+            () => PostEncounterState.Of(facts, agents, head: 15, new PostEncounterSettings(2, 3))).Code);
     }
 
     private static bool CandidateEligible(SelectionOutcome outcome, string id)
@@ -719,7 +952,7 @@ public sealed class PostEncounterTests
     }
 
     private static SceneSelectionContext Scene(IReadOnlyList<Fact> facts, int stepIndex)
-        => SceneSelectionContext.For(facts, Agents(wifeArousal: 58.77m), stepIndex)
+        => SceneSelectionContext.ForLegacy(facts, Agents(wifeArousal: 58.77m), stepIndex, DramaFixtures.PostEncounterPolicy())
             ?? throw new InvalidOperationException("the fixture has no wife/other pair");
 
     private static SelectionOutcome Select(

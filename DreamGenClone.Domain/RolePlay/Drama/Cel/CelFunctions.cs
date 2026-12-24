@@ -1,5 +1,6 @@
 using System.Globalization;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Cel;
@@ -253,6 +254,148 @@ public static class CelFunctions
     }
 
     /// <summary>
+    /// D-527 (DQ-10a): <c>no_visible_outsiders(a, b)</c> — true iff both agents exist and share a non-null location and
+    /// no visibly present (non-concealed) agent at that location is outside their open encounter's inner circle. When
+    /// both <paramref name="a"/> and <paramref name="b"/> belong to the same open encounter, the inner circle is all
+    /// active participants of that encounter plus the husband when the encounter's latest <c>encounter-frame</c> records
+    /// him as <see cref="EncounterHusbandRole.Participant"/> or <see cref="EncounterHusbandRole.KnownWatcher"/>;
+    /// otherwise the inner circle is <c>{a, b}</c>. Concealed observers do not count as visible outsiders.
+    /// </summary>
+    public static bool NoVisibleOutsiders(ICelState state, string a, string b)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(a);
+        ArgumentException.ThrowIfNullOrWhiteSpace(b);
+
+        if (!state.HasAgent(a))
+        {
+            throw RuntimeError($"no_visible_outsiders: agent '{a}' does not exist.");
+        }
+
+        if (!state.HasAgent(b))
+        {
+            throw RuntimeError($"no_visible_outsiders: agent '{b}' does not exist.");
+        }
+
+        var locationA = state.LocationOf(a);
+        if (locationA is null)
+        {
+            return false;
+        }
+
+        var locationB = state.LocationOf(b);
+        if (locationB is null || !string.Equals(locationA, locationB, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var facts = state.AllFacts();
+        var innerCircle = InnerCircleForPair(state, facts, a, b);
+        var concealment = ConcealmentState.InForce(facts);
+        foreach (var present in state.PresentAt(locationA))
+        {
+            if (innerCircle.Contains(present))
+            {
+                continue;
+            }
+
+            if (!concealment.IsConcealed(present))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// D-527: <c>encounter_participants_count(agent)</c> — active participant count of the open encounter containing
+    /// <paramref name="agentId"/>, or <c>0</c> when the agent is not in an open encounter.
+    /// </summary>
+    public static decimal EncounterParticipantsCount(ICelState state, string agentId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
+
+        if (!state.HasAgent(agentId))
+        {
+            throw RuntimeError($"encounter_participants_count: agent '{agentId}' does not exist.");
+        }
+
+        var open = FindOpenEncounterForAgent(state.AllFacts(), agentId);
+        if (open is null)
+        {
+            return 0m;
+        }
+
+        return open.ActiveParticipants.Count;
+    }
+
+    /// <summary>
+    /// D-527: <c>in_encounter(agent)</c> — true iff <paramref name="agentId"/> is an active participant in an open
+    /// encounter derived from committed facts.
+    /// </summary>
+    public static bool InEncounter(ICelState state, string agentId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
+
+        if (!state.HasAgent(agentId))
+        {
+            throw RuntimeError($"in_encounter: agent '{agentId}' does not exist.");
+        }
+
+        return FindOpenEncounterForAgent(state.AllFacts(), agentId) is not null;
+    }
+
+    /// <summary>
+    /// D-527: <c>participant_finished(agent)</c> — true iff <paramref name="agentId"/> is an active participant in an
+    /// open encounter and a terminal <c>finish</c> fact exists in that open encounter (matching its durable
+    /// <c>encounter</c> id or <c>scene</c> number, at or after the encounter's opening step) naming the agent as
+    /// <c>b</c>, <c>a</c>, or <c>agent</c>.
+    /// </summary>
+    public static bool ParticipantFinished(ICelState state, string agentId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
+
+        if (!state.HasAgent(agentId))
+        {
+            throw RuntimeError($"participant_finished: agent '{agentId}' does not exist.");
+        }
+
+        var facts = state.AllFacts();
+        var open = FindOpenEncounterForAgent(facts, agentId);
+        if (open is null)
+        {
+            return false;
+        }
+
+        foreach (var fact in facts)
+        {
+            if (!fact.Truth
+                || !string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
+                || FinishTerminal.IsInAct(fact)
+                || fact.StepIndex < open.OpenedAtStep)
+            {
+                continue;
+            }
+
+            if (!MatchesFinishEncounter(fact, open))
+            {
+                continue;
+            }
+
+            if (FinishNamesAgent(fact, agentId))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Display-owned audience predicate for explicit nudity: the wife and the other man can show themselves to each
     /// other and to her own husband, but not to any other visible bystander. Deliberately separate from the encounter
     /// exposure cap and route; a concealed watcher is not a visible audience.
@@ -261,17 +404,12 @@ public static class CelFunctions
         => DisplayAudience.Safe(state, wife, other);
 
     /// <summary>
-    /// <c>unobservable(a, b)</c> - the pair are at the same place and NO third party there can perceive either of them.
-    /// This is the predicate the escalation and temptation beats read (AWARENESS-PROFILES-FIT section 2), and it is
-    /// deliberately NOT the physical <see cref="Alone"/>: a pair under a table in a crowded room is not "alone" but the
-    /// act is unobservable, while a pair alone in a room with a concealed watcher IS "alone" and is observed. The
-    /// concealment is read from the committed facts (<c>concealed</c> for a lone watcher, <c>cover</c> for a dyad), so a
-    /// concealed watcher makes the pair observable and a covered pair makes itself unobservable.
-    /// <para>
-    /// The judgment is made from the THIRD PARTY'S side: a third party counts only if it can actually perceive
-    /// <c>a</c> or <c>b</c> (<see cref="ConcealmentState.Perceives"/>). Two agents who are themselves concealed do not
-    /// make the pair observable - unless they share the pair's cover, in which case all four are in the same hiding place.
-    /// </para>
+    /// <c>unobservable(a, b)</c> - the pair are at the same place and NO third party outside their open encounter's
+    /// inner circle can perceive either of them. Active co-participants inside the same open encounter (plus the husband
+    /// when recorded as <see cref="EncounterHusbandRole.Participant"/> or <see cref="EncounterHusbandRole.KnownWatcher"/>)
+    /// do not count as outsiders; any visible outsider (guest or uninvolved other man) still makes the pair observable.
+    /// When no open encounter contains both <paramref name="a"/> and <paramref name="b"/>, the inner circle is
+    /// <c>{a, b}</c>, preserving exact dyad behavior.
     /// </summary>
     public static bool Unobservable(ICelState state, string a, string b)
     {
@@ -290,10 +428,12 @@ public static class CelFunctions
             return false;
         }
 
-        var concealment = ConcealmentState.InForce(state.AllFacts());
+        var facts = state.AllFacts();
+        var innerCircle = InnerCircleForPair(state, facts, a, b);
+        var concealment = ConcealmentState.InForce(facts);
         foreach (var third in state.PresentAt(location))
         {
-            if (string.Equals(third, a, StringComparison.Ordinal) || string.Equals(third, b, StringComparison.Ordinal))
+            if (innerCircle.Contains(third))
             {
                 continue;
             }
@@ -313,8 +453,10 @@ public static class CelFunctions
     /// <c>finish_unobservable(a, b)</c> — the FINISH family's own observability rule. The operator's watcher path
     /// (2026-12-14, session 4f7e9d76 step 13) requires the pair to be able to finish while her concealed husband watches:
     /// the watcher is the auditor, not an interruption, and he is released only after the scene closes. Therefore a
-    /// concealed third party does not block the finish. A VISIBLE third party still does, exactly as
-    /// <see cref="Unobservable"/> requires. The pair's own cover is handled the same way as that predicate.
+    /// concealed third party does not block the finish, and active co-participants inside the same open encounter (plus
+    /// a husband recorded as <see cref="EncounterHusbandRole.Participant"/> or
+    /// <see cref="EncounterHusbandRole.KnownWatcher"/>) do not block it. A VISIBLE outsider still does, exactly as
+    /// <see cref="Unobservable"/> requires.
     /// </summary>
     public static bool FinishUnobservable(ICelState state, string a, string b)
     {
@@ -333,10 +475,12 @@ public static class CelFunctions
             return false;
         }
 
-        var concealment = ConcealmentState.InForce(state.AllFacts());
+        var facts = state.AllFacts();
+        var innerCircle = InnerCircleForPair(state, facts, a, b);
+        var concealment = ConcealmentState.InForce(facts);
         foreach (var third in state.PresentAt(location))
         {
-            if (string.Equals(third, a, StringComparison.Ordinal) || string.Equals(third, b, StringComparison.Ordinal))
+            if (innerCircle.Contains(third))
             {
                 continue;
             }
@@ -461,4 +605,453 @@ public static class CelFunctions
 
     private static DramaConfigurationException RuntimeError(string message)
         => new("DRAMA-CEL-003", message);
+
+    private sealed class OpenEncounter
+    {
+        public OpenEncounter(
+            string? encounterId,
+            int? sceneNumber,
+            int openedAtStep,
+            HashSet<string> activeParticipants)
+        {
+            EncounterId = encounterId;
+            SceneNumber = sceneNumber;
+            OpenedAtStep = openedAtStep;
+            ActiveParticipants = activeParticipants;
+            EverParticipants = new HashSet<string>(activeParticipants, StringComparer.Ordinal);
+        }
+
+        public string? EncounterId { get; }
+
+        public int? SceneNumber { get; }
+
+        public int OpenedAtStep { get; }
+
+        public HashSet<string> ActiveParticipants { get; }
+
+        public HashSet<string> EverParticipants { get; }
+
+        public bool IsOpen { get; set; } = true;
+    }
+
+    private static List<OpenEncounter> DeriveOpenEncounters(IReadOnlyList<Fact> facts)
+    {
+        var ordered = new List<(Fact Fact, int AppendIndex)>();
+        for (var i = 0; i < facts.Count; i++)
+        {
+            var fact = facts[i];
+            if (!fact.Truth)
+            {
+                continue;
+            }
+
+            if (string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal)
+                || string.Equals(fact.FactTypeId, ActiveEncounterRegistry.JoinedFactType, StringComparison.Ordinal)
+                || string.Equals(fact.FactTypeId, ActiveEncounterRegistry.LeftFactType, StringComparison.Ordinal)
+                || string.Equals(fact.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal))
+            {
+                ordered.Add((fact, i));
+            }
+        }
+
+        if (ordered.Count == 0)
+        {
+            return [];
+        }
+
+        ordered.Sort((left, right) =>
+        {
+            var stepCompare = left.Fact.StepIndex.CompareTo(right.Fact.StepIndex);
+            if (stepCompare != 0)
+            {
+                return stepCompare;
+            }
+
+            return left.AppendIndex.CompareTo(right.AppendIndex);
+        });
+
+        var encounters = new List<OpenEncounter>();
+        foreach (var item in ordered)
+        {
+            var fact = item.Fact;
+            if (string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal))
+            {
+                var participants = ReadParticipants(fact);
+                if (participants.Count < 2)
+                {
+                    continue;
+                }
+
+                encounters.Add(new OpenEncounter(
+                    ReadDurableEncounterId(fact),
+                    ReadSceneNumber(fact),
+                    fact.StepIndex,
+                    participants));
+                continue;
+            }
+
+            if (string.Equals(fact.FactTypeId, ActiveEncounterRegistry.JoinedFactType, StringComparison.Ordinal))
+            {
+                var open = FindMatchingOpenEncounter(encounters, fact, allowParticipantCloseMatch: false);
+                if (open is not null && TryReadAgentArg(fact, "agent", out var joiningAgent))
+                {
+                    open.ActiveParticipants.Add(joiningAgent);
+                    open.EverParticipants.Add(joiningAgent);
+                }
+
+                continue;
+            }
+
+            if (string.Equals(fact.FactTypeId, ActiveEncounterRegistry.LeftFactType, StringComparison.Ordinal))
+            {
+                var open = FindMatchingOpenEncounter(encounters, fact, allowParticipantCloseMatch: false);
+                if (open is not null && TryReadAgentArg(fact, "agent", out var leavingAgent))
+                {
+                    open.ActiveParticipants.Remove(leavingAgent);
+                }
+
+                continue;
+            }
+
+            if (string.Equals(fact.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal))
+            {
+                var open = FindMatchingOpenEncounter(encounters, fact, allowParticipantCloseMatch: true);
+                if (open is not null)
+                {
+                    open.IsOpen = false;
+                }
+            }
+        }
+
+        var openEncounters = new List<OpenEncounter>();
+        foreach (var encounter in encounters)
+        {
+            if (encounter.IsOpen && encounter.ActiveParticipants.Count > 0)
+            {
+                openEncounters.Add(encounter);
+            }
+        }
+
+        return openEncounters;
+    }
+
+    private static OpenEncounter? FindOpenEncounterForAgent(IReadOnlyList<Fact> facts, string agentId)
+    {
+        var openEncounters = DeriveOpenEncounters(facts);
+        for (var i = openEncounters.Count - 1; i >= 0; i--)
+        {
+            if (openEncounters[i].ActiveParticipants.Contains(agentId))
+            {
+                return openEncounters[i];
+            }
+        }
+
+        return null;
+    }
+
+    private static HashSet<string> InnerCircleForPair(
+        ICelState state,
+        IReadOnlyList<Fact> facts,
+        string a,
+        string b)
+    {
+        var openEncounters = DeriveOpenEncounters(facts);
+        OpenEncounter? shared = null;
+        for (var i = openEncounters.Count - 1; i >= 0; i--)
+        {
+            var candidate = openEncounters[i];
+            if (candidate.ActiveParticipants.Contains(a) && candidate.ActiveParticipants.Contains(b))
+            {
+                shared = candidate;
+                break;
+            }
+        }
+
+        if (shared is null)
+        {
+            return new HashSet<string>(StringComparer.Ordinal) { a, b };
+        }
+
+        var innerCircle = new HashSet<string>(shared.ActiveParticipants, StringComparer.Ordinal);
+        var husbandRole = ReadLatestHusbandRole(facts, shared);
+        if (husbandRole is EncounterHusbandRole.Participant or EncounterHusbandRole.KnownWatcher)
+        {
+            foreach (var participant in shared.ActiveParticipants)
+            {
+                var spouse = state.SpouseOf(participant);
+                if (spouse is not null)
+                {
+                    innerCircle.Add(spouse);
+                }
+            }
+        }
+
+        return innerCircle;
+    }
+
+    private static OpenEncounter? FindMatchingOpenEncounter(
+        List<OpenEncounter> encounters,
+        Fact fact,
+        bool allowParticipantCloseMatch)
+    {
+        var durableId = ReadDurableEncounterId(fact);
+        if (durableId is not null)
+        {
+            for (var i = encounters.Count - 1; i >= 0; i--)
+            {
+                if (encounters[i].IsOpen
+                    && string.Equals(encounters[i].EncounterId, durableId, StringComparison.Ordinal))
+                {
+                    return encounters[i];
+                }
+            }
+
+            return null;
+        }
+
+        var sceneNumber = ReadSceneNumber(fact);
+        if (sceneNumber is not null)
+        {
+            for (var i = encounters.Count - 1; i >= 0; i--)
+            {
+                if (encounters[i].IsOpen
+                    && encounters[i].EncounterId is null
+                    && encounters[i].SceneNumber == sceneNumber)
+                {
+                    return encounters[i];
+                }
+            }
+
+            for (var i = encounters.Count - 1; i >= 0; i--)
+            {
+                if (encounters[i].IsOpen && encounters[i].SceneNumber == sceneNumber)
+                {
+                    return encounters[i];
+                }
+            }
+
+            return null;
+        }
+
+        if (!allowParticipantCloseMatch)
+        {
+            return null;
+        }
+
+        var closeParticipants = ReadParticipants(fact);
+        if (closeParticipants.Count < 2)
+        {
+            return null;
+        }
+
+        for (var i = encounters.Count - 1; i >= 0; i--)
+        {
+            if (encounters[i].IsOpen && closeParticipants.IsSubsetOf(encounters[i].EverParticipants))
+            {
+                return encounters[i];
+            }
+        }
+
+        return null;
+    }
+
+    private static EncounterHusbandRole? ReadLatestHusbandRole(IReadOnlyList<Fact> facts, OpenEncounter encounter)
+    {
+        Fact? latestFact = null;
+        int? latestSeq = null;
+        var latestStep = int.MinValue;
+        var latestAppendIndex = -1;
+
+        for (var i = 0; i < facts.Count; i++)
+        {
+            var fact = facts[i];
+            if (!fact.Truth || !string.Equals(fact.FactTypeId, EncounterFrame.FactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!MatchesFrameEncounter(fact, encounter))
+            {
+                continue;
+            }
+
+            var seq = ReadNonNegativeInt(fact, EncounterFrame.Args.MaterialChangeSeq);
+            if (IsNewerFrame(latestFact, latestSeq, latestStep, latestAppendIndex, seq, fact.StepIndex, i))
+            {
+                latestFact = fact;
+                latestSeq = seq;
+                latestStep = fact.StepIndex;
+                latestAppendIndex = i;
+            }
+        }
+
+        if (latestFact is null)
+        {
+            return null;
+        }
+
+        if (latestFact.Args.TryGetValue("husbandRole", out var rawRole)
+            && rawRole is string roleText
+            && Enum.TryParse<EncounterHusbandRole>(roleText, ignoreCase: true, out var parsed)
+            && Enum.IsDefined(parsed))
+        {
+            return parsed;
+        }
+
+        return null;
+    }
+
+    private static bool MatchesFrameEncounter(Fact fact, OpenEncounter encounter)
+    {
+        var frameEncounterId = ReadDurableEncounterId(fact);
+        if (frameEncounterId is not null)
+        {
+            return encounter.EncounterId is not null
+                && string.Equals(frameEncounterId, encounter.EncounterId, StringComparison.Ordinal);
+        }
+
+        if (encounter.EncounterId is not null)
+        {
+            return false;
+        }
+
+        var frameScene = ReadSceneNumber(fact);
+        return encounter.SceneNumber is not null
+            && frameScene is not null
+            && frameScene.Value == encounter.SceneNumber.Value;
+    }
+
+    private static bool IsNewerFrame(
+        Fact? latestFact,
+        int? latestSeq,
+        int latestStep,
+        int latestAppendIndex,
+        int? candidateSeq,
+        int candidateStep,
+        int candidateAppendIndex)
+    {
+        if (latestFact is null)
+        {
+            return true;
+        }
+
+        if (candidateSeq is not null && latestSeq is not null && candidateSeq.Value != latestSeq.Value)
+        {
+            return candidateSeq.Value > latestSeq.Value;
+        }
+
+        if (candidateStep != latestStep)
+        {
+            return candidateStep > latestStep;
+        }
+
+        return candidateAppendIndex > latestAppendIndex;
+    }
+
+    private static bool MatchesFinishEncounter(Fact fact, OpenEncounter encounter)
+    {
+        var factEncounterId = ReadDurableEncounterId(fact);
+        if (factEncounterId is not null)
+        {
+            return encounter.EncounterId is not null
+                && string.Equals(factEncounterId, encounter.EncounterId, StringComparison.Ordinal);
+        }
+
+        var factScene = ReadSceneNumber(fact);
+        if (encounter.SceneNumber is not null)
+        {
+            return factScene is not null && factScene.Value == encounter.SceneNumber.Value;
+        }
+
+        return encounter.EncounterId is null && factScene is null;
+    }
+
+    private static bool FinishNamesAgent(Fact fact, string agentId)
+        => TryReadAgentArg(fact, "a", out var finisher)
+            && string.Equals(finisher, agentId, StringComparison.Ordinal);
+
+    private static HashSet<string> ReadParticipants(Fact fact)
+    {
+        var participants = new HashSet<string>(StringComparer.Ordinal);
+        if (fact.Args.TryGetValue("participants", out var rawParticipants) && rawParticipants is string text)
+        {
+            var split = text.Split(';');
+            foreach (var item in split)
+            {
+                if (!string.IsNullOrWhiteSpace(item))
+                {
+                    participants.Add(item);
+                }
+            }
+
+            return participants;
+        }
+
+        for (var code = (int)'a'; code <= (int)'z'; code++)
+        {
+            var key = ((char)code).ToString();
+            if (fact.Args.TryGetValue(key, out var value)
+                && value is string agentId
+                && !string.IsNullOrWhiteSpace(agentId))
+            {
+                participants.Add(agentId);
+            }
+        }
+
+        return participants;
+    }
+
+    private static string? ReadDurableEncounterId(Fact fact)
+    {
+        if (fact.Args.TryGetValue(EncounterFrame.Args.Encounter, out var value)
+            && value is string text
+            && !string.IsNullOrWhiteSpace(text))
+        {
+            return text;
+        }
+
+        return null;
+    }
+
+    private static int? ReadSceneNumber(Fact fact)
+    {
+        if (fact.Args.TryGetValue(EncounterFrame.Args.Scene, out var value)
+            && value is decimal number
+            && number >= 1m
+            && number == decimal.Truncate(number)
+            && number <= int.MaxValue)
+        {
+            return (int)number;
+        }
+
+        return null;
+    }
+
+    private static int? ReadNonNegativeInt(Fact fact, string key)
+    {
+        if (fact.Args.TryGetValue(key, out var value)
+            && value is decimal number
+            && number >= 0m
+            && number == decimal.Truncate(number)
+            && number <= int.MaxValue)
+        {
+            return (int)number;
+        }
+
+        return null;
+    }
+
+    private static bool TryReadAgentArg(Fact fact, string key, out string agentId)
+    {
+        if (fact.Args.TryGetValue(key, out var value)
+            && value is string text
+            && !string.IsNullOrWhiteSpace(text))
+        {
+            agentId = text;
+            return true;
+        }
+
+        agentId = string.Empty;
+        return false;
+    }
 }

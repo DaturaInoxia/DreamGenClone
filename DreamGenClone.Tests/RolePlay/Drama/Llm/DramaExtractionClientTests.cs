@@ -237,6 +237,34 @@ public sealed class DramaExtractionClientTests
         Assert.Contains("treats it as silence", unusable.Reason, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Extract_MalformedJson_UsesExistingRepairPath()
+    {
+        var completion = new ScriptedCompletionClient("{\"facts\":[{\"evidenceSpan\":\"line\nbreak\"}]}", ValidFacts);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+
+        var result = await client.ExtractAsync(Request());
+
+        Assert.Equal(2, result.Attempts);
+        Assert.Equal(2, result.Calls.Count);
+        Assert.Single(result.Facts);
+        Assert.Null(result.Unusable);
+    }
+
+    [Fact]
+    public async Task Extract_MalformedJsonAfterRepair_ReturnsJournalableUnusableAnswer()
+    {
+        var completion = new ScriptedCompletionClient("no json", "{\"facts\":[{\"evidenceSpan\":\"line\nbreak\"}]}");
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+
+        var result = await client.ExtractAsync(Request());
+
+        Assert.Equal(2, result.Attempts);
+        Assert.Equal(2, result.Calls.Count);
+        Assert.Empty(result.Facts);
+        Assert.Equal("DRAMA-EXT-003", Assert.IsType<ExtractionUnusable>(result.Unusable).Code);
+    }
+
     /// <summary>
     /// The amendment covers the model's unreadable ANSWER only. A malformed REQUEST is still a configuration error and
     /// still fails loudly: no model call is made and nothing is folded into the silence record.
@@ -260,6 +288,92 @@ public sealed class DramaExtractionClientTests
         var ex = await Assert.ThrowsAsync<DramaConfigurationException>(() => client.ExtractAsync(noPositions));
         Assert.Equal("DRAMA-CFG-002", ex.Code);
         Assert.Equal(0, completion.Calls);
+    }
+
+    [Theory]
+    [InlineData(ValidFacts)]
+    [InlineData("""{"facts":[]}""")]
+    public async Task Extract_NullCovertPrivateText_FailsBeforeCallingModel(string response)
+    {
+        var completion = new ScriptedCompletionClient(response);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+        var request = Request();
+        request = request with
+        {
+            Positions = [request.Positions[0] with { CovertPrivateText = null! }],
+        };
+
+        var ex = await Assert.ThrowsAsync<DramaConfigurationException>(() => client.ExtractAsync(request));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("step-1", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("becky", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("CovertPrivateText", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(0, completion.Calls);
+    }
+
+    [Fact]
+    public async Task Extract_PlannedNongarmentWithEmptyCovertText_PassesWithoutProseGrounding()
+    {
+        var completion = new ScriptedCompletionClient(ValidFacts);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+
+        var result = await client.ExtractAsync(Request(covertPrivateText: string.Empty));
+
+        Assert.Equal("kiss", Assert.Single(result.Facts).PlannedCheckId);
+        Assert.Empty(result.Discarded);
+        Assert.Equal(1, completion.Calls);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("kiss")]
+    public async Task Extract_GarmentClaim_GroundsAgainstCovertParagraph(string? plannedCheckId)
+    {
+        var plannedJson = System.Text.Json.JsonSerializer.Serialize(plannedCheckId);
+        var facts = $$"""
+            {"facts":[
+              {"agentId":"becky","factTypeId":"garment-removed","plannedCheckId":{{plannedJson}},
+               "args":{"agent":"becky","article":"dress"},"channel":"Covert","confidence":0.9,
+               "evidenceSpan":"drew it away"}
+            ]}
+            """;
+        var completion = new ScriptedCompletionClient(facts, ProseClaimConfirmed);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+        var request = Request(covertPrivateText: "She lifted the dress and drew it away.") with
+        {
+            FactTypes = [GarmentRemovedFactType()],
+        };
+
+        var result = await client.ExtractAsync(request);
+
+        Assert.Equal(plannedCheckId, Assert.Single(result.Facts).PlannedCheckId);
+        Assert.Empty(result.Discarded);
+        Assert.Equal(plannedCheckId is null ? 2 : 1, completion.Calls);
+    }
+
+    [Fact]
+    public async Task Extract_PlannedGarmentClaim_StillRequiresGarmentGrounding()
+    {
+        const string facts = """
+            {"facts":[
+              {"agentId":"becky","factTypeId":"garment-removed","plannedCheckId":"kiss",
+               "args":{"agent":"becky","article":"dress"},"channel":"Covert","confidence":0.9,
+               "evidenceSpan":"she removed her earrings"}
+            ]}
+            """;
+        var completion = new ScriptedCompletionClient(facts);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+        var request = Request(covertPrivateText: "she removed her earrings") with
+        {
+            FactTypes = [GarmentRemovedFactType()],
+        };
+
+        var result = await client.ExtractAsync(request);
+
+        Assert.Empty(result.Facts);
+        Assert.Contains("garment-slot grounding", Assert.Single(result.Discarded).Reason, StringComparison.Ordinal);
+        Assert.Equal(1, completion.Calls);
     }
 
     /// <summary>

@@ -37,7 +37,8 @@ public static class FacadeCover
 
     /// <summary>
     /// The engine effects the opening facade beat commits. Empty when this beat does not open a facade contact
-    /// encounter, did not land, has no authored facade sightline, or the pair already has a cover in force.
+    /// encounter, did not land, has no authored facade sightline, or all bound active participants already share a cover
+    /// in force.
     /// </summary>
     public static IReadOnlyList<string> Effects(
         IReadOnlyDictionary<string, string> bindings,
@@ -46,7 +47,8 @@ public static class FacadeCover
         bool opensScene,
         bool actLanded,
         bool facadeContactAct,
-        IReadOnlyList<Fact> facts)
+        IReadOnlyList<Fact> facts,
+        bool includeHusband = false)
     {
         ArgumentNullException.ThrowIfNull(bindings);
         ArgumentNullException.ThrowIfNull(facts);
@@ -70,49 +72,83 @@ public static class FacadeCover
                 "The facade sightline has no cover-zone kind; the opening facade act cannot record the cover it used.");
         }
 
-        if (!TryPair(bindings, out var wife, out var other))
+        if (!TryActiveParticipants(bindings, includeHusband, out var others, out var participantIds))
         {
             return [];
         }
 
-        if (HasCoverInForce(facts, wife, other))
+        if (HasCoverInForceForAll(facts, participantIds))
         {
             return [];
         }
 
+        var primaryOtherRole = others[0].Key;
         var kind = Escape(sightline.ZoneKind);
-        return
-        [
-            $"fact('{CoverFactType}', {{a: wife, b: other, kind: '{kind}', {ScopeArg}: '{FacadeScope}'}}, channel: 'Private')",
-            $"fact('{CoverChangeFactType}', {{a: wife, b: other, to: '{kind}', how: '{TakenHow}', scene: {sceneNumber}, {ScopeArg}: '{FacadeScope}'}}, channel: 'Public')",
-            $"set(dyad(wife, other).concealment, {ConcealmentOnTake.ToString(CultureInfo.InvariantCulture)})",
-        ];
+        var concealment = ConcealmentOnTake.ToString(CultureInfo.InvariantCulture);
+
+        var effects = new List<string>(others.Count + 2);
+        if (participantIds.Count >= 3)
+        {
+            var sortedParticipants = new List<string>(participantIds.Count);
+            foreach (var participantId in participantIds)
+            {
+                sortedParticipants.Add(EscapeParticipant(participantId));
+            }
+
+            sortedParticipants.Sort(StringComparer.Ordinal);
+            var participantsLiteral = string.Join(";", sortedParticipants);
+            effects.Add(
+                $"fact('{CoverFactType}', {{a: wife, b: {primaryOtherRole}, {ConcealmentState.ParticipantsArg}: '{participantsLiteral}', kind: '{kind}', {ScopeArg}: '{FacadeScope}'}}, channel: 'Private')");
+        }
+        else
+        {
+            effects.Add(
+                $"fact('{CoverFactType}', {{a: wife, b: {primaryOtherRole}, kind: '{kind}', {ScopeArg}: '{FacadeScope}'}}, channel: 'Private')");
+        }
+
+        effects.Add(
+            $"fact('{CoverChangeFactType}', {{a: wife, b: {primaryOtherRole}, to: '{kind}', how: '{TakenHow}', scene: {sceneNumber}, {ScopeArg}: '{FacadeScope}'}}, channel: 'Public')");
+
+        foreach (var otherBinding in others)
+        {
+            effects.Add($"set(dyad(wife, {otherBinding.Key}).concealment, {concealment})");
+        }
+
+        return effects;
     }
 
     /// <summary>
     /// D-523: true when the newest cover in force for the pair is a facade-scoped room cover. The scene-kind derivation
     /// must ignore that cover for the Brief precedence; the concealment and the facade-only beats still read it.
+    /// Recognizes covers naming <paramref name="wife"/> and <paramref name="other"/> via either <c>(a, b)</c> or
+    /// <c>participants</c>.
     /// </summary>
     public static bool IsFacadeScopedCover(IReadOnlyList<Fact> facts, string wife, string other)
     {
         ArgumentNullException.ThrowIfNull(facts);
 
-        for (var index = facts.Count - 1; index >= 0; index--)
+        if (string.Equals(wife, other, StringComparison.Ordinal))
         {
-            var fact = facts[index];
-            if (!string.Equals(fact.FactTypeId, CoverFactType, StringComparison.Ordinal)
-                || !TryPairArgs(fact, wife, other))
+            return false;
+        }
+
+        var concealment = ConcealmentState.InForce(facts);
+        if (!concealment.SharesGroupWith(wife, other))
+        {
+            return false;
+        }
+
+        foreach (var record in concealment.Records)
+        {
+            if (!string.Equals(record.FactTypeId, CoverFactType, StringComparison.Ordinal)
+                || string.Equals(record.Cover, ConcealmentState.NoCover, StringComparison.OrdinalIgnoreCase)
+                || !record.Agents.Contains(wife, StringComparer.Ordinal)
+                || !record.Agents.Contains(other, StringComparer.Ordinal))
             {
                 continue;
             }
 
-            if (fact.Args.TryGetValue("kind", out var kind)
-                && kind is string kindText
-                && string.Equals(kindText, ConcealmentState.NoCover, StringComparison.Ordinal))
-            {
-                return false;
-            }
-
+            var fact = facts[record.Order - 1];
             return fact.Args.TryGetValue(ScopeArg, out var scope)
                 && scope is string scopeText
                 && string.Equals(scopeText, FacadeScope, StringComparison.Ordinal);
@@ -121,25 +157,44 @@ public static class FacadeCover
         return false;
     }
 
-    private static bool TryPairArgs(Fact fact, string wife, string other)
-        => fact.Args.TryGetValue("a", out var a) && a is string first
-            && fact.Args.TryGetValue("b", out var b) && b is string second
-            && ((string.Equals(first, wife, StringComparison.Ordinal) && string.Equals(second, other, StringComparison.Ordinal))
-                || (string.Equals(first, other, StringComparison.Ordinal) && string.Equals(second, wife, StringComparison.Ordinal)));
+    /// <summary>
+    /// True when an active <c>cover</c> fact currently covers both <paramref name="wife"/> and <paramref name="other"/>
+    /// in one shared cover group, via either <c>(a, b)</c> or <c>participants</c>.
+    /// </summary>
+    public static bool HasCoverInForce(IReadOnlyList<Fact> facts, string wife, string other)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
 
-    private static bool HasCoverInForce(IReadOnlyList<Fact> facts, string wife, string other)
+        if (string.Equals(wife, other, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return HasCoverInForceForAll(facts, [wife, other]);
+    }
+
+    private static bool HasCoverInForceForAll(IReadOnlyList<Fact> facts, IReadOnlyList<string> participants)
     {
         var concealment = ConcealmentState.InForce(facts);
         foreach (var record in concealment.Records)
         {
             if (!string.Equals(record.FactTypeId, CoverFactType, StringComparison.Ordinal)
-                || string.Equals(record.Cover, ConcealmentState.NoCover, StringComparison.Ordinal))
+                || string.Equals(record.Cover, ConcealmentState.NoCover, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            if (record.Agents.Contains(wife, StringComparer.Ordinal)
-                && record.Agents.Contains(other, StringComparer.Ordinal))
+            var coversAll = true;
+            foreach (var participantId in participants)
+            {
+                if (!record.Agents.Contains(participantId, StringComparer.Ordinal))
+                {
+                    coversAll = false;
+                    break;
+                }
+            }
+
+            if (coversAll)
             {
                 return true;
             }
@@ -148,27 +203,50 @@ public static class FacadeCover
         return false;
     }
 
-    private static bool TryPair(
+    private static bool TryActiveParticipants(
         IReadOnlyDictionary<string, string> bindings,
-        out string wife,
-        out string other)
+        bool includeHusband,
+        out List<KeyValuePair<string, string>> others,
+        out List<string> participantIds)
     {
-        wife = string.Empty;
-        other = string.Empty;
+        others = [];
+        participantIds = [];
 
         if (!bindings.TryGetValue(DramaRoles.Wife, out var wifeId) || string.IsNullOrWhiteSpace(wifeId))
         {
             return false;
         }
 
-        var others = DramaRoles.OtherBindings(bindings);
+        var seen = new HashSet<string>(StringComparer.Ordinal) { wifeId };
+        participantIds.Add(wifeId);
+
+        foreach (var pair in DramaRoles.OtherBindings(bindings))
+        {
+            if (string.IsNullOrWhiteSpace(pair.Value))
+            {
+                continue;
+            }
+
+            if (seen.Add(pair.Value))
+            {
+                others.Add(pair);
+                participantIds.Add(pair.Value);
+            }
+        }
+
         if (others.Count == 0)
         {
             return false;
         }
 
-        wife = wifeId;
-        other = others[0].Value;
+        if (includeHusband
+            && bindings.TryGetValue(DramaRoles.Husband, out var husbandId)
+            && !string.IsNullOrWhiteSpace(husbandId)
+            && seen.Add(husbandId))
+        {
+            participantIds.Add(husbandId);
+        }
+
         return true;
     }
 
@@ -187,5 +265,18 @@ public static class FacadeCover
         }
 
         return value;
+    }
+
+    private static string EscapeParticipant(string value)
+    {
+        var escaped = Escape(value);
+        if (escaped.IndexOf(';') >= 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"The facade cover participant id \"{value}\" contains a semicolon, which collides with the participants delimiter.");
+        }
+
+        return escaped;
     }
 }

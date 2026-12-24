@@ -41,7 +41,9 @@ public sealed class PackValidityTests
             var entry = ContentPackFormat.ReadEntry(text);
 
             // The file round-trips: re-serializing the parsed entry reproduces the file text (R-5).
-            Assert.Equal(ContentPackFormat.WriteEntry(entry), text);
+            Assert.Equal(
+                ContentPackFormat.WriteEntry(entry).Replace("\r\n", "\n", StringComparison.Ordinal),
+                text.Replace("\r\n", "\n", StringComparison.Ordinal));
 
             // The entry is schema-valid for its kind.
             PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);
@@ -182,6 +184,41 @@ public sealed class PackValidityTests
                 ContentPackFormat.ReadEntry(File.ReadAllText(file)).PayloadJson));
 
         Assert.Equal(manifest.PackHash, ContentPackFormat.ComputePackHash(payloadHashes));
+    }
+
+    [Fact]
+    public void Pack_CharacterInitiatedStorylets_HaveAgendaTags()
+    {
+        var storyletDir = Path.Combine(TestRepositoryRoot.Find(), PackRelativePath, "Storylet");
+        var files = Directory.EnumerateFiles(storyletDir, "*.md").ToList();
+        Assert.NotEmpty(files);
+
+        foreach (var file in files)
+        {
+            var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
+            var payload = Assert.IsType<Storylet>(
+                PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+            if (payload.Initiator.Role is not null)
+            {
+                Assert.True(
+                    payload.Tags.Any(tag => tag.StartsWith("agenda:", StringComparison.Ordinal)),
+                    $"Character-initiated storylet '{entry.EntryId}' has no agenda tag.");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("group.invite-join", "agenda:intimacy")]
+    [InlineData("om.ask-to-join", "agenda:pursue")]
+    [InlineData("group.leave-early", "agenda:back-off")]
+    public void ParticipantStorylet_HasItsApprovedAgenda(string entryId, string agenda)
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), PackRelativePath, "Storylet", entryId + ".md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        var payload = Assert.IsType<Storylet>(
+            PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+
+        Assert.Contains(agenda, payload.Tags);
     }
 
     [Fact]

@@ -79,7 +79,7 @@ public static class SexualTraitGuide
 
         if (female)
         {
-            var tightness = attributes.FemaleGenitalia ?? attributes.VaginalTightness;
+            var tightness = attributes.ResolvedFemaleGenitalia();
             if (!string.IsNullOrWhiteSpace(tightness))
             {
                 var her = she ? "Her" : "Their";
@@ -175,7 +175,7 @@ public static class SexualTraitGuide
             return null;
         }
 
-        var tightness = w.FemaleGenitalia ?? w.VaginalTightness;
+        var tightness = w.ResolvedFemaleGenitalia();
         var otherBody = !string.IsNullOrWhiteSpace(o.SexualSkill) || !string.IsNullOrWhiteSpace(o.SexualDrive)
             || !string.IsNullOrWhiteSpace(o.SexualConfidence) || !string.IsNullOrWhiteSpace(o.OralSkill)
             || EndowmentPhrase(o) is not null || !string.IsNullOrWhiteSpace(o.Stamina)
@@ -457,15 +457,19 @@ public static class SexualTraitGuide
 
         var length = attributes.EndowmentLength?.ToLowerInvariant();
         var girth = attributes.EndowmentGirth?.ToLowerInvariant();
-        var first = length ?? girth!;
-        var article = first[0] is 'a' or 'e' or 'i' or 'o' or 'u' ? "an" : "a";
         return (length, girth) switch
         {
-            (not null, not null) => $"{article} {length}, {girth} cock",
-            (not null, null) => $"{article} {length} cock",
-            (null, not null) => $"{article} {girth} cock",
+            (not null, not null) => WithArticle($"{length}, {girth} cock"),
+            (not null, null) => WithArticle($"{length} cock"),
+            (null, not null) => WithArticle($"{girth} cock"),
             _ => null,
         };
+    }
+
+    private static string WithArticle(string phrase)
+    {
+        var article = phrase[0] is 'a' or 'e' or 'i' or 'o' or 'u' ? "an" : "a";
+        return $"{article} {phrase}";
     }
 
     /// <summary>The option index on the authored scale, mapped to 0 (top), 1 (middle), 2 (bottom); -1 when absent/unknown.</summary>

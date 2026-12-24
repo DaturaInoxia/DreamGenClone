@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -76,12 +77,53 @@ public static class ClaimModes
     public const string NoArrangement = "none";
 
     /// <summary>The ordered weights and the planned mode for this cast.</summary>
-    public static ClaimModePlan Compute(ClaimModeInput input)
+    public static ClaimModePlan Compute(ClaimModeInput input, ClaimModeSettings settings)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (settings is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "ClaimModes: EngineSettings.claimModes is required; claim-mode weights and bonuses have no code defaults.");
+        }
 
-        var ownAccount = Math.Max(0m, 100m - input.Attachment);
+        var ownAccount = settings.AttachmentCeiling - input.Attachment;
+        if (ownAccount < 0m)
+        {
+            ownAccount = 0m;
+        }
+
         var arrangement = HasStandingPermission(input.Arrangement);
+
+        var facadeBonus = 0m;
+        if (input.FacadeThemeLive)
+        {
+            facadeBonus = settings.FacadeThemeBonus;
+        }
+
+        var stagBonus = 0m;
+        if (input.StagThemeLive)
+        {
+            stagBonus = settings.StagThemeBonus;
+        }
+
+        var husbandJoinsBonus = 0m;
+        if (input.HusbandJoins)
+        {
+            husbandJoinsBonus = settings.HusbandJoinsBonus;
+        }
+
+        var husbandWatchesBonus = 0m;
+        if (input.HusbandWatches)
+        {
+            husbandWatchesBonus = settings.HusbandWatchesBonus;
+        }
+
+        var permittedWeight = settings.PermittedNoArrangementWeight;
+        if (arrangement)
+        {
+            permittedWeight = settings.PermittedArrangementWeight;
+        }
 
         var weights = new List<ClaimModeWeight>(6)
         {
@@ -94,14 +136,14 @@ public static class ClaimModes
             // The facade is the exhibitionist's mode: a lie that can be enjoyed in public.
             new(ClaimMode.Facade,
                 (input.Exhibitionism * 0.30m) + (ownAccount * 0.15m) - (input.Conscience * 0.20m)
-                + (input.FacadeThemeLive ? 40m : 0m)),
+                + facadeBonus),
 
             // Bringing him in is the husband axis's mode, and its weight is what a stag theme or a watching husband adds.
             // The husband axis is what makes this mode the one she reaches: a joining husband outweighs any appetite term,
             // and a watching one lifts it without overtaking secrecy on its own.
             new(ClaimMode.Include,
-                (input.Exhibitionism * 0.30m) + (input.StagThemeLive ? 40m : 0m)
-                + (input.HusbandJoins ? 70m : 0m) + (input.HusbandWatches ? 20m : 0m)),
+                (input.Exhibitionism * 0.30m) + stagBonus
+                + husbandJoinsBonus + husbandWatchesBonus),
 
             // Probing him is the conscience mode: she does not decide alone, she finds out what he would think.
             new(ClaimMode.TestHim,
@@ -112,7 +154,7 @@ public static class ClaimModes
                 (input.Conscience * 0.25m) + (input.BoundaryFirmness * 0.45m) + (input.Attachment * 0.15m)),
 
             // A standing arrangement never zeroes the others and is never zero itself (D-063 section 2, rule 4).
-            new(ClaimMode.Permitted, arrangement ? 40m : 1m),
+            new(ClaimMode.Permitted, permittedWeight),
         };
 
         // Highest weight first; equal weights fall to the enum order, which is a fixed, documented tie-break.

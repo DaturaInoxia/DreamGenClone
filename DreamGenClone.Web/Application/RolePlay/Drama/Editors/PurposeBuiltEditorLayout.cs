@@ -13,6 +13,7 @@ public static class PurposeBuiltCardIds
     public const string WhoStarts = "who-starts";
     public const string Roles = "roles";
     public const string Situation = "situation";
+    public const string Participants = "participants";
     public const string Tags = "tags";
     public const string Checks = "checks";
     public const string Effects = "effects";
@@ -255,6 +256,11 @@ public static class PurposeBuiltEditors
                 "When it can happen",
                 "Only state and committed facts. Counts, steps, phases, and arc positions are not eligible evidence; interest may read recent.* and nothing else may. The location is the place the beat happens in (empty: where the initiator is), and every bound role must be there or be brought by a declared move effect. A relocation is the scenario-relative form of that declaration ('private', 'private-if-needed', 'private-room'): the beat happens in the place the policy resolves and takes its bound roles there. An arena is the schedule-relative form: the beat happens in the place the named ACTIVITY (the Scenario Setup's Schedule) names at this minute, and it is ineligible while that activity is closed. A requiresSurface is the room's affordance ('table', 'bed', 'counter', ...): the beat is ineligible where the place does not declare it (surface:<name>), and the reason is journaled on a live theme's reservation line. An exclusive pair means the beat's intimacy belongs to its two roles and nobody else. A group scene means THREE OR MORE principals are in one room: the contract names every participant and every staged pair, each participant's boundaries are stated, and the commit journals who was present so the scene boundary opens one encounter for the group. A theme entry also declares its class, its stage, and (for a transforming theme) the condition a mid-scene ignition adds. A world storylet may declare that it ENDS THE DAY (a multi-day span closes the day there and the sleep carries the clock to the next morning; a one-night span ignores it, and a character-initiated beat may not declare it).",
                 ["preconditions", "interest", "location", "relocation", "arena", "requiresSurface", "exclusivePair", "groupScene", "mechanics", "stopPoint", "groupParticipants", "themeClass", "themeStage", "themeCondition", "dayEnd"]),
+            new PurposeBuiltCard(
+                PurposeBuiltCardIds.Participants,
+                "Participants & Binding",
+                "Declare the other-man cardinality, pool scope, husband relationship, shared-encounter eligibility, and authored budget cost. Multi-man beats must use AllCurrent or AtLeast beyond two men; missing participant settings are not inferred.",
+                ["participantSpec"]),
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.Tags,
                 "Tags, agendas, and tendency terms",

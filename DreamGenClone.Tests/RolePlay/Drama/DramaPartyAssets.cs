@@ -85,6 +85,24 @@ internal static class DramaPartyAssets
         LocationNodeId = nodeId,
     };
 
+    /// <summary>D-240: the encounter risks the dev DB carries for the Party's places (see content/drama/location-risk).</summary>
+    private static readonly IReadOnlyDictionary<string, int> EncounterRisks =
+        new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["living-room"] = 5,
+            ["kitchen"] = 5,
+            ["game-room"] = 10,
+            ["garden"] = 40,
+            ["hot-tub"] = 35,
+            ["bunkies"] = 90,
+            ["bunkie-one"] = 85,
+            ["bunkie-two"] = 80,
+            ["bunkie-three"] = 75,
+            ["den"] = 20,
+            ["guest-room"] = 95,
+            ["hallway"] = 10,
+        };
+
     /// <summary>The Party's twelve Drama-included location rows: seven linked nodes plus their sub-spaces.</summary>
     private static readonly SceneAsset[] Tree =
     [
@@ -126,24 +144,6 @@ internal static class DramaPartyAssets
             narrative: "The third cabin: the last one out.",
             surfaces: ["bed", "floor", "wall", "bench"], undress: "full", facilities: ["lock"], sound: "muffled", walkIn: true, opportunity: "long", owner: "none", privacy: 90),
     ];
-
-    /// <summary>D-240: the encounter risks the dev DB carries for the Party's places (see content/drama/location-risk).</summary>
-    private static readonly IReadOnlyDictionary<string, int> EncounterRisks =
-        new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["living-room"] = 5,
-            ["kitchen"] = 5,
-            ["game-room"] = 10,
-            ["garden"] = 40,
-            ["hot-tub"] = 35,
-            ["bunkies"] = 90,
-            ["bunkie-one"] = 85,
-            ["bunkie-two"] = 80,
-            ["bunkie-three"] = 75,
-            ["den"] = 20,
-            ["guest-room"] = 95,
-            ["hallway"] = 10,
-        };
 
     private static SceneAsset Node(
         string id,

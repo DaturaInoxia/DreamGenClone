@@ -52,8 +52,8 @@ public sealed class S3StartRungFrameTests
 
         // The Brief packet's own default selector is StartRung State; the frozen frame says High. A world beat in the
         // living-room must read the frame's High — it may not re-derive the packet's State, and the budget stays 2.
-        var scene = DramaStepOrchestrator.SceneBudget(
-            SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 11),
+        var scene = DramaStepOrchestrator.LegacySceneBudget(
+            SceneSelectionContext.ForLegacy(state.Facts, state.Agents.Values.ToList(), stepIndex: 11, DramaFixtures.PostEncounterPolicy()),
             state,
             catalog,
             []);
@@ -83,7 +83,7 @@ public sealed class S3StartRungFrameTests
             ],
             stepIndex: 5);
         var closedPrivate = SceneSelectionContext.For(
-            privateState.Facts, privateState.Agents.Values.ToList(), stepIndex: 6);
+            privateState.Facts, privateState.Agents.Values.ToList(), stepIndex: 6, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(closedPrivate);
         Assert.False(closedPrivate!.IsOpen);
         Assert.Equal(StartRungMode.Low, DramaStepOrchestrator.ProspectiveStartRung(catalog, privateState, closedPrivate));
@@ -103,7 +103,7 @@ public sealed class S3StartRungFrameTests
             ],
             stepIndex: 5);
         var closedBrief = SceneSelectionContext.For(
-            briefState.Facts, briefState.Agents.Values.ToList(), stepIndex: 6);
+            briefState.Facts, briefState.Agents.Values.ToList(), stepIndex: 6, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(closedBrief);
         Assert.Equal(StartRungMode.State, DramaStepOrchestrator.ProspectiveStartRung(catalog, briefState, closedBrief));
     }
@@ -130,7 +130,15 @@ public sealed class S3StartRungFrameTests
                 [], new AutoPlay(1), new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review),
                 Commitments: CommitmentFixtures.Settings,
                 ExposureRisk: DramaFixtures.ExposureRisk(),
-                AdvanceResponse: DramaFixtures.AdvanceResponsePolicy()),
+                AdvanceResponse: DramaFixtures.AdvanceResponsePolicy(),
+                Finish: DramaFixtures.FinishPolicy(),
+                Encounter: DramaFixtures.EncounterConfiguration(),
+                Director: DramaFixtures.DirectorPolicy(),
+                ClaimModes: DramaFixtures.ClaimModePolicy(),
+                DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
+                Placement: DramaFixtures.PlacementPolicy(),
+                PostEncounter: DramaFixtures.PostEncounterPolicy(),
+                PrivateTarget: DramaFixtures.PrivateTargetPolicy()),
             setup,
             DramaFixtures.Timeframe(),
             new WritingStyle(["keep the prose tactile"], "third", "past", ["purple prose"]),

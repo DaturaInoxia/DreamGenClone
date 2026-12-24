@@ -55,7 +55,7 @@ public sealed class NonTerminalFinishTests
             finish,
         };
 
-        var context = SceneSelectionContext.For(facts, [wife, other], stepIndex: 3);
+        var context = SceneSelectionContext.ForLegacy(facts, [wife, other], stepIndex: 3, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(context);
         return context!;
     }

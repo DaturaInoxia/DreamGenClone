@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Tests.RolePlay.Drama;
@@ -27,11 +28,11 @@ public sealed class WatcherTrailCueTests
 
         // A slip-away in the first encounter, an unconcealed husband elsewhere, the pair together again: the second
         // encounter gets its own catch-up (the trail's own preconditions still decide whether he is disposed).
-        Assert.True(WatcherTrailCue.Pending(facts, agents, stepIndex: 30));
+        Assert.True(WatcherTrailCue.Pending(facts, agents, stepIndex: 30, DramaFixtures.PostEncounterPolicy()));
 
         // Currently concealed: no second conceal; the follow/take cover that.
         facts.Add(FactAt(25, "concealed", ("agent", Husband), ("cover", "dark")));
-        Assert.False(WatcherTrailCue.Pending(facts, agents, stepIndex: 30));
+        Assert.False(WatcherTrailCue.Pending(facts, agents, stepIndex: 30, DramaFixtures.PostEncounterPolicy()));
     }
 
     [Fact]
@@ -46,13 +47,15 @@ public sealed class WatcherTrailCueTests
         Assert.False(WatcherTrailCue.Pending(
             facts,
             Agents(husbandAt: DramaFixtures.Garden, otherAt: DramaFixtures.Garden),
-            stepIndex: 30));
+            stepIndex: 30,
+            DramaFixtures.PostEncounterPolicy()));
 
         // The pair are not together: nothing to catch up with.
         Assert.False(WatcherTrailCue.Pending(
             facts,
             Agents(husbandAt: DramaFixtures.LivingRoom, otherAt: DramaFixtures.LivingRoom),
-            stepIndex: 30));
+            stepIndex: 30,
+            DramaFixtures.PostEncounterPolicy()));
     }
 
     [Fact]
@@ -62,19 +65,22 @@ public sealed class WatcherTrailCueTests
         Assert.False(WatcherTrailCue.Pending(
             [],
             Agents(husbandAt: DramaFixtures.LivingRoom, otherAt: DramaFixtures.Garden),
-            stepIndex: 30));
+            stepIndex: 30,
+            DramaFixtures.PostEncounterPolicy()));
 
         // A fresh slip on the previous step keeps the original one-shot trigger.
         Assert.True(WatcherTrailCue.Pending(
             [FactAt(29, "slipped-away", ("a", Wife), ("b", Other), ("how", "unnoticed"))],
             Agents(husbandAt: DramaFixtures.LivingRoom, otherAt: DramaFixtures.LivingRoom),
-            stepIndex: 30));
+            stepIndex: 30,
+            DramaFixtures.PostEncounterPolicy()));
 
         // The husband's overheard history is the other cue; it also repeats.
         Assert.True(WatcherTrailCue.Pending(
             [FactAt(10, "overheard", ("a", Wife), ("by", Husband), ("what", "her laugh"))],
             Agents(husbandAt: DramaFixtures.LivingRoom, otherAt: DramaFixtures.Garden),
-            stepIndex: 30));
+            stepIndex: 30,
+            DramaFixtures.PostEncounterPolicy()));
     }
 
     [Fact]
@@ -90,14 +96,14 @@ public sealed class WatcherTrailCueTests
             FactAt(12, "watcher-returned", ("a", Husband)),
         };
         var agents = Agents(husbandAt: DramaFixtures.LivingRoom, otherAt: DramaFixtures.Garden);
-        Assert.False(WatcherTrailCue.Pending(facts, agents, stepIndex: 13));
+        Assert.False(WatcherTrailCue.Pending(facts, agents, stepIndex: 13, DramaFixtures.PostEncounterPolicy()));
 
         facts.Add(FactAt(14, "aftermath", ("a", Wife), ("kind", "return")));
         // D-489: the post window is active right after the wife's return; the next catch-up waits for its exit.
-        Assert.False(WatcherTrailCue.Pending(facts, agents, stepIndex: 15));
+        Assert.False(WatcherTrailCue.Pending(facts, agents, stepIndex: 15, DramaFixtures.PostEncounterPolicy()));
 
         facts.Add(FactAt(19, "got-away", ("a", Wife), ("what", "she got away with it")));
-        Assert.True(WatcherTrailCue.Pending(facts, agents, stepIndex: 20));
+        Assert.True(WatcherTrailCue.Pending(facts, agents, stepIndex: 20, DramaFixtures.PostEncounterPolicy()));
     }
 
     [Fact]
@@ -114,10 +120,42 @@ public sealed class WatcherTrailCueTests
             FactAt(17, "scene-beat", ("code", "world.movement.wife-garden")),
         };
         var agents = Agents(husbandAt: DramaFixtures.LivingRoom, otherAt: DramaFixtures.Garden);
-        Assert.False(WatcherTrailCue.Pending(facts, agents, stepIndex: 18));
+        Assert.False(WatcherTrailCue.Pending(facts, agents, stepIndex: 18, DramaFixtures.PostEncounterPolicy()));
 
         facts.Add(FactAt(19, "got-away", ("a", Wife), ("what", "she got away with it")));
-        Assert.True(WatcherTrailCue.Pending(facts, agents, stepIndex: 20));
+        Assert.True(WatcherTrailCue.Pending(facts, agents, stepIndex: 20, DramaFixtures.PostEncounterPolicy()));
+    }
+
+    [Fact]
+    public void WatcherTrailCue_RequiresPostEncounterSettings_AndAgreesWithCustomMaxBeats()
+    {
+        const int returnStep = 15;
+        var facts = new List<Fact>
+        {
+            FactAt(8, "slipped-away", ("a", Wife), ("b", Other), ("how", "unnoticed")),
+            FactAt(12, "finish", ("a", Other), ("b", Wife)),
+            FactAt(returnStep, "aftermath", ("a", Wife), ("kind", "return")),
+        };
+        var agents = Agents(husbandAt: DramaFixtures.LivingRoom, otherAt: DramaFixtures.Garden);
+
+        var nullError = Assert.Throws<DramaConfigurationException>(
+            () => WatcherTrailCue.Pending(facts, agents, stepIndex: returnStep + 11, null!));
+        Assert.Equal("DRAMA-CFG-002", nullError.Code);
+
+        // With MaxBeats = 15, returnStep + 11 is STILL inside the active post-encounter window, so both
+        // PostEncounterState.Of and WatcherTrailCue.Pending agree (Active == true -> Pending == false).
+        var extended = new PostEncounterSettings(MaxBeats: 15, WorldBeatsBeforeRealization: 2);
+        var postAtPlus11 = Assert.IsType<PostEncounterState>(
+            PostEncounterState.Of(facts, agents, head: returnStep + 11, extended));
+        Assert.True(postAtPlus11.Active);
+        Assert.False(WatcherTrailCue.Pending(facts, agents, stepIndex: returnStep + 11, extended));
+
+        // With MaxBeats = 10, returnStep + 11 is past the window, so both agree (Active == false -> Pending == true).
+        var standard = DramaFixtures.PostEncounterPolicy();
+        var standardPost = Assert.IsType<PostEncounterState>(
+            PostEncounterState.Of(facts, agents, head: returnStep + 11, standard));
+        Assert.False(standardPost.Active);
+        Assert.True(WatcherTrailCue.Pending(facts, agents, stepIndex: returnStep + 11, standard));
     }
 
     private static List<AgentRuntime> Agents(string husbandAt, string otherAt) =>

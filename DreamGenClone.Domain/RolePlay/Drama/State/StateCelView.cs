@@ -332,6 +332,11 @@ public sealed class StateCelView : ICelState
         return spouse;
     }
 
+    public bool HasCouple(string a, string b)
+        => _state.Couples.Values.Any(couple =>
+            (string.Equals(couple.A, a, StringComparison.Ordinal) && string.Equals(couple.B, b, StringComparison.Ordinal))
+            || (string.Equals(couple.A, b, StringComparison.Ordinal) && string.Equals(couple.B, a, StringComparison.Ordinal)));
+
     /// <summary>DATA-MODEL 4.2: the couple key is the ordinal-sorted <c>a|b</c>.</summary>
     public static string CoupleKey(string a, string b)
         => string.CompareOrdinal(a, b) <= 0 ? $"{a}|{b}" : $"{b}|{a}";

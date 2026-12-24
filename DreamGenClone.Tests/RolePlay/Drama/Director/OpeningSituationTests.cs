@@ -63,6 +63,60 @@ public sealed class OpeningSituationTests
             Bindings));
     }
 
+    [Fact]
+    public void MissingAgentDimension_FailsWithTheAgentAndDimensionNamed()
+    {
+        var state = State(compersion: 10m, attentiveness: 25m, wifeLibido: 30m, husbandLibido: 30m, trust: 0m, resentment: 0m);
+        state.Agents["becky"].Dims.Remove("sex.libido");
+
+        var error = Assert.Throws<DramaConfigurationException>(() => OpeningSituation.Clause(state, Bindings));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("becky", error.Message, StringComparison.Ordinal);
+        Assert.Contains("sex.libido", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MissingRequiredDyad_FailsWithTheDyadAndDimensionNamed()
+    {
+        var state = State(compersion: 10m, attentiveness: 25m, wifeLibido: 30m, husbandLibido: 30m, trust: 0m, resentment: 0m);
+        state.Dyads.Clear();
+
+        var error = Assert.Throws<DramaConfigurationException>(() => OpeningSituation.Clause(state, Bindings));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains(StateCelView.CoupleKey("ken", "becky"), error.Message, StringComparison.Ordinal);
+        Assert.Contains("trust", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MissingRequiredDyadDimension_FailsWithTheDyadAndDimensionNamed()
+    {
+        var state = State(compersion: 10m, attentiveness: 25m, wifeLibido: 30m, husbandLibido: 30m, trust: 0m, resentment: 0m);
+        var key = StateCelView.CoupleKey("ken", "becky");
+        state.Dyads[key].Dims.Remove("trust");
+
+        var error = Assert.Throws<DramaConfigurationException>(() => OpeningSituation.Clause(state, Bindings));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains(key, error.Message, StringComparison.Ordinal);
+        Assert.Contains("trust", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(DramaRoles.Wife)]
+    [InlineData(DramaRoles.Husband)]
+    public void GenuinelyAbsentRole_StillProducesNoClause(string absentRole)
+    {
+        var bindings = Bindings
+            .Where(pair => pair.Key != absentRole)
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+
+        Assert.Null(OpeningSituation.Clause(
+            State(compersion: 10m, attentiveness: 25m, wifeLibido: 30m, husbandLibido: 30m, trust: 0m, resentment: 0m),
+            bindings));
+    }
+
     /// <summary>
     /// B10 (2026-11-28): a stated intention is owed by the NEXT beat only, and the abandonment clause names the person whose
     /// intention was dropped. The audit lost exactly this thread - beat 8 promised the push, beat 9 ignored it.

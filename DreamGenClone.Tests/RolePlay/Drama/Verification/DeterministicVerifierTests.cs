@@ -42,6 +42,7 @@ public sealed class DeterministicVerifierTests
         Assert.NotEmpty(violations);
         Assert.All(violations, violation => Assert.Equal(VerificationClass.Format, violation.Class));
         Assert.Contains(violations, violation => violation.Evidence.Contains("CH-001", StringComparison.Ordinal));
+        Assert.Single(violations, violation => violation.Evidence.Contains("CH-004", StringComparison.Ordinal));
         Assert.All(violations, violation =>
             Assert.StartsWith("format: ", violation.Evidence, StringComparison.Ordinal));
     }
@@ -841,6 +842,58 @@ public sealed class DeterministicVerifierTests
     }
 
     [Fact]
+    public void AHandFinishWithoutItsRequiredMustNot_FailsWithNamedConfigurationError()
+    {
+        var contract = Contract(
+            mustInclude: [ContractBuilder.HandFinishClauseLead],
+            mustNot: []);
+        var render = "<public>She keeps her hand moving on him. \"Where do you want it?\" he asks.</public>";
+
+        var exception = Assert.Throws<DramaConfigurationException>(() => Verify(contract, render));
+
+        Assert.Equal("DRAMA-CFG-003", exception.Code);
+        Assert.Contains(ContractBuilder.HandFinishTargetMustNot, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AHandFinishWithoutItsRequiredMustNot_FailsForSceneVerification()
+    {
+        var contract = Contract(
+            mustInclude: [ContractBuilder.HandFinishClauseLead],
+            mustNot: []);
+        var plan = DramaVerifyFixtures.Position(contract.AgentId, contract);
+        const string sceneText = "<public>She keeps using her hand and brings him off. \"Where do you want it?\" "
+            + "he asks.</public>";
+
+        var exception = Assert.Throws<DramaConfigurationException>(() => DeterministicVerifier.Verify(
+            new DeterministicVerifyRequest(
+                [plan],
+                [new PositionRender(contract.AgentId, sceneText)],
+                DramaVerifyFixtures.Presence(),
+                [],
+                DramaVerifyFixtures.Policy(),
+                DramaVerifyFixtures.Format,
+                Scene: new PositionRender(DeterministicVerifier.SceneAgentId, sceneText),
+                ScenePositions: [plan])));
+
+        Assert.Equal("DRAMA-CFG-003", exception.Code);
+        Assert.Contains(ContractBuilder.HandFinishTargetMustNot, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AHandFinishWithoutItsRequiredMustNot_FailsWhenPositionTextIsEmpty()
+    {
+        var contract = Contract(
+            mustInclude: [ContractBuilder.HandFinishClauseLead],
+            mustNot: []);
+
+        var exception = Assert.Throws<DramaConfigurationException>(() => Verify(contract, "<public></public>"));
+
+        Assert.Equal("DRAMA-CFG-003", exception.Code);
+        Assert.Contains(ContractBuilder.HandFinishTargetMustNot, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AHandFinish_CumOnHerHandAsAConsequence_IsAllowed()
     {
         var contract = Contract(
@@ -916,6 +969,69 @@ public sealed class DeterministicVerifierTests
                 StringComparison.Ordinal));
         Assert.Equal(VerificationClass.Commitment, violation.Class);
         Assert.Contains("does not name the cum", violation.Evidence, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFinishResidueWatcher_WithoutAnAuthoredAction_FailsByStoryletAndField(bool blankEntries)
+    {
+        var entry = LoadStorylet("finishresolve.facial.eat");
+        var storylet = entry with
+        {
+            Payload = entry.Payload with
+            {
+                Contract = entry.Payload.Contract with
+                {
+                    MustInclude = blankEntries ? ["", " \t "] : [],
+                },
+            },
+        };
+        var request = new ContractRequest(
+            storylet, new Dictionary<string, string>(), [], [], DramaFixtures.Tempo(),
+            "tempo.steady", 2, [], new Dictionary<string, AgentControl>(),
+            WatcherPovControl: AgentControl.Engine,
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
+
+        var direct = Assert.Throws<DramaConfigurationException>(
+            () => ContractBuilder.WatcherResidueCoverClauseFor(storylet));
+        var consumer = Assert.Throws<DramaConfigurationException>(
+            () => ContractBuilder.WatcherPovPosition(request, "ken"));
+
+        foreach (var exception in new[] { direct, consumer })
+        {
+            Assert.Equal("DRAMA-CFG-002", exception.Code);
+            Assert.Contains(storylet.Id, exception.Message, StringComparison.Ordinal);
+            Assert.Contains("contract.mustInclude", exception.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AFinishResidueWatcher_UsesTheFirstNonblankAction_AndKeepsFacialFeedSeparate()
+    {
+        var entry = LoadStorylet("finishresolve.facial.eat");
+        const string action = "The selected authored action.";
+        var storylet = entry with
+        {
+            Payload = entry.Payload with
+            {
+                Contract = entry.Payload.Contract with { MustInclude = [" ", action, "Another action."] },
+            },
+        };
+        var clause = ContractBuilder.WatcherResidueCoverClauseFor(storylet);
+        Assert.Contains(action, clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("Another action.", clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("cum-wet cock", clause, StringComparison.Ordinal);
+
+        var feed = storylet with
+        {
+            Id = "finishresolve.facial.feed",
+            Payload = storylet.Payload with
+            {
+                Contract = storylet.Payload.Contract with { MustInclude = [] },
+            },
+        };
+        Assert.Equal(ContractBuilder.WatcherResidueCoverClause, ContractBuilder.WatcherResidueCoverClauseFor(feed));
     }
 
     [Fact]
@@ -997,6 +1113,47 @@ public sealed class DeterministicVerifierTests
             Beliefs: beliefs));
     }
 
+    [Fact]
+    public void MissingPrivateWordTarget_FailsCfg003()
+    {
+        var contract = Contract() with { PrivateWordTarget = null };
+
+        var error = Assert.Throws<DramaConfigurationException>(() => Verify(contract, ValidRender));
+
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains("PrivateWordTarget", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MissingPrivateSentenceTarget_FailsCfg003()
+    {
+        var contract = Contract() with { PrivateSentenceTarget = null };
+
+        var error = Assert.Throws<DramaConfigurationException>(() => Verify(contract, ValidRender));
+
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains("PrivateSentenceTarget", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PrivateChannelOverConfiguredTarget_ReportsConfiguredWordAndSentenceCaps()
+    {
+        var contract = DramaVerifyFixtures.Contract(
+            "becky",
+            privateWordTarget: new WordRange(10, 25),
+            privateSentenceTarget: new WordRange(1, 3));
+        var raw = "<public>" + DramaVerifyFixtures.PublicText + "</public>\n"
+            + "<private>" + DramaVerifyFixtures.Words(30) + "</private>";
+
+        var violations = Verify(contract, raw);
+
+        var violation = Assert.Single(
+            violations,
+            candidate => candidate.Class == VerificationClass.Style
+                && candidate.Evidence.Contains("private target of 25 words", StringComparison.Ordinal));
+        Assert.Contains("at most 3 sentences", violation.Evidence, StringComparison.Ordinal);
+    }
+
     private static BeatContract WatcherContract(IReadOnlyList<string>? mustInclude = null)
         => new(
             "ken",
@@ -1010,7 +1167,8 @@ public sealed class DeterministicVerifierTests
             NoticedActionIds: [],
             BoundaryRuleIds: [],
             PrivateWordTarget: ContractBuilder.WatcherPrivateWordTarget,
-            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget);
+            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget,
+            PrivateSentenceTarget: DramaFixtures.PrivateTargetPolicy().SentenceRange());
 
     private static StoryletEntry LoadStorylet(string id)
     {

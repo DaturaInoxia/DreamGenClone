@@ -1,8 +1,11 @@
 using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Components.Shared.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.World;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
@@ -30,6 +33,26 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Ui;
 public sealed class DramaNightViewTests
 {
     private static readonly string RepositoryRoot = TestRepositoryRoot.Find();
+
+    [Fact]
+    public void Builder_PlanWithDurableEncounterId_RetainsTheJournaledBeat()
+    {
+        var plan = JsonSerializer.Deserialize<StepPlan>(PlanIgnition(), DramaJson.Options)! with
+        {
+            EncounterId = EncounterId.ForOpening(3, 1),
+        };
+        var step = Step(3, DramaStepKind.Moment, 37, 54, JsonSerializer.Serialize(plan, DramaJson.Options));
+
+        var night = DramaNightViewBuilder.Build([step], Timeframe());
+
+        Assert.Equal(1, night.Beats);
+        Assert.Equal(1, night.Ignitions);
+        Assert.Equal(1, night.Acts);
+        var beat = Assert.IsType<NightBeatView>(night.ForBeat(3));
+        Assert.Equal("stag-vixen", beat.Theme!.IgnitedTheme);
+        Assert.Equal(17, beat.Time.ElapsedMinutes);
+        Assert.Equal("play", beat.Verdict!.Verdict);
+    }
 
     [Fact]
     public void Builder_ReadsTheThemeTheArenasAndTheVerdictFromTheCommittedPlanJson()
@@ -120,6 +143,26 @@ public sealed class DramaNightViewTests
         var unrecorded = Assert.IsType<NightBeatView>(night.ForBeat(4));
         Assert.Null(unrecorded.Time.Record);
         Assert.Equal("+58 min (unrecorded source)", unrecorded.Time.Line);
+    }
+
+    [Fact]
+    public void Builder_ReadsHistoricalElapsedOnlyWhenRowClockStartIsMissing()
+    {
+        var recorded = Step(3, DramaStepKind.Moment, 40, 54, PlanIgnition());
+        var planTime = recorded with { ClockStart = null };
+        var unrecorded = Step(4, DramaStepKind.Montage, 54, 112, PlanMontage()) with { ClockStart = null };
+
+        var night = DramaNightViewBuilder.Build([recorded, planTime with { StepIndex = 6 }, unrecorded], Timeframe());
+
+        Assert.Equal(14, night.ForBeat(3)!.Time.ElapsedMinutes);
+        Assert.Equal(17, night.ForBeat(6)!.Time.ElapsedMinutes);
+        Assert.Equal(0, night.ForBeat(4)!.Time.ElapsedMinutes);
+
+        var missingEnd = recorded with { ClockEnd = null };
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => DramaNightViewBuilder.Build([missingEnd], Timeframe()));
+        Assert.Equal("DRAMA-JRN-001", error.Code);
+        Assert.Contains("ClockEnd", error.Message);
     }
 
     [Fact]

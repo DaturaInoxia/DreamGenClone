@@ -5,6 +5,7 @@ using DreamGenClone.Application.StoryAnalysis;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Web.Domain.Scenarios;
@@ -58,6 +59,64 @@ public sealed record CastRemovalResult(int Pairs, int Couples, int StartPresence
 /// </summary>
 public static class ScenarioDramaSetup
 {
+    /// <summary>The authored upper bound for <c>maxOtherMen</c> (1..9), sourced directly from <see cref="ScenarioCastValidator"/>.</summary>
+    public static int MaximumConfiguredOtherMen => ScenarioCastValidator.MaximumConfiguredOtherMen;
+
+    /// <summary>
+    /// Live cast/capacity check against <see cref="ScenarioCastValidator.Validate"/>. Throws
+    /// <see cref="DramaConfigurationException"/> (<c>DRAMA-CFG-002</c>) immediately whenever <c>maxOtherMen</c> is
+    /// missing, non-integer, outside 1..9, or smaller than the cast's other-man count — even while other setup fields
+    /// are still incomplete.
+    /// </summary>
+    public static void ValidateCast(DramaEditorModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+
+        var raw = model.GetNumberText("maxOtherMen");
+        int? maxOtherMen = null;
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Kind='{CatalogKinds.ScenarioSetup}', EntryId='{model.EntryId}', Field='maxOtherMen': "
+                    + $"'{raw}' must be an integer between 1 and {ScenarioCastValidator.MaximumConfiguredOtherMen}; "
+                    + "no capacity default is used.");
+            }
+
+            maxOtherMen = parsed;
+        }
+
+        var cast = new List<CastMember>();
+        foreach (var index in model.GetRowIndexes("cast"))
+        {
+            var agentId = model.GetText(DramaFieldPath.Child("cast", index, "agentId"));
+            var definitionId = model.GetText(DramaFieldPath.Child("cast", index, "characterDefinitionId"));
+            var role = model.GetText(DramaFieldPath.Child("cast", index, "role"));
+            var principal = model.GetBool(DramaFieldPath.Child("cast", index, "principal"));
+            cast.Add(new CastMember(agentId, agentId, definitionId, role, CastControl.Engine, principal, []));
+        }
+
+        var probe = new ScenarioSetup(
+            TimeframeId: string.Empty,
+            WritingStyleId: string.Empty,
+            Cast: cast,
+            Pairs: [],
+            Couples: [],
+            Arrangement: null,
+            Locations: [],
+            StartPresence: [],
+            OpeningStoryletIds: [],
+            Tendencies: [],
+            BoundaryRuleIds: [],
+            SessionDefaults: null,
+            SettingAnchor: string.Empty,
+            MaxOtherMen: maxOtherMen);
+
+        ScenarioCastValidator.Validate(probe, model.EntryId);
+    }
+
     /// <summary>The catalog scope a scenario's Drama setup lives in.</summary>
     public static string Scope(string scenarioId)
     {

@@ -341,6 +341,43 @@ public sealed class FactReconcilerTests
         Assert.Single(result.Deviations);
     }
 
+    [Theory]
+    [InlineData(ContractBuilder.OtherManBindingProhibition)]
+    [InlineData("one other man taking the other's part (an act, line or touch staged for one suitor given to the other, or the two other men treated as one man)")]
+    public void TwoManSuitorSeparationProhibition_DoesNotTriggerMustNotPresent_ForBoundPairForbiddenTouch(
+        string prohibition)
+    {
+        var plan = DramaVerifyFixtures.Plan(
+            positions:
+            [
+                DramaVerifyFixtures.Position(
+                    "becky",
+                    DramaVerifyFixtures.Contract("becky", mustNot: [prohibition])),
+            ]);
+
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            plan,
+            [
+                DramaVerifyFixtures.Fact(
+                    "becky",
+                    "forbidden-touch",
+                    args: new SortedDictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["a"] = "becky",
+                        ["b"] = "dean",
+                    },
+                    evidence: "his palm settled on her hip as she leaned in"),
+            ],
+            [DramaVerifyFixtures.FactType("forbidden-touch", OutcomeClass.Crossing)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(crossing: VerifierAction.AcceptWithDeviation)));
+
+        Assert.DoesNotContain(
+            result.Violations,
+            violation => violation.Class == VerificationClass.Commitment
+                || violation.Evidence.StartsWith("mustNotPresent:", StringComparison.Ordinal));
+    }
+
     /// <summary>
     /// An addition for roles the plan never bound: no role binding names the fact's agent or its args, so no decided check
     /// can bind it and the fact commits even though its class is configured <c>RejectStep</c>.

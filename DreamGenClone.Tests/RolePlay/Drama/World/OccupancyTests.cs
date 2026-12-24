@@ -99,8 +99,10 @@ public sealed class OccupancyTests
         // One room only, and he stands in it: the commitment's room scan answers "nowhere", and the selection names it.
         var twoRooms = new[]
         {
-            new LocationDefinition("living-room", "Living room", null, 20m, ["guest-room"], "The party room.", OwnerRole: "shared"),
-            new LocationDefinition("guest-room", "Guest room", null, 75m, ["living-room"], "The only room.", OwnerRole: "other"),
+            new LocationDefinition("living-room", "Living room", null, 20m, ["guest-room"], "The party room.", OwnerRole: "shared",
+                EncounterRisk: 5m),
+            new LocationDefinition("guest-room", "Guest room", null, 75m, ["living-room"], "The only room.", OwnerRole: "other",
+                EncounterRisk: 95m),
         };
         var roomContext = AmbientWith(husbandIn: "guest-room", husbandHidden: false);
         Assert.Null(AffairPlacement.ChooseRoom(LocationMap.From(twoRooms), "living-room", roomContext, "test"));
@@ -147,7 +149,8 @@ public sealed class OccupancyTests
             state.Agents.Values.ToList(),
             null,
             null,
-            concealment: concealment);
+            concealment: concealment,
+            placement: DramaFixtures.PlacementPolicy());
         Assert.False(context.HusbandVisible);
     }
 
@@ -159,7 +162,12 @@ public sealed class OccupancyTests
     public void NoConcealmentFacts_KeepTheHusbandVisible()
     {
         var state = StateOf(AgentsIn("garden", husbandIn: "kitchen", husbandHidden: false), husbandHidden: false);
-        var context = AffairPlacement.Ambient(state.Agents.Values.ToList(), null, null, concealment: ConcealmentState.InForce(state));
+        var context = AffairPlacement.Ambient(
+            state.Agents.Values.ToList(),
+            null,
+            null,
+            concealment: ConcealmentState.InForce(state),
+            placement: DramaFixtures.PlacementPolicy());
         Assert.True(context.HusbandVisible);
     }
 
@@ -189,16 +197,16 @@ public sealed class OccupancyTests
     private static IReadOnlyList<LocationDefinition> PartyRooms()
     {
         var hallway = new LocationDefinition("hallway", "Hallway", null, 10m, ["garden", "den", "guest-room"], "The spine.",
-            UndressLimit: "none", OwnerRole: "shared");
+            UndressLimit: "none", OwnerRole: "shared", EncounterRisk: 10m);
         return
         [
             hallway,
             new LocationDefinition("garden", "Secluded Garden", null, 90m, ["hallway"], "The hot tub overlook.",
-                UndressLimit: "full", OwnerRole: "shared"),
+                UndressLimit: "full", OwnerRole: "shared", EncounterRisk: 0m),
             new LocationDefinition("den", "The Den", null, 80m, ["hallway"], "His overnight room.",
-                UndressLimit: "full", OwnerRole: "other"),
+                UndressLimit: "full", OwnerRole: "other", EncounterRisk: 20m),
             new LocationDefinition("guest-room", "Guest room", null, 75m, ["hallway"], "The couple's room.",
-                UndressLimit: "full", OwnerRole: "husband-wife"),
+                UndressLimit: "full", OwnerRole: "husband-wife", EncounterRisk: 95m),
         ];
     }
 
@@ -211,7 +219,8 @@ public sealed class OccupancyTests
             state.Agents.Values.ToList(),
             null,
             null,
-            concealment: ConcealmentState.InForce(state));
+            concealment: ConcealmentState.InForce(state),
+            placement: DramaFixtures.PlacementPolicy());
     }
 
     /// <summary>The cast: the pair in <paramref name="wifePlace"/>, the husband where he is, hidden under his own fact.</summary>
@@ -275,7 +284,8 @@ public sealed class OccupancyTests
             agents,
             null,
             null,
-            concealment: ConcealmentState.InForce(state));
+            concealment: ConcealmentState.InForce(state),
+            placement: DramaFixtures.PlacementPolicy());
 
         return StoryletSelector.TrySelect(new SelectionRequest(
             candidates,

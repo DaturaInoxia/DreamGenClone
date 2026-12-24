@@ -87,7 +87,9 @@ internal static class DramaVerifyFixtures
         int wordMax = 80,
         string tempoId = "tempo.steady",
         int ceiling = 3,
-        IReadOnlyList<ContractOutcome>? resolvedOutcomes = null)
+        IReadOnlyList<ContractOutcome>? resolvedOutcomes = null,
+        WordRange? privateWordTarget = null,
+        WordRange? privateSentenceTarget = null)
         => new(
             agentId,
             mustInclude ?? [],
@@ -99,7 +101,9 @@ internal static class DramaVerifyFixtures
             covertActionIds ?? [],
             noticedActionIds ?? [],
             boundaryRuleIds ?? [],
-            resolvedOutcomes);
+            resolvedOutcomes,
+            PrivateWordTarget: privateWordTarget ?? DramaFixtures.PrivateTargetPolicy().WordRange(),
+            PrivateSentenceTarget: privateSentenceTarget ?? DramaFixtures.PrivateTargetPolicy().SentenceRange());
 
     internal static PositionPlan Position(
         string agentId,
@@ -267,7 +271,18 @@ internal static class DramaVerifyFixtures
             new SettingsChannelFormat("public", "covert", "private"),
             [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
             new AutoPlay(10),
-            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review), Commitments: CommitmentFixtures.Settings);
+            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review),
+            Commitments: CommitmentFixtures.Settings,
+            ExposureRisk: DramaFixtures.ExposureRisk(),
+            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy(),
+            Finish: DramaFixtures.FinishPolicy(),
+            Encounter: DramaFixtures.EncounterConfiguration(),
+            Director: DramaFixtures.DirectorPolicy(),
+            ClaimModes: DramaFixtures.ClaimModePolicy(),
+            DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
+            Placement: DramaFixtures.PlacementPolicy(),
+            PostEncounter: DramaFixtures.PostEncounterPolicy(),
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
 
     private static IntensityRung Rung()
         => new(

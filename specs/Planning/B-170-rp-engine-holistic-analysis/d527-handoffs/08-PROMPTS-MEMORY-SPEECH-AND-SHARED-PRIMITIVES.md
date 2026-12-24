@@ -4,6 +4,10 @@
 **Addresses:** Challenge #6 (grep-derived consumer list + 1 failing-without-change test per consumer family for every
 shared primitive), multi-man prompt/speech/memory parity, and `ContractBuilder` wardrobe fallback fix.
 
+**Phase 7 scope note:** the approved headless/preview parity work does not modify these prompt, memory, speech, or
+shared-primitive behaviors. Its planner integration is recorded in [Handoff 07 §4](07-CONTENT-EDITORS-AND-OPERATOR-MIGRATION.md);
+all changes and proof obligations in this handoff remain proposed and unimplemented by that work.
+
 ---
 
 ## 1. Prompt, Speech & Memory Multi-Man Extensions

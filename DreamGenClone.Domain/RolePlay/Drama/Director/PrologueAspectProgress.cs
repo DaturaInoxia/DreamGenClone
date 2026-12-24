@@ -127,7 +127,7 @@ public static class PrologueAspectProgress
             positions.Add(position with { Contract = position.Contract with { MustInclude = mustInclude } });
         }
 
-        return new ContractSet(positions);
+        return contracts with { Positions = positions };
     }
 
     /// <summary>

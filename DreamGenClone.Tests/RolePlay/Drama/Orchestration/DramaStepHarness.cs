@@ -273,7 +273,8 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             1,
             null,
             now,
-            now);
+            now,
+            EngineSchemaVersion: 2);
         await db.Sessions.UpsertSessionAsync(session);
 
         // B-193 section 8.2 / I-19: the step prompt states the genesis-selected preset, so this fixture carries an
@@ -353,6 +354,11 @@ internal sealed class DramaStepHarness : IAsyncDisposable
     {
         var catalog = new InMemoryDramaCatalogStore();
         catalog.AddPayload(CatalogKinds.EngineSettings, "engine", "Global", BuildEngineSettings(closeExtraction));
+        foreach (var (id, payload) in DramaFixtures.EncounterPolicies())
+        {
+            catalog.AddPayload(CatalogKinds.EncounterPolicy, id, "Global", payload);
+        }
+
         catalog.AddPayload(
             CatalogKinds.VerifierPolicy,
             "verifier.default",
@@ -564,7 +570,15 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review),
             CloseExtraction: closeExtraction, Commitments: CommitmentFixtures.Settings,
             ExposureRisk: DramaFixtures.ExposureRisk(),
-            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy());
+            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy(),
+            Finish: DramaFixtures.FinishPolicy(),
+            Encounter: DramaFixtures.EncounterConfiguration(),
+            Director: DramaFixtures.DirectorPolicy(),
+            ClaimModes: DramaFixtures.ClaimModePolicy(),
+            DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
+            Placement: DramaFixtures.PlacementPolicy(),
+            PostEncounter: DramaFixtures.PostEncounterPolicy(),
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(
@@ -618,7 +632,8 @@ internal sealed class DramaStepHarness : IAsyncDisposable
                     Sound: "muffled",
                     WalkIn: true,
                     Opportunity: "some",
-                    OwnerRole: "shared"),
+                    OwnerRole: "shared",
+                    EncounterRisk: 35m),
                 new LocationDefinition(
                     "kitchen", "Kitchen", null, 60m, ["living-room"], "A room used by the tests.",
                     Surfaces: ["counter", "floor", "wall"],
@@ -627,7 +642,8 @@ internal sealed class DramaStepHarness : IAsyncDisposable
                     Sound: "carries",
                     WalkIn: true,
                     Opportunity: "brief",
-                    OwnerRole: "shared"),
+                    OwnerRole: "shared",
+                    EncounterRisk: 45m),
             ],
             StartPresence:
             [
@@ -653,7 +669,8 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             [
                 new ScenarioEnvironment("party", "The party", "high", "critical", "long", "true"),
             ],
-            DefaultEnvironmentId: "party");
+            DefaultEnvironmentId: "party",
+            MaxOtherMen: 1);
 
     private static CharacterDefinition BuildCharacterDefinition(string id, string voice)
         => new(

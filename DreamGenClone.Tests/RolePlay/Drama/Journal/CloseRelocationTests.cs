@@ -4,21 +4,15 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
+using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Tests.RolePlay.Drama.Orchestration;
 using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Journal;
 
 /// <summary>
-/// THE CLOSE IS OBSERVED (D-034/D-029, 2026-11-27). The audit's scene-boundary defect: beat 16's close escalated and
-/// staged the moment somewhere the plan's facts did not record, and beat 17 opened from a stale place. The close prompt
-/// has always said "this is the SAME room and the SAME moment as the scene: do not relocate the close" — and nothing
-/// ever asked whether it did, because the close is written after the facts are decided and was never read.
-/// <para>
-/// The check is deliberately narrow, because the last thing this programme needs is another noisy matcher: a close
-/// relocates when it names a place that NEITHER the plan nor the scene names. Prose that touches the kitchen because
-/// someone came out of it keeps working; a close that stages the moment in a different room is a NAMED deviation.
-/// </para>
+/// Legacy close-relocation detection and current scene-relocation behavior. D-192 makes the close an unvalidated
+/// summary, so only the scene can produce a relocation deviation on the live step path.
 /// </summary>
 public sealed class CloseRelocationTests
 {
@@ -81,25 +75,25 @@ public sealed class CloseRelocationTests
         => Assert.Null(CloseRelocation.Detect("The garden was cold.", "He waited.", "living-room", []));
 
     /// <summary>
-    /// The wiring: the committed step carries the named deviation, so the transcript, the analyser and the Director panel
-    /// all read that the page moved on the state.
+    /// The summary is stored without the retired close-relocation check.
     /// </summary>
     [Fact]
-    public async Task ACommittedCloseThatRelocates_JournalsTheNamedDeviation()
+    public async Task ACommittedSummaryThatNamesAnotherPlace_IsNotRelocationChecked()
     {
+        const string summary = "<public>The kitchen smelled of coffee and the plates were still on the counter.</public>";
         await using var harness = await DramaStepHarness.CreateAsync(
             maxRepairs: 0,
             storylets: [QuietBeat()],
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
             DramaStepHarness.ExtractionEmpty,
-            // The close is the last queued call: it stages the moment in the KITCHEN while the beat is in the living room,
-            // and the scene never mentions the kitchen. (The harness setup declares living-room, kitchen and guest-room.)
-            "<public>The kitchen smelled of coffee and the plates were still on the counter.</public>");
+            summary);
 
         // The scene is supplied separately (the harness's UseScene, exactly as the contradiction tests do), so the queue
         // maps position render / verifier / extraction / close — and the close is the FOURTH response.
-        harness.Completion.UseScene("<public>He put his glass down on the table between them and said nothing.</public>");
+        harness.Completion.UseScene(
+            "<public>The same moment continues in the living room, with everyone already there. He put his glass down "
+            + "on the table between them and said nothing.</public>");
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
 
@@ -108,6 +102,7 @@ public sealed class CloseRelocationTests
             $"{result.FailureCode}: {result.FailureMessage}");
 
         var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        Assert.Equal(summary, StepProse.Parse(step.RendersJson!, "committed step").Summary);
         using var verification = JsonDocument.Parse(step.VerificationJson!);
         var evidence = verification.RootElement
             .GetProperty("reconciliation")
@@ -116,10 +111,8 @@ public sealed class CloseRelocationTests
             .Select(deviation => deviation.GetProperty("evidence").GetString())
             .ToList();
 
-        Assert.Contains(evidence, line => line is not null
+        Assert.DoesNotContain(evidence, line => line is not null
             && line.StartsWith(ProseDeviationCodes.CloseRelocation, StringComparison.Ordinal));
-        Assert.Contains(evidence, line => line is not null
-            && line.Contains("Kitchen", StringComparison.Ordinal));
     }
 
     // ── D-029: the SCENE itself ───────────────────────────────────────────────────────────────────────────────────

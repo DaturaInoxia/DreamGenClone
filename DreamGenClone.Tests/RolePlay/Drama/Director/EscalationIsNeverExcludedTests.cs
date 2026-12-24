@@ -290,7 +290,8 @@ public sealed class EscalationIsNeverExcludedTests
             Locations: DramaFixtures.Locations(),
             Scene: scene,
                         FinishMoves: RealFinishMoves(),
-                        AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
+                        AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+                        FinishPolicy: DramaFixtures.FinishPolicy()));
     }
 
     private static SelectionOutcome Select(

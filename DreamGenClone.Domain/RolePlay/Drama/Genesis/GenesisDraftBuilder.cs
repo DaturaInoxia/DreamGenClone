@@ -6,6 +6,46 @@ using DreamGenClone.Domain.Templates;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Genesis;
 
+public static class ScenarioCastValidator
+{
+    public const int MaximumConfiguredOtherMen = 9;
+
+    public static void Validate(ScenarioSetup setup, string scenarioId)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+
+        if (setup.MaxOtherMen is not int maxOtherMen
+            || maxOtherMen < 1
+            || maxOtherMen > MaximumConfiguredOtherMen)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='ScenarioSetup', EntryId='{scenarioId}', Field='maxOtherMen': is required and must be "
+                + $"between 1 and {MaximumConfiguredOtherMen}; no capacity default is used.");
+        }
+
+        if (setup.Cast is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='ScenarioSetup', EntryId='{scenarioId}', Field='cast': is required to validate maxOtherMen.");
+        }
+
+        var otherMen = setup.Cast
+            .Where(member => DramaRoles.IsOtherMan(member.Role))
+            .ToArray();
+
+        if (otherMen.Length > maxOtherMen)
+        {
+            var agentIds = string.Join(", ", otherMen.Select(member => member.AgentId));
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='ScenarioSetup', EntryId='{scenarioId}', Field='maxOtherMen': configured capacity "
+                + $"{maxOtherMen} is below the {otherMen.Length} other men in cast [{agentIds}]; the cast is not truncated.");
+        }
+    }
+}
+
 /// <summary>
 /// B-193 8.1 step 10 / DATA-MODEL 7: the deterministic identity of a genesis backstory fact. The id is derived from
 /// the fact's canonical proposition key (DATA-MODEL 5.6) and its position in the seed's backstory list, so a replay
@@ -229,6 +269,8 @@ public static class GenesisDraftBuilder
 
     private static void ValidateSetup(GenesisInput input)
     {
+        ScenarioCastValidator.Validate(input.Setup, input.ScenarioId);
+
         if (input.Setup.Cast.Count == 0)
         {
             throw new DramaConfigurationException(
@@ -1372,6 +1414,15 @@ public static class GenesisDraftBuilder
             return;
         }
         var key = GenesisCollections.DirectedKey(husbandId, otherId);
+        // Guard: when ScenarioSetup.Pairs declares a separate (husband, other) pair (with its own explicit or open
+        // origin), or the husband->other dyad already has an authored OriginTypeId, never overwrite that pair's origin
+        // or prematurely stamp an open (husband, other) pair as filled.
+        if (HasSeparatePairInSetup(input.Setup.Pairs, husbandId, otherId)
+            || (dyads.TryGetValue(key, out var existingDyad) && existingDyad.OriginTypeId is not null))
+        {
+            return;
+        }
+
         var dyad = GetOrCreateDyad(dyads, input, husbandId, otherId);
         if (origin.Ranges.TrustWithHusband is not null)
         {
@@ -1389,6 +1440,23 @@ public static class GenesisDraftBuilder
 
         dyad.OriginTypeId = originId;
         celState.Dyads[key] = dyad.ToSeed();
+    }
+
+    private static bool HasSeparatePairInSetup(
+        IReadOnlyList<PairDefinition> pairs,
+        string a,
+        string b)
+    {
+        var targetKey = GenesisCollections.OrderedKey(a, b);
+        foreach (var pair in pairs)
+        {
+            if (string.Equals(GenesisCollections.OrderedKey(pair.A, pair.B), targetKey, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

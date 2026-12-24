@@ -1,14 +1,17 @@
 using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Web.Application.RolePlay.Drama.Genesis;
 using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
-using DreamGenClone.Domain.RolePlay.Drama.State;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DreamGenClone.Web.Application.RolePlay.Drama;
 
 /// <summary>
-/// B-170 S2: the Drama session service facade. Genesis (T-S2-26..28) lives in <see cref="DramaGenesisService"/> and the
-/// step pipeline (T-S2-39) in <see cref="DramaStepOrchestrator"/>; this type composes them behind the single
+/// B-170 S2: the Drama session service facade. Genesis (T-S2-26..28) lives in <see cref="DramaGenesisService"/>, the
+/// step pipeline (T-S2-39) in <see cref="DramaStepOrchestrator"/>, and mid-session cast introduction (D-527 Slice 6C)
+/// in <see cref="DramaCastAdmissionService"/>; this type composes them behind the single
 /// <see cref="IDramaSessionService"/> port so callers (the workspace, the harness, and the first-run test) see one
 /// session service.
 /// </summary>
@@ -16,15 +19,28 @@ public sealed class DramaSessionService : IDramaSessionService
 {
     private readonly DramaGenesisService _genesis;
     private readonly DramaStepOrchestrator _steps;
-
-    public Task<GenesisSeed> RepinAsync(string sessionId, CancellationToken cancellationToken = default)
-        => _genesis.RepinAsync(sessionId, cancellationToken);
+    private readonly DramaCastAdmissionService? _castAdmission;
 
     public DramaSessionService(DramaGenesisService genesis, DramaStepOrchestrator steps)
     {
-        _genesis = genesis;
-        _steps = steps;
+        _genesis = genesis ?? throw new ArgumentNullException(nameof(genesis));
+        _steps = steps ?? throw new ArgumentNullException(nameof(steps));
+        _castAdmission = null;
     }
+
+    [ActivatorUtilitiesConstructor]
+    public DramaSessionService(
+        DramaGenesisService genesis,
+        DramaStepOrchestrator steps,
+        DramaCastAdmissionService castAdmission)
+    {
+        _genesis = genesis ?? throw new ArgumentNullException(nameof(genesis));
+        _steps = steps ?? throw new ArgumentNullException(nameof(steps));
+        _castAdmission = castAdmission ?? throw new ArgumentNullException(nameof(castAdmission));
+    }
+
+    public Task<GenesisSeed> RepinAsync(string sessionId, CancellationToken cancellationToken = default)
+        => _genesis.RepinAsync(sessionId, cancellationToken);
 
     public Task<GenesisSeed> CreateGenesisDraftAsync(string sessionId, CancellationToken cancellationToken = default)
         => _genesis.CreateGenesisDraftAsync(sessionId, cancellationToken);
@@ -78,4 +94,26 @@ public sealed class DramaSessionService : IDramaSessionService
         int stepIndex,
         CancellationToken cancellationToken = default)
         => _steps.RetryStepAsync(sessionId, stepIndex, cancellationToken);
+
+    public Task<DramaCastAdmissionOptions> LoadCastAdmissionOptionsAsync(
+        string sessionId,
+        CancellationToken cancellationToken = default)
+        => RequireCastAdmission().LoadCastAdmissionOptionsAsync(sessionId, cancellationToken);
+
+    public Task<DramaCastAdmissionResult> AdmitOtherManAsync(
+        DramaCastAdmissionRequest request,
+        CancellationToken cancellationToken = default)
+        => RequireCastAdmission().AdmitOtherManAsync(request, cancellationToken);
+
+    private DramaCastAdmissionService RequireCastAdmission()
+    {
+        if (_castAdmission is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "DramaCastAdmissionService is not configured on this DramaSessionService instance.");
+        }
+
+        return _castAdmission;
+    }
 }

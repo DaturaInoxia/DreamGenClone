@@ -137,6 +137,58 @@ public sealed class GroupCollectionCompleteTests
                 clause => clause.Contains("bystander", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public void ParticipantStorylets_DeclareTheirDynamicBindingAndExposureContract()
+    {
+        var root = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet");
+        var files = Directory.EnumerateFiles(root, "*.md")
+            .Where(file =>
+            {
+                var id = Path.GetFileNameWithoutExtension(file);
+                return id.StartsWith("group.", StringComparison.Ordinal)
+                    || id.StartsWith("compete.", StringComparison.Ordinal)
+                    || id.StartsWith("rival.", StringComparison.Ordinal)
+                    || id.StartsWith("act.group.", StringComparison.Ordinal)
+                    || id is "display.multi-viewer" or "om.ask-to-join";
+            })
+            .ToList();
+
+        Assert.NotEmpty(files);
+        foreach (var file in files)
+        {
+            var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
+            var payload = Assert.IsType<Storylet>(
+                PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+            Assert.NotNull(payload.ParticipantSpec);
+        }
+
+        var invite = Act("group.invite-join").ParticipantSpec!;
+        Assert.Equal(ParticipantPoolScope.OutsideCurrentEncounter, invite.OtherMen!.Scope);
+        Assert.True(invite.OtherMen.RequiresJoinConsent);
+
+        var ask = Act("om.ask-to-join").ParticipantSpec!;
+        Assert.Equal(ParticipantPoolScope.OutsideCurrentEncounter, ask.OtherMen!.Scope);
+        Assert.True(ask.OtherMen.RequiresJoinConsent);
+
+        var touch = Act("act.group.shared-touch");
+        Assert.Equal(ParticipantBindingMode.AllCurrent, touch.ParticipantSpec!.OtherMen!.Mode);
+        Assert.Equal(2, touch.ParticipantSpec.OtherMen.Min);
+        Assert.Equal(PublicContact.Covered, touch.PublicContact);
+
+        var intimacy = Act("act.group.shared-intimacy");
+        Assert.Equal(ParticipantBindingMode.AllCurrent, intimacy.ParticipantSpec!.OtherMen!.Mode);
+        Assert.Equal(2, intimacy.ParticipantSpec.OtherMen.Min);
+        Assert.Equal(ExposureTier.Undressed, intimacy.ExposureTier);
+        Assert.Equal(PublicContact.Private, intimacy.PublicContact);
+
+        Assert.Contains("offer-answered", Act("group.husband-joins").Preconditions, StringComparison.Ordinal);
+        Assert.Contains(
+            "left",
+            Act("group.leave-early").Effects.SelectMany(FactTypes),
+            StringComparer.Ordinal);
+        Assert.True(File.Exists(Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "FactType", "encounter-joined.md")));
+    }
+
     // â”€â”€ level proof (d): the husband is a participant, an excluded observer, or absent â€” by state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [Fact]
@@ -445,6 +497,13 @@ public sealed class GroupCollectionCompleteTests
     [Fact]
     public void TheGroupSceneBoundary_OpensOneEncounterForTheGroup_NotOnePerPair()
     {
+        var groupAct = Act("group.takes-two");
+        Assert.Equal("2a", ActRungs.CodeOf(groupAct));
+        Assert.Equal(ExposureTier.Undressed, groupAct.ExposureTier);
+        Assert.Equal(PublicContact.Private, groupAct.PublicContact);
+        Assert.Contains("ladder", groupAct.Tags, StringComparer.Ordinal);
+        Assert.DoesNotContain("offer-answered", groupAct.Preconditions, StringComparison.Ordinal);
+
         var locations = new SortedDictionary<string, string?>(StringComparer.Ordinal)
         {
             [Wife] = LivingRoom,
@@ -455,8 +514,8 @@ public sealed class GroupCollectionCompleteTests
         var stepFacts = new List<Fact>
         {
             DramaFixtures.MakeFact("g1", "group-scene", 300, ("a", Wife), ("b", Dean), ("c", Theo)),
-            DramaFixtures.MakeFact("i1", "intimacy-step", 300, ("a", Wife), ("b", Dean), ("code", "group-2a")),
-            DramaFixtures.MakeFact("i2", "intimacy-step", 300, ("a", Wife), ("b", Theo), ("code", "group-2b")),
+            DramaFixtures.MakeFact("i1", "intimacy-step", 300, ("a", Wife), ("b", Dean), ("code", "2a")),
+            DramaFixtures.MakeFact("i2", "intimacy-step", 300, ("a", Wife), ("b", Theo), ("code", "2b")),
         };
 
         var first = SceneBoundary.Apply(new SceneBoundaryRequest(
@@ -485,9 +544,9 @@ public sealed class GroupCollectionCompleteTests
 
         // The group encounter is open for BOTH pairs (the brief's pair read), and the second pair did not open its own.
         var committed = first.NewFacts.Concat(first.StepFacts).ToList();
-        Assert.True(SceneBoundary.PairState(committed, Wife, Dean, 5).IsOpen);
-        Assert.True(SceneBoundary.PairState(committed, Wife, Theo, 5).IsOpen);
-        Assert.Equal(1, SceneBoundary.PairState(committed, Wife, Theo, 5).SceneNumber);
+        Assert.True(SceneBoundary.LegacyPairState(committed, Wife, Dean, 5).IsOpen);
+        Assert.True(SceneBoundary.LegacyPairState(committed, Wife, Theo, 5).IsOpen);
+        Assert.Equal(1, SceneBoundary.LegacyPairState(committed, Wife, Theo, 5).SceneNumber);
 
         // A second group beat is the SAME encounter: no second open.
         var second = SceneBoundary.Apply(new SceneBoundaryRequest(
@@ -531,13 +590,13 @@ public sealed class GroupCollectionCompleteTests
         var finish = Assert.Single(pairInside.StepFacts.Where(fact => fact.FactTypeId == "finish"));
         Assert.Equal(1m, finish.Args["scene"]);
 
-        // A plain pair encounter is unchanged: no group fact, one pair open (the existing model).
+        // A plain pair encounter is unchanged: no group fact, pair-only role bindings, one pair open.
         var pair = SceneBoundary.Apply(new SceneBoundaryRequest(
             [],
             [DramaFixtures.MakeFact("i5", "intimacy-step", 300, ("a", Wife), ("b", Dean), ("code", "2a"))],
             locations,
             [],
-            RoleBindings(),
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = Dean },
             SatietyExpression: null,
             SatietyView: null,
             EndsEncounter: false,
@@ -622,6 +681,7 @@ public sealed class GroupCollectionCompleteTests
     private static IReadOnlyList<StoryletEntry> GroupActs()
         => Directory.EnumerateFiles(
                 Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet"), "group.*.md")
+            .Where(file => Path.GetFileNameWithoutExtension(file) is not ("group.invite-join" or "group.leave-early"))
             .Order(StringComparer.Ordinal)
             .Select(file => Entry(Path.GetFileNameWithoutExtension(file)))
             .ToList();
@@ -720,7 +780,8 @@ public sealed class GroupCollectionCompleteTests
             42UL,
             0,
             0,
-            PartySetupFixture.LocationDefinitions());
+            PartySetupFixture.LocationDefinitions(),
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
         return StoryletSelector.TrySelect(request);
     }
 

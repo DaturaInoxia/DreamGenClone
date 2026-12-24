@@ -61,9 +61,11 @@ public sealed record GenesisProposalContext(
         }
 
         var openPairs = new List<GenesisProposalPair>();
+        var seenOpenPairs = new HashSet<string>(StringComparer.Ordinal);
         foreach (var pair in input.Setup.Pairs)
         {
-            if (pair.OriginTypeId is null)
+            if (pair.OriginTypeId is null
+                && seenOpenPairs.Add(GenesisCollections.OrderedKey(pair.A, pair.B)))
             {
                 openPairs.Add(new GenesisProposalPair(pair.A, pair.B));
             }
@@ -444,9 +446,11 @@ public static class GenesisSeedAssembler
         // must not fail step 0. Each item is validated per argument; a failure drops that ONE fact with a named warning
         // (GEN-W03) and the rest of the proposal is applied. The blocking GEN-007 path stays for the draft itself (an
         // out-of-range agent dimension, a bad preset range), where the proposed fact is not optional.
+        var appliedOpenPairs = new HashSet<string>(StringComparer.Ordinal);
         foreach (var pair in input.Setup.Pairs)
         {
-            if (pair.OriginTypeId is not null)
+            if (pair.OriginTypeId is not null
+                || !appliedOpenPairs.Add(GenesisCollections.OrderedKey(pair.A, pair.B)))
             {
                 continue;
             }

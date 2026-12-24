@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Journal;
@@ -25,7 +26,11 @@ public sealed record DramaJournalDelta(
     IReadOnlyList<BeliefUpdate> Beliefs,
     IReadOnlyList<CooldownUpdate> Cooldowns,
     IReadOnlyList<MoveUpdate> Moves,
-    Completion? Completion)
+    Completion? Completion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<ArcInstance>? Arcs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    CastAdmissionDelta? CastAdmission = null)
 {
     /// <summary>
     /// Builds the journal delta from the parts <see cref="StateCommitter.Commit"/> reports. Duplicate dimension paths are
@@ -36,7 +41,9 @@ public sealed record DramaJournalDelta(
         IReadOnlyList<BeliefUpdate> beliefs,
         IReadOnlyList<CooldownUpdate> cooldowns,
         IReadOnlyList<MoveUpdate> moves,
-            Completion? completion)
+        Completion? completion,
+        IReadOnlyList<ArcInstance>? arcs = null,
+        CastAdmissionDelta? castAdmission = null)
     {
         ArgumentNullException.ThrowIfNull(dimensionUpdates);
         ArgumentNullException.ThrowIfNull(beliefs);
@@ -54,7 +61,7 @@ public sealed record DramaJournalDelta(
             }
         }
 
-        return new DramaJournalDelta(dimensions, beliefs, cooldowns, moves, completion);
+        return new DramaJournalDelta(dimensions, beliefs, cooldowns, moves, completion, arcs, castAdmission);
     }
 
     /// <summary>Serializes the delta with the shared canonical <see cref="DramaJson"/> options.</summary>
@@ -100,12 +107,26 @@ public sealed record DramaJournalDelta(
         if (delta.Dimensions is null
             || delta.Beliefs is null
             || delta.Cooldowns is null
-            || delta.Moves is null
-            )
+            || delta.Moves is null)
         {
             throw new DramaConfigurationException(
                 "DRAMA-JRN-001",
                 $"Step {stepIndex} has a DeltasJson that is not a complete journal delta (a required part is missing); "
+                + "replay cannot rebuild its state delta (DRAMA-JRN-001).");
+        }
+
+        if (delta.CastAdmission is { } admission
+            && (admission.AddedCastMembers is null
+                || admission.AddedAgents is null
+                || admission.AddedDyads is null
+                || admission.AddedReasons is null
+                || admission.AddedPairs is null
+                || admission.AddedPresetRefs is null
+                || admission.AddedSpeechProfiles is null))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Step {stepIndex} has an incomplete castAdmission delta (a required collection is missing); "
                 + "replay cannot rebuild its state delta (DRAMA-JRN-001).");
         }
 
@@ -114,10 +135,10 @@ public sealed record DramaJournalDelta(
 
     /// <summary>
     /// The <see cref="StateDelta"/> <see cref="StateCommitter.ApplyDelta"/> applies. It carries the journaled dimensions,
-    /// beliefs, cooldowns, arcs and MOVES, and deliberately NO facts: facts are events, and a presence fact is a fact
-    /// whose movement the COMMITTER already resolved into <see cref="Moves"/> (ARCHITECTURE-V2 section 16.1 rule 4).
-    /// Replay appends the row's <c>FactsJson</c> after applying this delta, so the fact list can never re-derive a
-    /// movement. Milestone updates are observability only and never change state.
+    /// beliefs, cooldowns, arcs, cast admission and MOVES, and deliberately NO facts: facts are events, and a presence
+    /// fact is a fact whose movement the COMMITTER already resolved into <see cref="Moves"/> (ARCHITECTURE-V2 section
+    /// 16.1 rule 4). Replay appends the row's <c>FactsJson</c> after applying this delta, so the fact list can never
+    /// re-derive a movement. Milestone updates are observability only and never change state.
     /// </summary>
     public StateDelta ToStateDelta()
     {
@@ -127,6 +148,6 @@ public sealed record DramaJournalDelta(
             updates.Add(new DimensionUpdate(pair.Key, pair.Value.Before, pair.Value.After));
         }
 
-        return new StateDelta(updates, [], Beliefs, [], Cooldowns, Moves);
+        return new StateDelta(updates, [], Beliefs, [], Cooldowns, Moves, Arcs, CastAdmission);
     }
 }

@@ -2,6 +2,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 
 namespace DreamGenClone.Web.Application.RolePlay.Drama.Editors.Previews;
 
@@ -108,13 +109,40 @@ public sealed class SelectionSimulatorPreview
 
     private static SelectionOutcome Select(DramaPreviewSnapshot snapshot, ulong seed)
     {
+        if (snapshot.PlacementPolicy is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.placement is required for preview selection; affair placement house multipliers have no code defaults.");
+        }
+
+        if (snapshot.FinishPolicy is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.finish is required for preview selection; finish heat and refractory policy has no code defaults.");
+        }
+
+        if (snapshot.PostEncounterPolicy is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.postEncounter is required for preview selection; post-encounter window bounds have no code defaults.");
+        }
+
         var state = snapshot.State;
         var view = snapshot.View();
-        var agents = new List<AgentRuntime>(state.Agents.Values);
+        var agents = DramaStepPlanner.OrderParticipants(snapshot.Setup, state.Agents.Values.ToList());
         var intentions = IntentionCalculator.Compute(agents, snapshot.Storylets, view);
         var window = IntensityExecutor.PermittedWindow(snapshot.Timeframe, state.Clock.Minute, snapshot.Settings.Intensity);
+        var affairAmbient = AffairPlacement.Ambient(
+            agents,
+            window: null,
+            traffic: null,
+            concealment: ConcealmentState.InForce(state),
+            placement: snapshot.PlacementPolicy);
 
-        return StoryletSelector.TrySelect(new SelectionRequest(
+        var request = new SelectionRequest(
             snapshot.SelectableStorylets(),
             agents,
             intentions,
@@ -132,7 +160,17 @@ public sealed class SelectionSimulatorPreview
             snapshot.DrawIndex(StoryletSelector.SelectStream),
             snapshot.DrawIndex(StoryletSelector.TiebreakStream),
             snapshot.Locations,
-            AdvanceResponsePolicy: snapshot.AdvanceResponsePolicy));
+            Affair: affairAmbient,
+            AdvanceResponsePolicy: snapshot.AdvanceResponsePolicy,
+            FinishPolicy: snapshot.FinishPolicy,
+            Setup: snapshot.Setup,
+            AgentTiebreakDrawIndex: snapshot.DrawIndex(AgentPolicy.TiebreakStream));
+        return DramaStepPlanner.PlanStep(new DramaStepPlanningInput(
+            request,
+            snapshot.Storylets,
+            snapshot.Setup,
+            AgentDirected: true,
+            DirectorPolicy: snapshot.DirectorPolicy)).Selection;
     }
 
     private static void Increment(SortedDictionary<string, int> counts, string key)

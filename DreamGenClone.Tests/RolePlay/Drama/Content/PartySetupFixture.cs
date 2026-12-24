@@ -91,7 +91,7 @@ internal static class PartySetupFixture
     /// Seeds a place-rich version of the scenario's setup into the store (for fixtures whose session path reads the
     /// store's entry rather than a resolved json).
     /// </summary>
-    internal static async Task SeedPlacesAsync(DramaTestDb db, string scenarioId)
+    internal static async Task SeedPlacesAsync(DramaTestDb db, string scenarioId, bool oneSuitor = false)
     {
         var current = await db.Catalog.GetCurrentAsync(CatalogKinds.ScenarioSetup, scenarioId)
             ?? throw new InvalidOperationException($"the pack seeds no setup for scenario '{scenarioId}'");
@@ -106,8 +106,10 @@ internal static class PartySetupFixture
             current.Title,
             current.Description,
             current.SourceJson,
-            await SetupJsonAsync(db, scenarioId),
-            "hash-ScenarioSetup-with-places",
+            await SetupJsonAsync(db, scenarioId, oneSuitor),
+            oneSuitor
+                ? "hash-ScenarioSetup-with-places-one-suitor"
+                : "hash-ScenarioSetup-with-places-two-suitors",
             DateTime.UtcNow,
             "test"));
     }

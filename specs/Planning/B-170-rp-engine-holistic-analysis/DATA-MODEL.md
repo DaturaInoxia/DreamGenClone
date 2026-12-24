@@ -1,5 +1,112 @@
 # B-170 - Drama Engine Data Model (planning deliverable P1)
 
+## Proposed D-527 expansion - dynamic session cast & mid-session admission (2026-12-23, NOT YET IMPLEMENTED; pending `DQ-14..DQ-18`)
+
+- `[spec: d527-handoffs/09-DYNAMIC-CAST-AND-SITUATION-HARNESS.md]` Planned Phase 5/6 additions (downstream of the strict
+  Phase 0C gate; no runtime schema change landed yet):
+  - `DramaStepKind.CastAdmission` (`IDramaJournalStore.cs`) commits a mid-session new-actor introduction as an immutable
+    journal step (never mutating committed state in place).
+  - `DramaJournalDelta` and `StateDelta` gain an optional trailing `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]`
+    `CastAdmissionDelta? CastAdmission = null` (`AddedCastMembers`, `AddedAgents`, `AddedDyads`, `AddedReasons`,
+    `AddedPairs`, `AddedPresetRefs`, `AddedSpeechProfiles`). Steps without an admission serialize to byte-identical JSON
+    and SHA-256 `StateHash`.
+  - Step-0 `DramaSessionRecord.ResolvedSetupJson` stays immutable; `DramaStepPlanner.OrderParticipants` reads effective
+    cast order at step `k` as `ResolvedSetupJson.Cast` plus committed `CastAdmission` members through step `k`, keeping
+    exact 1:1 bijection for both historical replay (`< m`) and post-admission steps (`>= m`).
+  - `/roleplay/create` other-man add/remove modifies only the new session's `ResolvedSetupJson`, `SessionSettings.AgentControl`,
+    and `SessionSettings.PresetOverrides` — never the active catalog `ScenarioSetup` entry.
+
+## D-527 Window 1 implementation re-stamp - 2026-12-21
+
+- `[code]` When opening a pair-originated encounter, `SceneBoundary.OpeningThirdParticipants` rejects a present
+  other-man role binding with a blank identity as `DRAMA-CFG-003`; an absent extra role stays absent. This does not
+  establish that every participant source is complete.
+- `[code]` `SceneBoundary.BoundaryFact` requires the caller's explicit list of extra participants; null is rejected
+  rather than converted to a pair. This validates list presence, not the completeness of its contents.
+- `[code]` Must-not deviation diagnostics preserve a model verdict's quote and explicitly record no attributed clause
+  when the quote does not uniquely identify one; hard-class findings retain their existing repair path.
+- `[code]` `DramaStepPlanner.Direct` forwards each eligibility candidate's concrete bindings unchanged to the agent
+  director; missing required initiator bindings are `DRAMA-CFG-002`, not a cast-order substitution.
+- `[code; test]` The agent-director journal records the display response on the actual turn, without a separate
+  override; per-viewer response data remains separate. Director/headless tests passed 36/36; live acceptance remains open.
+- `[code; test]` Commit preparation requires a selected storylet and retains that selection's bindings and exact
+  draws; an unsuccessful selection reports its original eligibility diagnostic instead of preparing partial data.
+  Headless, preview-parity and orchestrator tests passed 59/59; live acceptance remains open.
+- `[code; test]` `PairAlone` derives concealment from the supplied state's committed facts; an independent concealment
+  override is no longer accepted. The visibility/scene-brief filter passed 39/39 after correcting an obsolete
+  act-effect fixture; live acceptance remains open.
+- `[code; test]` A landed betrayal record requires its authored act words; a selected scene floor requires its
+  recorded words. Missing words fail explicitly instead of being replaced by the gravity band. Historical inspection
+  is unchanged. The betrayal/commit/disclosure test filter passed 57 with 20 pre-existing skips.
+- `[code; test]` A finish move's direct and alias limit tags are considered together: any matching hard limit
+  excludes the move, regardless of tag or list order. Soft-only limits retain the existing decision behavior.
+  `FinishMoveSelectorTests` and `FinishOutcomeSpaceTests` passed 35/35; live acceptance remains open.
+- `[code; test]` Extraction positions require non-null `CovertPrivateText`; an explicit empty string is valid.
+  `DramaExtractionClient` rejects null with `DRAMA-CFG-002` naming step and agent, and uses the same resolved garment
+  reader text for grounding and adjudication. Extraction consumer tests passed 32/32; live acceptance remains open.
+- `[code; test]` Invalid JSON syntax in a model extraction answer is reported as an unreadable answer to the existing
+  one-repair path; if repair is also unreadable, `DRAMA-EXT-003` records the miss. Missing request/config remains an
+  error. `Extract_MalformedJson_UsesExistingRepairPath` and `Extract_MalformedJsonAfterRepair_ReturnsJournalableUnusableAnswer`
+  passed; live acceptance remains open.
+- `[code; test]` Live `SceneBoundary.PairState` validates durable v2 lifecycle identities; empty history is valid,
+  but a missing or malformed required identity fails explicitly. `LegacyPairState` is a separately named historical
+  reader, not an absence-based version switch; it reads facts through the requested head inclusive.
+  `PairState_ExplicitLifecycleCompatibilityRejectsMixedOrMissingV2Identity` and
+  `LegacyPairState_HistoricalHeadExcludesFutureBoundariesAndActs` cover this in source; running-session acceptance remains open.
+- `[code]` `PrologueAspectProgress.ForStep` preserves the input `ContractSet` metadata while changing position
+  clauses; the builder's garment assertion list is required at orchestration, with empty distinct from null.
+- `[code]` A pair-originated `scene-open` with additional participants is tracked as a group within that step, so a
+  same-step `scene-close` retains the participant set and act closures read stamped scene/encounter identities.
+- `[code]` Room interruption uses `coverZones` only after a complete graph check; a missing list at that point fails
+  `DRAMA-CFG-003`. An absent graph and an explicitly empty zone list are not the same stored state.
+- `[code]` An uncorroborated engine-clause diagnostic names the matching first-position contract clause; a missing
+  match fails `DRAMA-CFG-003`, rather than attributing the report to another clause.
+- `[code]` Hand-finish beat contracts require the matching must-not alongside the must-include; verifier validation
+  rejects its absence with `DRAMA-CFG-003` instead of inventing a contract clause.
+- `[code]` `ScenarioSetup.MaxOtherMen` is a required 1..9 persisted scenario field.
+- `[code]` `CoverZone.MaxCoveredParticipants` is required positive capacity.
+- `[code]` `DramaSessionRecord.EngineSchemaVersion` gates live continuation; v1 remains replay/inspect-only.
+- `[code]` `EncounterParticipantSet` and `EncounterParticipantDeriver` provide explicit membership/observer primitives; live registry transport remains Phase 2.
+- `[code; test]` Phase 3 adds the pinned `encounter-joined` FactType (`encounter`, `scene`, concrete `agent`, wife `by`,
+  authored `path`). An `advance:join` storylet must author a non-empty `joinPath` (`DRAMA-CFG-002`); committed join
+  facts must name the encounter wife and a path (`DRAMA-CFG-003`). Refusal/defer/compromise answers remain
+  `advance-answered` facts and do not create membership. Evidence: `CatalogValidatorTests`,
+  `PayloadSchemaValidatorTests`, `AdvanceResponseTests`, `EncounterIdentityGapTests`; pack `drama-core@1.9.180`
+  (972 entries, hash `ebfb376c989a53db53317587824677b18e95cb722d346d693126e2049629db5e`).
+- `[code; test]` I-59: `StepPlan.RouteRelocation` and `RouteApplied` describe encounter-owned routes only. A
+  pre-encounter private relocation commits its movement without a route or an invented `EncounterId`; a real route
+  still requires durable identity and cannot repeat. `DramaStepOrchestratorTests.PlayStep_PreEncounterPrivateRelocation_CommitsMovementWithoutEncounterRoute`
+  and `PlayStep_OpenEncounterPrivateRoomRoute_PersistsSuccessorFrameWithDurableIdentity` cover both paths.
+- `[code]` Normal and watcher positions take control from the session's `SessionSettings.AgentControl` map, not the
+  setup's cast-control flag. Missing or invalid control fails `DRAMA-CFG-002`; an absent watcher needs no entry.
+- `[code]` A blocked exposure-gate result must carry its failure reason, and a spark CEL result must be numeric.
+  Invalid inputs fail `DRAMA-CFG-002` rather than becoming a generic label or zero.
+- `[code]` A durable `EncounterId` in a committed plan serializes as `{"value":"enc:<step>:<scene>"}` and reads
+  through `EncounterId.Parse`; malformed or noncanonical values are rejected, not substituted.
+- `[code]` Exposure context resolves the scenario environment through `SceneBriefBuilder.SelectEnvironment`, with no
+  optional alternate source. Open-commitment collapse preserves an absent optional target as null, not an empty key.
+- `[code]` An authored sightline's source must resolve to a vantage and its destination to a vantage or cover zone;
+  `RoomGraph.Describe` reports invalid endpoints as `DRAMA-CFG-002`. A missing sightline is not a blocked sightline.
+- `[code]` `AgentDirector` checks consumed display families only when the storylet actually names a family; it does
+  not substitute an empty family.
+- `[code]` Claim-mode planning reads its six required wife dimensions and situation effects read present actors'
+  required dimensions from seeded agent state via `RequiredDimension.Read`. Missing inputs fail `DRAMA-CFG-002`;
+  a stored zero is valid, and an absent optional husband is not fabricated.
+- `[code]` `advance-started` recognition requires the explicit authored initiator role and matches its complete
+  role token; `other2` is not `other`. Missing or blank role fails `DRAMA-CFG-002`.
+- `[code]` Writer memory uses configured `TimeframeProfile.historyWindow.memory.excerptOlderBeats` directly after
+  validating it is nonnegative; negative values fail explicitly and zero is valid.
+- `[code]` `EngineSettings.exposureRisk.stateBonus.maxTiers` is required to be nonnegative; `ExposureRisk.Of` rejects
+  an invalid negative value with `DRAMA-CFG-002` rather than clamping it to zero.
+- `[code]` `PayloadSchemaValidator` requires `exposureRisk.stateBonus.maxTiers` to be present in authored JSON;
+  omission fails `DRAMA-CFG-002`, while explicitly authored zero is valid.
+- `[code]` `AffairPlacement.Ambient` requires each dimension it reads from a present agent; a missing dimension fails
+  `DRAMA-CFG-002` and an authored zero remains zero.
+- `[code]` `AffairContext` represents an absent other man by two null dimensions; present zero values participate in
+  the pair average. Partial or out-of-range risk inputs fail `DRAMA-CFG-002` rather than being clamped.
+- `[code]` A present null `encounter-frame.encounter` value fails `DRAMA-CFG-003` naming the fact and argument;
+  historical decimal and canonical v2 string identities keep their existing representations.
+
 | Field | Value |
 |---|---|
 | Status | **DRAFT 2026-11-03.** The operator accepted the B-193 spec the same day (O-19), so sections 4-7 follow it. The S2 subset (marked **[S2]**) freezes at gate G1, once the V1 verdict is known. Everything else is entity-level and is detailed by the slice that introduces it |
@@ -325,6 +432,17 @@ Storylet {
   initiator: { role: string } | { world: true }
   intention?: { predicate: Cel<bool>, strength: Cel<decimal> }   // required unless initiator.world
   roles: { name: string, eligibility: Cel<bool>, renders: bool, order: int }[]
+  participantSpec?: {
+    otherMen: {
+      mode: None | Exact | AtLeast | AllCurrent
+      min: int, max?: int
+      scope: AnyEligiblePool | CurrentEncounterOnly | OutsideCurrentEncounter
+      symmetricSlots: bool, requiresJoinConsent: bool
+    }
+    husband: Optional | RequiredAbsent | RequiredOutsider | RequiredKnownWatcher | RequiredParticipant | RequiredPresent
+    allowInSharedEncounter: bool
+    budgetCost: int
+  }   // D-527 Phase 6: required by validation for group.*, compete.*, rival.*, act.group.*, display.multi-viewer, and om.ask-to-join; also required when groupScene = true
   preconditions: Cel<bool>
   interest: Cel<decimal>                              // may read recent.* (only here)
   tags: string[]                                      // tendency:*, agenda:*, content:*, class:*
@@ -344,6 +462,18 @@ Storylet {
   cooldown: { minutes?: int, steps?: int, scope: Storylet | Binding | { tag: string } }   // at least one of minutes / steps
   milestones: { recognizerId: string, milestoneId: string, onOutcome?: string }[]
   closesBasins?: string[]                             // closing storylets only: "<recognizerId>:<basinId>" or "<recognizerId>:unnamed"
+  participantSpec?: {                                 // D-527 Phase 6: authored metadata; [code] current binder does not consume it
+    otherMen: {
+      mode: None | Exact | AtLeast | AllCurrent
+      min: int, max: int                               // 0..9; None = 0/0; Exact = 1 or 2; AtLeast/AllCurrent = 1..max
+      scope: AnyEligiblePool | CurrentEncounterOnly | OutsideCurrentEncounter
+      symmetricSlots: bool                             // true only for Exact(2)
+      requiresJoinConsent: bool
+    }
+    husband: Optional | RequiredAbsent | RequiredOutsider | RequiredKnownWatcher | RequiredParticipant | RequiredPresent
+    allowInSharedEncounter: bool
+    budgetCost: int
+  }
 }
 
 ArcRecognizer {
@@ -425,6 +555,15 @@ EngineSettings {                                      // one Global entry 'engin
   autoPlay: { maxSteps: int }
   sessionDefaults: { tendencyInfluence: decimal, crossingPropensityScale: decimal, intensityFloor: int, intensityCeiling: int,
                      genesisMode: Review | AutoAccept }                     // pre-fills on session creation; seeded genesisMode = Review (O-12)
+  advanceResponse: {                                                        // required for advances; no runtime formula/floor/interval fallback
+    bands: { band: int, acceptFloor: decimal, compromiseFloor: decimal, deferFloor: decimal }[]  // contiguous, monotonic floors
+    formula: { baseScore: decimal, differenceScale: decimal, libidoWeight: decimal, arousalWeight: decimal,
+               attractionWeight: decimal, conscienceWeight: decimal, boundaryWeight: decimal, privacyWeight: decimal,
+               guiltWeight: decimal, wifeReceptivityWeight: decimal, wifeAttentionWeight: decimal,
+               wifeMarriageDissatisfactionWeight: decimal, otherPursuitWeight: decimal, otherTrustWeight: decimal,
+               otherStakesWeight: decimal, otherAttentionWeight: decimal }
+    deferralMinutes: int                                                     // required positive story-clock interval
+  }
 }
 
 WritingStyle { directives: string[], perspective: string, tense: string, avoid: string[] }
@@ -480,6 +619,7 @@ Vocabulary { listId: string, entries: { key: string, label: string, description:
 
 ScenarioSetup {                                       // scope Scenario:<id>; one entry per scenario
   timeframeId: string, writingStyleId: string
+  maxOtherMen: int                                    // required 1..9; cast above capacity fails and is never truncated
   cast: { agentId: string, characterDefinitionId: string, role: string,
           control: Engine | OperatorChoice, principal: bool, statedFacts: PropositionSeed[],
           voyeur?: bool }[]                           // voyeur is set on the resolved session snapshot, not authored
@@ -495,6 +635,16 @@ ScenarioSetup {                                       // scope Scenario:<id>; on
   sessionDefaults?: { intensityFloor?: int, intensityCeiling?: int }             // scenario override of EngineSettings.sessionDefaults (A-20)
 }
 ```
+
+For a non-facial-feed finish-resolve storylet rendered with a watcher, `contract.mustInclude` must contain a
+nonblank authored action. `ContractBuilder` reports a missing action as `DRAMA-CFG-002`; it does not invent one.
+
+**D-527 Phase 6 participant binding rules (operator-approved 2026-12-22).** `participantSpec` is optional on
+unrelated storylets; on the families listed above, every nested field except `otherMen.max` is required. `None` uses
+`min: 0, max: 0`; `Exact` uses `min >= 1` and `max = min`, and supports at most two other men; `AtLeast` and
+`AllCurrent` use `min >= 1` and may omit `max` for an unbounded authored scope. If `max` is present on either, it must
+be at least `min`. `budgetCost` must be positive. These are payload/schema constraints; they do not claim that runtime
+dynamic binding, join lifecycle, or participant-wide response has been implemented.
 
 `CastMember.voyeur` is derived at session creation from the scenario character's encounter profile
 (`HiddenVoyeur` or `EncounterStats["Voyeurism"] > 45`) and stored in `ResolvedSetupJson`; it is not
@@ -700,6 +850,15 @@ DramaState {
 }
 ```
 
+For a present agent or couple, `AffectMood`, `OpeningSituation`, and `RegisterClause` read the required dimension
+from the genesis-seeded `agents`/`dyads` state. A missing required dimension or couple dyad fails with
+`DRAMA-CFG-002`, naming the owner and field; zero is a valid stored value, not a missing-value substitute.
+An actually absent role retains its no-clause behavior.
+
+`PostEncounterState`, `PostCrossing`, and `StoryletSelector` likewise require the agent dimensions their decisions
+read from seeded state. A missing required dimension fails `DRAMA-CFG-002`; an absent husband is a separate,
+explicit no-husband case and does not invent husband dimensions.
+
 ### 6.2 RNG streams
 
 `genesis.sample`, `genesis.click`, `director.select`, `director.tiebreak`, `checks`, `noticing`, `world.jitter`,
@@ -718,6 +877,10 @@ Stored in `DramaGenesisSeeds.SeedJson` exactly as B-193 DESIGN-SPEC section 8.4.
 `InputJson` = the genesis request (mode, pinned versions, seed value), `DrawsJson` = every `genesis.*` draw, the
 `DramaGenesis` calls in `DramaLlmCalls`, `FactsJson` = backstory and stated facts (`Channel = 'Backstory'`,
 `Provenance = 'Genesis' | 'Scenario' | 'Operator'`), `StateHashAfter` = the hash of the initial `DramaState`.
+
+The app-visible harness pins a new accepted seed from its source session, then explicitly uses the session service's
+active-catalog repin. It plays only if the resulting runtime pins equal the source session's runtime pins; the accepted
+seed retains its original pins. A mismatch fails before play and leaves the new session id available for inspection.
 
 The genesis LLM output schema (validated, GEN-009):
 

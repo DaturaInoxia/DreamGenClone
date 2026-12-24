@@ -55,11 +55,11 @@ public sealed record SparkFormula(
 {
     /// <summary>The wife's score on this spark for the state and the beat's role bindings.</summary>
     public decimal WifeScore(ICelState view, IReadOnlyDictionary<string, object> bindings)
-        => SparkFormulas.Evaluate(WifeCel, view, bindings);
+        => SparkFormulas.Evaluate(Family, nameof(WifeCel), WifeCel, view, bindings);
 
     /// <summary>The husband's score on this spark for the state and the beat's role bindings.</summary>
     public decimal HusbandScore(ICelState view, IReadOnlyDictionary<string, object> bindings)
-        => SparkFormulas.Evaluate(HusbandCel, view, bindings);
+        => SparkFormulas.Evaluate(Family, nameof(HusbandCel), HusbandCel, view, bindings);
 }
 
 /// <summary>
@@ -418,19 +418,21 @@ public static class SparkFormulas
         => family is not null && ByFamily.TryGetValue(family, out var formula) ? formula : Generic;
 
     /// <summary>
-    /// Evaluates one formula half against the beat's state and role bindings. A half that cannot be evaluated because a
-    /// role is unbound or a dimension is absent reads 0: the spark then has no probability, which is the correct answer for
-    /// a theme that cannot exist on this beat. A malformed expression still throws (a pack bug is not swallowed), but every
-    /// shipped formula is covered by a test that evaluates it.
+    /// Evaluates one formula half against the beat's state and role bindings. The result must be numeric; valid numbers
+    /// are clamped to 0..1. Missing state and malformed expressions are not swallowed.
     /// </summary>
-    internal static decimal Evaluate(string cel, ICelState view, IReadOnlyDictionary<string, object> bindings)
+    internal static decimal Evaluate(
+        string family, string field, string cel, ICelState view, IReadOnlyDictionary<string, object> bindings)
     {
         var expression = Parsed.GetOrAdd(cel, CelParser.Parse);
 
         var value = CelEvaluator.Evaluate(expression, view, bindings);
         if (value is not decimal number)
         {
-            return 0m;
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"spark formula family '{family}' field '{field}' expression '{cel}' must return a number, " +
+                $"but returned '{(value is null ? "null" : value.GetType().Name)}'.");
         }
 
         if (number < 0m)

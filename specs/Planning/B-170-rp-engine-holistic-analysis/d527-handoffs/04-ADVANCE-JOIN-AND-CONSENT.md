@@ -1,9 +1,33 @@
 # D-527 Specialist Handoff 04 — Advance, Join, Per-Act & Finish Consent + Per-Viewer Display
 
-**Status:** PROPOSED (second-pass red-team handoff; no implementation authorised).
+**Status:** PHASE 3 IMPLEMENTED IN CODE/CONTENT; operator-session lifecycle acceptance remains open.
 **Addresses:** Challenge #5 (strict separation of join / per-act / finish consent, partial refusal/defer without silent
 man substitution), `I-42` (per-agent display debt), `DisplayWitness` `thrills` knowledge gap (`[code: DisplayWitness.cs:447]`),
 and `I-50` (`AdvanceResponse` C# weights & silent fallbacks).
+
+**Implementation record (2026-12-21):** `[code; test]` `AdvanceMatrix` now evaluates join and per-act responses before
+selection, reports refusal/defer/compromise against the exact bound target, and keeps join consent separate from the
+other participants' act consent. Finish permission remains a separate per-finishing-man menu. `DisplayResponseMap`
+is read per wife/viewer and `AgentDirector` receives that viewer's own debt; `DisplayWitness` persists
+`hides-knows` for knowledge outcomes that the wife does not learn. `AgentDirector` uses only the viewer-keyed map for
+display-debt proposals, with no legacy single-pair debt fallback. `AdvanceResponseSettings` requires persisted
+bands, formula coefficients and deferral minutes; the existing `DramaKindDescriptors` editor exposes the policy.
+`AcceptedAdvanceGate` no longer duplicates per-act decisions or retains the dead immediate-band-one branch. Targeted
+tests: **184 passed, 0 failed** (the approved filter plus `AgentDirectorTests`). **At the 2026-12-21 snapshot,** the
+join-target test did not yet prove refusal/defer/compromise effects or the accepted membership fact; those gaps are
+covered by the 2026-12-22 implementation update below. Operator-session acceptance remains open.
+
+**Phase 3 implementation update (2026-12-22; supersedes the remaining join-target gap above):** `[code; test]`
+`AdvanceMatrix` evaluates only the joining man when the wife initiates, or the wife when the joining man initiates;
+the initiator's own initiation is the required assent. Refuse/compromise/defer answers retain their
+`advance-answered`/verdict effects and never add membership. Acceptance writes `encounter-joined` with the durable
+encounter, concrete joining agent, wife, and the join storylet's required `joinPath`; existing men are not join targets
+or vetoes. `CatalogValidator` requires the pinned FactType; `PayloadSchemaValidator` rejects missing/invalid authored
+paths with `DRAMA-CFG-002`, and `ActiveEncounterRegistry` rejects malformed committed membership with
+`DRAMA-CFG-003`. `AdvanceResponseTests`, `AdvanceMatrixTests`, `CatalogValidatorTests`,
+`PayloadSchemaValidatorTests`, and `EncounterIdentityGapTests` pass in the combined **279/279** targeted filter,
+including `PackValidityTests` and `PackCatalogValidationTests`.
+Operator-session acceptance remains open; no session harness was run.
 
 ---
 
@@ -45,7 +69,11 @@ When a multi-target advance (group proposition, mid-encounter join, or 2-man act
    - Multi-viewer display (`display.multi-viewer`): writes independent `displayed`, `advance-answered`, and `display-answered` facts per viewer; each viewer who answers `taken` incurs his own independent debt.
 2. **`DisplayWitness` `thrills` knowledge bug (`[code: DisplayWitness.cs:446-474]`, `ACT-SITUATION §3`, session `4eec4d96`):**
    - Verified in code: `DisplayWitness.EffectsOf` (`:447`) ONLY writes `fact('hides-knows', ...)` when `response == Pretends`. When `response` is `Thrills` (voyeurism), `DoesNotCare`, `ConfrontLater`, or `ParticipateLater` — ALL of which resolve `knowledge: 'knows'` — **zero** knowledge fact is committed, so `SituationKnowledge.Of` returns `Unaware` on the next beat!
-   - **Fix (Phase 3):** for every `knowledge == KnowledgeKnows` response where the wife does not learn (`Pretends`, `Thrills`, `DoesNotCare`, `ConfrontLater`, `ParticipateLater` under `display:knowledge-knows-she-does-not` / `display:knowledge-pretends` / `auto` silent responses), emit `hides-knows {a: husbandId, b: wifeId}` (or `knows-she-does-not`, confirm exact vocabulary alignment in `SituationKnowledge.cs` before coding) so `SituationKnowledge.Of` honestly reads `Secret` instead of `Unaware`!
+   - **Landed (Phase 3):** knowledge-knows responses where the wife does not learn, including `Pretends`,
+     `Thrills`, and `DoesNotCare`, emit `hides-knows {a: husbandId, b: wifeId}`. Evidence:
+     `DisplayPerceptionDecisionTests.Pretends_SeesAndGivesNoSign_AndWritesHidesKnows`,
+     `AThrillShapedHusband_GetsTheThrillResponse`, and
+     `AHighAcceptanceLowJealousyHusband_KnowsAndDoesNotCare_WithoutConfrontation`.
 
 ---
 

@@ -18,13 +18,20 @@ public static class AgentGoals
     public const string OwnPleasure = "own-pleasure";
     public const string HisAgenda = "his-agenda";
 
-    public static AgentGoal ForRole(string role) => role switch
+    public static AgentGoal ForRole(string role)
     {
-        DramaRoleNames.Other => new AgentGoal(PursueSex, DramaRoleNames.Wife),
-        DramaRoleNames.Wife => new AgentGoal(OwnPleasure, DramaRoleNames.Other),
-        DramaRoleNames.Husband => new AgentGoal(HisAgenda, DramaRoleNames.Wife),
-        _ => new AgentGoal(HisAgenda, null),
-    };
+        if (DramaRoles.IsOtherMan(role))
+        {
+            return new AgentGoal(PursueSex, DramaRoleNames.Wife);
+        }
+
+        return role switch
+        {
+            DramaRoleNames.Wife => new AgentGoal(OwnPleasure, DramaRoleNames.Other),
+            DramaRoleNames.Husband => new AgentGoal(HisAgenda, DramaRoleNames.Wife),
+            _ => new AgentGoal(HisAgenda, null),
+        };
+    }
 }
 
 /// <summary>A role name, kept here so the policy does not depend on the payload role list.</summary>
@@ -42,7 +49,9 @@ public sealed record AgentCandidate(
     decimal Interest,
     decimal IntentionStrength,
     decimal Salience,
-    bool ServesIntent = false);
+    bool ServesIntent = false,
+    bool ServesRouteForBlockedAct = false,
+    decimal? PartnerArousal = null);
 
 /// <summary>
 /// One agent's turn: who it is, its goal, the candidate storylets it could take, and its own dimensions (the caller
@@ -55,6 +64,7 @@ public sealed record AgentPolicyInput(
     AgentGoal Goal,
     IReadOnlyList<AgentCandidate> Candidates,
     IReadOnlyDictionary<string, decimal> Dimensions,
+    DirectorPolicySettings Policy,
     decimal? ManagerUrgency = null,
     /// <summary>
     /// D-458 (2026-12-18): the seeded uniform draw that breaks an equal-utility tie. Null for callers that do not run
@@ -83,7 +93,12 @@ public sealed record AgentPolicyInput(
     /// <c>advance-started</c> overtures. This is not category precedence or a forced act: it is the specific answer
     /// to the display exchange, and each overture's own outcome can still be a refusal or no answer.
     /// </summary>
-    bool MayAnswerDisplayResponse = false);
+    bool MayAnswerDisplayResponse = false,
+    /// <summary>
+    /// Distinct committed steps already landed for <see cref="OpenActCode"/> in the current open encounter; bounds
+    /// <see cref="AgentPolicy.OpenActContinuation"/> against <see cref="DirectorPolicySettings.MaxOpenActContinuationBeats"/>.
+    /// </summary>
+    int OpenActBeats = 1);
 
 /// <summary>What an agent decided: one storylet, its utility and urgency, and the goal it served.</summary>
 public sealed record AgentProposal(
@@ -145,6 +160,15 @@ public static class AgentPolicy
         decimal threshold = DefaultThreshold)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (input.Policy is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "AgentPolicy: EngineSettings.director is required; director utility and urgency bounds have no code defaults.");
+        }
+
+        var maxContinuationBeats = input.Policy.RequireMaxOpenActContinuationBeats();
+
         if (input.Candidates.Count == 0)
         {
             return null;
@@ -153,7 +177,14 @@ public static class AgentPolicy
         var urgency = Urgency(input);
         var tied = new List<(AgentCandidate Candidate, decimal Utility, decimal Urgency)>();
         var candidates = input.MayAnswerDisplayResponse
-            ? input.Candidates.Where(candidate => DisplayResponseState.WritesAdvanceStarted(candidate.Entry)).ToList()
+            ? input.Candidates.Where(candidate =>
+            {
+                var role = candidate.Entry.Payload.Initiator?.Role;
+                return role is not null
+                    && candidate.Bindings.TryGetValue(role, out var boundId)
+                    && string.Equals(boundId, input.AgentId, StringComparison.Ordinal)
+                    && DisplayResponseState.WritesAdvanceStarted(candidate.Entry, role);
+            }).ToList()
             : input.Candidates;
         if (candidates.Count == 0)
         {
@@ -182,31 +213,127 @@ public static class AgentPolicy
         // when the act is at least as aligned as the best non-act candidate. An act with a better base still gets the
         // preference; a better-aligned display/approach/conceal beat is not overridden.
         var bestNonAct = 0m;
+        var maxActInterest = 0m;
+        var maxActPartnerArousal = 0m;
+        var maxNonActPartnerArousalByStorylet = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        var isWife = string.Equals(input.Role, DramaRoles.Wife, StringComparison.Ordinal);
         foreach (var item in priced)
         {
-            if (!IsAct(item.Candidate.Entry.Payload) && item.BaseUtility > bestNonAct)
+            if (IsAct(item.Candidate.Entry.Payload))
             {
-                bestNonAct = item.BaseUtility;
+                if (item.Candidate.Interest > maxActInterest)
+                {
+                    maxActInterest = item.Candidate.Interest;
+                }
+
+                if (isWife
+                    && item.Candidate.PartnerArousal is { } actPartnerArousal
+                    && actPartnerArousal > maxActPartnerArousal)
+                {
+                    maxActPartnerArousal = actPartnerArousal;
+                }
+            }
+            else
+            {
+                if (item.BaseUtility > bestNonAct)
+                {
+                    bestNonAct = item.BaseUtility;
+                }
+
+                if (isWife && item.Candidate.PartnerArousal is { } nonActPartnerArousal)
+                {
+                    if (!maxNonActPartnerArousalByStorylet.TryGetValue(item.Candidate.Entry.Id, out var currentMax)
+                        || nonActPartnerArousal > currentMax)
+                    {
+                        maxNonActPartnerArousalByStorylet[item.Candidate.Entry.Id] = nonActPartnerArousal;
+                    }
+                }
             }
         }
 
         foreach (var item in priced)
         {
             var candidate = item.Candidate;
+            var isAct = IsAct(candidate.Entry.Payload);
             var candidateCode = ActRungs.CodeOf(candidate.Entry.Payload);
-            var mayContinue = IsAct(candidate.Entry.Payload) && item.BaseUtility >= bestNonAct;
-            var continuation = mayContinue
+            var mayContinue = isAct
+                && item.BaseUtility >= bestNonAct
+                && input.OpenActBeats <= maxContinuationBeats;
+            var continuation = 1m;
+            if (mayContinue
                 && input.OpenActCode is { Length: > 0 } openCode
-                && string.Equals(candidateCode, openCode, StringComparison.Ordinal)
-                ? OpenActContinuation
-                : 1m;
-            var registerContinuation = mayContinue
+                && string.Equals(candidateCode, openCode, StringComparison.Ordinal))
+            {
+                continuation = OpenActContinuation;
+            }
+
+            var registerContinuation = 1m;
+            if (mayContinue
                 && input.OpenActRegister is { Length: > 0 } openRegister
                 && string.Equals(candidateCode, input.OpenActCode, StringComparison.Ordinal)
-                && string.Equals(ContractBuilder.RegisterKindOf(candidate.Entry.Payload), openRegister, StringComparison.Ordinal)
-                ? RegisterContinuation
-                : 1m;
-            var utility = item.BaseUtility * continuation * registerContinuation;
+                && string.Equals(ContractBuilder.RegisterKindOf(candidate.Entry.Payload), openRegister, StringComparison.Ordinal))
+            {
+                registerContinuation = RegisterContinuation;
+            }
+
+            var interestFactor = 1m;
+            if (isAct && continuation == 1m && maxActInterest > 0m)
+            {
+                var ratio = candidate.Interest / maxActInterest;
+                if (ratio < 0m)
+                {
+                    ratio = 0m;
+                }
+                else if (ratio > 1m)
+                {
+                    ratio = 1m;
+                }
+
+                interestFactor = 0.95m + (0.05m * ratio);
+            }
+
+            var partnerArousalFactor = 1m;
+            if (isWife && continuation == 1m)
+            {
+                if (candidate.PartnerArousal is { } candidatePartnerArousal)
+                {
+                    var maxPartnerArousal = 0m;
+                    if (isAct)
+                    {
+                        maxPartnerArousal = maxActPartnerArousal;
+                    }
+                    else if (maxNonActPartnerArousalByStorylet.TryGetValue(candidate.Entry.Id, out var storyletMax))
+                    {
+                        maxPartnerArousal = storyletMax;
+                    }
+
+                    if (maxPartnerArousal > 0m)
+                    {
+                        var partnerRatio = candidatePartnerArousal / maxPartnerArousal;
+                        if (partnerRatio < 0m)
+                        {
+                            partnerRatio = 0m;
+                        }
+                        else if (partnerRatio > 1m)
+                        {
+                            partnerRatio = 1m;
+                        }
+
+                        partnerArousalFactor = 0.96m + (0.04m * partnerRatio);
+                    }
+                }
+                else if (candidate.Bindings.TryGetValue(DramaRoles.Other, out var missingPartnerId)
+                    && !candidate.Bindings.ContainsKey("other2")
+                    && DramaRoles.OtherBindings(candidate.Bindings).Count == 1
+                    && (isAct ? maxActPartnerArousal > 0m : maxNonActPartnerArousalByStorylet.ContainsKey(candidate.Entry.Id)))
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"AgentPolicy: candidate '{candidate.Entry.Id}' for partner '{missingPartnerId}' is missing 'affect.arousal' while sibling wife candidates supply partner arousal.");
+                }
+            }
+
+            var utility = item.BaseUtility * continuation * registerContinuation * interestFactor * partnerArousalFactor;
             if (tied.Count == 0 || utility > tied[0].Utility)
             {
                 tied.Clear();
@@ -265,15 +392,27 @@ public static class AgentPolicy
                 : has("agenda:pursue") || has("agenda:opportunity") ? 0.85m
                 : 0.15m,
             AgentGoals.OwnPleasure => isAct ? 0.90m
-                : has("content:display") ? DisplayAlignment(input.Dimensions)
+                : has("content:display") ? DisplayAlignment(input.Dimensions, input.Policy)
                 : has("agenda:attention-seeking") ? 0.70m
                 : has("agenda:conceal") ? 0.60m
                 : 0.20m,
-            _ => has("agenda:couple-time") || has("agenda:watchful") || has("agenda:confront")
-                || has("agenda:encourage") || has("agenda:guard") || has("agenda:intimacy")
-                || has("content:facilitate") || has("content:group") || has("content:watch")
-                || has("content:boundary") ? 0.80m : 0.20m,
+            _ => HusbandAlignment(has, input.Policy),
         };
+    }
+
+    private static decimal HusbandAlignment(
+        Func<string, bool> has,
+        DirectorPolicySettings policy)
+    {
+        if (has("agenda:couple-time") || has("agenda:watchful") || has("agenda:confront")
+            || has("agenda:encourage") || has("agenda:guard") || has("agenda:intimacy")
+            || has("content:facilitate") || has("content:group") || has("content:watch")
+            || has("content:boundary"))
+        {
+            return policy.HusbandAlignedUtility;
+        }
+
+        return policy.HusbandUnalignedUtility;
     }
 
     /// <summary>
@@ -282,25 +421,45 @@ public static class AgentPolicy
     /// against a ladder act's 0.90+, so her policy never proposed one — on session `9726c493` she proposed `act.gaze` on
     /// three consecutive beats while the display family was the theme's own focus. The alignment now rises with her own
     /// exhibitionism: 0.70 at 0, 1.00 at 100, crossing the ladder's 0.90 at the engine's HIGH edge (67). A missing
-    /// dimension leaves the base 0.70 — no boost, never a guessed 100.
+    /// dimension must be present in the agent state.
     /// </summary>
-    private static decimal DisplayAlignment(IReadOnlyDictionary<string, decimal> dims)
+    private static decimal DisplayAlignment(
+        IReadOnlyDictionary<string, decimal> dims,
+        DirectorPolicySettings policy)
     {
-        var exhibitionism = dims.TryGetValue("disposition.exhibitionism", out var value) ? value : 0m;
-        return Math.Clamp(0.70m + (0.30m * (exhibitionism / 100m)), 0.70m, 1.0m);
+        var exhibitionism = RequireDimension(dims, "disposition.exhibitionism");
+        return Clamp(
+            policy.DisplayBaseUtility + (policy.DisplayExhibitionismScale * (exhibitionism / 100m)),
+            policy.DisplayMinUtility,
+            policy.DisplayMaxUtility);
     }
 
     private static decimal Urgency(AgentPolicyInput input)
     {
         var dims = input.Dimensions;
-        decimal Read(string path) => dims.TryGetValue(path, out var value) ? value : 0m;
+        decimal Read(string path) => RequireDimension(dims, path);
         var raw = input.Goal.Kind switch
         {
             AgentGoals.PursueSex => Math.Max(Read("drive.pursuit"), Read("need.sexual")),
             AgentGoals.OwnPleasure => Math.Max(Read("affect.arousal"), Read("need.climax")),
             _ => Math.Max(Read("disposition.attentiveness"), Read("need.attention")),
         };
-        return Math.Clamp(raw / 100m, 0m, 1m);
+        return Clamp(raw / 100m, input.Policy.UrgencyMin, input.Policy.UrgencyMax);
+    }
+
+    private static decimal Clamp(decimal value, decimal min, decimal max)
+    {
+        if (value < min)
+        {
+            return min;
+        }
+
+        if (value > max)
+        {
+            return max;
+        }
+
+        return value;
     }
 
     private static decimal Feasibility(AgentPolicyInput input, AgentCandidate candidate)
@@ -312,7 +471,14 @@ public static class AgentPolicy
         }
 
         // A public act is harder for an agent with low risk tolerance; a risk-taker barely discounts it.
-        var risk = input.Dimensions.TryGetValue("disposition.riskTolerance", out var value) ? value : 50m;
+        var risk = RequireDimension(input.Dimensions, "disposition.riskTolerance");
         return 0.5m + (risk / 200m);
     }
+
+    private static decimal RequireDimension(IReadOnlyDictionary<string, decimal> dimensions, string path)
+        => dimensions.TryGetValue(path, out var value)
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Agent policy: missing required dimension '{path}'.");
 }

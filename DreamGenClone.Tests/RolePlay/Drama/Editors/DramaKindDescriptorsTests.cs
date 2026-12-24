@@ -1,4 +1,7 @@
+using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
 using DreamGenClone.Web.Application.RolePlay.Drama.Editors;
 
@@ -30,5 +33,68 @@ public sealed class DramaKindDescriptorsTests
             .ToList();
 
         Assert.Equal(expected, declared);
+    }
+
+    [Fact]
+    public void EngineSettingsDescriptor_ExposesPhase3PolicyJsonFields_WithValidExamples()
+    {
+        var descriptor = DramaKindDescriptors.Get(CatalogKinds.EngineSettings);
+        var fields = descriptor.Sections.SelectMany(section => section.Fields).ToDictionary(f => f.JsonPath, StringComparer.Ordinal);
+
+        var advanceResponse = Assert.Contains("advanceResponse", fields);
+        Assert.Equal(DramaFieldEditor.Json, advanceResponse.Editor);
+        Assert.True(advanceResponse.Required);
+        Assert.Contains("nonActBand", advanceResponse.Help, StringComparison.Ordinal);
+        var advanceExample = JsonSerializer.Deserialize<AdvanceResponseSettings>(advanceResponse.Example, DramaJson.Options);
+        Assert.NotNull(advanceExample);
+        Assert.Equal(1, advanceExample!.RequireNonActBand());
+
+        var director = Assert.Contains("director", fields);
+        Assert.Equal(DramaFieldEditor.Json, director.Editor);
+        Assert.True(director.Required);
+        Assert.Contains("maxOpenActContinuationBeats", director.Help, StringComparison.Ordinal);
+        var directorExample = JsonSerializer.Deserialize<DirectorPolicySettings>(director.Example, DramaJson.Options);
+        Assert.NotNull(directorExample);
+        Assert.Equal(1, directorExample!.RequireMaxOpenActContinuationBeats());
+
+        var claimModes = Assert.Contains("claimModes", fields);
+        Assert.Equal(DramaFieldEditor.Json, claimModes.Editor);
+        Assert.True(claimModes.Required);
+        Assert.NotNull(JsonSerializer.Deserialize<ClaimModeSettings>(claimModes.Example, DramaJson.Options));
+
+        var displayRisk = Assert.Contains("displayRisk", fields);
+        Assert.Equal(DramaFieldEditor.Json, displayRisk.Editor);
+        Assert.True(displayRisk.Required);
+        Assert.NotNull(JsonSerializer.Deserialize<DisplayRiskSettings>(displayRisk.Example, DramaJson.Options));
+
+        var placement = Assert.Contains("placement", fields);
+        Assert.Equal(DramaFieldEditor.Json, placement.Editor);
+        Assert.True(placement.Required);
+        Assert.NotNull(JsonSerializer.Deserialize<PlacementSettings>(placement.Example, DramaJson.Options));
+
+        var privateTarget = Assert.Contains("privateTarget", fields);
+        Assert.Equal(DramaFieldEditor.Json, privateTarget.Editor);
+        Assert.True(privateTarget.Required);
+        var privateTargetExample = JsonSerializer.Deserialize<PrivateTargetSettings>(privateTarget.Example, DramaJson.Options);
+        Assert.NotNull(privateTargetExample);
+        Assert.Equal(20, privateTargetExample!.MinWords);
+        Assert.Equal(80, privateTargetExample.MaxWords);
+        Assert.Equal(2, privateTargetExample.MaxSentences);
+
+        foreach (var path in new[]
+        {
+            "finish.intenseWifeHeatThreshold",
+            "finish.refractoryBase",
+            "finish.refractoryRecoverySlope",
+            "finish.refractoryMinBeats",
+            "finish.refractoryMaxBeats",
+            "postEncounter.maxBeats",
+            "postEncounter.worldBeatsBeforeRealization",
+        })
+        {
+            var field = Assert.Contains(path, fields);
+            Assert.Equal(DramaFieldEditor.Number, field.Editor);
+            Assert.True(field.Required);
+        }
     }
 }

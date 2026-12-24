@@ -143,30 +143,26 @@ public static class FinishMoveSelector
     /// </summary>
     public static FinishMoveRequest? ForState(
         IReadOnlyList<AgentRuntime> agents,
+        string wifeAgentId,
+        string finishingManId,
         string? openActCode,
         IReadOnlyList<FinishMove> moves,
         double draw)
     {
         ArgumentNullException.ThrowIfNull(agents);
         ArgumentNullException.ThrowIfNull(moves);
-
-        AgentRuntime? wife = null;
-        AgentRuntime? other = null;
-        foreach (var agent in agents)
+        ArgumentException.ThrowIfNullOrWhiteSpace(wifeAgentId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(finishingManId);
+        var wife = agents.FirstOrDefault(agent =>
+            string.Equals(agent.AgentId, wifeAgentId, StringComparison.Ordinal));
+        var other = agents.FirstOrDefault(agent =>
+            string.Equals(agent.AgentId, finishingManId, StringComparison.Ordinal));
+        if (wife is null || !string.Equals(wife.Role, DramaRoles.Wife, StringComparison.Ordinal)
+            || other is null || !DramaRoles.IsOtherMan(other.Role))
         {
-            if (string.Equals(agent.Role, "wife", StringComparison.Ordinal))
-            {
-                wife = agent;
-            }
-            else if (other is null && DramaRoles.IsOtherMan(agent.Role))
-            {
-                other = agent;
-            }
-        }
-
-        if (wife is null || other is null)
-        {
-            return null;
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Finish menu requires bound wife '{wifeAgentId}' and finishing man '{finishingManId}' from the other-man pool.");
         }
 
         return new FinishMoveRequest(
@@ -189,9 +185,11 @@ public static class FinishMoveSelector
     /// </summary>
     public static FinishMoveRequest? ForState(
         IReadOnlyList<AgentRuntime> agents,
+        string wifeAgentId,
+        string finishingManId,
         string? openActCode,
         IReadOnlyList<FinishMove> moves)
-        => ForState(agents, openActCode, moves, draw: 0.0);
+        => ForState(agents, wifeAgentId, finishingManId, openActCode, moves, draw: 0.0);
 
     /// <summary>A required dimension, read loudly. <c>DRAMA-CFG-005</c> when the cast lacks it.</summary>
     private static decimal Dim(AgentRuntime agent, string name)
@@ -215,14 +213,12 @@ public static class FinishMoveSelector
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        try
-        {
-            return Select(request);
-        }
-        catch (DramaConfigurationException error) when (error.Code == "DRAMA-CFG-004")
+        if (Permitted(request).Count == 0)
         {
             return null;
         }
+
+        return Select(request);
     }
 
     /// <summary>
@@ -298,18 +294,38 @@ public static class FinishMoveSelector
         // decides which of those landings he takes. So the same state can land her tits on one finish and her face on the
         // next, the body/mouth/face families are all reachable whenever the state admits them, and the higher tier is
         // still the likelier landing.
+        if (double.IsNaN(request.Draw) || request.Draw < 0d || request.Draw > 1d)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"FinishMoveSelector.Select requires request.Draw in [0, 1]; got {request.Draw}.");
+        }
+
         var total = 0;
         foreach (var move in permitted)
         {
-            total += Math.Max(1, move.Tier);
+            if (move.Tier < 1)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Finish move '{move.Key}' in list '{move.ListId}' has invalid Tier {move.Tier}; Tier must be at least 1.");
+            }
+
+            total += move.Tier;
         }
 
-        var point = Math.Clamp(request.Draw, 0d, 0.999999d) * total;
+        var draw = request.Draw;
+        if (draw >= 1d)
+        {
+            draw = 0.999999d;
+        }
+
+        var point = draw * total;
         var chosen = permitted[^1];
         var running = 0d;
         foreach (var move in permitted)
         {
-            running += Math.Max(1, move.Tier);
+            running += move.Tier;
             if (point < running)
             {
                 chosen = move;
@@ -394,9 +410,15 @@ public static class FinishMoveSelector
     /// other code uses <see cref="ActFamilyOf"/>. The bare grinding codes 2e/4c stay finishable.
     /// </summary>
     public static string FinishFamilyOf(string? code)
-        => string.Equals(code, "1g", StringComparison.Ordinal)
-            ? string.Empty
-            : ActFamilyOf(code) ?? string.Empty;
+    {
+        if (string.Equals(code, "1g", StringComparison.Ordinal))
+        {
+            return string.Empty;
+        }
+
+        var family = ActFamilyOf(code);
+        return family is null ? string.Empty : family;
+    }
 
     /// <summary>The rungs a move of this family follows: the inverse of <see cref="FinishFamilyOf"/> (D-457 excludes 1g).</summary>
     public static IReadOnlyList<string> CodesOfFamily(string family) => family switch
@@ -439,22 +461,27 @@ public static class FinishMoveSelector
     /// by the alias.</summary>
     private static Limit? LimitFor(FinishMove move, IReadOnlyList<Limit> limits)
     {
-        return Match(move.Key) ?? (move.AliasOf is { Length: > 0 } alias ? Match(alias) : null);
-
-        Limit? Match(string key)
+        var slug = Slug(move.Key);
+        var aliasSlug = move.AliasOf is { Length: > 0 } alias ? Slug(alias) : null;
+        Limit? soft = null;
+        foreach (var limit in limits)
         {
-            var slug = Slug(key);
-            foreach (var limit in limits)
+            if (Matches(limit.Tag, slug) || (aliasSlug is not null && Matches(limit.Tag, aliasSlug)))
             {
-                if (string.Equals(limit.Tag, slug, StringComparison.Ordinal)
-                    || string.Equals(limit.Tag, "no-" + slug, StringComparison.Ordinal))
+                if (limit.Hard)
                 {
                     return limit;
                 }
-            }
 
-            return null;
+                soft = limit;
+            }
         }
+
+        return soft;
+
+        static bool Matches(string tag, string slug) =>
+            string.Equals(tag, slug, StringComparison.Ordinal)
+            || string.Equals(tag, "no-" + slug, StringComparison.Ordinal);
     }
 
     private static string Slug(string key) => key.ToLowerInvariant().Replace(' ', '-');

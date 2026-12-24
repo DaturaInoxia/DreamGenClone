@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DreamGenClone.Domain.RolePlay.Drama.State;
 
 /// <summary>B-170 DATA-MODEL section 4: who drives an agent (the engine auto-plays it, or the operator controls it).</summary>
@@ -51,7 +53,7 @@ public sealed record ReasonTrack(
     decimal Progress,
     bool Active);
 
-/// <summary>B-170 DATA-MODEL section 4.3: a truth-valued belief (level 0..2).</summary>
+/// <summary>B-170 DATA-MODEL section 4.3 / D-514: a truth-valued belief (level 0..2) with optional concrete evidence.</summary>
 public sealed record Belief(
     string HolderId,
     string PropositionKey,
@@ -60,7 +62,9 @@ public sealed record Belief(
     int Level,
     string? AboutAgentId,
     string Pretence,
-    string? SourceFactId);
+    string? SourceFactId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Evidence = null);
 
 /// <summary>B-170 DATA-MODEL section 4.3: a descriptive arc instance (never read by selection).</summary>
 public sealed record ArcInstance(

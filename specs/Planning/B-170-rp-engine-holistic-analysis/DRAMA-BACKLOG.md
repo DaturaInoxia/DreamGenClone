@@ -4,9 +4,315 @@
 
 **Closed sections and session history are not here.** They live in `DRAMA-BACKLOG-ARCHIVE-2026-Q4.md` (~227694 tokens). Read this file; open the archive only when chasing history.
 
-## Status at 2026-12-13 - read this before anything below
+## Status at 2026-12-22 - read this before anything below
 
-- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team + Review-2 Entry Gate C1–C6 reconciled; DQ-1..DQ-13 + D-209 RULED; Phase 0A RED proofs EXECUTED; NOT implemented — Phase 0B needs explicit go).**
+### D-527 phase tracker
+
+The phases are sequential. Earlier work touched later phases before the operator's strict-gate ruling; a passing slice
+does not close its phase. Evidence and test counts are in `VERIFICATION-LOG.md`; the next implementation gate is 0C.
+
+| Phase | Status | Evidence / remaining work |
+|---|---|---|
+| 0A | RED proofs executed | `[code]` 15 failed / 6 passed as expected; retry timeout documented in the Phase 0A results. |
+| 0B | Bounded implementation and tests passed | `[code]` Combined phase filter 142/142; later concrete-binding regression filter 21/21. |
+| 0C | **DONE (bounded + ratcheted)** | `[code]` Standalone cleanups (237/237), Bucket 4/5 scanner rules & strict 60-entry Phases 2–7 `ArchitecturePhaseRatchet` (177/177, combined Phase 0C filter **450/450**, `code-review` LGTM; zero entries added to `rp-fallback-debt.json`). Retires to 0/0 by Phase 7 per 2026-12-23 operator ruling. |
+| 1 | **DONE** | `[code]` `ScenarioCastValidator`, `EncounterParticipantSet`/`ObserverContext`, participant-set `ConcealmentState.InForce`/`FacadeCover`/`cover.md` (`participants`), inner-circle `CelFunctions` (`no_visible_outsiders`, `encounter_participants_count`, `in_encounter`, `participant_finished`, `unobservable`/`finish_unobservable`), and C1 `EngineSettings.encounter.maxActBudget` single ceiling owner. Combined Phase 1 + `PackValidityTests` + guard filter **406/406** (`pack.json` `8a312bcb...`). |
+| 2 | **DONE** | `[code]` `EncounterBudgetAccountant` (DQ-2 weighted `budgetCost`, Engine-only provenance, byte-identical legacy unstamped facts), wired across `ActiveEncounterRegistry`, `SceneBoundary`, `StateCommitter`, `DramaStepPlanner.SceneBudget` & `LegacySceneBudget`; all 5 C4 proofs; all **13 `Phase2`** ratchet hits retired with genuine fail-fast v2 checks (ratchet **60 → 47**). Combined Phase 2 filter **291 passed / 0 failed** (1 pre-existing skip). |
+| 3 | **DONE** | `[code]` Persisted `EngineSettings` subsections (`advanceResponse.nonActBand`, `director`, `claimModes`, `displayRisk`, `placement`, `engine.md`/`pack.json` `8dd864a9...`, `DramaKindDescriptors`), wired across all 6 runtime readers + UI previews + CLI headless + `PreconditionWindow`, `EncounterLegalityEvaluator`, dead `EncounterManager.Check` deleted, all **17 `Phase3`** ratchet hits retired (**47 → 30**). Targeted Phase 3 (**356/356**), orchestrator/headless (**78/78**), and review-fix preview/headless/schema (**185/185**) all green. |
+| 4 | **DONE** | `[code]` Persisted `FinishSettings` refractory + `PostEncounterSettings` (`engine.md`/`pack.json`), `FinishRefractory`/`FinishMoveSelector` cleanups, split `PostCrossing.ReleaseFinisher`/`ReleaseEncounterEnd` (honoring `SingleFinishEnds` & `AllActiveMenMustFinish` + departed/joined participant tension/`came`), DQ-7b participating-men-only `OtherMenAway`, multi-man `WifeCharacterKnowledge`, multi-finish `FinishMemory`/`ContractBuilder`, joiner `SpeechMode`, `FirstOtherAgentId` deleted, `SceneBoundary.Count` `ParticipantsEver` reset fix, all **16 `Phase4`** (+1 `Phase7`) ratchet hits retired (**30 → 13**). Slice 4A **291/291**, Slice 4B **577 passed** (2 pre-existing content/fixture reds reported separately), review-fix filter **221/221**. |
+| 5 | **DONE** | `[code]` 9-pass `StateCommitter` decomposition (exact pre-Phase-5 pass order preserved), `ExtractionClaimGate` (`DRAMA-EXT-001/002/003`), D-514 `Belief.Evidence` (`WhenWritingNull`) + `BeliefWriter`, DQ-11 restored `ArcRecognizer` (`DramaState.Arcs` with `[JsonPropertyOrder]` fixing `ReplayRegressionTests` 2/2 untouched!), `I-68` `CastAdmissionBuilder` / `DramaStepKind.CastAdmission` / `CastAdmissionDelta` (+ `AddedSpeechPins`) / `DramaStepPlanner.EffectiveSetupAt` / `cast-admitted.md`, `EncounterRecall` + persisted `PrivateTargetSettings` (`engine.md` / `pack.json`), all **8 `Phase5`** ratchet hits retired (**13 → 5**). Slice 5A **146/146**, Slice 5B **86/86**, Slice 5C **412/412**, review-fix + replay filter **115/115** (`ReplayRegressionTests` 2/2 green!). |
+| 6 | **DONE** | `[code]` Content & pack (`group.takes-two*` symmetric `'2a'`, `party.json` 72 sightlines, `sectionBudgets.self = 15000`, `pack.json` `4a71cd78...`), guided editors (`ScenarioDramaSetupCard` `maxOtherMen` + live validator, `EncounterPolicyCoverageCard` V-015 `132/132`, D-527 `DirectorPanel`), `I-67` `/roleplay/create` per-session add/remove (`SessionCastBuilder`, `DramaSessionCreation`, `DramaSessionOptions.razor`, `DQ-14=A`, `DQ-15=B`, `DQ-18=A`), `I-68` atomic `DramaCastAdmissionService` + `PinnedCatalogJson` rollback + `EffectiveSetupAt` wiring + `DramaWorkspace.razor` drawer (`DQ-16=1+X+R1`). Slice 6A **137/137**, Slice 6B **67/67**, Slice 6C **97/97**, review-fix filter **92/92**. |
+| 7 | **DONE** | `[code]` Per-initiator multi-man candidate binding + `PickedInitiatorAgentId` (`StoryletSelector`, `DramaStepPlanner`), `AllActiveMenMustFinish` `LadderGateForInitiator` + per-finisher `ActContinuity.Open`, deterministic seeded finish chooser (`DramaStepPlanner` + `HeadlessSimulator`), `SceneImageTurnResolver` `"Summary"` fix, **all 5 final `Phase7` ratchet hits retired → `DramaFolders_HaveNoFallbacks` 0/0 GREEN**, all 3 previously red `ProfileDrivenDivergenceTests` **3/3 GREEN**, and `I-66` fresh-genesis live harness + `GenesisValidationGate` + concrete per-`AgentId`/slot presets + `drama-situation` (9 profiles) + `drama-compare` (`DQ-17=A`). Slice 7A **129/129** (+3/3 profile +5/5 planner), Slice 7B **127/127**, review-fix filter **175/175**. |
+| 8 | **HARNESS VALIDATED + POST-20-BEAT 4-FIX PASS UNIT-VERIFIED — ready for next live night / operator app acceptance** | `[journal; code]` Dev DB backed up (`artifacts\tmp\db-backup-d527-phase8-20261223-212520`), `party.json` synced (72 sightlines), `drama-seed` applied (`drama-core@2.0.0`, `006b627b...`). Five live-discovered issues (`VerifierPromptTemplate` null scene, prospective opening `EncounterId`, `MaxOpenActContinuationBeats = 1` + `Interest` + 2-man `forbidden-touch` + `PreserveDecision` `Budget`, `I-64` `AcceptedAdvanceGate.HasAccepted`, and `act.oral.her` `"On Her Back (Oral)"` staging) fixed forward & verified green (**0/0** guard). 20-beat 2-man fresh-genesis session `e4c6bf44-d618-44a3-9f75-2e1e9b8af928` passed `GenesisValidationGate`, played pre-encounter → 3 encounters (`enc:11:1`, `enc:15:2`, `enc:20:3`) with all 4 principals, `13` `DramaArcRecognized`, 0 boundary violations, 0 leaks, and **21/21** `drama-replay` hash parity (`f7966acc...`). Operator critique of `e4c6bf44` steps 11–20 (stuck behind sofa in Facade loop; Dean picked over Sam after release) yielded 4 targeted fixes + 7 code-review forward fixes (`StoryletSelector`, `DramaStepPlanner`, `AgentDirector`, `AgentPolicy`, `SceneBoundary`, `RoomGraph`, `SceneBriefBuilder`): **390/390** targeted unit tests (including `ReplayRegressionTests` **2/2** and `RolePlayNoFallbackGuardTests` **0/0**) + `E4_OneOtherManVsTwo_PlayDifferentNights` **1/1** passed; live acceptance deferred per operator instruction (no live run yet). |
+
+`[code]` The profile-divergence filter has three open failures; the separately documented legacy step-15 replay hash
+failure is pre-existing. Next: finish and review 0C, including its combined guard/consumer filter, before advancing.
+
+- **D-527 Plan Expansion (2026-12-23) — PLAN UPDATED, NOT IMPLEMENTED (`[code; spec]`):** Added
+  [d527-handoffs/09-DYNAMIC-CAST-AND-SITUATION-HARNESS.md](d527-handoffs/09-DYNAMIC-CAST-AND-SITUATION-HARNESS.md),
+  synced [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md), [DECISIONS.md](../../../DECISIONS.md),
+  [DATA-MODEL.md](DATA-MODEL.md), [DRAMA-ENGINE-INTENT.md](DRAMA-ENGINE-INTENT.md), [d527-handoffs/07](d527-handoffs/07-CONTENT-EDITORS-AND-OPERATOR-MIGRATION.md),
+  and [ISSUES.md](ISSUES.md) (`I-66..I-68`) for `/roleplay/create` other-man add/remove, journaled mid-session
+  introduction of a brand-new other man (separate from DQ-4 encounter join), and fresh-genesis situation &
+  preset-sensitivity harness validation. **Phase 0C strict gate remains first**; open sub-decisions **`DQ-14..DQ-18`**
+  need operator rulings before implementing the expansion slices. Documentation/plan update only — no runtime code,
+  content, DB, or app change.
+
+- **Phase 0C live proof `[journal]`:** session `dcb606d3-5c50-4e16-a53e-588828313ffc` initially committed no beats;
+  OpenRouter returned HTTP 402 at render, then again at extraction after its retry interval. The `--no-build` run's
+  binary parity was not checked; a subsequent harness build succeeded. After provider readiness, the same session
+  committed two beats, projected its transcript and matched replay; it journaled six deviations and did not complete
+  at the short limit. Review those deviations and participant-source completeness; full acceptance remains open.
+
+- **Phase 0C participant identity `[code]`:** `SceneBoundary.OpeningThirdParticipants` rejects a present blank
+  other-man binding as `DRAMA-CFG-003`; `BoundaryFact` requires its caller's extra-participant list. Two regressions
+  were red before the first change; boundary/registry/orchestrator/binder tests passed 110/110 after both changes.
+  Source completeness and live acceptance remain open.
+
+- **Phase 0C must-not attribution `[code]`:** unmatched verifier quotes are journaled without attributing another
+  clause; hard-class findings still drive repair and can commit as deviations. The combined boundary/verifier filter
+  passed 159/159. The broader consumer filter passed 125 with one existing skip after adding a missing place to an
+  observability fixture (its pre-slice baseline was not measured). The guard remains red with 105 findings; live
+  acceptance remains open.
+
+- **I-527-C shared-planner binding `[code]`:** `DramaStepPlanner.Direct` now forwards selector candidates unchanged.
+  `RoleBinderRealGuidTests.SharedPlanner_SamBoundAsOther_AttributesProposalToSam` failed with Dean as the proposal
+  owner before the change; the binder/director/headless filter passed 21/21 after it. Production-path acceptance,
+  profile divergence, the dynamic binder and the Phase 0C guard remain open.
+
+- **I-60 live-harness startup `[code]`:** `HarnessHostFactory` starts `Program.cs` against the development DB with
+  normal initialization and seeding. The operator superseded the earlier no-seeding restriction and requires web-app
+  startup parity; do not add a testing-only initialization bypass. Three hosted-service removals have been deleted and
+  the harness host/command filter passed 56/56. Focused session `ae78ef3e-ab3a-4b7a-9c70-324141b873b7` committed two
+  beats and replayed to the same hash, but started before the correction and cannot prove hosted-service parity.
+  Corrected-host session `0672a3a4-1723-4c03-9fbb-97bbb902c9d1` committed one beat with matching replay; the running
+  app displayed its transcript at head 1. The short run does not establish full parity or encounter acceptance.
+
+- **I-60 app-visible production-service harness `[code]`:** `HarnessCommands.CreateLiveSessionAsync` pins a new
+  session, writes its app header and id, invokes the app's repin operation, and requires the resulting pins to match
+  the source's runtime pins before play. Its initial live implementation excluded three hosted services; the later
+  startup-parity ruling above supersedes those exclusions. `HarnessCommandLineTests|HarnessHostSmokeTests|DramaCommandTests` passed 51/51 at that point.
+  `[journal]` Source `ff03136f-f533-4bc2-946f-85e7bd8a8577` has storylet runtime v2 while its genesis pins v1.
+  `[journal]` Live session `2c26209c-3b16-413b-bd1f-ce542384de07` was created from that source with matching
+  genesis agents; the published app's session URL returned HTTP 200. The OpenRouter run stopped after step 1 on a
+  JSON exception; its crash report incorrectly says zero committed steps. `[code; test]` A matching parser defect
+  and crash reporting are corrected in source (105/105 focused tests); the exact live throw site was not captured.
+  `[code; test]` The fallback guard is still red and now flags the new parser catch (107 vs 106 findings); no exception
+  was hidden. `[journal]` The resumed run committed step 2 and failed step 3 with `DRAMA-VER-001` after the verifier
+  and repair both returned empty at the token limit. `[journal; code]` I-63: the same step generated 1,817 identical
+  `CH-004` violations because `ChannelParser.Parse` reports every non-whitespace character outside tags; this bloated
+  repair feedback. Whether it caused the later empty verifier response is unproven. `[code; test]` The parser now
+  reports one CH-004 while retaining rejection and other diagnostics; its consumer filter passed 105/105 after four
+  regressions were red. `[journal]` The same session committed step 3 attempt 2. **Next:** inspect the resulting journal, resolve the
+  guard/design conflict and I-64: genesis records an established pair, and `plan:needed` suppressed display/approach
+  candidates on the first post-arrival selection. Trace the selection against the operator's expectation.
+  `[journal; code; test]` After steps 3–5 committed, I-65 stopped selection on an unused scalar group-code read.
+  The terminal-finish gate no longer performs that read; its focused filter passed 53/53 and the same session
+  committed through step 17. The run was stopped when the operator clarified the 40-beat run follows implementation;
+  it is not acceptance. The profile filter remains red at 7/10, including a separate group-code consumer and a
+  route failure. Multi-participant code semantics and encounter acceptance remain open.
+
+- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team + Review-2 Entry Gate C1–C6 reconciled; DQ-1..DQ-13 + D-209 RULED; Phase 0A RED proofs EXECUTED; Phase 6 minimal participantSpec/content/editor slice approved and landed; Phase 7 `I-527-I` separately approved and in progress; remaining Phase 6 operator-row migration and other phases remain proposed).**
+
+- **Local Party data repair (2026-12-22) `[journal]`:** on this machine only, Party `ScenarioSetup` Operator v25 was retired and v26 activated with the required `maxOtherMen=2`; verification confirms one active version and no payload change beyond that field. Backup, recovery SQL, and verification record are in `artifacts/tmp/db-backup-d527-20261222-120016/`. This does not close the broader Phase 6 operator-row migration or D-527 work; see the handoff for remaining scope.
+
+- **Portable Party room-graph migration (2026-12-22) `[journal]`:** applied `drama-room-graph --force` from `content/drama/room-graph/party.json`; 13 location rows written, zero conflicts. DbQuery confirmed all 43 cover zones now have capacity 3, with zero missing/non-positive values. `content-export` refreshed the snapshot; `content-verify` passed (190 tables, 12,735 content rows, API keys omitted). Local backup and evidence are in `artifacts/tmp/db-backup-room-graph-20261222-172242/`. The command and snapshot-import sequence are now documented for future hosts; existing working DBs still need a one-time migration.
+
+- **I-57 new-session policy-pin fix (2026-12-22) `[code; test; journal]`:** `GenesisCatalogBuilder` now pins the active scope-resolved `EncounterPolicy` versions alongside the act-budget policy and packet. `DramaGenesisServiceTests.AutoAccept_PersistsEncounterConfigurationPinsInSessionAndSeed` passes. The reported accepted session `ccb0dd46-2dcb-4707-b09d-6cafb1265fbd` remains unchanged with its missing pin; after the updated app is available, the next acceptance is a fresh session. No DB/app/session mutation or live-night acceptance was performed.
+
+- **I-58 missing storylet agendas (2026-12-22) `[journal; code; test]`:** session `ff03136f-f533-4bc2-946f-85e7bd8a8577` pinned v1 of three character storylets without `agenda:*` tags. The pack now assigns the operator-approved `agenda:intimacy` to `group.invite-join`, `agenda:pursue` to `om.ask-to-join`, and `agenda:back-off` to `group.leave-early`. The authored-pack agenda and manifest filter passed 6/6; pack manifest was regenerated. The app, catalog DB, and session were not changed. **Next:** obtain approval to seed the corrected pack and choose a new session or a separate session recovery; operator-session acceptance remains pending.
+  - **Current catalog observation (2026-12-22) `[journal]`:** read-only DbQuery found the session at head 2/schema 2,
+    pinned to active global v2 for all three corrected storylets; their v1 rows are retired. This supersedes the
+    earlier current-state claim above. The query did not mutate the database. Live acceptance remains pending.
+
+- **I-59 pre-encounter relocation misclassified as a policy route (2026-12-22) — SOURCE + TARGETED TESTS; LIVE ACCEPTANCE OPEN `[journal; code; test]`:** session `ff03136f-f533-4bc2-946f-85e7bd8a8577` committed steps 1–2 and selected `brief.slip-away.hungry` at step 3, which did not commit. The operator reported `DRAMA-CFG-003` for a policy route without a durable id. `DramaStepOrchestrator` now records policy-route metadata only when an encounter is opening or open, while ordinary pre-encounter movement still commits. `SceneBoundary.ValidateRouteRequest` retains missing-id and repeated-route errors.
+  - **Proof:** `DramaStepOrchestratorTests.PlayStep_PreEncounterPrivateRelocation_CommitsMovementWithoutEncounterRoute` and `PlayStep_OpenEncounterPrivateRoomRoute_PersistsSuccessorFrameWithDurableIdentity`, plus `EncounterPolicyResolverTests.PolicyBackedRoute_WithoutDurableEncounterId_FailsExplicitly` and the existing repeated-route test. Combined route/boundary/orchestrator filter passed 62/62; code review found no significant defect.
+  - **Next:** prove the correction in a real session. Headless planner route parity is separately open under D-527 Phase 7; a unit pass is not live acceptance.
+
+**Historical D-527 implementation detail (2026-12-21):**
+- **Headless/live reaction-round gap `[code]`:** live derives the round from committed plans and clears at three;
+  headless maintains a set and clears at principal count; two previews omit it. Shared participant-aware round
+  semantics remain open in the approved planner work.
+- **Phase 0C director journal display `[code]`:** records the actual turn's display with no separate override;
+  director/headless tests passed 36/36. Guard remains red at 106 findings; per-viewer live acceptance remains open.
+- **Phase 0C selected commit preparation `[code]`:** requires the selected result and its exact bindings/draws;
+  headless/preview/orchestrator tests passed 59/59. Guard remains red at 107 findings; live parity remains open.
+- **Phase 0C pair visibility source `[code]`:** `PairAlone` derives concealment from committed state only; visibility
+  tests passed 4/4, broader scene-brief filter 37 passed / 2 failed without a pre-change baseline. The failing tests
+  construct their frame directly, without calling `PairAlone`; their obsolete act-effect fixture prevented reaching
+  sightline checks. The corrected fixture and unchanged assertions passed in the combined 39/39 filter. Guard remains
+  red at 108 findings and live acceptance remains open.
+- **Phase 0C betrayal act words `[code]`:** landed authored/staged acts and selected scene floors require their actual
+  words, not a gravity band; betrayal/commit/disclosure filter passed 57 with 20 pre-existing skips. Guard remains
+  red at 109 findings; subsequent production-commit regression passed (betrayal filter 13 passed, 19 pre-existing
+  skips). Inspect disclosure historical-word handling separately; live acceptance is open.
+- **Phase 0C finish-limit precedence `[code]`:** any matching hard direct or alias limit prevails over a soft match;
+  finish-selector tests passed 35/35 after four new cases failed before the correction. Guard remains red at 110
+  findings; live acceptance is open.
+- **Phase 0C witness label `[code]`:** the scanner narrowly classifies the already-resolved witness-mode label;
+  scanner/display tests passed 104/104. The guard remains red at 111 findings; continue the audit.
+- **Phase 0C extraction reader text `[code]`:** required position text rejects null and accepts empty; garment
+  grounding reuses its resolved source. Extraction tests passed 32/32; guard remains red at 112 findings. Next:
+  continue the audit and validate in the requested session.
+- **Phase 0C lifecycle/headless follow-up `[code]`:** live `PairState` validates v2 lifecycle identities; the named
+  legacy reader is separate, and headless commit preparation receives authored encounter policy. The focused filter
+  passed 188/188 and fixture consumers passed 33/33; the supplemental filter still has four failures. Next: resolve
+  the group-rung failures and the start-rung test/source conflict, finish the guard, then review and prove a live
+  session. The last guard recheck reported 113 findings; no harness session has run.
+- **Phase 0C prologue contract metadata `[code]`:** aspect rewriting preserves garments/frame/staging and a null
+  builder garment list fails explicitly; prologue/orchestrator/contract tests passed 124/124. Live acceptance is open.
+- **Phase 0C same-step shared boundary `[code]`:** pair-originated shared opens retain participants through a
+  same-step non-policy close and act closure; boundary/policy/registry/orchestrator tests passed 97/97. Next: verify
+  retry/live reachability, same-step join/departure/close participant history and `PairState`, and shared
+  finish/interrupt behavior; the follow-up is in progress and the scanner finding remains open.
+- **Phase 0C watcher residue action `[code]`:** non-facial-feed watcher clauses require an authored action or fail
+  `DRAMA-CFG-002`; verifier/contract tests passed 106/106. Next: finish the guard and prove a live session.
+- **Phase 0C unused candidate scan `[code]`:** `LadderGate` no longer builds an unused candidate-wide code set;
+  its terminal-finish call is unchanged. Selector/ladder tests passed 51/51; the broader filter still has six
+  independently observed group-code profile failures. Next: resolve group-code semantics and the no-fallback guard.
+- **Phase 0C room-boundary cover-list integrity `[code]`:** `SceneBoundary.PairCoverZone` requires the cover list
+  after a complete-graph check; no graph remains unproven and an authored empty list remains valid. The affected
+  filter passed 77 tests with three separately failing group-rung cases excluded; no pre-change group-filter baseline
+  was captured. The collection selector fixture now supplies its required advance policy. The guard reports 115
+  findings. Next: resolve the group-rung contract, the distinct unmatched-kind cover route, and the remaining guard.
+- **Phase 0C engine-clause diagnostic `[code]`:** `EngineClauseCorroboration` reports only the matched engine
+  clause, rejecting an impossible unmatched diagnostic; diagnostic/repair tests passed 32/32. The staging
+  exposure error-label scanner classification passed 96/96. The latest guard remains red with 116 findings.
+  Next: finish Phase 0C, review the phase diff, and run the requested session; live acceptance remains open.
+- **Phase 0C hand-finish integrity `[code]`:** `DeterministicVerifier.CheckHandFinishTargetAsk` rejects a hand-finish
+  contract missing its paired must-not (`DRAMA-CFG-003`) rather than synthesizing it. The verifier/guard filter
+  passed 83 and failed the separate guard with 118 findings. Next: finish the guard and validate in the requested
+  session; no live acceptance yet.
+- **Phase 0C fixture follow-up `[code]`:** The Party tableau fixture now projects locations and the escalation fixture
+  supplies its required finish policy; both focused tests passed. The wider filter remains 54 passed / 3 failed on
+  retired spark content, and the guard remains red with 119 findings. Next: continue Phase 0C; no live acceptance.
+- **Phase 0C display-response integrity `[code]`:** An absent pair remains `None`; a present null response fails by
+  pair rather than erasing the debt. Display/agent/advance/selector tests passed 134/134. The guard has not yet been
+  rerun. Next: continue Phase 0C; no harness or running-app acceptance has occurred.
+- **Phase 0C reservation roles `[code]`:** Required-cast entries reject blanks, and roleless world initiators are not
+  matched via an empty sentinel. Selector tests passed 47/47; the wider filter has five unchanged baseline failures
+  listed in `VERIFICATION-LOG.md`. The guard remains red with 120 findings. Next: continue Phase 0C; no live acceptance.
+- **Phase 0C exception labels `[code]`:** The scanner classifies the exact memory-field and finish-error
+  exception-only labels; scanner/legacy tests passed 95/95. The Drama guard has not yet been rerun. Next: continue
+  Phase 0C; no harness or running-app acceptance has occurred.
+- **Phase 0C single selection `[code]`:** The orchestrator consumes the planner's existing outcome and reports its
+  original eligibility failures instead of reselecting. Selector/orchestrator/planner tests passed 92/92; the guard
+  still fails with 123 findings. Next: continue Phase 0C; no harness or running-app acceptance has occurred.
+- **Phase 0C dead selection `[code]`:** Removed the uncalled private orchestrator selection wrapper, unreachable
+  pre-planner block and exclusive helpers; the live planner remains. Orchestrator/retry/ignition/planner tests passed
+  64/64. The guard still fails with 124 findings. Next: continue Phase 0C; no harness or running-app acceptance.
+- **Phase 0C prompt-budget diagnostic `[code]`:** `FallbackScanner` recognizes only the exact exception-only name
+  expression in `DramaPromptBuilder.Add`; altered context/path negatives and scanner/legacy tests passed 93/93.
+  The Drama guard has not yet been rerun. Next: continue the audit; no harness or running-app acceptance has occurred.
+- **Phase 0C diagnostic classification `[code]`:** `FallbackScanner` recognizes only the two exact
+  `EncounterFrame.InvalidValue` diagnostic coalesces; scanner/legacy tests passed 91/91. After the affair-risk change
+  the Drama guard reports 135 findings. No runtime fallback was suppressed.
+- **Phase 0C further audit `[code]`:** `AffairPlacement.Dimension` now requires present-agent dimensions, but its
+  targeted filter initially returned 19 passed / 6 failed because `OccupancyTests` fixtures omitted
+  `disposition.dominance`; after that fixture repair it returned 21 passed / 4 failed because fixture locations omit
+  required `EncounterRisk`. Their pre-change status was not measured. After approved fixture repairs the filter passed
+  25/25. The risk calculation now distinguishes an absent other man from two present zeroes and rejects invalid inputs;
+  its expanded filter passed 32/32. A broader selector/orchestrator/headless consumer filter then returned 108 passed /
+  15 failed due to missing orchestrator fixture dimensions; after fixture repair, the filter expanded to include retry
+  consumers passed 128/128. `[code]` Later source inspection found that `AffairContext.WifeDominance` is unused and
+  its newly required `disposition.dominance` has no authored Drama dimension definition; the fixture values masked a
+  live-session regression. The unused field/read and artificial fixture values were removed, and the expanded filter
+  passed 129/129. The guard remains red with 135 findings; live-session acceptance remains open.
+  `DramaPromptBuilder` and `DeterministicVerifier` substitute code constants for nullable private-channel limits;
+  no corresponding fields are present in authored `EngineSettings`. These are open, not accepted defaults. Next:
+  repair with explicit presence and persisted configuration, preserving actual absent-role behavior.
+- **Phase 0C exposure maximum presence `[code]`:** `PayloadSchemaValidator` fails `DRAMA-CFG-002` when
+  `exposureRisk.stateBonus.maxTiers` is omitted, and preserves authored zero. Schema/exposure consumers passed
+  142/142. Next: continue the guard audit; Phase 0C and live-session validation remain open.
+- **Phase 0C current baseline (2026-12-22) `[test]`:** the planned guard/contract/drift/inspector filter returned
+  96 passed / 5 failed. Three inspector cases fail required `EngineSettings.finish` validation before the I-59 route
+  path; the legacy guard reports `SceneVideoPromptTriggers.cs` and the Drama no-fallback guard reports remaining hits.
+  After the approved fixture and legacy input fixes, the same filter returned 100 passed / 1 failed (the Drama guard);
+  the combined repair filter passed 47/47. No debt entries were added. Classify and fix the remaining Drama hits before
+  advancing; Phase 0C is not complete.
+- **Phase 0C dimension slice (2026-12-22) `[code; test]`:** `AffectMood`, `OpeningSituation`, and `RegisterClause`
+  require their seeded dimensions rather than supplying zero; missing values name the owner and field under
+  `DRAMA-CFG-002`. A targeted consumer filter passed 140/140. A broader filter also exposed three unrelated prompt-text
+  assertion failures without a captured pre-change run; the full Drama fallback guard remains red.
+- **Phase 0C post-encounter/consent dimensions (2026-12-22) `[code; test]`:** `PostEncounterState`, `PostCrossing`,
+  and `StoryletSelector` require the seeded dimensions they use, with explicit missing-field diagnostics and a separate
+  no-husband case. The combined consumer filter passed 367 / 1 pre-existing skip. The guard remains red with 165 hits;
+  no harness session or app acceptance has been run.
+- **Phase 0C watcher control (2026-12-22) `[code]`:** open and concealed watcher positions use
+  `SessionSettings.AgentControl`, fail explicitly for missing/invalid entries, and preserve concealed-POV precedence
+  and operator suppression. `DramaStepOrchestratorTests` and watcher contract tests are in the 155/155 targeted run.
+  The guard now reports 162 findings after this change and one proven participant-count scanner correction. **Next:**
+  classify and fix the remaining findings; Phase 0C and live-session validation remain open.
+- **Phase 0C route/spark validation (2026-12-22) `[code]`:** blocked exposure results require a reason and spark
+  expressions require numeric results; invalid inputs fail `DRAMA-CFG-002`. The combined affected-consumer filter
+  passed 205/205; the guard reports 161 findings. `OrchestratorEmergentSelectionTests` separately failed three times
+  in prologue fixture loading before the changed code; a pre-change run was not captured.
+- **Phase 0C follow-up `[code]`:** `StoryletSelector.ApplyExposureRequirement` also rejects missing/blank blocked
+  gate reasons; `ExposureStateTests|PrivateRouteTests` passed 29/29. A later four-class filter returned 33 passed /
+  9 failed: three spark tests have no ignition report, and six profile tests cannot deserialize a committed
+  `EncounterId`. The current seeded pack has no theme-chain entries required by the spark tests; pre-change execution
+  was not captured. Encounter-id serialization repair is in progress. Next: finish and verify that repair, resolve
+  the spark test/pack mismatch without fabricating coverage, then resume the still-open fallback audit.
+- **Phase 0C journal identity `[code]`:** `EncounterIdJsonConverter` retains the existing JSON object shape and
+  validates through `EncounterId.Parse`. The identity and journal-reader consumer filter passed 91/91; the retry
+  consumer test exercises the parser directly. The original profile filter now returns 4 passed / 6 failed at
+  `ActRungs.CodeOf` (`2a, 2b`), after getting past deserialization. `[code]` The scalar reader rejects the two
+  participant-specific codes approved for `group.takes-two*` (handoff 07 §3), including when a selector scan reaches
+  the non-selected candidate. `ActStaging.FamilyOf` also uses the reader. Do not select one participant's code as a
+  fallback; the participant-aware reader contract must be resolved.
+  The guard now reports 160 findings; no live-session acceptance has occurred.
+- **Phase 0C environment/commitment `[code]`:** `ExposureContextReader` now resolves the scenario environment through
+  the shared selector without a null-driven alternative. `OpenCommitments` uses nullable target keys instead of an
+  empty-string sentinel. The targeted exposure, route, orchestrator and commitment filter passed 66/66. The guard now
+  reports 157 findings; the group-act error and spark test/pack mismatch remain open.
+- **Phase 0C sightline labels `[code]`:** `RoomGraph.Describe` rejects an authored sightline whose source or destination
+  reference does not resolve; it does not treat an absent sightline as blocked. Room-graph, multi-vantage, Party content
+  and scene-prompt consumers passed 30/30. The guard reports 154 findings; group-act and spark mismatches remain open.
+- **Phase 0C display-family sentinel `[code]`:** `AgentDirector` tests consumed membership only for an actual family.
+  The display/director consumer filter passed 27/27; the guard reports 153 findings. Group-act and spark mismatches
+  remain open; no harness or running-app acceptance has occurred.
+- **Phase 0C combined affected consumers `[code]`:** the identity, journal-reader, exposure, commitment, room-graph,
+  display, watcher, genesis, spark-formula and scanner-test subset passed 308/308. This excludes the separately red
+  fallback guard, six group-rung profile tests and three retired-theme spark tests; it is not phase completion.
+- **Phase 0C orchestrator dimensions `[code]`:** claim-mode and present-actor situation effects read seeded dimensions
+  through `RequiredDimension.Read`; the targeted consumer filter passed 199/199. The narrowly classified scene-open
+  counter and guard filter returned 66 passed / 1 failed, with 150 guard findings. Next: classify and fix the remaining
+  findings without exemptions for real fallbacks; resolve the group-rung and retired-spark test gaps before phase close.
+- **Phase 0C overture role `[code]`:** `DisplayResponseState.WritesAdvanceStarted` requires a nonblank explicit role
+  and matches whole tokens. Regressions for `AgentPolicy`, `AdvanceMatrix`, and `StoryletSelector` pass in the 131/131
+  consumer filter. The guard remains red with 149 findings; next continue its audit and the group/spark test gaps.
+- **Phase 0C writer-memory limit `[code]`:** `DramaPromptBuilder.MemoryBody` uses the already-validated configured
+  older-beat limit without a redundant clamp. Prompt-builder tests passed 42/42; the guard remains red with 148
+  findings. Continue the audit and resolve the group/spark test gaps before phase close.
+- **Phase 0C memory arithmetic scanner `[code]`:** two exact character-count/index-sentinel expressions are
+  classified without exempting adjacent numeric fallbacks or clamps. Scanner/legacy tests passed 67/67; the guard
+  remains red with 146 findings. Continue Phase 0C under the strict gate.
+- **Phase 0C exposure state bonus `[code]`:** `ExposureRisk.Of` fails `DRAMA-CFG-002` on a negative configured
+  `MaxTiers` and uses valid values unchanged. Exposure consumer tests passed 52/52; live behavior is unverified.
+- **Phase 0C bounded-index scanner `[code]`:** exact recent-window and paragraph-search index contexts are classified;
+  the same calls in non-index contexts remain detectable. Scanner/legacy tests passed 89/89; the guard reports 143
+  findings. Continue Phase 0C under the strict gate.
+- **Phase 0C null frame identity `[code]`:** `EncounterFrame.FromFact` rejects a present null identity with
+  `DRAMA-CFG-003`, while preserving v1/v2 representations. Frame/identity/registry/boundary tests passed 69/69.
+- **Phase 0C sequencing conflict `[code]`:** `SceneBrief`/`SceneBriefBuilder` contain frame fallback branches that
+  handoff 06 schedules for Phase 2 but also counts in the guard required green in Phase 0C. Under the operator's
+  strict phase order, do not claim Phase 0C complete or advance past it. The operator chose strict gates; continue
+  Phase 0C guard fixes and reconcile the frame dependency without suppressing genuine findings.
+- **Phase 0C shared-fixture consumers (2026-12-22) `[test]`:** the selected consumer families went from 23 passed /
+  34 schema-v1 gate failures to 43 passed / 14 verification/assertion failures after setting the live fixture to v2.
+  After aligning scripted inputs with the current contracts, the combined filter returned 221 passed / 1 failed.
+  The remaining close-relocation test expects summary validation, contrary to the current intent; it is recorded as
+  pre-existing at HEAD in `ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md` §13.11. With operator approval the test now
+  checks the D-192 no-validation contract; the summary/scene relocation filter passed 17/17 and the combined affected
+  consumer filter passed 238/238. The separate Drama fallback guard remains red.
+- **D-527 policy-resolution slice (2026-12-21):** `[code]` the exact ten authored policy rows, production
+  participant-aware axes, live `FrameBands.Narrower` opportunity source (`Open` -> `Long`), V-015 and material
+  successor wiring landed. The requested policy/axes/frame/boundary/registry filter passed **48/48**;
+  `EncounterAxesDerivationTests` executes **132 reachable / 156 impossible** production tuples.
+  `EncounterPolicyResolverTests` proves exact budgets/finish/routes, missing/tied policy diagnostics, shared
+  finishes, joined-member finishes, partial departure, audience change and committed routing.
+  **Next:** weighted `storylet.budgetCost` accounting and remaining D-527 lifecycle/content acceptance are separate
+  requirements; do not report this slice as the whole refactor or a night fix. No DB/app/harness/debt change occurred.
+
+- **D-527 Phase 4 existing-schema binder compatibility (2026-12-21):** `[code]` `EncounterBinder` projects current
+  Storylet role slots and group declarations to `None`/`Exact1`/ordered `Exact2`/`AllCurrent`; exact tuples are
+  scenario-cast ordered and bounded to at most 72 ordered pairs at the configured 1–9 cast limit. Exact non-group
+  cardinality above two fails `DRAMA-CFG-002`. `AllCurrent` binds only active encounter members and never substitutes a
+  pre-join/inactive man. Evidence: `EncounterBinderTests`, `RoleBinderRealGuidTests`, and the couple/world selector
+  compatibility tests pass **19/19** and `PackValidityTests` passed **9/9** with no content rewrite. The combined
+  requested filter is **46/51** because five existing
+  `StoryletSelectorTests` fail in `AdvanceResponse.BandOf` on synthetic ladder rows with no `intimacy-step` code; this
+  is outside the binder change and remains an explicit pre-existing red. No content, DB, app, harness, or debt work.
+
+- **In progress (2026-12-21) — D-527 Window 1:** Phase 0B green; Phase 0C partial; Phase 1 cast/participant groundwork
+  landed with live encounter transport still open. An approved Phase 3 slice now separates join/per-act/finish consent,
+  adds viewer-specific display debt and pre-pick exposure routing, and moves advance-response weights/deferral into
+  required UI-backed `EngineSettings`. The Phase 3 join-path/`encounter-joined` lifecycle, bound-participant consent,
+  complete inner-circle exposure projection, and visible-principal audience routing are now implemented; the focused
+  Phase 3 plus pack-validity/catalog filter passed **279/279**. The pack is `drama-core@1.9.180` (972 entries). Unit/orchestrator proof does not
+  replace operator-session acceptance, which remains open; do not run the session harness without operator request.
+  See handoffs 03/04,
+  `ENCOUNTER-ENGINE-REFERENCE.md`, and the D-527 verification entry.
   Demoted core architecture in [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md) backed by
   [00-IMPLEMENTATION-ENTRY-GATE.md](d527-handoffs/00-IMPLEMENTATION-ENTRY-GATE.md) and **8 focused specialist handoffs**
   in [d527-handoffs/](d527-handoffs/) (`01` through `08`), aligned with
@@ -15,9 +321,23 @@
   `arc.affair`/`arc.discovery`/`arc.sanctioned` are `ContentPack` v1.6.27 rows, not operator edits), and classified in
   [ISSUES.md](ISSUES.md) (`I-527-A..H` + `I-39..I-54`). Reconciled C1–C6: explicit 4-row structural invariant table
   (`156` impossible, `132` reachable) separating **Static Policy Coverage (`132/132`)** from **Content Reachability**
-  (`Public+Exposed` has `0` legitimate exhibitionist sex acts once `I-51` fixes `group.*`), 5 `EncounterId` proof cases
+  (`Public+Exposed` still has `0` legitimate exhibitionist sex acts after the Phase 6 I-51 content correction), 5 `EncounterId` proof cases
   (C4), 6-case `RoleBinderRealGuidTests` + `RankPoolBindings` mechanism (C2), C6 guard discipline, and **Phase 0 split
   into 0A (rulings + RED proofs) / 0B (safe defect fixes) / 0C (isolated guard cleanup)** ahead of Phases 1–8.
+  **D-527 Phase 6 minimal slice `[code]`:** `participantSpec` is authored on the group/compete/rival families; I-51's
+  group codes and exposure/contact metadata are corrected; six requested semantic storylets and `encounter-joined`
+  exist; the schema, validator, and Storylet Editor expose the binding contract. Its Phase 6 snapshot
+  `pack-manifest` produced `drama-core@2.0.0` (968 entries, `293bd0191ceef41bd7a99469b7cdbea539bce0908602e0902bcc7c0dbfeb8634`).
+  Focused content/schema/editor tests passed **113/113**, plus purpose-built editor contract/layout tests **6/6**.
+  The current integrated pack includes the ten authored `EncounterPolicy` rows: **978 entries**,
+  `d64261cb590f5a7353303be70a7f172afb85ac5a318e8edd9e1731d7a3d939cb`. Its focused merged regression filter passed
+  **231/231**; the orchestrator fixture loads the authored engine encounter settings and policy rows rather than
+  supplying defaults. No live-night acceptance is implied.
+  **Separately approved shared lifecycle slice `[code/test]` (2026-12-22):** I-48's lifecycle behavior is implemented
+  and the focused registry/boundary/release suite passed **64/64**, with `PostCrossingFactsTests` **30/30**. The slice
+  uses one durable encounter identity and participant set, partial leave plus successor-frame revisions,
+  `AllActiveMenMustFinish`, all-pair act closure, and separate per-finisher/encounter-end release. Night acceptance is
+  still owed; this does not migrate all 503 storylets, mutate operator DB rows, or complete the broader D-527 phases.
     **All product decisions are now ruled** (single authoritative answer key: `DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md` §6):
     DQ-1 max N = required configurable 1–9; DQ-2 one shared act-step/budgetCost budget; DQ-3 shared finish =
     `AllActiveMenMustFinish`; DQ-4 join = **wife + joining man only (NO existing-man vote)**; DQ-5 one shared
@@ -33,8 +353,8 @@
     EncounterIdentityGapTests 4F/1P), plus the retry-step test timed out on the gate deadlock. Real Party room
     baseline = 13 rooms / 43 cover / 50 vantages / 70 sightlines; conservative all-vantage audit leaves only
     `kitchen.counter` currently cover-legal for husband+guests (living-room/game-room need authored content). Results
-    and missing proof surfaces: [00-PHASE-0A-RESULTS.md](d527-handoffs/00-PHASE-0A-RESULTS.md). **No runtime/content/DB
-    changes; Phase 0B requires a separate explicit go.**
+    and missing proof surfaces: [00-PHASE-0A-RESULTS.md](d527-handoffs/00-PHASE-0A-RESULTS.md). Phase 0A was tests-only;
+    subsequent approved Window 1 runtime changes and scoped verification are recorded in the handoffs and verification log.
 - The newest ruling is the **2026-12-11 re-stamp** at the end of `HOLISTIC-STATE-2026-11-29.md` (~450 tokens).
   D-303 to D-308 **landed**: the opening predicate is the scene position, the near-catch is of the act, `discovered` requires `what`, near-catch adjacency is a preference, the verifier sees the previous page,
   and the policy editor offers thirteen classes.

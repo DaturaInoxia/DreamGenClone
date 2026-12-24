@@ -348,7 +348,7 @@ public sealed class NoScriptChecksTests
 
     // ------------------------------------------------------------------ helpers
 
-    private static HeadlessRunConfig Config(ulong seed)
+    internal static HeadlessRunConfig Config(ulong seed)
         => new(
             PartyPack.SessionId,
             PartyPack.ScenarioId,
@@ -371,8 +371,17 @@ public sealed class NoScriptChecksTests
             Pack.Settings,
             Pack.LocationPrivacy,
             PartyPack.LocationDefinitions(),
+            Pack.Setup,
             PartyPack.TendencyInfluenceCap,
-            Pack.AdvanceResponsePolicy);
+            Pack.AdvanceResponsePolicy,
+            DreamGenClone.Tests.RolePlay.Drama.Director.EncounterPolicyResolverTests.Resolver(),
+            ActSituations: ActSituationTable.From(DramaFixtures.ActSituations()
+                .ToDictionary(row => row.Id, row => row.Payload, StringComparer.Ordinal)),
+            DirectorPolicy: DramaFixtures.DirectorPolicy(),
+            PlacementPolicy: DramaFixtures.PlacementPolicy(),
+            FinishPolicy: DramaFixtures.FinishPolicy(),
+            PostEncounterPolicy: DramaFixtures.PostEncounterPolicy(),
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
 
     private static List<StoryletEntry> OpenStorylets()
         => Pack.Storylets.Where(entry => entry.Payload.ClosesBasins is null).ToList();

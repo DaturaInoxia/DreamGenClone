@@ -17,12 +17,84 @@ and the texture; it is never a substitute for the encounter.
 
 ## The people drive
 
+**D-527 policy-source contract (2026-12-21).** The encounter's actual participating cast and visible outside audience
+determine its authored policy; a hidden observer is not outside company. Time uses the existing narrowed
+place/environment opportunity (`Open` folds into `Long`), not a new pacing threshold or script. Material changes
+replace the frame without replacing the encounter or resetting its landed-act history; unchanged beats keep it frozen.
+The exact budgets, finish rules and routes live in `content/drama/EncounterPolicy` (handoff 01); no missing policy is
+silently substituted. Genesis pins the scope-resolved `EncounterPolicy` versions with the session; a missing pin fails
+explicitly rather than reading a replacement from the active catalog.
+`[code: EncounterAxesDerivation, EncounterPolicyResolver, EncounterPolicyContext, SceneBoundary, GenesisCatalogBuilder, DramaStepCatalog]`
+
 The **characters and their state** decide what is possible. A persona is causal: a different wife/husband/other man
 must produce a different night, and a drastically different persona a drastically different night.
+
+**D-527 dynamic session cast & situation validation contract (2026-12-23, planned — `d527-handoffs/09`, `DQ-14..DQ-18` open).**
+Operators (and the harness) may add or remove other men at session creation (`/roleplay/create`) and introduce a new
+other man mid-session without mutating the shared scenario catalog or prior journal steps. Every added actor is
+explicitly chosen from real authored character data (preserving O-14: genesis never invents the cast) and initialized
+through the same preset/state/wardrobe/relationship rules; introducing someone to the **session** never auto-joins an
+open encounter or bypasses DQ-4 join/act/finish consent. Situation and preset-sensitivity harness runs generate and
+validate their own fresh genesis by default (pinning a known genesis remains a regression mode) and never script arcs
+(I-18: an unobserved situation is `Inconclusive`, never a pass).
+
+`[code: DramaStepOrchestrator.ClaimModeReadings, DramaStepOrchestrator.SituationEffectsFor]` These decisions use
+required seeded character dimensions; missing values fail explicitly rather than becoming zero. A recorded zero is valid.
+`[code: DisplayResponseState.WritesAdvanceStarted]` A participant's response belongs to that participant: authored
+`other` and `other2` are distinct role tokens, never inferred from an absent role.
+`[code: DramaPromptBuilder.MemoryBody]` Writer memory uses its validated configured older-beat limit, not a substituted
+limit.
+`[code: ExposureRisk.Of]` Exposure decisions use the configured state-bonus maximum and reject invalid negative values.
+`[code: PayloadSchemaValidator.ValidateEngineSettings]` Its maximum must be explicitly authored, including zero.
+`[code: AffairPlacement.Ambient]` Present agents' placement dimensions must exist; the reader preserves zero.
+`[code: AffairContext.RiskTolerance]` A present man's zero values count in the pair average; absence is distinct.
+`[code: EncounterFrame.FromFact]` A journaled encounter identity must be valid; a null identity is reported, not guessed.
+`[code: DeterministicVerifier.CheckHandFinishTargetAsk]` A hand-finish contract must contain its matching
+must-not clause; missing contract data is an error, not a synthesized clause.
+`[code: EngineClauseCorroboration.UncorroboratedEvidence]` A discarded engine-clause verdict names the actual
+matched clause; an impossible unmatched diagnostic fails explicitly instead of naming a different instruction.
+`[code: MustNotDeviations]` A model must-not verdict that cannot be attributed retains the actual quote and is
+explicitly marked unattributed; it is never assigned to another clause. Hard-class findings remain binding for repair.
+`[code: SceneBoundary.RoomInterruption]` An absent room graph is not proof of cover; a graph used for a room
+interruption must have its authored cover-zone list, including a valid empty list.
+`[code: ActSituationDerivation.PairAlone]` Visible-cast decisions read concealment from committed state, not an
+independent override.
+`[code: SceneBoundary.Apply]` A shared encounter opened from a pair-originated act keeps all recorded participants
+when it also closes in that step; no participant is dropped from the boundary record.
+`[code: SceneBoundary.OpeningThirdParticipants]` A present other-man binding must name an agent; a blank binding
+fails `DRAMA-CFG-003` rather than disappearing from the opening participant list.
+`[code: SceneBoundary.BoundaryFact]` The boundary writer requires the extra-participant list supplied by its caller;
+it does not replace a missing list with an empty one.
+`[code: SceneBoundary.PairState]` Live lifecycle reads require durable identities; a missing identity cannot make
+the reader silently treat a v2 history as legacy.
+`[code: DramaExtractionClient]` Extraction uses the reader-visible text of the actual position; missing required
+position text fails explicitly rather than retrying a missing value.
+`[code: ExtractionOutputParser.Parse]` Malformed model JSON is an unreadable answer and follows the existing one-repair,
+journaled-unusable-answer contract; it is not substituted configuration.
+`[code: ChannelParser.Parse]` Non-whitespace text outside channel tags is rejected with one CH-004 diagnostic per
+render, not one duplicate per character; other channel errors remain visible to verification and repair.
+`[code: BetrayalPass.Apply]` A landed betrayal's journal names the actual selected act; missing required words fail
+explicitly rather than being replaced by a gravity band.
+`[code: PrologueAspectProgress.ForStep]` Reissuing prologue aspects changes the position clauses without discarding
+the contract's garment, frame or staging data; an absent builder garment list is an explicit error.
 
 Every principal has: a persona (personality, sexual self, the five stats, desires, limits, kinks), a state (affect,
 arousal, guilt, thrill, tension), a knowledge (what they know/believe/suspect/conceal), relationships, a wardrobe, and
 intentions. The wife's **willingness** is her state, not a switch.
+
+The opening situation, mood and speaking register use the people's seeded state; missing required dimensions must
+fail explicitly, never invent a zero reading.
+Post-encounter decisions and consent framing obey the same rule for present characters; absence is not a fabricated
+character state.
+
+`[code]` A watcher uses the same session-selected agent control as any other position; missing required control is
+an error, not permission to render the watcher as engine-controlled.
+`[code]` A blocked exposure decision must retain its reason, and an invalid spark result is an error, not zero
+probability. These checks do not replace the remaining no-fallback audit.
+`[code]` A committed encounter keeps its durable identity when a plan is read back; an invalid identity is an error.
+`[code]` Exposure reads the scenario's resolved environment, and an untargeted commitment remains untargeted.
+`[code]` A sightline with an invalid authored endpoint is an error; an absent sightline does not prove cover.
+`[code]` A display-family repeat check uses the storylet's actual family, not an invented empty family.
 
 ## The display is for the other man
 
@@ -33,7 +105,14 @@ decide to confront or join later. Her risk and thrill read only her **believed**
 never his hidden knowledge, private stance or hidden location. Explicit nudity in a display is bounded by the display's
 own visible-audience rule, not by the encounter's exposure cap. The frame's start-rung mode is legacy plan metadata
 (D-462 removed its ranking); it never suppresses a legal display entry for the agent who has one — the display is the
-seduction, not an act.
+seduction, not an act. Each viewer has an independent `display-answered` response and display-response debt; one
+viewer's owed overture must not block another viewer's proposals. A taken display grants no contact consent.
+When the husband knows but the wife does not, that knowledge remains explicit in the journal even when his response is
+thrill, indifference, or delayed confrontation.
+`[code: AgentDirector.Journal]` The director journal records the display response belonging to the actual turn, not an
+independently supplied override.
+`[code: DramaStepPlanner.Direct]` The director receives the selector's concrete candidate bindings unchanged; the
+initiating character is not replaced by the first cast member with the same role.
 
 ## Encounter exposure is authored and live
 
@@ -49,11 +128,15 @@ over-the-clothes grope, while the kiss, neck and hold are face-level and need a 
 A kiss or hold in plain sight of the husband and the other people is not a facade act. (D-460, corrected by D-462 for the
 hold.)
 
+Exposure legality and any route decision are resolved before the director's pick. An unsafe act is not selected and
+then replaced by a route; the director chooses among legal acts and route beats, and the chosen beat is committed.
+
 The room's **real cover counts for the pair** (D-463): the garden bench under the wisteria pergola is a pair cover read from
 the room graph's own `garden.pergola`/`garden.bench`, not only a cover fact the pair chose; the path still sees the bench, so
 the band is partly, not hidden. The concealed watcher's cover names the residue he actually sees (D-464): on the facial eat
 it is his cum on her cheek, lip, under-eye and chin, gathered by her fingers and tongue, tasted and swallowed — not the
-facial feed's cock, and not "it"/"the wet"/"the mess".
+facial feed's cock, and not "it"/"the wet"/"the mess". A non-facial-feed finish-resolve watcher requires a nonblank
+authored action; absent content is an explicit configuration error, not a generic action.
 
 ## - The display is a **seduction, not an encounter act**. It never enters the encounter exposure policy or route, and it
   never authorizes contact. `display-answered: taken` is the other man's answer to her display and **nothing more**: it
@@ -62,6 +145,12 @@ facial feed's cock, and not "it"/"the wet"/"the mess".
 - `advance-started` records **his initiative only**. The act that follows must still receive its own target-state
   accept (`advance-answered`, band-adjusted) before it renders. `PhysicalContact` is the one contact classifier: the
   ladder tag or any top-level/check-outcome `intimacy-step`, so `om.touch` cannot bypass the gate through its outcome.
+- Join consent is only the wife's and the joining man's response; it does not ask an existing participant to vote.
+  The join storylet authors its `joinPath`; the accepted response records the durable encounter id, concrete joining
+  agent, wife, and that path in `encounter-joined`. Refusal, compromise, and defer retain their response effects and do
+  not add membership. Per-act consent is evaluated independently for every non-initiator bound to that act, including
+  a husband participant, at that act's band. Finish permission is a separate, per-finishing-man menu and never follows
+  automatically from an earlier act acceptance.
 - Selection has exactly one scheduler: phase/opening/contact eligibility first, then the one-reaction round, then
   `TurnScheduler` utility. **D-294 `ServingAct` is removed.** A ladder/finish act does not outrank a display or
   approach by category; contact legality comes from the opening gate, not an act-priority override. A display answer is
@@ -69,6 +158,9 @@ facial feed's cock, and not "it"/"the wet"/"the mess".
   excludes `kind: display` by default.
 - `om.touch` is a later physical-contact beat gated by `advance-started`; it does not own `display-answered`. The
   display-response exchange owns that fact.
+- Exposure treats the complete active encounter inner circle as participants, not outsiders to hide from. Every visible
+  principal outside that circle remains in the contact audience (mapped through the room's authored vantage model);
+  the same participant set is projected to candidate route destinations before selection.
 
 ## The writer gets wants, not the selector's table
 
@@ -85,6 +177,8 @@ raises her desire and lowers her resistance; more becomes possible.** Oral follo
 
 - **D-462 (2026-12-18): the act ladder is removed as the choice/advancement model.** The acts are a menu, not a rung
   sequence; no act is ordered, anti-repeated, suppressed as a same-rung sibling or preferred for a higher code;
+- `[code: StoryletSelector.LadderGate, LadderPolicy.Deny]` The terminal-finish boundary reads only whether the scene
+  has finished; it does not extract an unused scalar code from a candidate that can carry several participant codes.
 - **each act changes her stats so more is possible**; the acts' preconditions (the arousal gate) are **her state**, and
   the state/place/consent gates are the mechanism that opens them;
 - a low-drive wife gives the handjob **unenthusiastically** — the register carries the reluctance, never a refusal;
@@ -94,7 +188,8 @@ raises her desire and lowers her resistance; more becomes possible.** Oral follo
   its register**. There is no forced every-third-beat rung either: `ApplyBudgetAllocation` only records the authored
   budget and promotes an already-eligible finish. The actor's state/place/consent gates and the manager's pick choose
   from the whole legal menu. The rung codes that remain are act identity/history for finish/staging/visibility until
-  their removal; they do not order the choice.
+  their removal; they do not order the choice. The finish gate does not derive an unused set of codes from the
+  entire candidate catalog.
 
 ## The manager decides; the pick is the law
 
@@ -102,6 +197,10 @@ The director/manager chooses the beat from the situation's candidates and **the 
 layer — the envelope, the coherence passes, the pacing, the rotation — may refuse or zero a picked beat. Those layers
 exist to shape an ordinary draw among undecided beats; they are **weights and notes** for the draw, never gates on the
 pick. The only hard no is the genuine **boundary/limit/consent**.
+`[code: FinishMoveSelector.Permitted]` A hard limit also applies through a move's alias and cannot be masked by a
+matching soft limit.
+`[code: DramaStepPlan.CommitPreparation]` Commit preparation uses the selected result and its recorded draws; an
+absent selection fails with its eligibility diagnostic rather than producing partial commit data.
 
 ## The gates are not vetoes
 

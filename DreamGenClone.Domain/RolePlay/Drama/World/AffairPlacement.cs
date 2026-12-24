@@ -55,7 +55,6 @@ public sealed record AffairContext(
     TrafficBand? Traffic = null,
     decimal WifeArousal = 0m,
     decimal WifeThrill = 0m,
-    decimal WifeDominance = 0m,
     decimal WifeBoundaryFirmness = 100m,
     /// <summary>
     /// D-263 (2026-12-08): the wife's appetite for being seen - the trait that makes a risky room exciting rather than
@@ -63,14 +62,19 @@ public sealed record AffairContext(
     /// </summary>
     decimal WifeExhibitionism = 0m,
     /// <summary>D-263: the other man's pursuit drive - his half of the pair's risk tolerance.</summary>
-    decimal OtherPursuit = 0m,
+    decimal? OtherPursuit = null,
     /// <summary>D-263: the other man's assertiveness - the other half of his risk tolerance.</summary>
-    decimal OtherAssertiveness = 0m,
+    decimal? OtherAssertiveness = null,
     /// <summary>
     /// D-263: the environment's discretion (relaxed/normal/critical). "Critical" (the party, the house full of people
     /// who will remember) multiplies the cost of an unexplained presence; "relaxed" discounts it. Null keeps 1.0.
     /// </summary>
-    DiscretionLevel? Discretion = null)
+    DiscretionLevel? Discretion = null,
+    /// <summary>
+    /// D-527 Phase 3: the persisted EngineSettings.placement multipliers (quiet/normal house). Required whenever
+    /// <see cref="AffairPlacement.Score"/> runs; missing configuration fails <c>DRAMA-CFG-002</c>.
+    /// </summary>
+    PlacementSettings? Placement = null)
 {
     /// <summary>No husband information (fixtures, a scenario with no husband, an editor preview): the owner still ranks.</summary>
     public static readonly AffairContext None = new();
@@ -86,14 +90,35 @@ public sealed record AffairContext(
         get
         {
             var wife = (
-                Math.Clamp(WifeExhibitionism, 0m, 100m)
-                + Math.Clamp(WifeThrill, 0m, 100m)
-                + (100m - Math.Clamp(WifeBoundaryFirmness, 0m, 100m))) / 3m;
-            var other = (Math.Clamp(OtherPursuit, 0m, 100m) + Math.Clamp(OtherAssertiveness, 0m, 100m)) / 2m;
-            var otherMissing = OtherPursuit <= 0m && OtherAssertiveness <= 0m;
-            return Math.Clamp(otherMissing ? wife : (wife + other) / 2m, 0m, 100m);
+                RequireRiskDimension(WifeExhibitionism, nameof(WifeExhibitionism))
+                + RequireRiskDimension(WifeThrill, nameof(WifeThrill))
+                + (100m - RequireRiskDimension(WifeBoundaryFirmness, nameof(WifeBoundaryFirmness)))) / 3m;
+
+            if (OtherPursuit is null && OtherAssertiveness is null)
+            {
+                return wife;
+            }
+
+            if (OtherPursuit is null || OtherAssertiveness is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    "AffairContext requires both OtherPursuit and OtherAssertiveness when an other man is present.");
+            }
+
+            var other = (
+                RequireRiskDimension(OtherPursuit.Value, nameof(OtherPursuit))
+                + RequireRiskDimension(OtherAssertiveness.Value, nameof(OtherAssertiveness))) / 2m;
+            return (wife + other) / 2m;
         }
     }
+
+    private static decimal RequireRiskDimension(decimal value, string dimension)
+        => value is >= 0m and <= 100m
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"AffairContext dimension '{dimension}' has value {value}; expected a value from 0 through 100.");
 
     /// <summary>
     /// The night has emptied the house: a long/open window and nobody about. D-263 reads it as a discount on the
@@ -167,22 +192,30 @@ public static class AffairPlacement
         ArgumentNullException.ThrowIfNull(locations);
 
         var owner = string.IsNullOrWhiteSpace(place.OwnerRole) ? PlaceOwner.Unknown : ParseOwner(place);
-        // A shipped place always authors the risk (the projection and the pack validator refuse a private place without
-        // it). A fixture or a legacy in-memory place may not; it ranks as 0 with the absence stated, never silently.
-        var authoredRisk = place.EncounterRisk ?? 0m;
+        if (place.EncounterRisk is not decimal authoredRisk)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Place '{place.Id}' is missing required EncounterRisk.");
+        }
+
+        if (context.Placement is not { } placement)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"AffairPlacement: EngineSettings.placement is required to score place '{place.Id}'; "
+                + "quiet/normal house multipliers have no code defaults.");
+        }
+
         var reasons = new List<string>(5)
         {
             $"privacy {place.Privacy} ({place.Id})",
         };
-        if (place.EncounterRisk is null)
-        {
-            reasons.Add("no encounterRisk authored (a fixture or legacy place): ranked as 0");
-        }
 
         // D-263 (2026-12-08): the ranking is privacy MINUS the cost of being caught. The old owner bonuses were a proxy
         // for this one fact (the operator's own note: they existed to stop the pair going to the spare room); the risk
         // now says it directly, per place, and the pair's tolerance and the husband/environment context scale it.
-        var effectiveRisk = EffectiveRisk(place, authoredRisk, context, locations, reasons);
+        var effectiveRisk = EffectiveRisk(place, authoredRisk, context, placement, locations, reasons);
         var score = (int)Math.Round(place.Privacy - effectiveRisk, MidpointRounding.AwayFromZero);
         reasons.Add($"score {score}: privacy {place.Privacy} - effective risk {effectiveRisk:0.#}");
 
@@ -208,6 +241,7 @@ public static class AffairPlacement
         LocationDefinition place,
         decimal authored,
         AffairContext context,
+        PlacementSettings placement,
         LocationMap locations,
         List<string> reasons)
     {
@@ -250,7 +284,7 @@ public static class AffairPlacement
             DiscretionLevel.Critical => 1.15m,
             _ => 1m,
         };
-        var quiet = context.HouseIsQuiet ? 0.8m : 1m;
+        var quiet = context.HouseIsQuiet ? placement.QuietHouseMultiplier : placement.NormalHouseMultiplier;
         var tolerance = context.RiskTolerance / 100m;
         var effective = authored * husband * traffic * discretion * quiet * (1m - tolerance);
         reasons.Add(
@@ -532,7 +566,8 @@ public static class AffairPlacement
         OpportunityBand? window,
         TrafficBand? traffic,
         DiscretionLevel? discretion = null,
-        ConcealmentState? concealment = null)
+        ConcealmentState? concealment = null,
+        PlacementSettings? placement = null)
     {
         ArgumentNullException.ThrowIfNull(agents);
 
@@ -567,13 +602,13 @@ public static class AffairPlacement
             Traffic: traffic,
             WifeArousal: Dimension(wife, "affect.arousal"),
             WifeThrill: Dimension(wife, "affect.thrill"),
-            WifeDominance: Dimension(wife, "disposition.dominance"),
             WifeBoundaryFirmness: Dimension(wife, "disposition.boundaryFirmness"),
             // D-263: the pair's risk tolerance - her appetite for being seen, and his appetite for the chase.
             WifeExhibitionism: Dimension(wife, "disposition.exhibitionism"),
-            OtherPursuit: Dimension(other, "drive.pursuit"),
-            OtherAssertiveness: Dimension(other, "disposition.assertiveness"),
-            Discretion: discretion);
+            OtherPursuit: other is null ? null : Dimension(other, "drive.pursuit"),
+            OtherAssertiveness: other is null ? null : Dimension(other, "disposition.assertiveness"),
+            Discretion: discretion,
+            Placement: placement);
     }
 
     /// <summary>
@@ -582,11 +617,17 @@ public static class AffairPlacement
     /// </summary>
     public static AffairContext ForBeat(
         AffairContext ambient,
-        IReadOnlyDictionary<string, string> bindings)
+        IReadOnlyDictionary<string, string> bindings,
+        PlacementSettings? placement = null)
     {
         ArgumentNullException.ThrowIfNull(ambient);
         ArgumentNullException.ThrowIfNull(bindings);
-        return ambient with { HusbandIsParticipant = bindings.ContainsKey("husband") };
+        var resolvedPlacement = placement is not null ? placement : ambient.Placement;
+        return ambient with
+        {
+            HusbandIsParticipant = bindings.ContainsKey("husband"),
+            Placement = resolvedPlacement,
+        };
     }
 
     private static decimal Dimension(AgentRuntime? agent, string dimension)
@@ -596,12 +637,7 @@ public static class AffairPlacement
             return 0m;
         }
 
-        if (agent.Dims.TryGetValue(dimension, out var value))
-        {
-            return value;
-        }
-
-        return 0m;
+        return RequiredDimension.Read(agent.Dims, dimension, $"agent '{agent.AgentId}'");
     }
 }
 

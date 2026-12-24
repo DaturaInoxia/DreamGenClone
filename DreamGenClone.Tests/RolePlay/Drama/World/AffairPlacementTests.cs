@@ -87,10 +87,47 @@ public sealed class AffairPlacementTests
         // No husband, no traffic/discretion, no tolerance: the only factors left are privacy and the risk. The den is
         // 80 - (20 x 0.8) = 64, not the old 80 + 18 = 98.
         var map = Map();
-        var den = AffairPlacement.Score(Place(map, "den"), AffairContext.None, map);
+        var den = AffairPlacement.Score(
+            Place(map, "den"),
+            AffairContext.None with { Placement = DramaFixtures.PlacementPolicy() },
+            map);
 
         Assert.Equal(64, den.Score);
         Assert.Contains(den.Reasons, reason => reason.Contains("score 64", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MissingPlacementSettings_FailsDramaCfg002()
+    {
+        var map = Map();
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => AffairPlacement.Score(Place(map, "den"), AffairContext.None, map));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("placement", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AuthoredPlacementMultipliers_ScaleQuietAndNormalHouseRisk()
+    {
+        var map = Map();
+        var custom = new PlacementSettings(QuietHouseMultiplier: 0.5m, NormalHouseMultiplier: 1.5m);
+        var quiet = new AffairContext(
+            Window: OpportunityBand.Long,
+            Traffic: TrafficBand.None,
+            Placement: custom);
+        var normal = new AffairContext(
+            Window: OpportunityBand.Brief,
+            Traffic: TrafficBand.Low,
+            Placement: custom);
+
+        var quietScore = AffairPlacement.Score(Place(map, "den"), quiet, map);
+        var normalScore = AffairPlacement.Score(Place(map, "den"), normal, map);
+
+        Assert.True(quietScore.Score > normalScore.Score);
+        Assert.Contains(quietScore.Reasons, reason => reason.Contains("quiet 0.5", StringComparison.Ordinal));
+        Assert.Contains(normalScore.Reasons, reason => reason.Contains("quiet 1.5", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -173,6 +210,131 @@ public sealed class AffairPlacementTests
         Assert.StartsWith("bunkie", riskyPlace!, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Ambient_PresentAgentMissingDimension_FailsWithConfigurationDiagnostic()
+    {
+        var wife = DramaFixtures.Agent("becky", "wife");
+        var dimensions = new SortedDictionary<string, decimal>(wife.Dims, StringComparer.Ordinal);
+        dimensions.Remove("affect.thrill");
+        wife = wife with { Dims = dimensions };
+
+        var exception = Assert.Throws<DramaConfigurationException>(
+            () => AffairPlacement.Ambient([wife], window: null, traffic: null));
+
+        Assert.Equal("DRAMA-CFG-002", exception.Code);
+        Assert.Contains("becky", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("affect.thrill", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Ambient_PresentAgentAuthoredZeroDimension_PreservesZero()
+    {
+        var wife = DramaFixtures.Agent("becky", "wife");
+        var dimensions = new SortedDictionary<string, decimal>(wife.Dims, StringComparer.Ordinal)
+        {
+            ["affect.arousal"] = 0m,
+        };
+        wife = wife with { Dims = dimensions };
+
+        var context = AffairPlacement.Ambient([wife], window: null, traffic: null);
+
+        Assert.Equal(0m, context.WifeArousal);
+    }
+
+    [Fact]
+    public void Ambient_AbsentOptionalOtherRole_PreservesAbsentRoleRepresentation()
+    {
+        var wife = DramaFixtures.Agent("becky", "wife");
+
+        var context = AffairPlacement.Ambient([wife], window: null, traffic: null);
+
+        Assert.Null(context.OtherPursuit);
+        Assert.Null(context.OtherAssertiveness);
+        Assert.Equal(70m / 3m, context.RiskTolerance);
+    }
+
+    [Fact]
+    public void Ambient_RealShapedPresentAgent_DoesNotRequireUnseededDominance()
+    {
+        var wife = DramaFixtures.Agent("becky", "wife");
+
+        Assert.False(wife.Dims.ContainsKey("disposition.dominance"));
+
+        var context = AffairPlacement.Ambient([wife], window: null, traffic: null);
+
+        Assert.Equal(wife.Dims["affect.thrill"], context.WifeThrill);
+    }
+
+    [Fact]
+    public void RiskTolerance_PresentOtherWithTwoZeros_UsesThePairAverage()
+    {
+        var context = new AffairContext(
+            WifeExhibitionism: 0m,
+            WifeThrill: 0m,
+            WifeBoundaryFirmness: 30m,
+            OtherPursuit: 0m,
+            OtherAssertiveness: 0m);
+
+        Assert.Equal(70m / 3m / 2m, context.RiskTolerance);
+    }
+
+    [Fact]
+    public void RiskTolerance_PartialOtherDimensions_FailsWithConfigurationDiagnostic()
+    {
+        var context = new AffairContext(OtherPursuit: 0m);
+
+        var exception = Assert.Throws<DramaConfigurationException>(() => _ = context.RiskTolerance);
+
+        Assert.Equal("DRAMA-CFG-002", exception.Code);
+        Assert.Contains("both OtherPursuit and OtherAssertiveness", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(101)]
+    public void RiskTolerance_OutOfRangeWifeDimension_FailsWithConfigurationDiagnostic(decimal value)
+    {
+        var context = new AffairContext(
+            WifeExhibitionism: value,
+            OtherPursuit: 0m,
+            OtherAssertiveness: 0m);
+
+        var exception = Assert.Throws<DramaConfigurationException>(() => _ = context.RiskTolerance);
+
+        Assert.Equal("DRAMA-CFG-002", exception.Code);
+        Assert.Contains(nameof(AffairContext.WifeExhibitionism), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(101)]
+    public void RiskTolerance_OutOfRangeOtherDimension_FailsWithConfigurationDiagnostic(decimal value)
+    {
+        var context = new AffairContext(
+            OtherPursuit: value,
+            OtherAssertiveness: 0m);
+
+        var exception = Assert.Throws<DramaConfigurationException>(() => _ = context.RiskTolerance);
+
+        Assert.Equal("DRAMA-CFG-002", exception.Code);
+        Assert.Contains(nameof(AffairContext.OtherPursuit), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RiskTolerance_ValidBoundaryDimensions_AreAcceptedWithoutClamping()
+    {
+        var context = new AffairContext(
+            WifeExhibitionism: 0m,
+            WifeThrill: 100m,
+            WifeBoundaryFirmness: 0m,
+            OtherPursuit: 0m,
+            OtherAssertiveness: 100m);
+
+        Assert.Equal((200m / 3m + 50m) / 2m, context.RiskTolerance);
+    }
+
+
+
     // â”€â”€ helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     private static AffairContext Calm() => new(
@@ -185,7 +347,8 @@ public sealed class AffairPlacementTests
         WifeThrill: 10m,
         WifeBoundaryFirmness: 80m,
         OtherPursuit: 20m,
-        OtherAssertiveness: 20m);
+        OtherAssertiveness: 20m,
+        Placement: DramaFixtures.PlacementPolicy());
 
     private static LocationMap Map() => LocationMap.From(Places());
 

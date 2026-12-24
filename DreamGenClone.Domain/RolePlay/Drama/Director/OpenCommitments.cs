@@ -139,16 +139,16 @@ public static class OpenCommitments
         // operator ruling is "the newest statement supersedes": one open commitment per (declarer, aimed-at), the last
         // one in journal order. Settlements are consumed BEFORE this collapse, in the same journal order, so a
         // settlement still closes the commitment that was open when it was written.
-        var newest = new Dictionary<(string AgentId, string AimedAt), int>();
+        var newest = new Dictionary<(string AgentId, string? AimedAt), int>();
         for (var index = 0; index < open.Count; index++)
         {
-            newest[(open[index].AgentId, open[index].AimedAtAgentId ?? string.Empty)] = index;
+            newest[(open[index].AgentId, open[index].AimedAtAgentId)] = index;
         }
 
         var collapsed = new List<OpenCommitment>(newest.Count);
         for (var index = 0; index < open.Count; index++)
         {
-            var key = (open[index].AgentId, open[index].AimedAtAgentId ?? string.Empty);
+            var key = (open[index].AgentId, open[index].AimedAtAgentId);
             if (newest[key] == index)
             {
                 collapsed.Add(open[index]);

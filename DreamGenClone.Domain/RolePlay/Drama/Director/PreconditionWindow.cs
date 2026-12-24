@@ -49,20 +49,21 @@ public static class PreconditionWindow
         IReadOnlyDictionary<string, string> bindings,
         IReadOnlyCollection<AgentRuntime> agents,
         LocationMap places,
-        string storyletId)
+        string storyletId,
+        AffairContext? affair = null)
     {
         if (!StoryletRelocations.IsPrivatePolicy(storylet.Relocation))
         {
             return false;
         }
 
-        var destination = ScenePlacement.TryResolve(storylet, bindings, agents, places, storyletId);
+        var destination = ScenePlacement.TryResolve(storylet, bindings, agents, places, storyletId, affair: affair);
         if (destination is null)
         {
             return false;
         }
 
-        return ScenePlacement.RelocationApplied(storylet, bindings, agents, places, destination)
+        return ScenePlacement.RelocationApplied(storylet, bindings, agents, places, destination, affair: affair)
             && places.IsPrivateEnough(destination);
     }
 }

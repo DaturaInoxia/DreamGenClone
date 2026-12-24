@@ -30,7 +30,7 @@ public sealed class FallsFlatAttemptTests
     private const string LiveVerifierRejection = """
         {"violations":[
           {"agentId":"scene","class":"Disclosure","kind":"mustIncludeMissing",
-           "evidence":"Ken draws a breath to say it but Becky stands up and leaves; no attempt is made - the beat's planned outcome (the attempt falls flat) is not rendered."}
+           "evidence":"The living-room moment continues, but no one attempts to say what makes it allowed - the beat's planned outcome (the attempt falls flat) is not rendered."}
         ]}
         """;
 
@@ -56,7 +56,8 @@ public sealed class FallsFlatAttemptTests
             DramaStepHarness.ExtractionEmpty,
             DramaStepHarness.CloseText);
         harness.Completion.UseScene(
-            "<public>Ken draws a breath to say it but Becky stands up and leaves; no attempt is made.</public>");
+            "<public>The same conversation continues in the living room, with no one else arriving and nothing resetting. "
+            + "Ken draws a breath to speak, but Becky turns away before he begins; no attempt is made.</public>");
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
 
@@ -74,7 +75,9 @@ public sealed class FallsFlatAttemptTests
         // the scene prompt told it exactly what to render.
         var scenePrompt = Assert.Single(
             harness.Completion.Requests,
-            request => request.System.StartsWith(DramaScenePromptBuilder.SceneTemplate, StringComparison.Ordinal));
+            request => request.System.Contains(
+                "You write one moment of a live drama as a single scene",
+                StringComparison.Ordinal));
         Assert.Contains(
             "The attempt IS made and it does not land: becky tries to say the thing that makes it allowed and it goes "
             + "nowhere.",
@@ -93,8 +96,9 @@ public sealed class FallsFlatAttemptTests
             DramaStepHarness.ExtractionEmpty,
             DramaStepHarness.CloseText);
         harness.Completion.UseScene(
-            "<public>Ken draws a breath to say it. \"I wanted to ask you about—\" he begins, but Becky is already "
-            + "standing with her glass in hand, and the words go nowhere. He lets the sentence die and says nothing."
+            "<public>The same conversation continues in the living room, with no one else arriving and nothing resetting. "
+            + "Becky tries to tell Ken what happened, but her voice catches before the words reach him; the attempt is "
+            + "made and goes nowhere."
             + "</public>");
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);

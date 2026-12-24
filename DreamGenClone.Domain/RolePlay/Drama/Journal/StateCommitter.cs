@@ -59,7 +59,8 @@ public sealed record CommitInput(
     /// never mentions <c>intimacy-step</c> itself. When false the executor skips <c>fact('intimacy-step', ...)</c> - the page
     /// happened, the rung was not earned - and every other effect still applies. Default true keeps every older caller identical.
     /// </summary>
-    bool Verified = true);
+    bool Verified = true,
+    EncounterPolicyContext? EncounterPolicyContext = null);
 
 /// <summary>One entry of the ordered commit log, so the fixed ARCH-7 order is observable and testable.</summary>
 public sealed record CommitStep(string Stage, string Detail);
@@ -141,7 +142,11 @@ public static class StateCommitter
         ArgumentNullException.ThrowIfNull(input.Plan);
         ArgumentNullException.ThrowIfNull(input.Storylet);
         ArgumentNullException.ThrowIfNull(input.FactTypes);
-        ArgumentNullException.ThrowIfNull(input.Recognizers);
+        if (input.Recognizers is null)
+        {
+            throw ConfigError("CommitInput.Recognizers is required; arc recognition has no code default.");
+        }
+
         ArgumentNullException.ThrowIfNull(input.Storylets);
         ArgumentNullException.ThrowIfNull(input.Noticing);
         ArgumentNullException.ThrowIfNull(input.Timeframe);
@@ -152,144 +157,124 @@ public static class StateCommitter
         ArgumentNullException.ThrowIfNull(input.NextFactId);
         ArgumentException.ThrowIfNullOrWhiteSpace(input.SceneLocationId);
 
-        // A LANDED ACT CONTRADICTS A REFUSAL (2026-12-07, harness iteration 4): the prose extraction wrote
-        // `boundary-asserted` in the same step whose act effects write `intimacy-step` (act.hand-brush, step 8: the act
-        // landed on the page, and the page also had her plan for midnight). The boundary closed the scene
-        // (SceneBoundary: "she refused") and the act chain stopped. The landed act is the state's truth; a
-        // boundary/refusal in a landed-act step is a prose contradiction and is dropped by name. A genuine refusal is a
-        // step without the act's step.
-        //
-        // D-513: this must include ENGINE-GENERATED extra effects too, not only the extraction list. Session
-        // 4f9d522b step 12 committed its own `intimacy-step 7b` while plan.AdvanceResponse also wrote
-        // `advance-refused`; the old extraction-only filter missed it and the boundary closed the scene the act opened.
-        // The authored act is the extraction guard even when the rung was not earned (a failed step still may not
-        // admit a prose-minted rung). Suppressing the plan's ENGINE refusal is stricter: it needs the verified rung
-        // this same step actually commits, so a genuine non-act or failed-act refusal is never suppressed. A rung
-        // whose outcome is withheld is not committed either, so it does not count as landed.
-        var authoredAct = input.Storylet.Payload.Tags.Contains("ladder", StringComparer.Ordinal)
-            && (input.Storylet.Payload.Effects.Any(effect => effect.Contains("intimacy-step", StringComparison.Ordinal))
-                || input.Plan.Checks.Any(check =>
-                {
-                    var outcome = FindOutcome(input.Storylet, check);
-                    return outcome is not null && outcome.Effects.Any(effect => effect.Contains("intimacy-step", StringComparison.Ordinal));
-                }));
-        var rungCommittedByOutcome = input.Plan.Checks.Any(check =>
+        var ctx = new CommitContext(input);
+
+        // Pass 1: extraction claim identity & contextual gate (DRAMA-EXT-001/002/003, withheld keys, stance guard).
+        var gated = ExtractionClaimGate.Evaluate(input, committedFacts, ctx.Withheld);
+        ctx.RejectedFacts.AddRange(gated.Rejections);
+        ctx.Steps.AddRange(gated.Steps);
+
+        // Pass 2: Stage 0 relocation/arena, Stage 1 storylet/outcome/extra effects, Stage 1b extraction claims.
+        ComposeEffects(ctx, gated);
+
+        // Pass 3: Stage 1c/1d presence resolution and gathered/pair placement integrity.
+        ApplyPresenceIntegrity(ctx);
+
+        // Pass 4: Stage 2a FactType effects and Stage 2b perceiver beliefs (with D-514 concrete evidence) & influence.
+        ApplyPerceptionAndBeliefs(ctx);
+
+        // Pass 5: Stage 2b-ter/bis post-crossing & betrayal, Stage 2c sightings, Stage 2d watcher pass, Stage 2e suspicion & acceptance.
+        ApplyWatcherAndKnowledge(ctx);
+
+        // Pass 6: Stage 2f/2g arenas & group, Stage 3 milestones, beat bookkeeping & anticipation, Stage 4 DQ-11 ArcRecognizer, Stage 5 cooldowns.
+        ApplyWorldProjections(ctx);
+
+        // Pass 7: Stage 6 scene boundary lifecycle (over post-bookkeeping state/view) and concealed watcher return.
+        ApplySceneLifecycle(ctx);
+
+        // Pass 8: Stage 6a-6d post-encounter release, unfinished, awakening drift, dyad history, day cycle.
+        ApplyPostEncounterAndDayCycle(ctx);
+
+        // Pass 9: single final state composition.
+        return ComposeNextState(ctx);
+    }
+
+    private sealed class CommitContext
+    {
+        public CommitInput Input { get; }
+        public HashSet<string>? Withheld { get; }
+        public EffectContext EffectContext { get; }
+        public StateCelView View { get; }
+        public List<CommitStep> Steps { get; } = [];
+        public List<DimensionUpdate> DimensionUpdates { get; } = [];
+        public List<Fact> NewFacts { get; } = [];
+        public List<BeliefUpdate> BeliefUpdates { get; } = [];
+        public List<MilestoneUpdate> MilestoneUpdates { get; } = [];
+        public List<CooldownUpdate> CooldownUpdates { get; } = [];
+        public List<MoveUpdate> Moves { get; } = [];
+        public List<PresenceRejection> PresenceRejections { get; } = [];
+        public List<FactRejection> RejectedFacts { get; } = [];
+        public SortedDictionary<string, string?> WorkingLocations { get; }
+        public SortedDictionary<string, string?> PostBoundaryLocations { get; set; }
+        public DramaState IntermediateState { get; set; }
+        public StateCelView ArcView { get; set; }
+        public IReadOnlyList<ArcInstance> RecognizedArcs { get; set; } = [];
+        public IReadOnlyList<ArcInstance>? NextArcs { get; set; }
+
+        public CommitContext(CommitInput input)
         {
-            if (input.WithheldOutcomeCheckIds is { Count: > 0 }
-                && input.WithheldOutcomeCheckIds.Contains(check.CheckId))
+            Input = input;
+            if (input.WithheldOutcomeCheckIds is { Count: > 0 })
             {
-                return false;
+                Withheld = new HashSet<string>(input.WithheldOutcomeCheckIds, StringComparer.Ordinal);
             }
 
-            var outcome = FindOutcome(input.Storylet, check);
-            return outcome is not null && outcome.Effects.Any(effect => effect.Contains("intimacy-step", StringComparison.Ordinal));
-        });
-        var rungEffectWillCommit = input.Storylet.Payload.Effects.Any(
-            effect => effect.Contains("intimacy-step", StringComparison.Ordinal))
-            || rungCommittedByOutcome;
-        var landedAct = input.Verified && rungEffectWillCommit;
-        if (authoredAct)
-        {
-            // THE ACT'S RUNG IS THE STORYLET'S, NOT AN EXTRACTED RIVAL. A ladder act already authors its own rung plus the
-            // state changes that make the next rung possible. Prose extraction on the same beat may add texture, but it may
-            // not mint another (or a different) rung: the extraction does not share the verifier's authority to decide that
-            // an unearned act happened. D-122/stateCommitter already withhold the authored rung when verification failed;
-            // leaving an extracted rung behind made failed steps advance the ladder and spent two budget units for one
-            // planned act (session 52e13422 steps 12-15).
-            committedFacts = committedFacts
-                .Where(fact => !string.Equals(fact.FactTypeId, SceneBoundary.BoundaryAssertedFactType, StringComparison.Ordinal)
-                            && !string.Equals(fact.FactTypeId, SceneBoundary.AdvanceRefusedFactType, StringComparison.Ordinal)
-                            && !string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal))
-                .ToList();
+            WorkingLocations = new SortedDictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var pair in input.State.Agents)
+            {
+                WorkingLocations[pair.Key] = pair.Value.LocationId;
+            }
+
+            PostBoundaryLocations = new SortedDictionary<string, string?>(WorkingLocations, StringComparer.Ordinal);
+            EffectContext = new EffectContext(input.Plan.StepIndex, input.Plan.ClockEnd, Provenance, input.NextFactId);
+            View = new StateCelView(input.State, input.Settings, input.LocationPrivacy, input.Recent);
+            IntermediateState = input.State;
+            ArcView = View;
         }
 
-        // THE FINISH MINTS NO RUNG (2026-12-07, session c645aadc step 9): the prose extraction wrote
-        // `intimacy-step {a: other, b: wife, code: '6a'}` on the finish beat from "set the head of his cock against her
-        // sternum" - the pair reversed, the finish's act family (grinding) not 6a - and the false rung polluted the
-        // ladder (on D-213's rule it also raised the deepest band). The finish's `act` is the rung truth, and the open
-        // act already wrote its own `intimacy-step` with the engine's `a: wife, b: other` order; a finish step may not
-        // mint one from prose. Dropped by name, like the landed-act refusal above.
-        if (input.Storylet.Payload.Tags.Contains("finish", StringComparer.Ordinal))
+        public void Absorb(StateDelta delta)
         {
-            committedFacts = committedFacts
-                .Where(fact => !string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal))
-                .ToList();
+            DimensionUpdates.AddRange(delta.DimensionUpdates);
+            foreach (var fact in delta.NewFacts)
+            {
+                NewFacts.Add(fact with { Args = FactArgs.RequireAll(fact.Args, fact.FactTypeId, "an engine effect") });
+            }
+
+            BeliefUpdates.AddRange(delta.BeliefUpdates);
+            MilestoneUpdates.AddRange(delta.MilestoneUpdates);
+            CooldownUpdates.AddRange(delta.CooldownUpdates);
+            Moves.AddRange(delta.Moves);
+
+            // A declared effect's movement is AUTHORITY for this beat; updating WorkingLocations here keeps it current
+            // before Pass 3 placement snapshots run (session 6064da8e steps 7/9).
+            foreach (var move in delta.Moves)
+            {
+                WorkingLocations[move.AgentId] = move.LocationId;
+            }
         }
+    }
 
-        // THE REFUSAL FLOOR (2026-12-07, session c645aadc steps 6 and 10): the prose extraction read a DEFERRAL as a
-        // refusal. Step 6 ("Don't ask me why I'm here", "he did not move toward her") wrote `boundary-asserted` AND
-        // `backed-off`; step 10 ("Not yet", he lowers the shirt) wrote `backed-off` alone. The fact definitions exclude
-        // both (a boundary is a NO to an act in this scene; a deferral is not; backing off takes a refusal seriously).
-        // A boundary needs a staged act/advance to be a NO to; a backing-off needs a refusal fact to answer.
-        var stagesActOrAdvance = input.Storylet.Payload.Tags.Contains("ladder", StringComparer.Ordinal)
-            || input.Storylet.Payload.Tags.Contains("finish", StringComparer.Ordinal)
-            || committedFacts.Any(fact => string.Equals(fact.FactTypeId, SceneBoundary.AdvanceRefusedFactType, StringComparison.Ordinal)
-                                       || string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal)
-                                       || string.Equals(fact.FactTypeId, "intimacy-attempt", StringComparison.Ordinal));
-        if (!stagesActOrAdvance)
-        {
-            committedFacts = committedFacts
-                .Where(fact => !string.Equals(fact.FactTypeId, SceneBoundary.BoundaryAssertedFactType, StringComparison.Ordinal))
-                .ToList();
-        }
+    // --- Pass 2: Stage 0 relocation/arena, Stage 1 storylet/outcome/extra effects, Stage 1b extraction claims. ---
+    private static void ComposeEffects(CommitContext ctx, ExtractionClaimGateResult gated)
+    {
+        var input = ctx.Input;
 
-        var hasRefusal = committedFacts.Any(fact =>
-            string.Equals(fact.FactTypeId, SceneBoundary.BoundaryAssertedFactType, StringComparison.Ordinal)
-            || string.Equals(fact.FactTypeId, SceneBoundary.AdvanceRefusedFactType, StringComparison.Ordinal));
-        if (!hasRefusal)
-        {
-            committedFacts = committedFacts
-                .Where(fact => !string.Equals(fact.FactTypeId, "backed-off", StringComparison.Ordinal))
-                .ToList();
-        }
-
-        var steps = new List<CommitStep>();
-        var dimensionUpdates = new List<DimensionUpdate>();
-        var newFacts = new List<Fact>();
-        var beliefUpdates = new List<BeliefUpdate>();
-        var milestoneUpdates = new List<MilestoneUpdate>();
-        var cooldownUpdates = new List<CooldownUpdate>();
-        var moves = new List<MoveUpdate>();
-        var presenceRejections = new List<PresenceRejection>();
-
-        // The map as this commit changes it. Presence facts move agents before perception runs, so a character who walks
-        // out mid-beat is no longer a perceiver of what happens after they left (ARCHITECTURE-V2 section 16.1 rule 4);
-        // the moves themselves still reach the state through the journaled delta like every effect move.
-        var workingLocations = new SortedDictionary<string, string?>(StringComparer.Ordinal);
-        foreach (var pair in input.State.Agents)
-        {
-            workingLocations[pair.Key] = pair.Value.LocationId;
-        }
-
-        var context = new EffectContext(input.Plan.StepIndex, input.Plan.ClockEnd, Provenance, input.NextFactId);
-        var view = new StateCelView(input.State, input.Settings, input.LocationPrivacy, input.Recent);
-
-        // --- Stage 0: the beat's declared relocation (added 2026-11-19; ARCHITECTURE-V2 section 16.1 rules 2-3). ---
-        // A storylet that declares 'relocation: private' happens in the scenario's most private place and the beat
-        // ITSELF takes its bound roles there: selection recorded them in the plan's ArrivedAgentIds, and the committer
-        // applies that movement with the beat on the same path a move(...) effect takes, so the journaled moves delta is
-        // the one record of who went where. It is applied before the beat's effects and before presence/perception, so
-        // every later stage sees the pair where the scene says they are. The destination is the PLAN's recorded place
-        // (rule 1: everything downstream reads the plan's value, never a re-derived one).
+        // Stage 0: declared relocation / arena arrival.
         var relocatedTo = input.Plan.SceneLocationId;
-        // THE PARTY AS CONCURRENT ARENAS (2026-11-23): an ARENA beat is the same kind of declaration as a relocation Ã¢â‚¬â€
-        // the beat takes its bound roles to the place the timetable named Ã¢â‚¬â€ so its plan's ArrivedAgentIds are applied on
-        // this same path. Without it an arena beat would resolve its scene to the arena and leave the cast where they
-        // were, which is exactly the "scene location the state never moved anyone to" defect this stage exists to stop.
         if ((input.Storylet.Payload.Relocation is not null || input.Storylet.Payload.Arena is not null)
             && !string.IsNullOrWhiteSpace(relocatedTo))
         {
             foreach (var agentId in input.Plan.ArrivedAgentIds)
             {
-                if (workingLocations.TryGetValue(agentId, out var current)
+                if (ctx.WorkingLocations.TryGetValue(agentId, out var current)
                     && string.Equals(current, relocatedTo, StringComparison.Ordinal))
                 {
                     continue;
                 }
 
-                workingLocations[agentId] = relocatedTo;
-                moves.Add(new MoveUpdate(agentId, relocatedTo));
-                steps.Add(new CommitStep("relocation", $"{agentId}:{relocatedTo}"));
+                ctx.WorkingLocations[agentId] = relocatedTo;
+                ctx.Moves.Add(new MoveUpdate(agentId, relocatedTo));
+                ctx.Steps.Add(new CommitStep("relocation", $"{agentId}:{relocatedTo}"));
             }
         }
 
@@ -299,55 +284,13 @@ public static class StateCommitter
             bindings[pair.Key] = pair.Value;
         }
 
-        // A8-01: a check the extraction did not confirm has no prose behind it, so its branch's effects and its
-        // outcome-gated milestones are not applied. The step's own effects, its confirmed branches and its accepted
-        // prose facts still commit. The orchestrator journals the withheld decision as a deviation.
-        HashSet<string>? withheld = null;
-        if (input.WithheldOutcomeCheckIds is { Count: > 0 })
-        {
-            withheld = new HashSet<string>(input.WithheldOutcomeCheckIds, StringComparer.Ordinal);
-        }
-
-        // A fact read back through the journal carries its args as JsonElement nodes; the rest of the engine treats an
-        // argument as a string or a decimal (DATA-MODEL 6.3). That mismatch silently broke fact matching: a replayed
-        // fact's arg is a JSON node, a pattern variable is a string, so exists(fact('desire-spoken', {a: wife})) compared
-        // two different types and answered false. Normalising keeps one shape for the whole state. The serialised form is
-        // unchanged, so the canonical hash is unaffected. FactArgs rejects anything the data model cannot carry (a
-        // boolean or null) instead of letting an untyped node reach the next prompt.
-        static Fact NormaliseFact(Fact fact)
-            => fact with { Args = FactArgs.RequireAll(fact.Args, fact.FactTypeId, "an engine effect") };
-
-    void Absorb(StateDelta delta)
-        {
-            dimensionUpdates.AddRange(delta.DimensionUpdates);
-            newFacts.AddRange(delta.NewFacts.Select(NormaliseFact));
-            beliefUpdates.AddRange(delta.BeliefUpdates);
-            milestoneUpdates.AddRange(delta.MilestoneUpdates);
-            cooldownUpdates.AddRange(delta.CooldownUpdates);
-            moves.AddRange(delta.Moves);
-
-            // A declared effect's movement is AUTHORITY for this beat. CelEffects is pure and returns MoveUpdates without
-            // touching the working map; applying them in effect order here keeps that map current for every later stage.
-            // Without this, the placement snapshot below was taken after the authored move was journaled but while the
-            // map still held the agent's old room, so a prose movement could overwrite the very move the beat declared.
-            // Session 6064da8e steps 7/9: move_to('husband','wife') put him in the den, then prose moved him to the
-            // hallway/garden; the integrity guards saw the old room and did not protect the arrival.
-            foreach (var move in delta.Moves)
-            {
-                workingLocations[move.AgentId] = move.LocationId;
-            }
-        }
-
-        // --- Stage 1: effects (the storylet's effects, then each committed outcome branch's effects). ---
+        // Stage 1: storylet effects, confirmed outcome branch effects, and engine extra effects.
         var effects = new List<CelExpression>();
         foreach (var source in input.Storylet.Payload.Effects)
         {
-            // D-122 change 4 (2026-11-28): THE RUNG IS EARNED, NOT ASSUMED. A beat whose last attempt did not verify must not
-            // write an intimacy-step: the page happened (every other effect still applies), the rung did not. Without this the
-            // failed beat anchors the chain at the act's low code, which is exactly why the sequence repeated instead of climbing.
             if (!input.Verified && source.Contains("intimacy-step", StringComparison.Ordinal))
             {
-                steps.Add(new CommitStep("effects", "rung-not-verified"));
+                ctx.Steps.Add(new CommitStep("effects", "rung-not-verified"));
                 continue;
             }
 
@@ -356,151 +299,83 @@ public static class StateCommitter
 
         foreach (var check in input.Plan.Checks)
         {
-            if (withheld is not null && withheld.Contains(check.CheckId))
+            if (ctx.Withheld is not null && ctx.Withheld.Contains(check.CheckId))
             {
-                steps.Add(new CommitStep("effects", $"outcome-withheld:{check.CheckId}"));
+                ctx.Steps.Add(new CommitStep("effects", $"outcome-withheld:{check.CheckId}"));
                 continue;
             }
 
             var outcome = FindOutcome(input.Storylet, check);
             foreach (var source in outcome.Effects)
             {
-                // D-122 change 4: the same gate on the OUTCOME branch - an act may write its rung from the committed outcome rather
-                // than the storylet-level effects, and the rung is not earned either way when the last attempt did not verify.
                 if (!input.Verified && source.Contains("intimacy-step", StringComparison.Ordinal))
                 {
-                    steps.Add(new CommitStep("effects", $"rung-not-verified:{check.CheckId}"));
+                    ctx.Steps.Add(new CommitStep("effects", $"rung-not-verified:{check.CheckId}"));
                     continue;
                 }
 
                 effects.Add(CelParser.Parse(source));
             }
 
-            steps.Add(new CommitStep("effects", $"outcome:{check.CheckId}={check.OutcomeId}"));
+            ctx.Steps.Add(new CommitStep("effects", $"outcome:{check.CheckId}={check.OutcomeId}"));
         }
 
         if (input.ExtraEffects is { Count: > 0 } extraEffects)
         {
             foreach (var source in extraEffects)
             {
-                // D-513: a landed act's plan must not also commit a refusal. The refusal is the contradictory record;
-                // the advance-answered verdict remains visible for audit, but the refusal cannot end the scene.
-                if (landedAct
+                if (gated.LandedAct
                     && (source.Contains("fact('advance-refused'", StringComparison.Ordinal)
                         || source.Contains("fact('boundary-asserted'", StringComparison.Ordinal)))
                 {
-                    steps.Add(new CommitStep("effects", "engine:contradictory-refusal-suppressed"));
+                    ctx.Steps.Add(new CommitStep("effects", "engine:contradictory-refusal-suppressed"));
                     continue;
                 }
 
                 effects.Add(CelParser.Parse(source));
-                steps.Add(new CommitStep("effects", "engine:" + source));
+                ctx.Steps.Add(new CommitStep("effects", "engine:" + source));
             }
         }
 
-        Absorb(CelEffects.Apply(effects, view, bindings, context, DimensionRegistry.ResolveNumericSpec));
+        ctx.Absorb(CelEffects.Apply(effects, ctx.View, bindings, ctx.EffectContext, DimensionRegistry.ResolveNumericSpec));
 
-        // --- Stage 1b: the reconciled extraction facts accepted for this step (prose- or operator-originated). ---
-        var rejectedFacts = new List<FactRejection>();
-        foreach (var fact in committedFacts)
+        // Stage 1b: append gated extraction claims (after checking against any same-step engine stance advance).
+        var (keptExtract, sameStepRejections, sameStepSteps) =
+            ExtractionClaimGate.FilterSameStepStanceRegressions(gated.AcceptedFacts, input.State, ctx.NewFacts);
+        ctx.RejectedFacts.AddRange(sameStepRejections);
+        ctx.Steps.AddRange(sameStepSteps);
+        foreach (var typed in keptExtract)
         {
-            // ARCHITECTURE-V2 section 14 (amended 2026-11-10): a prose-originated claim of an Interpretive type that the
-            // plan did not decide is withheld - the same withheld set an unconfirmed outcome uses, keyed by fact type.
-            // The claim itself does not enter state, so none of its declared effects, its perceiver influence, or its
-            // milestone/arc eligibility can move the state: the prose stands and the state does not move. The
-            // orchestrator journals the key and the deviation.
-            if (withheld is not null && withheld.Contains(WithheldOutcomeKeys.Fact(fact.FactTypeId)))
-            {
-                steps.Add(new CommitStep("extract", $"fact-withheld:{fact.FactTypeId}"));
-                continue;
-            }
-
-            // An agent argument that names nobody in the session would reach this fact type's own effects, where
-            // agent(a) throws DRAMA-CEL-003 and the STEP dies. Session 840bd051 step 17 did exactly that: a ladder beat
-            // staged for Becky and Dean, the prose named Ken watching it, and extraction wrote forbidden-touch(a="Ken").
-            // A claim about an agent who does not exist is a bad FACT, not a failed beat: it is refused by name here,
-            // journaled, and the rest of the step commits (ARCHITECTURE-V2 section 14's "never a step failure" rule for a
-            // malformed per-fact claim).
-            var unknown = UnknownAgentArgument(fact, input);
-            if (unknown is not null)
-            {
-                rejectedFacts.Add(unknown);
-                steps.Add(new CommitStep("extract-rejected", unknown.Code));
-                continue;
-            }
-
-            // The orchestrator has already discarded malformed extraction facts; this is the commit-boundary assertion
-            // that keeps one from ever entering state as an untyped JsonElement (DATA-MODEL 6.3), with a message that
-            // still names the fact type and argument if an implementation slips one through.
-            var typed = fact with
-            {
-                Args = FactArgs.RequireAll(fact.Args, fact.FactTypeId, "extraction"),
-            };
-
-            // D-124 / D-090 (C3, 2026-12-01): a PROSE-EXTRACTED stance may not move the night backwards. The extraction is
-            // a model and can write a stance the night has already passed (the measured b8141d12 flip: refuses -> unaware
-            // with no beat in between). The beat's OWN authored stance effect was absorbed above and is never filtered -
-            // a beat that changes the stance is exactly what D-124 asks for. Same shape as the unknown-agent rejection:
-            // the CLAIM is refused by name, the prose stands, and the step continues.
-            var stanceRejection = StanceRegression(typed, input.State, newFacts);
-            if (stanceRejection is not null)
-            {
-                rejectedFacts.Add(stanceRejection);
-                steps.Add(new CommitStep("extract-rejected", stanceRejection.Code));
-                continue;
-            }
-
-            newFacts.Add(typed);
-            steps.Add(new CommitStep("extract", typed.FactId));
+            ctx.NewFacts.Add(typed);
+            ctx.Steps.Add(new CommitStep("extract", typed.FactId));
         }
+    }
 
-        // --- Stage 1c: presence (ARCHITECTURE-V2 section 16.1 rule 4, amended 2026-11-10; third amendment
-        // 2026-11-10; fourth amendment 2026-11-17). Every committed presence fact - engine-authored or
-        // prose-originated - is applied to the working agent locations on the same path a MoveUpdate effect takes, so
-        // the journaled moves delta is the one record of who went where. A destination the scenario does not declare, a
-        // place the adjacency graph does not reach, a departure with no destination, or a PROSE-originated off-stage
-        // destination for a PRINCIPAL refuses THAT movement with a named code: the prose stands, nobody moves, and the
-        // step continues. A character goes off stage only through the explicit off-stage destination; nothing sets
-        // LocationId null by omission, and prose may not take a principal out of the story even explicitly. This is the
-        // defect cause (a) of session 2922374f, where moved/arrived/left carried no effects and the committer only moved
-        // agents for MoveUpdate, so the prose relocated everyone and the state never did. ---
-        // THE PLACEMENT THE BEAT ITSELF MADE (2026-11-30, session 2ba96e0f beat 15) is snapshotted before the presence
-        // stage, because a prose presence move may not undo a gather the same beat declared; see the filter below.
-        var placedLocations = new SortedDictionary<string, string?>(workingLocations, StringComparer.Ordinal);
+    // --- Pass 3: presence resolution and gathered/pair placement integrity. ---
+    private static void ApplyPresenceIntegrity(CommitContext ctx)
+    {
+        var input = ctx.Input;
+
+        var placedLocations = new SortedDictionary<string, string?>(ctx.WorkingLocations, StringComparer.Ordinal);
         var presence = PresenceResolver.Apply(
-            newFacts,
-            workingLocations,
+            ctx.NewFacts,
+            ctx.WorkingLocations,
             input.SceneLocationId,
             input.Locations,
             (factTypeId, _) => FindFactTypeOrNull(input.FactTypes, factTypeId),
-            // The runtime agent carries the setup's cast[].principal flag (GenesisStateBuilder copies it), so the
-            // commit boundary can answer "is this principal?" without reaching back into the scenario setup.
             agentId => input.State.Agents.TryGetValue(agentId, out var agent) && agent.Principal);
 
-        // --- Stage 1d: a prose movement may not undo the gather the beat declared (2026-11-30, session 2ba96e0f). ---
-        // The measured beat wrote `gathered(wife, other, husband)` and its own placement put all three in the living room;
-        // the prose's presence facts then moved the wife and the husband to the game room and left the other man behind.
-        // The journal asserted a gather the location map denied, `together(wife, other)` is location equality, and all 30
-        // act storylets were refused `preconditions` for the next 13 beats. The rule is the file's established shape
-        // (MovementIntegrity, the principal-off-stage guard): the CONTRADICTING PROSE MOVEMENT is discarded, not the
-        // authored placement. Only a step that gathered the agents first can trigger it, and a beat whose own effects
-        // already split them cannot: the reference they are held to is the map as the beat left it.
         var gathered = GatheredIntegrity.Filter(
-            newFacts,
+            ctx.NewFacts,
             placedLocations,
             presence.Moves,
-            // D-331: the agents the beat's own plan placed at the scene are held to it too (the trail's arrival, walked
-            // out by the prose). See the gathered-integrity call for the measured night.
             input.Plan.ArrivedAgentIds,
             input.SceneLocationId);
-        // D-338 (2026-12-13, session 45e7a979 steps 12-18): a prose movement may not walk a PRINCIPAL out of the place the
-        // beat staged. "She left" on a display beat walked her den -> hallway, a discovery beat walked her on to the
-        // kitchen, and the act opened there. The plan is the authority for where they are; the D-331 shape, for the pair.
         var pairPlaced = PairPlacementIntegrity.Filter(
             gathered.Kept,
             placedLocations,
             input.SceneLocationId,
-            PlannedMoverIds(input.Plan, moves),
+            PlannedMoverIds(input.Plan, ctx.Moves),
             PrincipalIds(input.State),
             PairPlacementIntegrity.MoversOf(input.Storylet),
             PairPlacementIntegrity.IsWorldMovement(input.Storylet));
@@ -508,56 +383,60 @@ public static class StateCommitter
 
         if (gathered.Dropped.Count > 0 || pairPlaced.Dropped.Count > 0)
         {
-            workingLocations.Clear();
+            ctx.WorkingLocations.Clear();
             foreach (var pair in placedLocations)
             {
-                workingLocations[pair.Key] = pair.Value;
+                ctx.WorkingLocations[pair.Key] = pair.Value;
             }
 
             foreach (var move in keptPresence)
             {
-                workingLocations[move.AgentId] = move.LocationId;
+                ctx.WorkingLocations[move.AgentId] = move.LocationId;
             }
         }
 
         if (keptPresence.Count > 0)
         {
-            moves.AddRange(keptPresence);
+            ctx.Moves.AddRange(keptPresence);
             foreach (var move in keptPresence)
             {
-                steps.Add(new CommitStep("presence", move.LocationId is null ? $"{move.AgentId}:off-stage" : $"{move.AgentId}:{move.LocationId}"));
+                ctx.Steps.Add(new CommitStep("presence", move.LocationId is null ? $"{move.AgentId}:off-stage" : $"{move.AgentId}:{move.LocationId}"));
             }
         }
 
         foreach (var move in gathered.Dropped)
         {
-            steps.Add(new CommitStep("presence-rejected", $"{GatheredIntegrity.Code}:{move.AgentId}"));
+            ctx.Steps.Add(new CommitStep("presence-rejected", $"{GatheredIntegrity.Code}:{move.AgentId}"));
         }
 
         foreach (var move in pairPlaced.Dropped)
         {
-            steps.Add(new CommitStep("presence-rejected", $"{PairPlacementIntegrity.Code}:{move.AgentId}"));
+            ctx.Steps.Add(new CommitStep("presence-rejected", $"{PairPlacementIntegrity.Code}:{move.AgentId}"));
         }
 
         if (presence.Rejections.Count > 0)
         {
-            presenceRejections.AddRange(presence.Rejections);
+            ctx.PresenceRejections.AddRange(presence.Rejections);
             foreach (var rejection in presence.Rejections)
             {
-                steps.Add(new CommitStep("presence-rejected", rejection.Code));
+                ctx.Steps.Add(new CommitStep("presence-rejected", rejection.Code));
             }
         }
+    }
 
-            // --- Stage 2a: the fact types' own effects, read with the fact's args bound. ---
-        var primaryFacts = new List<Fact>(newFacts);
+    // --- Pass 4: Stage 2a FactType effects and Stage 2b perception beliefs (with D-514 concrete evidence) & influence. ---
+    private static void ApplyPerceptionAndBeliefs(CommitContext ctx)
+    {
+        var input = ctx.Input;
+
+        // Stage 2a: the fact types' own effects, read with each primary fact's args bound.
+        var primaryFacts = new List<Fact>(ctx.NewFacts);
         foreach (var fact in primaryFacts)
         {
             if (string.Equals(fact.FactTypeId, MilestoneFactType, StringComparison.Ordinal)
                 || SceneThread.IsThreadFactType(fact.FactTypeId)
                 || DayCycle.IsDayFactType(fact.FactTypeId))
             {
-                // The engine's own milestone fact, the thread facts and the day facts are not catalog fact types; their
-                // effects (there are none) would be a category error, so the fact-type effect pass skips them.
                 continue;
             }
 
@@ -573,15 +452,12 @@ public static class StateCommitter
                 factEffects.Add(CelParser.Parse(source));
             }
 
-            Absorb(CelEffects.Apply(factEffects, view, FactBindings(fact), context, DimensionRegistry.ResolveNumericSpec));
-            steps.Add(new CommitStep("effects", $"fact-type:{fact.FactTypeId}"));
+            ctx.Absorb(CelEffects.Apply(factEffects, ctx.View, FactBindings(fact), ctx.EffectContext, DimensionRegistry.ResolveNumericSpec));
+            ctx.Steps.Add(new CommitStep("effects", $"fact-type:{fact.FactTypeId}"));
         }
 
-        // --- Stage 2b: perception. For each perceiver, belief updates run before that perceiver's influence effects. A
-        // Private fact's perceivers are the agents its args name (the same resolution the view builder uses for a private
-        // fact), so its holder can form a belief from it and nobody else perceives it. A Covert fact keeps its actor and
-        // noticers; a Public fact keeps the scene-location rule; a Backstory fact stays unperceived. ---
-        var perceivable = new List<Fact>(newFacts);
+        // Stage 2b: perceiver beliefs and influence effects.
+        var perceivable = new List<Fact>(ctx.NewFacts);
         foreach (var fact in perceivable)
         {
             if (string.Equals(fact.FactTypeId, MilestoneFactType, StringComparison.Ordinal)
@@ -597,7 +473,7 @@ public static class StateCommitter
                 continue;
             }
 
-            var perceivers = Perceivers(input, fact, workingLocations);
+            var perceivers = Perceivers(input, fact, ctx.WorkingLocations);
             foreach (var perceiver in perceivers)
             {
                 foreach (var influence in factType.Influence)
@@ -627,120 +503,89 @@ public static class StateCommitter
 
                     if (beliefs.Count > 0)
                     {
-                        // The engine stamps the EVIDENCE onto every belief formed from a fact: the fact it came from
-                        // and the person it is about. Without this the belief table held one constant proposition per
-                        // holder (confidence 0.7, level 2, no about, no source) and could not be read back as knowledge
-                        // about anyone (AWARENESS-PROFILES-FIT section 1).
-                        var delta = CelEffects.Apply(beliefs, view, influenceBindings, context, DimensionRegistry.ResolveNumericSpec);
-                        Absorb(WithEvidence(delta, fact, perceiver, input));
-                        steps.Add(new CommitStep("perception", $"{fact.FactId}:{perceiver}"));
+                        var delta = CelEffects.Apply(beliefs, ctx.View, influenceBindings, ctx.EffectContext, DimensionRegistry.ResolveNumericSpec);
+                        ctx.Absorb(WithEvidence(delta, fact, perceiver, input));
+                        ctx.Steps.Add(new CommitStep("perception", $"{fact.FactId}:{perceiver}"));
                     }
 
                     if (others.Count > 0)
                     {
-                        Absorb(CelEffects.Apply(others, view, influenceBindings, context, DimensionRegistry.ResolveNumericSpec));
-                        steps.Add(new CommitStep("influence", $"{fact.FactId}:{perceiver}"));
+                        ctx.Absorb(CelEffects.Apply(others, ctx.View, influenceBindings, ctx.EffectContext, DimensionRegistry.ResolveNumericSpec));
+                        ctx.Steps.Add(new CommitStep("influence", $"{fact.FactId}:{perceiver}"));
                     }
                 }
             }
         }
+    }
 
-        // --- Stage 2b-ter: THE CROSSING (POST-CROSSING, 2026-12-09). ---
-        // The pair's first genital contact writes two engine facts at once: the granular `sexual-contact {what}` and the
-        // model shift `crossed`. It runs after the effects and the perception pass, so a rung that did not verify (which
-        // writes no `intimacy-step`) crosses nobody, and it is per pair, so a second man in the same session stays
-        // uncrossed until his own first contact. It runs whether or not the encounter goes on to a finish Ã¢â‚¬â€ that is the
-        // interrupted case, and the reason the fact is written at the contact and not at the release. It gates nothing.
+    // --- Pass 5: post-crossing, betrayal gradient, sightings, watcher pass (with D-514 watched-act evidence), suspicion, acceptance. ---
+    private static void ApplyWatcherAndKnowledge(CommitContext ctx)
+    {
+        var input = ctx.Input;
+
+        // Stage 2b-ter: post-crossing (must precede SightingWriter to preserve NextFactId() sequence and Facts order).
         foreach (var crossing in PostCrossing.Apply(
                      input.State,
-                     newFacts,
+                     ctx.NewFacts,
                      input.Plan.StepIndex,
                      input.Plan.ClockEnd,
                      input.NextFactId))
         {
-            newFacts.Add(crossing.ContactFact);
-            newFacts.Add(crossing.CrossedFact);
-            steps.Add(new CommitStep("crossing", crossing.Detail));
+            ctx.NewFacts.Add(crossing.ContactFact);
+            ctx.NewFacts.Add(crossing.CrossedFact);
+            ctx.Steps.Add(new CommitStep("crossing", crossing.Detail));
         }
 
-        // --- Stage 2b-bis: the cheating gradient (THE CHEATING GRADIENT, 2026-11-23). ---
-        // The ONE writer of the per-act betrayal record (`betrayal-act`), her self-justification (`self-justified`) and
-        // the guilt/conscience the act lands, plus the gravity stamp on the disclosure facts this step committed.
-        // <para>
-        // It runs AFTER the beat's effects, the fact-type effects and perception, because it reads the facts the step
-        // ACTUALLY committed: a ladder crossing that was REFUSED wrote `intimacy-attempt`, so nothing is recorded as an
-        // act. It runs BEFORE the sightings (they ignore these facts) and the scene boundary, so its facts take the
-        // normal scene stamp and the journaled delta. Its own two fact types have no effects and no influence, which is
-        // why it is placed after the passes that would look them up: a caller with a minimal fact-type list (a fixture)
-        // still commits the record, and a replay reads exactly what the step wrote.
-        // </para>
+        // Stage 2b-bis: betrayal gradient (must precede SightingWriter to preserve NextFactId() sequence and Facts order).
         var betrayal = BetrayalPass.Apply(
             input.State,
             input.Storylet.Payload,
             input.Plan,
-            newFacts,
+            ctx.NewFacts,
             input.NextFactId,
             input.Storylets);
         if (betrayal is not null)
         {
-            newFacts.Clear();
-            newFacts.AddRange(betrayal.StepFacts);
-            newFacts.AddRange(betrayal.Facts);
-            dimensionUpdates.AddRange(betrayal.Updates);
-            steps.Add(new CommitStep("betrayal", betrayal.Detail));
+            ctx.NewFacts.Clear();
+            ctx.NewFacts.AddRange(betrayal.StepFacts);
+            ctx.NewFacts.AddRange(betrayal.Facts);
+            ctx.DimensionUpdates.AddRange(betrayal.Updates);
+            ctx.Steps.Add(new CommitStep("betrayal", betrayal.Detail));
         }
 
-        // --- Stage 2c: sightings (deterministic, engine-written, at commit). ---
-        // The engine's only record of "I know where he is because I saw him": for every ordered pair of agents the step
-        // leaves in the same recorded scene location, where the target is NOT concealed, one Private `seen` fact. It runs
-        // after the effects and the perception pass, against the POST-MOVE working locations, so a character who walked
-        // out mid-beat is not seen in the room they left, and a concealment the step itself committed already applies.
-        // The facts join the committed fact list, so replay reproduces them and the believed-presence derivation (which
-        // reads only committed facts) is replay-identical.
-        // A sighting is something the SCENE showed, so a beat that staged nothing (a time skip with no rendering
-        // position) records no sighting: nobody saw anybody in a moment that was never played. Beliefs from earlier
-        // sightings simply decay across it.
+        // Stage 2c: deterministic sightings (presence beliefs carry null Evidence; LOCATION owns that surface).
         if (input.Plan.Positions.Count > 0)
         {
-            var concealmentFacts = new List<Fact>(input.State.Facts.Count + newFacts.Count);
+            var concealmentFacts = new List<Fact>(input.State.Facts.Count + ctx.NewFacts.Count);
             concealmentFacts.AddRange(input.State.Facts);
-            concealmentFacts.AddRange(newFacts);
+            concealmentFacts.AddRange(ctx.NewFacts);
             var concealment = ConcealmentState.InForce(concealmentFacts, input.Plan.StepIndex);
             var sightings = SightingWriter.Write(
                 input.State.Facts,
-                newFacts,
-                workingLocations,
+                ctx.NewFacts,
+                ctx.WorkingLocations,
                 concealment,
                 input.SceneLocationId,
                 input.Plan.StepIndex,
                 input.Plan.ClockEnd,
                 input.NextFactId,
-                BeliefMap(input.State.Beliefs, beliefUpdates));
+                BeliefMap(input.State.Beliefs, ctx.BeliefUpdates));
             foreach (var sighting in sightings.Facts)
             {
-                newFacts.Add(sighting);
-                steps.Add(new CommitStep("sighting", SightingDetail(sighting)));
+                ctx.NewFacts.Add(sighting);
+                ctx.Steps.Add(new CommitStep("sighting", SightingDetail(sighting)));
             }
 
-            beliefUpdates.AddRange(sightings.Beliefs);
+            ctx.BeliefUpdates.AddRange(sightings.Beliefs);
         }
 
-        // --- Stage 2d: the watcher's own arc (S4, SCENE-FRAMING DESIGN D.5/F.4). ---
-        // A concealed observer who witnessed an intimacy event this step gets a RESPONSE chosen from his own dimensions
-        // (WatcherPass), recorded as a `watch-response` fact, and his own affect moves while he watches Ã¢â‚¬â€ the "watch
-        // effect" that did not exist before S4 (the only state a watched encounter moved was the extracted
-        // `secret-voyeur-watch` fact's libido + 4, which is why his later choice had nothing to read). The response fact
-        // is Backstory on purpose: it is the engine's bookkeeping about a choice, not something any character perceives,
-        // and the pack's whole covert-presence rule depends on the pair never seeing a line about the man watching them.
-        // The choice is deterministic and journalled, so replay reproduces it; the prose consequence is a `watch.*`
-        // storylet gated on the recorded response.
         if (input.Plan.Positions.Count > 0)
         {
-            var watchFacts = new List<Fact>(input.State.Facts.Count + newFacts.Count);
+            var watchFacts = new List<Fact>(input.State.Facts.Count + ctx.NewFacts.Count);
             watchFacts.AddRange(input.State.Facts);
-            watchFacts.AddRange(newFacts);
+            watchFacts.AddRange(ctx.NewFacts);
             var watchConcealment = ConcealmentState.InForce(watchFacts, input.Plan.StepIndex);
-            foreach (var witness in WatcherPass.Witnesses(newFacts, workingLocations, watchConcealment))
+            foreach (var witness in WatcherPass.Witnesses(ctx.NewFacts, ctx.WorkingLocations, watchConcealment))
             {
                 if (!input.State.Agents.TryGetValue(witness.WatcherId, out var watcher))
                 {
@@ -753,7 +598,7 @@ public static class StateCommitter
                     WatcherPass.WillingnessPermits(watchFacts, witness));
 
                 var responseFactId = input.NextFactId();
-                newFacts.Add(new Fact(
+                ctx.NewFacts.Add(new Fact(
                     responseFactId,
                     WatcherPass.ResponseFactType,
                     new SortedDictionary<string, object>(StringComparer.Ordinal)
@@ -785,25 +630,19 @@ public static class StateCommitter
                         watchEffects.Add(CelParser.Parse(source));
                     }
 
-                    Absorb(CelEffects.Apply(watchEffects, view, watchBindings, context, DimensionRegistry.ResolveNumericSpec));
+                    ctx.Absorb(CelEffects.Apply(watchEffects, ctx.View, watchBindings, ctx.EffectContext, DimensionRegistry.ResolveNumericSpec));
                 }
 
-                steps.Add(new CommitStep(
+                ctx.Steps.Add(new CommitStep(
                     "watch",
                     $"{witness.WatcherId}:{verdict.Response}:{verdict.Drive}=" + verdict.Reading.ToString(
                         System.Globalization.CultureInfo.InvariantCulture)));
 
-                // D-316 W12.1 (operator 2026-12-11: "no fluff Ã¢â‚¬â€ his view is in the act, his reaction is in his private"):
-                // a watcher who keeps watching or pretends KNOWS and conceals it. That is a state fact, not a beat: it
-                // used to be written only by `watch.pretend`, so dropping that beat would leave the engine believing he
-                // never learned anything (his later scenes, stances and the D-163 knowledge coupling read this fact).
-                // `oblivious` registers nothing (he was present and saw nothing); `confront`/`join` reveal it in their
-                // own beats, so neither hides it.
                 if (string.Equals(verdict.Response, "watch", StringComparison.Ordinal)
                     || string.Equals(verdict.Response, "pretend", StringComparison.Ordinal))
                 {
                     var alreadyHidesIt = false;
-                    foreach (var fact in newFacts)
+                    foreach (var fact in ctx.NewFacts)
                     {
                         if (string.Equals(fact.FactTypeId, SituationKnowledge.HidesKnows, StringComparison.Ordinal)
                             && fact.Args.TryGetValue("a", out var first) && first is string holder
@@ -818,7 +657,7 @@ public static class StateCommitter
 
                     if (!alreadyHidesIt)
                     {
-                        newFacts.Add(new Fact(
+                        ctx.NewFacts.Add(new Fact(
                             input.NextFactId(),
                             SituationKnowledge.HidesKnows,
                             new SortedDictionary<string, object>(StringComparer.Ordinal)
@@ -834,16 +673,29 @@ public static class StateCommitter
                             false,
                             null,
                             null));
-                        steps.Add(new CommitStep("watch-knows", $"{witness.WatcherId}:hides-what-he-knows"));
+                        ctx.Steps.Add(new CommitStep("watch-knows", $"{witness.WatcherId}:hides-what-he-knows"));
                     }
                 }
 
                 if (verdict.Pretence is not null)
                 {
-                    // "Notices and pretends": he knows, and the belief says how he holds it. The proposition is the
-                    // knowledge he now has (he saw them), the pretence is what he shows the world (nothing).
+                    // D-514: derive concrete evidence strictly from the watched act/finish fact the watcher perceived
+                    // (never from Backstory watch-response and never copying verdict.Pretence).
                     var proposition = $"discovered(a={witness.WatcherId},b={witness.WatchedAgentId})";
-                    beliefUpdates.Add(new BeliefUpdate(
+                    var watchedFact = FindFactById(ctx.NewFacts, witness.EvidenceFactId);
+                    string? watchedEvidence = null;
+                    if (watchedFact is not null)
+                    {
+                        var perceivedByWatcher = new HashSet<string>(StringComparer.Ordinal) { watchedFact.FactId };
+                        watchedEvidence = BeliefEvidence.ExtractFromPerceivedFact(
+                            watchedFact,
+                            witness.WatcherId,
+                            perceivedByWatcher,
+                            input.State.Agents,
+                            input.Locations.Locations);
+                    }
+
+                    ctx.BeliefUpdates.Add(new BeliefUpdate(
                         witness.WatcherId,
                         proposition,
                         true,
@@ -851,51 +703,38 @@ public static class StateCommitter
                         2,
                         verdict.Pretence,
                         witness.WatchedAgentId,
-                        responseFactId));
-                    steps.Add(new CommitStep("watch-belief", $"{witness.WatcherId}:{verdict.Pretence}"));
+                        responseFactId,
+                        watchedEvidence));
+                    ctx.Steps.Add(new CommitStep("watch-belief", $"{witness.WatcherId}:{verdict.Pretence}"));
                 }
             }
         }
 
-        // --- Stage 2e-bis: the alibi and the suspicion loop (THE AFFAIR, 2026-11-23; THEME-MODEL Ã‚Â§2 #3). ---
-        // It runs BEFORE the acceptance ladder so a contradiction of the cover story moves him on the beat it lands: the
-        // suspicion this pass writes is exactly the near-miss evidence the ladder consumes. Without it, evidence that
-        // contradicts the alibi would have to wait a beat to mean anything. It writes only when an alibi is in force, so
-        // it is inert on every other night.
         if (AffairSuspicion.Apply(
                 input.State,
-                newFacts,
+                ctx.NewFacts,
                 input.Plan,
                 input.Plan.StepIndex,
                 input.Plan.ClockEnd,
                 input.NextFactId) is { } affair)
         {
-            newFacts.AddRange(affair.Facts);
-            steps.Add(new CommitStep("affair", affair.Detail));
+            ctx.NewFacts.AddRange(affair.Facts);
+            ctx.Steps.Add(new CommitStep("affair", affair.Detail));
         }
 
-        // --- Stage 2e: the husband's acceptance ladder (HUSBAND-KNOWLEDGE, 2026-11-23). ---
-        // THEME-MODEL Ã‚Â§2b: his knowledge is a state that MOVES along evidence, capped by his disposition. The pass reads
-        // the facts this beat committed (a near miss, a discovery, a `watched`) and the evidence already standing, moves
-        // `disposition.acceptance`, and writes `accepted` / `hides-knows` / `knows-she-does-not` when a crossing happens.
-        // It runs after the beat's effects and the watcher pass (so a display variant's `watched` is evidence on the same
-        // beat) and before arc recognition (so an arc can read what he now knows).
         if (HusbandAcceptancePass.Apply(
                 input.State,
-                newFacts,
+                ctx.NewFacts,
                 input.Plan,
                 input.Plan.StepIndex,
                 input.Plan.ClockEnd,
                 input.NextFactId) is { } ladder)
         {
-            dimensionUpdates.AddRange(ladder.Updates);
-            newFacts.AddRange(ladder.Facts);
-            // A beat the ladder did not move and that wrote no knowledge fact is not an acceptance stage: the journal
-            // records crossings, not every beat of the night (and the fixed-stage-order test would otherwise see a stage
-            // on a beat where nothing happened).
+            ctx.DimensionUpdates.AddRange(ladder.Updates);
+            ctx.NewFacts.AddRange(ladder.Facts);
             if (ladder.Updates.Count > 0 || ladder.Facts.Count > 0)
             {
-                steps.Add(new CommitStep(
+                ctx.Steps.Add(new CommitStep(
                     "acceptance",
                     $"{ladder.Reading.BeforeBand}->{ladder.Reading.AfterBand}:"
                     + $"{ladder.Reading.After.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
@@ -905,39 +744,36 @@ public static class StateCommitter
                         : " wrote=" + string.Join(",", ladder.Reading.FactsWritten))));
             }
         }
+    }
 
-        // --- Stage 2f: the room the beat left everyone in (THE PARTY AS CONCURRENT ARENAS, 2026-11-23). ---
-        // Two facts are about the ROOM rather than the beat's own action and are derived from where everyone ended up: the
-        // trio gathered in one room, and the couple both away from the party's live social arenas. It runs after every
-        // move (presence facts included) so the reading is the post-beat map, and before arc recognition so a discovery
-        // beat on the same step can see the absence. A scenario with no arenas writes nothing here.
+    // --- Pass 6: arenas, group scene, milestones, beat bookkeeping & anticipation, DQ-11 ArcRecognizer, and cooldowns. ---
+    private static void ApplyWorldProjections(CommitContext ctx)
+    {
+        var input = ctx.Input;
+
         if (ArenaPass.Apply(
                 input.State,
-                newFacts,
+                ctx.NewFacts,
                 input.Plan,
                 input.LiveArenas,
-                moves,
+                ctx.Moves,
                 input.NextFactId) is { } arena)
         {
-            newFacts.AddRange(arena.Facts);
-            steps.Add(new CommitStep("arena", arena.Detail));
+            ctx.NewFacts.AddRange(arena.Facts);
+            ctx.Steps.Add(new CommitStep("arena", arena.Detail));
         }
 
-        // --- Stage 2g: who was in the room (GROUP SCENES, 2026-11-23). A three-principal beat declares its participants
-        // and this pass writes the ONE engine fact that says which of them are actually in the beat's room. The scene
-        // boundary reads it as the group's encounter open, so one group scene is one scene number instead of one per
-        // pair; the contract's participant list and this fact therefore name the same people.
-        if (GroupPass.Apply(input.State, input.Storylet.Payload, input.Plan, moves, input.NextFactId) is { } group)
+        if (GroupPass.Apply(input.State, input.Storylet.Payload, input.Plan, ctx.Moves, input.NextFactId) is { } group)
         {
-            newFacts.Add(group.Fact);
-            steps.Add(new CommitStep("group", group.Detail));
+            ctx.NewFacts.Add(group.Fact);
+            ctx.Steps.Add(new CommitStep("group", group.Detail));
         }
 
-        // --- Stage 3: milestones (the storylet's declared milestone facts). ---
+        // Stage 3: storylet milestones.
         var committedOutcomes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var check in input.Plan.Checks)
         {
-            if (withheld is not null && withheld.Contains(check.CheckId))
+            if (ctx.Withheld is not null && ctx.Withheld.Contains(check.CheckId))
             {
                 continue;
             }
@@ -953,7 +789,7 @@ public static class StateCommitter
             }
 
             var factId = input.NextFactId();
-            newFacts.Add(new Fact(
+            ctx.NewFacts.Add(new Fact(
                 factId,
                 MilestoneFactType,
                 new SortedDictionary<string, object>(StringComparer.Ordinal),
@@ -966,85 +802,102 @@ public static class StateCommitter
                 null,
                 null));
 
-            milestoneUpdates.Add(new MilestoneUpdate(milestone.RecognizerId, milestone.MilestoneId, factId));
-            steps.Add(new CommitStep("milestone", $"{milestone.RecognizerId}:{milestone.MilestoneId}"));
+            ctx.MilestoneUpdates.Add(new MilestoneUpdate(milestone.RecognizerId, milestone.MilestoneId, factId));
+            ctx.Steps.Add(new CommitStep("milestone", $"{milestone.RecognizerId}:{milestone.MilestoneId}"));
         }
 
-        // --- Stage 2e: refusal wear and the neglect crack (2026-11-22). ---
-        // REFUSAL-WEAR & NEGLECT-CRACK: the per-beat bookkeeping the operator asked for Ã¢â‚¬â€ the pair's wear and her refusal
-        // afterglow, or their decay when this beat refused nothing; plus her attention deficit and its decay or accrual.
-        // It runs AFTER the beat's effects and presence moves (so a refused advance is read from the plan, and presence
-        // is the post-move presence) and BEFORE the state is built, so its updates ride the same journaled delta as the
-        // effects. One pass for every family: a temptation beat, a ladder rung and a theme spark all pay the same price.
+        // Beat bookkeeping & anticipation (must precede ArcRecognizer and SceneBoundary so sceneSatiety and recognizers
+        // observe post-bookkeeping dimensions, matching pre-Phase-5 order).
         var bookkeepingState = BuildState(
             input,
-            DeltaPaths.Merge(dimensionUpdates),
-            newFacts,
-            beliefUpdates,
-            cooldownUpdates,
-            moves,
-            input.State.Completion);
+            DeltaPaths.Merge(ctx.DimensionUpdates),
+            ctx.NewFacts,
+            ctx.BeliefUpdates,
+            ctx.CooldownUpdates,
+            ctx.Moves,
+            input.State.Completion,
+            input.State.Arcs);
         var bookkeeping = BeatBookkeeping.Apply(new BeatBookkeepingInput(
             bookkeepingState,
             input.Plan,
             input.Storylet,
             input.WithheldOutcomeCheckIds));
-        dimensionUpdates.AddRange(bookkeeping.DimensionUpdates);
+        ctx.DimensionUpdates.AddRange(bookkeeping.DimensionUpdates);
         if (bookkeeping.Refused)
         {
-            steps.Add(new CommitStep(
+            ctx.Steps.Add(new CommitStep(
                 "bookkeeping",
                 $"refused:{bookkeeping.RefusedCheckId}:wear={bookkeeping.WearAfter.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
         }
 
         if (bookkeeping.NeglectAccrued || bookkeeping.HusbandAttended)
         {
-            steps.Add(new CommitStep(
+            ctx.Steps.Add(new CommitStep(
                 "bookkeeping",
                 $"neglect:{(bookkeeping.NeglectAccrued ? "accrued" : "attended")}:deficit="
                 + bookkeeping.DeficitAfter.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
 
-        // D-301 (2026-12-10): the declared skip is a passage of her waiting, not a gap. The anticipation pass reads the
-        // post-bookkeeping state, so a skipped hour raises her need/tension and holds her arousal instead of cooling her.
-        var anticipationState = BuildState(
-            input,
-            DeltaPaths.Merge(dimensionUpdates),
-            newFacts,
-            beliefUpdates,
-            cooldownUpdates,
-            moves,
-            input.State.Completion);
-        dimensionUpdates.AddRange(Anticipation.Apply(input.Plan, anticipationState));
+        if (input.Plan.Time is { Source: TimeSource.Skip, SkipMinutes: > 0 })
+        {
+            var anticipationState = BuildState(
+                input,
+                DeltaPaths.Merge(ctx.DimensionUpdates),
+                ctx.NewFacts,
+                ctx.BeliefUpdates,
+                ctx.CooldownUpdates,
+                ctx.Moves,
+                input.State.Completion,
+                input.State.Arcs);
+            ctx.DimensionUpdates.AddRange(Anticipation.Apply(input.Plan, anticipationState));
+        }
 
-        // --- Stage 4: arc recognition over the post-effects facts. ---
-        var mergedDimensions = DeltaPaths.Merge(dimensionUpdates);
+        // Stage 4: DQ-11 restored ArcRecognizer over the post-bookkeeping state and prior durable DramaState.Arcs.
         var intermediate = BuildState(
             input,
-            mergedDimensions,
-            newFacts,
-            beliefUpdates,
-            cooldownUpdates,
-            moves,
-            input.State.Completion);
+            DeltaPaths.Merge(ctx.DimensionUpdates),
+            ctx.NewFacts,
+            ctx.BeliefUpdates,
+            ctx.CooldownUpdates,
+            ctx.Moves,
+            input.State.Completion,
+            input.State.Arcs);
 
         var arcView = new StateCelView(intermediate, input.Settings, input.LocationPrivacy, input.Recent);
         var timelineEnded = input.Plan.ClockEnd >= WorldAdvancer.EndMinute(input.Timeframe);
+        IReadOnlyList<ArcInstance> priorArcs;
+        if (input.State.Arcs is not null)
+        {
+            priorArcs = input.State.Arcs;
+        }
+        else
+        {
+            priorArcs = [];
+        }
+
         var recognition = ArcRecognizerPass.Recognize(
-            [],
+            priorArcs,
             input.Recognizers,
             new List<AgentRuntime>(input.State.Agents.Values),
             intermediate.Facts,
             arcView,
-            milestoneUpdates,
+            ctx.MilestoneUpdates,
             timelineEnded);
+
+        ctx.IntermediateState = intermediate;
+        ctx.ArcView = arcView;
+        ctx.RecognizedArcs = recognition.Arcs;
+        if (recognition.Arcs.Count > 0 || input.State.Arcs is not null)
+        {
+            ctx.NextArcs = recognition.Arcs;
+        }
 
         foreach (var milestone in recognition.Milestones)
         {
-            steps.Add(new CommitStep("arc", $"{milestone.RecognizerId}:{milestone.MilestoneId}"));
+            ctx.Steps.Add(new CommitStep("arc", $"{milestone.RecognizerId}:{milestone.MilestoneId}"));
         }
 
-        // --- Stage 5: cooldowns (the storylet's declared cooldown). ---
+        // Stage 5: cooldowns.
         var declared = input.Storylet.Payload.Cooldown;
         if (declared is null)
         {
@@ -1073,25 +926,23 @@ public static class StateCommitter
         int? untilStep = null;
         if (declared.Steps is not null)
         {
-            // N steps must block the N steps AFTER the committing one. Eligibility rejects while
-            // StepIndex < UntilStep (StoryletSelector), so UntilStep is the first ALLOWED step: commit at S with
-            // steps: N writes S + N + 1, blocking S+1..S+N. Without the +1 a 1-step cooldown blocked nothing (the very
-            // next step matched S+1 < S+1 = false). The minutes side already reads the same way, because UntilMinute is
-            // the first allowed clock minute (ClockMinute < UntilMinute).
             untilStep = input.Plan.StepIndex + declared.Steps.Value + 1;
         }
 
         foreach (var key in CooldownKeys.For(declared, input.Storylet.Id, initiatorAgentId))
         {
-            cooldownUpdates.Add(new CooldownUpdate(key, untilMinute, untilStep));
-            steps.Add(new CommitStep("cooldown", key));
+            ctx.CooldownUpdates.Add(new CooldownUpdate(key, untilMinute, untilStep));
+            ctx.Steps.Add(new CommitStep("cooldown", key));
         }
+    }
 
-        // --- Stage 6: the scene boundary (FINISH-SYSTEM-DESIGN A.1, decision 10; S1b). One idempotent writer, after the
-        // effects and before the facts are journaled. It records identity and stamps it on the scene-scoped facts of this
-        // step; it never changes what the selector may pick (decision 14). The guard is the fact store, so a retried step
-        // (which commits nothing) opens exactly once. The "are they together" test reads the POST-step locations (the
-        // built state's), not the pre-step map: a beat whose own move_to brought them together is together.
+    // --- Pass 7: scene boundary lifecycle and concealed watcher return. ---
+    private static void ApplySceneLifecycle(CommitContext ctx)
+    {
+        var input = ctx.Input;
+        var intermediate = ctx.IntermediateState;
+        var arcView = ctx.ArcView;
+
         var boundaryLocations = new SortedDictionary<string, string?>(StringComparer.Ordinal);
         foreach (var agent in intermediate.Agents)
         {
@@ -1101,7 +952,7 @@ public static class StateCommitter
         var endsEncounter = false;
         foreach (var check in input.Plan.Checks)
         {
-            if (withheld is not null && withheld.Contains(check.CheckId))
+            if (ctx.Withheld is not null && ctx.Withheld.Contains(check.CheckId))
             {
                 continue;
             }
@@ -1113,21 +964,31 @@ public static class StateCommitter
             }
         }
 
-        // D-123 A3 (2026-11-28): a FINISH-IN-ACT plan ends the encounter where it runs to the orgasm, with the very flag the
-        // finish family's outcome sets - the plan asked for the finish and the finish fact landed, so the scene closes exactly
-        // once. A stop-at-act plan never takes this path, so it keeps its own ending.
         if (!endsEncounter
             && string.Equals(input.Plan.StopPoint, StoryletStopPoints.FinishInAct, StringComparison.Ordinal)
-            && newFacts.Any(fact => string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal)))
+            && ctx.NewFacts.Any(fact => string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal)))
         {
             endsEncounter = true;
         }
 
+        var openingTriggered = ctx.NewFacts.Any(fact =>
+            string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
+            || string.Equals(fact.FactTypeId, SceneBoundary.GroupFactType, StringComparison.Ordinal)
+            || (string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("code", out var rawCode)
+                && rawCode is string codeText
+                && ActRungs.OpensEncounter(codeText)));
+        var boundaryEncounterId = input.Plan.EncounterId is { } plannedEncounterId
+            && plannedEncounterId.IsOpenedAtStep(input.Plan.StepIndex)
+            && !openingTriggered
+            ? null
+            : input.Plan.EncounterId;
+
         var boundary = SceneBoundary.Apply(new SceneBoundaryRequest(
             input.State.Facts,
-            newFacts,
+            ctx.NewFacts,
             boundaryLocations,
-            moves,
+            ctx.Moves,
             input.Plan.RoleBindings,
             input.SceneSatiety,
             arcView,
@@ -1136,219 +997,195 @@ public static class StateCommitter
             input.Plan.ClockEnd,
             input.NextFactId,
             input.Plan.SceneLocationId,
-            // D-242: the room graph and the authored roles, so the boundary can resolve a presence move to a vantage and
-            // close the scene on a CLEAR sightline to the pair's cover (the bar/the fire/the fridge). Null on a caller
-            // without them (a fixture): the room-graph interruption is a no-op.
             input.Locations.Locations.FirstOrDefault(location =>
                 string.Equals(location.Id, input.Plan.SceneLocationId, StringComparison.Ordinal)),
             input.State.Agents.ToDictionary(
                 pair => pair.Key,
                 pair => pair.Value.Role,
                 StringComparer.Ordinal),
-            // D-379/D-379B: the frame the opening beat resolved, written beside the scene-open this pass may write.
             input.Plan.EncounterFrame,
-            // D-379 S2: the committed route's own plan record — the beat's private relocation and whether it fired.
             input.Plan.RouteRelocation,
             input.Plan.RouteApplied,
-            // D-437: the opening beat's per-actor speech modes, written beside the scene-open this pass may write.
-            input.Plan.SpeechModes));
+            input.Plan.SpeechModes,
+            MaterialChangeFrames: input.Plan.MaterialChangeFrames,
+            EncounterId: boundaryEncounterId,
+            AgentRuntimes: intermediate.Agents,
+            MaxOtherMen: input.Plan.MaxOtherMen,
+            PolicyContext: input.EncounterPolicyContext is { } policyContext
+                ? policyContext with { State = intermediate with { Agents = new SortedDictionary<string, AgentRuntime>(intermediate.Agents.ToDictionary(
+                    pair => pair.Key,
+                    pair => boundaryLocations.TryGetValue(pair.Key, out var location)
+                        ? pair.Value with { LocationId = location } : pair.Value,
+                    StringComparer.Ordinal), StringComparer.Ordinal) } }
+                : null,
+            Storylet: input.Storylet));
 
-        // The stamp REPLACES the step's fact list (a stamped fact is a new record with the same id and channel), so the
-        // journaled facts and the state agree on the scene every scene-scoped fact happened in.
-        newFacts.Clear();
-        newFacts.AddRange(boundary.StepFacts);
+        ctx.NewFacts.Clear();
+        ctx.NewFacts.AddRange(boundary.StepFacts);
         foreach (var fact in boundary.NewFacts)
         {
-            newFacts.Add(fact);
+            ctx.NewFacts.Add(fact);
         }
 
         foreach (var sceneEvent in boundary.Events)
         {
-            steps.Add(new CommitStep(
+            ctx.Steps.Add(new CommitStep(
                 string.Equals(sceneEvent.Kind, "scene-stamp", StringComparison.Ordinal) ? "scene-stamp" : "scene",
                 sceneEvent.Detail));
         }
 
-        // --- Stage 6a-prelude: the concealed watcher's return (D-322, operator 2026-12-13). ---
-        // The watcher pass already decided his response while he was hidden. The boundary has now written the
-        // encounter's close, so this is the first point where the release can see it. If he must return, he goes back
-        // to the place the wife believes he is in; if no sighting survives, the skip is journaled and no place is
-        // invented. The post-release "she was away" reading uses the pre-return map, so his alibi move does not
-        // retroactively make the pair look separated.
-        var postBoundaryLocations = new SortedDictionary<string, string?>(workingLocations, StringComparer.Ordinal);
+        ctx.PostBoundaryLocations = new SortedDictionary<string, string?>(ctx.WorkingLocations, StringComparer.Ordinal);
         if (WatcherReturn.Decide(
                 input.State,
-                newFacts,
+                ctx.NewFacts,
                 input.NextFactId,
                 input.Plan.ClockEnd,
                 input.Plan.StepIndex) is { } watcherReturn)
         {
             if (watcherReturn.Release is { } releaseFact && watcherReturn.Place is { } returnPlace)
             {
-                newFacts.Add(releaseFact);
-                // D-378: the rendered return's own plan has already walked him to the believed place in this same
-                // commit. Only append the state move when this path somehow has no plan move to rely on; the journal
-                // must never show two moves for the one visible return.
-                if (!workingLocations.TryGetValue(watcherReturn.HusbandId, out var currentLocation)
+                ctx.NewFacts.Add(releaseFact);
+                if (!ctx.WorkingLocations.TryGetValue(watcherReturn.HusbandId, out var currentLocation)
                     || !string.Equals(currentLocation, returnPlace, StringComparison.Ordinal))
                 {
-                    workingLocations[watcherReturn.HusbandId] = returnPlace;
-                    moves.Add(new MoveUpdate(watcherReturn.HusbandId, returnPlace));
+                    ctx.WorkingLocations[watcherReturn.HusbandId] = returnPlace;
+                    ctx.Moves.Add(new MoveUpdate(watcherReturn.HusbandId, returnPlace));
                 }
-                steps.Add(new CommitStep(WatcherReturn.CommitStep, watcherReturn.Detail));
+
+                ctx.Steps.Add(new CommitStep(WatcherReturn.CommitStep, watcherReturn.Detail));
             }
             else
             {
-                // No sighting of him survives: no place he was "supposed" to be in, and the engine does not invent one.
-                steps.Add(new CommitStep("watcher-return-skipped", watcherReturn.Detail));
+                ctx.Steps.Add(new CommitStep("watcher-return-skipped", watcherReturn.Detail));
             }
         }
+    }
 
-        // --- Stage 6a: THE RELEASE IS THE PACING (POST-CROSSING, 2026-12-09). ---
-        // The finish that landed THIS step moves the actors (Ã‚Â§4): her arousal down (less when she did not come Ã¢â‚¬â€ the
-        // frustration leaves it high), her thrill up, her guilt up when she carries the conscience boundary; his arousal
-        // and tension down; the husband's tension up when he saw or nearly saw and his attentiveness up when she was away.
-        // No cooldown, no counter and no timer is written: the stats are the pacing. It runs AFTER the boundary so the
-        // scene's own satiety reading is the pre-release one (the finish is what closes the encounter, not her arousal on
-        // the same step), and its updates join the same journaled delta as every other effect.
-        var release = PostCrossing.Release(input.State, newFacts, postBoundaryLocations, input.Plan.ClockEnd);
-        if (release.Moves.Count > 0)
+    // --- Pass 8: post-encounter release, unfinished, awakening drift, dyad history, and day cycle. ---
+    private static void ApplyPostEncounterAndDayCycle(CommitContext ctx)
+    {
+        var input = ctx.Input;
+
+        foreach (var otherMan in input.State.Agents.Values
+                     .Where(agent => DramaRoles.IsOtherMan(agent.Role))
+                     .OrderBy(agent => agent.AgentId, StringComparer.Ordinal))
         {
-            // The pair the FINISH named, not the first other man in the cast: a multi-man party must move the man the beat
-            // finished with.
-            var releaseWife = release.WifeId;
-            var releaseOther = release.OtherId;
-            var releaseHusband = PostCrossing.AgentForRole(input.State, DramaRoles.Husband);
-            if (releaseWife is not null && releaseOther is not null)
-            {
-                var releaseEffects = new List<CelExpression>(release.Moves.Count);
-                foreach (var move in release.Moves)
-                {
-                    releaseEffects.Add(CelParser.Parse(PostCrossing.EffectSource(move)));
-                }
-
-                Absorb(CelEffects.Apply(
-                    releaseEffects,
-                    view,
-                    PostCrossing.ReleaseBindings(releaseWife, releaseOther, releaseHusband),
-                    context,
-                    DimensionRegistry.ResolveNumericSpec));
-                mergedDimensions = DeltaPaths.Merge(dimensionUpdates);
-                foreach (var detail in release.Details)
-                {
-                    steps.Add(new CommitStep("release", detail));
-                }
-            }
+            ApplyRelease(ctx, PostCrossing.ReleaseFinisher(
+                input.State,
+                ctx.NewFacts,
+                otherMan.AgentId));
         }
 
-        // --- Stage 6a-bis: an encounter interrupted before the release (POST-CROSSING, 2026-12-09). ---
-        // A scene that closed on this step with a contact and no finish is the interrupted case: both stay hot and the
-        // beats may name the thing left undone. It reads the boundary's own close facts (the scene and the reason are
-        // already decided), never a counter, and writes one `unfinished` per pair per scene.
+        ApplyRelease(ctx, PostCrossing.ReleaseEncounterEnd(
+            input.State,
+            ctx.NewFacts,
+            ctx.PostBoundaryLocations));
+
         foreach (var unfinished in PostCrossing.MarkUnfinished(
                      input.State,
-                     newFacts,
+                     ctx.NewFacts,
                      input.Plan.StepIndex,
                      input.Plan.ClockEnd,
                      input.NextFactId))
         {
-            newFacts.Add(unfinished.Fact);
-            steps.Add(new CommitStep("unfinished", unfinished.Detail));
+            ctx.NewFacts.Add(unfinished.Fact);
+            ctx.Steps.Add(new CommitStep("unfinished", unfinished.Detail));
         }
 
-        // --- Stage 6b: the awakening drift (AWAKENING COMPLETE, 2026-11-23; THEME-MODEL Ã‚Â§2 #5). ---
-        // A good encounter PERMANENTLY moves her numbers. It runs AFTER the scene boundary because the drift is the
-        // AFTERMATH of the encounter: the boundary has stamped this step's finish with the scene it happened in (which the
-        // pass records), and has possibly closed the encounter. It reads the step's committed facts for the trigger
-        // (a landed her-finish at or above the strong tier, or a shared-pleasure fact with a man who is not her husband)
-        // and the pre-step state for the night's cap, so its one Backstory fact and its dimension updates are part of the
-        // same journaled delta as every effect. Nothing decays these numbers afterwards: the pass never subtracts, and no
-        // DriftRule targets the dimensions it writes.
         if (AwakeningDrift.Apply(
                 input.State,
-                newFacts,
+                ctx.NewFacts,
                 input.Plan,
                 input.Plan.StepIndex,
                 input.Plan.ClockEnd,
                 input.NextFactId) is { } awakening)
         {
-            dimensionUpdates.AddRange(awakening.Updates);
-            newFacts.AddRange(awakening.Facts);
-            // A capped encounter is journaled too (the beat WAS a good one; the night's cap is what stopped it), so a
-            // sweep can see why a fourth good finish moved nothing.
-            steps.Add(new CommitStep("awakening", AwakeningDrift.Detail(awakening.Reading)));
-            // The drift's dimension updates joined the merged list after arc recognition read it; the FINAL state must
-            // include them, so the merge is recomputed once here (the arc reading itself stays the pre-drift reading of
-            // the encounter that caused it, which is the order the model describes).
-            mergedDimensions = DeltaPaths.Merge(dimensionUpdates);
+            ctx.DimensionUpdates.AddRange(awakening.Updates);
+            ctx.NewFacts.AddRange(awakening.Facts);
+            ctx.Steps.Add(new CommitStep("awakening", AwakeningDrift.Detail(awakening.Reading)));
         }
 
-        // --- Stage 6c: the dyad's history (THE AFFAIR AND THE FLING, 2026-11-23; THEME-MODEL Ã‚Â§3). ---
-        // A dyad whose intimacy belongs to an earlier day, at least a night ago, is a dyad with a past: one Backstory
-        // fact (`lovers-before`) that makes the Fling's acts ineligible and the Affair's acts eligible, which is the ONE
-        // difference between the two themes. It runs at the end, after the boundary has written this step's scene facts,
-        // and it never writes twice for one pair.
         foreach (var history in DyadHistory.Apply(
                      input.State,
-                     newFacts,
+                     ctx.NewFacts,
                      input.Plan.StepIndex,
                      input.Plan.ClockEnd,
                      input.NextFactId))
         {
-            newFacts.Add(history.Fact);
-            steps.Add(new CommitStep("dyad-history", history.Detail));
+            ctx.NewFacts.Add(history.Fact);
+            ctx.Steps.Add(new CommitStep("dyad-history", history.Detail));
         }
 
-        // --- Stage 6d: the day cycle (STEP 10, TIME-AND-OCCASIONS Ã‚Â§3.1/Ã‚Â§3.2). ---
-        // The chapter boundary: a multi-day span plays one day at a time. When this beat's clock left the day (because the
-        // previous beat's bedtime ended it and the world advance applied the night, or because an ordinary beat's advance
-        // crossed the day's end), the pass closes the day that ended with its one-line summary and opens the next; the
-        // first commit of the span anchors day 1. It runs last Ã¢â‚¬â€ after the boundary stamped the encounter and after the
-        // dyad's history read the encounter's day Ã¢â‚¬â€ and it writes NOTHING for a single-chapter span, so the Party has no
-        // day facts and never opens a day 2. It reads the committed facts for the day's tally; no clock is re-derived.
         var dayCycle = DayCycle.Apply(
             input.State,
-            newFacts,
+            ctx.NewFacts,
             input.Plan,
             input.Timeframe,
             input.NightSkipMinutes,
             input.NextFactId,
-            // STEP 10: the night-closing declaration is the storylet's own payload (`dayEnd`), read here so no caller has
-            // to repeat it and a retried/replayed step reads the same value the beat was selected with.
             input.Storylet.Payload.DayEnd is true);
         if (dayCycle.Facts.Count > 0)
         {
-            newFacts.AddRange(dayCycle.Facts);
-            steps.Add(new CommitStep("day", DayCycle.Detail(dayCycle)));
+            ctx.NewFacts.AddRange(dayCycle.Facts);
+            ctx.Steps.Add(new CommitStep("day", DayCycle.Detail(dayCycle)));
+        }
+    }
+
+    private static void ApplyRelease(CommitContext ctx, PostCrossing.ReleaseResult release)
+    {
+        if (release.Moves.Count == 0 || release.WifeId is null)
+        {
+            return;
         }
 
-        // --- Completion: an arc reaching a basin closes THAT ARC, not the story. Session completion is scheduled only by
-        // the completion check at the timeline's end (or an explicit scenario completion), so a resolved arc leaves the
-        // night running with ordinary play. ---
+        var releaseEffects = release.Moves
+            .Select(move => CelParser.Parse(PostCrossing.EffectSource(move)))
+            .ToList();
+        ctx.Absorb(CelEffects.Apply(
+            releaseEffects,
+            ctx.View,
+            PostCrossing.ReleaseBindings(
+                release.WifeId,
+                release.OtherId,
+                PostCrossing.AgentForRole(ctx.Input.State, DramaRoles.Husband)),
+            ctx.EffectContext,
+            DimensionRegistry.ResolveNumericSpec));
+        foreach (var detail in release.Details)
+        {
+            ctx.Steps.Add(new CommitStep("release", detail));
+        }
+    }
+
+    // --- Pass 9: single final state composition. ---
+    private static CommitResult ComposeNextState(CommitContext ctx)
+    {
+        var input = ctx.Input;
+        var mergedDimensions = DeltaPaths.Merge(ctx.DimensionUpdates);
         var completion = input.State.Completion;
 
         var committed = BuildState(
             input,
             mergedDimensions,
-            newFacts,
-            beliefUpdates,
-            cooldownUpdates,
-            moves,
-            completion);
+            ctx.NewFacts,
+            ctx.BeliefUpdates,
+            ctx.CooldownUpdates,
+            ctx.Moves,
+            completion,
+            ctx.NextArcs);
 
         return new CommitResult(
             committed,
-            steps,
-            newFacts,
+            ctx.Steps,
+            ctx.NewFacts,
             mergedDimensions,
-            beliefUpdates,
-            milestoneUpdates,
-            cooldownUpdates,
-            moves,
-            [],
+            ctx.BeliefUpdates,
+            ctx.MilestoneUpdates,
+            ctx.CooldownUpdates,
+            ctx.Moves,
+            ctx.RecognizedArcs,
             completion,
-            presenceRejections,
-            rejectedFacts);
+            ctx.PresenceRejections,
+            ctx.RejectedFacts);
     }
 
     /// <summary>
@@ -1378,7 +1215,9 @@ public static class StateCommitter
             completion,
             stepIndex,
             clockMinute,
-            draws);
+            draws,
+            delta.Arcs,
+            delta.CastAdmission);
     }
 
     private static DramaState BuildState(
@@ -1388,7 +1227,8 @@ public static class StateCommitter
         IReadOnlyList<BeliefUpdate> beliefs,
         IReadOnlyList<CooldownUpdate> cooldowns,
         IReadOnlyList<MoveUpdate> moves,
-        Completion? completion)
+        Completion? completion,
+        IReadOnlyList<ArcInstance>? arcs)
         => Compose(
             input.State,
             updates,
@@ -1399,7 +1239,9 @@ public static class StateCommitter
             completion,
             input.Plan.StepIndex,
             input.Plan.ClockEnd,
-            input.Plan.Draws);
+            input.Plan.Draws,
+            arcs,
+            castAdmission: null);
 
     private static DramaState Compose(
         DramaState state,
@@ -1411,12 +1253,19 @@ public static class StateCommitter
         Completion? completion,
         int stepIndex,
         int clockMinute,
-        IReadOnlyList<RngDraw> draws)
+        IReadOnlyList<RngDraw> draws,
+        IReadOnlyList<ArcInstance>? arcs,
+        CastAdmissionDelta? castAdmission)
     {
         var agents = new SortedDictionary<string, AgentRuntime>(state.Agents, StringComparer.Ordinal);
         var dyads = new SortedDictionary<string, DyadRuntime>(state.Dyads, StringComparer.Ordinal);
         var couples = new SortedDictionary<string, CoupleRuntime>(state.Couples, StringComparer.Ordinal);
         var reasons = new SortedDictionary<string, ReasonTrack>(state.Reasons, StringComparer.Ordinal);
+
+        if (castAdmission is { } admission)
+        {
+            ApplyCastAdmission(admission, agents, dyads, reasons);
+        }
 
         foreach (var update in updates)
         {
@@ -1511,7 +1360,8 @@ public static class StateCommitter
                 belief.Level,
                 belief.AboutAgentId,
                 belief.Pretence,
-                belief.SourceFactId);
+                belief.SourceFactId,
+                belief.Evidence);
         }
 
         var cooldownMap = new SortedDictionary<string, Cooldown>(state.Cooldowns, StringComparer.Ordinal);
@@ -1530,6 +1380,12 @@ public static class StateCommitter
             }
         }
 
+        var nextArcs = state.Arcs;
+        if (arcs is not null)
+        {
+            nextArcs = arcs;
+        }
+
         return state with
         {
             StepIndex = stepIndex,
@@ -1543,7 +1399,86 @@ public static class StateCommitter
             Cooldowns = cooldownMap,
             Rng = rng,
             Completion = completion,
+            Arcs = nextArcs,
         };
+    }
+
+    private static void ApplyCastAdmission(
+        CastAdmissionDelta admission,
+        SortedDictionary<string, AgentRuntime> agents,
+        SortedDictionary<string, DyadRuntime> dyads,
+        SortedDictionary<string, ReasonTrack> reasons)
+    {
+        if (admission.AddedAgents is null || admission.AddedDyads is null || admission.AddedReasons is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                "Cast admission delta is missing required agent, dyad, or reason collections (DRAMA-JRN-001).");
+        }
+
+        foreach (var agent in admission.AddedAgents)
+        {
+            if (agent is null || string.IsNullOrWhiteSpace(agent.AgentId))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    "Cast admission delta carries a null or blank agent id (DRAMA-JRN-001).");
+            }
+
+            if (agents.ContainsKey(agent.AgentId))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    $"Cast admission delta attempts to add duplicate agent '{agent.AgentId}' (DRAMA-JRN-001).");
+            }
+
+            agents[agent.AgentId] = agent;
+        }
+
+        foreach (var dyad in admission.AddedDyads)
+        {
+            if (dyad is null
+                || string.IsNullOrWhiteSpace(dyad.A)
+                || string.IsNullOrWhiteSpace(dyad.B)
+                || string.Equals(dyad.A, dyad.B, StringComparison.Ordinal))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    "Cast admission delta carries a dyad with blank or identical endpoints (DRAMA-JRN-001).");
+            }
+
+            var key = $"{dyad.A}|{dyad.B}";
+            if (dyads.ContainsKey(key))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    $"Cast admission delta attempts to add duplicate dyad '{key}' (DRAMA-JRN-001).");
+            }
+
+            dyads[key] = dyad;
+        }
+
+        foreach (var reason in admission.AddedReasons)
+        {
+            if (reason is null
+                || string.IsNullOrWhiteSpace(reason.AgentId)
+                || string.IsNullOrWhiteSpace(reason.ReasonId))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    "Cast admission delta carries a reason track with a blank agent or reason id (DRAMA-JRN-001).");
+            }
+
+            var key = $"{reason.AgentId}|{reason.ReasonId}";
+            if (reasons.ContainsKey(key))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    $"Cast admission delta attempts to add duplicate reason track '{key}' (DRAMA-JRN-001).");
+            }
+
+            reasons[key] = reason;
+        }
     }
 
     private static CoupleRuntime ApplyCouple(CoupleRuntime couple, DeltaPath path, decimal after)
@@ -1698,19 +1633,17 @@ public static class StateCommitter
                 update.Level,
                 update.AboutAgentId,
                 update.Pretence,
-                update.SourceFactId);
+                update.SourceFactId,
+                update.Evidence);
         }
 
         return map;
     }
 
     /// <summary>
-    /// Stamps the evidence a perception belief was formed from, and scores the belief from that evidence. The fact is the
-    /// source, the proposition about a person names that person, and confidence/level come from the fact type's
-    /// observability: an Observable event a character watched is believed at 0.9 and level 2, while an Interpretive
-    /// reading of a scene is believed at 0.6 and level 1. That is what stops every belief in the tree from being the same
-    /// constant proposition (AWARENESS-PROFILES-FIT section 1); a belief a storylet writes as a direct <c>believe()</c>
-    /// effect still keeps the confidence its author declared, because no perceived fact produced it.
+    /// Stamps the evidence a perception belief was formed from (D-514 concrete evidence + source fact id + about agent),
+    /// and scores the belief from that evidence. Only the fact <paramref name="perceiver"/> actually perceived supplies
+    /// <see cref="BeliefUpdate.Evidence"/>.
     /// </summary>
     private static StateDelta WithEvidence(StateDelta delta, Fact fact, string perceiver, CommitInput input)
     {
@@ -1720,12 +1653,14 @@ public static class StateCommitter
         }
 
         var observability = FindFactTypeOrNull(input.FactTypes, fact.FactTypeId)?.Observability;
-        // S4 (SCENE-FRAMING DESIGN D.2/D.3): the evidence a belief was formed from scores it. A fact that records HOW it
-        // was perceived (`saw` / `heard` / `told` / `found-evidence` / `cover-failure` / `excuse`) is worth exactly that
-        // evidence; a fact that records none keeps the pre-S4 reading from its observability (an Observable event 0.9,
-        // an Interpretive reading 0.6). This is what stops a glimpsed shape, a sound through a wall and an excuse that
-        // does not add up from all being the same 0.6, and it is why a suspicion can never score as high as a discovery.
         var (confidence, level, _) = EvidenceScale.Score(fact, observability);
+        var perceivedSet = new HashSet<string>(StringComparer.Ordinal) { fact.FactId };
+        var extractedEvidence = BeliefEvidence.ExtractFromPerceivedFact(
+            fact,
+            perceiver,
+            perceivedSet,
+            input.State.Agents,
+            input.Locations.Locations);
 
         var stamped = new List<BeliefUpdate>(delta.BeliefUpdates.Count);
         foreach (var update in delta.BeliefUpdates)
@@ -1742,16 +1677,36 @@ public static class StateCommitter
                 source = fact.FactId;
             }
 
+            var evidence = update.Evidence;
+            if (evidence is null)
+            {
+                evidence = extractedEvidence;
+            }
+
             stamped.Add(update with
             {
                 Confidence = confidence,
                 Level = level,
                 AboutAgentId = about,
                 SourceFactId = source,
+                Evidence = evidence,
             });
         }
 
         return delta with { BeliefUpdates = stamped };
+    }
+
+    private static Fact? FindFactById(IReadOnlyList<Fact> facts, string factId)
+    {
+        foreach (var fact in facts)
+        {
+            if (string.Equals(fact.FactId, factId, StringComparison.Ordinal))
+            {
+                return fact;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1849,87 +1804,6 @@ public static class StateCommitter
             {
                 return entry.Payload;
             }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// The first Agent-typed argument of <paramref name="fact"/> that names an agent the session does not contain, or null
-    /// when every agent argument resolves. Reading the fact type's own schema is what makes this precise: a Text argument
-    /// that happens to look like a name is not touched, and a fact type with no agent arguments can never fail it. This is
-    /// the commit boundary's guarantee that an extraction claim about a character who does not exist is a refused FACT,
-    /// never a dead step (session 840bd051 step 17).
-    /// </summary>
-    /// <summary>
-    /// D-124 / D-090 (C3): a PROSE-EXTRACTED <c>husband-stance</c> claim that would move the night backwards is refused by
-    /// name (the same per-fact-claim shape as the unknown-agent rejection). The current value is the newest stance among
-    /// the committed facts plus this step's own effect facts and kept claims, so a beat that changes the stance forward in
-    /// its own effects is the new reference. A beat's own authored stance effect is never passed through here.
-    /// </summary>
-    private static FactRejection? StanceRegression(Fact fact, DramaState state, IReadOnlyList<Fact> alreadyAdded)
-    {
-        if (!string.Equals(fact.FactTypeId, HusbandStance.FactType, StringComparison.Ordinal)
-            || !fact.Args.TryGetValue("stance", out var value)
-            || value is not string proposed)
-        {
-            return null;
-        }
-
-        var current = HusbandStance.Current(state.Facts.Concat(alreadyAdded));
-        if (!HusbandStance.Regresses(current, proposed))
-        {
-            return null;
-        }
-
-        return new FactRejection(
-            HusbandStance.Code,
-            fact.FactId,
-            fact.FactTypeId,
-            "stance",
-            proposed,
-            $"the night already records stance '{current}', so '{proposed}' would move it backwards (D-124: a stance may "
-            + "change only forward, and only through the beat that shows the change). The claim was refused and nothing "
-            + "moved; the step commits.");
-    }
-
-    private static FactRejection? UnknownAgentArgument(Fact fact, CommitInput input)
-    {
-        for (var i = 0; i < input.FactTypes.Count; i++)
-        {
-            var declared = input.FactTypes[i];
-            if (!string.Equals(declared.Id, fact.FactTypeId, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            foreach (var argument in declared.Payload.Args)
-            {
-                if (argument.Type != FactArgType.Agent)
-                {
-                    continue;
-                }
-
-                if (!fact.Args.TryGetValue(argument.Name, out var raw)
-                    || raw is not string agentId
-                    || agentId.Length == 0
-                    || input.State.Agents.ContainsKey(agentId))
-                {
-                    continue;
-                }
-
-                return new FactRejection(
-                    UnknownAgentArgumentCode,
-                    fact.FactId,
-                    fact.FactTypeId,
-                    argument.Name,
-                    agentId,
-                    $"the {fact.Provenance}-originated fact '{fact.FactId}' of type '{fact.FactTypeId}' names "
-                    + $"'{agentId}' in its '{argument.Name}' argument, and no agent of that id or name is in the session's "
-                    + $"cast ({input.State.Agents.Count} agents). The fact was refused and nothing moved; the step commits.");
-            }
-
-            return null;
         }
 
         return null;

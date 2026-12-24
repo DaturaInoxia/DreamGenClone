@@ -36,6 +36,17 @@ Three levels of proof are kept distinct:
 
 A row may be `wired + targeted-tested` while its night acceptance is still owed. That is the honest state of several rows.
 
+**D-527 room-boundary graph integrity.** `[code]` `SceneBoundary.PairCoverZone` requires the authored cover list
+after `RoomGraph.IsComplete`; an absent graph is not proof of cover and an authored empty list remains valid. The
+affected boundary/room/group filter passed 77 tests with three separately failing group-rung tests excluded; night
+acceptance remains open.
+
+**D-527 Phase 4 binding rule.** [code] Existing Storylet role slots project to `None`, `Exact1`, ordered `Exact2`, or
+`AllCurrent`. Open group candidates bind only the concrete active encounter participants, in scenario-cast order; a
+pre-join or otherwise inactive man is never substituted to fill a group role. `EncounterBinderTests`,
+`RoleBinderRealGuidTests`, and the couple/world selector compatibility tests pass **18/18**. This is targeted proof, not
+night acceptance.
+
 ## The six invariants
 
 | # | invariant | production owner | targeted test(s) | night claim | proof state |
@@ -214,9 +225,23 @@ cannot-finish case. A failed or suppressed route leaves the frame unchanged; a r
 D-317 visible read (`AffairContext.HusbandVisible`): a concealed husband is not an occupant, a visible one still
 blocks, all-visible-occupied answers `presence:scene` by name. The acts carry no relocation (the route is the
 producers' beat) and the undress gate reads the place, never a bare `slipped-away` fact. Pack `drama-core@1.9.130`.
+I-59 distinguishes an ordinary private move before an encounter from its policy route; it must not mint a frame or
+avoid missing-id errors for a real route. `DramaStepOrchestratorTests.PlayStep_PreEncounterPrivateRelocation_CommitsMovementWithoutEncounterRoute`
+and `PlayStep_OpenEncounterPrivateRoomRoute_PersistsSuccessorFrameWithDurableIdentity` cover the live commit path.
 Tests: `PrivateRouteTests` (8), `PrivateRouteFrameTests` (4), `OccupancyTests` (8),
 `PrivateRouteContentTests` (8), `ActRelocationTests`, `Phase3FinalBatchTests.
 EveryActRegisterVariant_SharesItsBasesGateTagsAndEffects`. `[code/test]`
+
+**D-527 Phase 2 encounter identity and membership revisions.** V2 `scene-open`, `scene-close`, membership, frame, and
+speech-mode facts carry the durable `EncounterId`; the selector plan and all frame/speech readers prefer it. Numeric
+scene-number lookup is v1 compatibility only and ignores v2 facts. For v2, the latest frame by durable ID is the sole
+current-location source—missing frame state is `DRAMA-CFG-003`, never the opening-location fallback. `StateCommitter`
+routes v2 committed lifecycle facts through `ActiveEncounterRegistry`; each still-open membership change gets one
+successor resolved from the configured `ActBudgetPolicy` cell, with contiguous `MaterialChangeSeq`, unchanged durable
+identity, and the same facts-derived `ActsLanded`. Missing or invalid transitions/successors fail as
+`DRAMA-CFG-003`; terminal closure has no successor. Tests: `ActiveEncounterRegistryTests`,
+`EncounterIdentityGapTests`, `EncounterIdentityTests`, `EncounterFrameTests`, `SceneBoundaryTests`, and
+`DramaStepOrchestratorTests`. `[code/test]`
 
 **Tests.**
 
@@ -497,7 +522,12 @@ A bare `slipped-away` fact is never a window; the place/cover/visible-alone gate
 (`ExposurePolicy` + `StoryletSelector.ApplyExposureRequirement`) names its failures
 (`exposure:full-undress-not-allowed-here`, `exposure:bare-contact-not-allowed-here`,
 `exposure:below-frame-privacy-floor`) and adds no second router; the S2 private-route reservation remains the only way
-the pair move to a place that can host the act. `ActStaging`'s undress branch requires the FULL cap and declares both
+the pair move to a place that can host the act. `[code]` `StoryletSelector.ApplyExposureRequirement` and
+`ExposureRoutePlanner.Plan` reject a blocked gate with a missing or blank reason as `DRAMA-CFG-002`.
+`[code]` The context obtains traffic from the scenario environment selected by `SceneBriefBuilder.SelectEnvironment`.
+`[code]` `RoomGraph.Describe` rejects authored sightlines with invalid endpoint references; missing sightlines do not
+become blocked-cover evidence.
+`ActStaging`'s undress branch requires the FULL cap and declares both
 characters' still-worn garments removed; `GarmentClauses` drops removed-garment and already-done clothing-step clauses
 from every mechanics field, so post-undress bare-skin carries no removed-clothing contradiction. Evidence:
 `ExposureStateTests` (7), including `Undress_PublicOpenPlace_IsIneligible_EvenWithSlippedAway`,
@@ -591,8 +621,10 @@ pre-scene `brief.slip-away`; the S2 frame-owned route/successor was not exercise
   cover/privacy/`visible_alone` window arm, never a bare `slipped-away`; `ExposurePolicy.RequiredCap` maps 2a/2d to
   bare-contact cap 2, with 2b still full-undress cap 3. The live place, visible occupancy/cover, frame floor and
   wardrobe remain authoritative; a concealed watcher does not block. `[code/content]`
-- S1: `GenesisCatalogBuilder.BuildPinned` includes `ActBudgetPolicy` and `ActBudgetPolicyPacket`; a non-empty session pin
-  missing either fails `DRAMA-CFG-001`. The empty-pin harness fixture remains outside the enforcement. `[code]`
+- S1: `GenesisCatalogBuilder.BuildPinned` includes `ActBudgetPolicy`, `ActBudgetPolicyPacket`, and
+  scope-resolved `EncounterPolicy` versions; a non-empty session pin missing any required kind fails `DRAMA-CFG-001`.
+  The empty-pin harness fixture remains outside the enforcement.
+  `[code; test: DramaGenesisServiceTests.AutoAccept_PersistsEncounterConfigurationPinsInSessionAndSeed]`
 - The finish-locations audit retains `In Mouth Swallow`'s `grinding` entry per the existing D-220 outcome-space rule
   (mouth/face reachable after every family); under the operator's B ruling the universal new-act guard rejects a finish
   render that starts another act, and the disputed grinding-to-oral wrong-finish test is dropped. `[operator/code]`
@@ -688,3 +720,17 @@ exposure act before `ApplyLadderOwnsTheOpenAct`, so a legal shallower act, the D
 takes the beat. The normal first pass still routes the picked act. New regression test: 17 blocked synthetic bare acts
 plus legal `act.hand-brush` returns hand-brush; class 3/3; route/private/exposure/orchestrator 49/50 (one pre-existing
 missing `saw` FactType); Web build 0 errors. No pack change; no publish/session; **night owed**.
+
+## 2026-12-21 addendum - D-527 Phase 3 consent and pre-pick exposure slice
+
+`AdvanceMatrix` evaluates join and per-act responses per bound target before selection; finish permission remains a
+separate per-finishing-man decision. Viewer-specific display debt is supplied to `AgentDirector`, and the display
+witness commits the husband's known-but-hidden knowledge. Advance-response formula coefficients, band floors, and
+deferral minutes come from required `EngineSettings.advanceResponse` configuration. Exposure legality and route
+promotion also run before the pick; post-pick `ResolveExposureSelection` is removed. `[code]`
+
+The approved targeted filter plus `AgentDirectorTests` passed **184/184** (`AdvanceMatrixTests`, `AdvanceResponseTests`,
+`AcceptedAdvanceGateTests`, display/perception, exposure routing, encounter legality, private/encounter routing, and
+finish selection/outcome tests). `[test]` This is targeted proof, not a real-night acceptance. Full
+`EncounterParticipantSet` projection through exposure routing and the join-refusal lifecycle are still open; do not
+mark the full D-527 Phase 3 handoff accepted until those are verified.

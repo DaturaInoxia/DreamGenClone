@@ -153,6 +153,16 @@ public sealed class ChannelParserTests
     }
 
     [Fact]
+    public void TextOutsideTags_ReportsOneErrorAndKeepsOtherFailures()
+    {
+        var result = Assert.IsType<ChannelParseResult.Fail>(Parse(
+            new string('x', 1817) + "<public>a</public>more<covert>missing id</covert>"));
+
+        Assert.Single(result.Errors, e => e.Code == "CH-004");
+        Assert.Contains(result.Errors, e => e.Code == "CH-005");
+    }
+
+    [Fact]
     public void CovertWithoutId_FailsWithCh005()
     {
         var result = Assert.IsType<ChannelParseResult.Fail>(Parse(

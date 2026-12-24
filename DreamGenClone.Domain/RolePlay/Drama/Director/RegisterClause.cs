@@ -20,8 +20,8 @@ public static class RegisterClause
         => storyletId is "om.proposition" or "om.flirt" or "om.leading-question" or "om.claim";
 
     /// <summary>
-    /// The one-line register instruction for the man who is speaking, or null when the state carries no reading for him (a
-    /// fixture, a half-built state) - a man with no numbers gets no invented voice.
+    /// The one-line register instruction for the man who is speaking, or null when no man is present. A present agent must
+    /// have every required dimension; incomplete state is a configuration error, not an invented voice.
     /// </summary>
     public static string? Of(AgentRuntime? other)
     {
@@ -30,10 +30,10 @@ public static class RegisterClause
             return null;
         }
 
-        var assertiveness = Dimension(other, "disposition.assertiveness");
-        var selfRegard = Dimension(other, "disposition.selfRegard");
-        var sexualConfidence = Dimension(other, "sex.sexualConfidence");
-        var confidence = Dimension(other, "affect.confidence");
+        var assertiveness = RequiredDimension.Read(other.Dims, "disposition.assertiveness", other.AgentId);
+        var selfRegard = RequiredDimension.Read(other.Dims, "disposition.selfRegard", other.AgentId);
+        var sexualConfidence = RequiredDimension.Read(other.Dims, "sex.sexualConfidence", other.AgentId);
+        var confidence = RequiredDimension.Read(other.Dims, "affect.confidence", other.AgentId);
 
         // Assertiveness decides the SHAPE of the ask; the self-regard family decides whether it costs him anything. The order is
         // the design's own order, most assertive first.
@@ -68,7 +68,4 @@ public static class RegisterClause
         return "HOW HE ASKS - too fast and too much: he says it before she is ready, walks it back, and tries a second time with "
             + "less. The eagerness is the register.";
     }
-
-    private static decimal Dimension(AgentRuntime agent, string dimension)
-        => agent.Dims.TryGetValue(dimension, out var value) ? value : 0m;
 }

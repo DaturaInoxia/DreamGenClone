@@ -1,6 +1,9 @@
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
+using System.Text.Json.Nodes;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Catalog;
 
@@ -94,7 +97,7 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.EngineSettings,
-            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[{"role":"DramaRender","temperature":0.7,"topP":0.9,"maxTokens":2048,"thinking":"on"}],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true,"exposureRisk":{"wifeWillingness":{"weights":{"disposition.exhibitionism":25,"sex.libido":20,"affect.arousal":20,"affect.thrill":15,"disposition.receptivity":10,"disposition.boundaryFirmness":-10},"tierThresholds":{"freed":20,"bare":45,"undressed":70}},"stateBonus":{"maxTiers":1,"threshold":65,"weights":{"affect.arousal":40,"affect.thrill":35,"need.climax":25}},"husbandCaution":{"watchfulFloor":40,"nearWatchfulCap":2,"nearObliviousCap":3,"believedFarCap":3,"unknownCap":2},"otherMan":{"weights":{"disposition.assertiveness":15,"drive.pursuit":15,"disposition.discretion":-15},"maxTierDelta":1},"hardCeilings":{"visibleBystanderCap":0,"walkInUnlockedCap":0,"highTrafficCap":0,"nearbyPeopleCap":0}},"advanceResponse":{"bands":[{"band":1,"acceptFloor":0.55,"compromiseFloor":0.35,"deferFloor":0.20},{"band":2,"acceptFloor":0.65,"compromiseFloor":0.45,"deferFloor":0.30}]}}""",
+            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50,"speech":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[{"role":"DramaRender","temperature":0.7,"topP":0.9,"maxTokens":2048,"thinking":"on"}],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true,"exposureRisk":{"wifeWillingness":{"weights":{"disposition.exhibitionism":25,"sex.libido":20,"affect.arousal":20,"affect.thrill":15,"disposition.receptivity":10,"disposition.boundaryFirmness":-10},"tierThresholds":{"freed":20,"bare":45,"undressed":70}},"stateBonus":{"maxTiers":1,"threshold":65,"weights":{"affect.arousal":40,"affect.thrill":35,"need.climax":25}},"husbandCaution":{"watchfulFloor":40,"nearWatchfulCap":2,"nearObliviousCap":3,"believedFarCap":3,"unknownCap":2},"otherMan":{"weights":{"disposition.assertiveness":15,"drive.pursuit":15,"disposition.discretion":-15},"maxTierDelta":1},"hardCeilings":{"visibleBystanderCap":0,"walkInUnlockedCap":0,"highTrafficCap":0,"nearbyPeopleCap":0}},"advanceResponse":{"bands":[{"band":1,"acceptFloor":0.55,"compromiseFloor":0.35,"deferFloor":0.20},{"band":2,"acceptFloor":0.65,"compromiseFloor":0.45,"deferFloor":0.30}],"formula":{"baseScore":0.5,"differenceScale":1.15,"libidoWeight":0.45,"arousalWeight":0.35,"attractionWeight":0.2,"conscienceWeight":0.4,"boundaryWeight":0.25,"privacyWeight":0.2,"guiltWeight":0.15,"wifeReceptivityWeight":0.15,"wifeAttentionWeight":0.1,"wifeMarriageDissatisfactionWeight":0.2,"otherPursuitWeight":0.2,"otherTrustWeight":0.15,"otherStakesWeight":0.1,"otherAttentionWeight":0.05},"deferralMinutes":60,"nonActBand":1},"finish":{"intenseWifeHeatThreshold":0.65,"refractoryBase":9,"refractoryRecoverySlope":0.07,"refractoryMinBeats":2,"refractoryMaxBeats":8},"postEncounter":{"maxBeats":10,"worldBeatsBeforeRealization":2},"director":{"husbandAlignedUtility":0.80,"husbandUnalignedUtility":0.20,"displayBaseUtility":0.70,"displayExhibitionismScale":0.30,"displayMinUtility":0.70,"displayMaxUtility":1.0,"urgencyMin":0.0,"urgencyMax":1.0,"maxOpenActContinuationBeats":1},"claimModes":{"attachmentCeiling":100,"facadeThemeBonus":40,"stagThemeBonus":40,"husbandJoinsBonus":70,"husbandWatchesBonus":20,"permittedArrangementWeight":40,"permittedNoArrangementWeight":1},"displayRisk":{"knownAttentiveFloor":40,"attentiveNearRisk":1.0,"obliviousNearRisk":0.5,"believedNearThrillBonus":1.0},"placement":{"quietHouseMultiplier":0.8,"normalHouseMultiplier":1.0},"privateTarget":{"minWords":20,"maxWords":80,"maxSentences":2}}""",
             """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":1.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true,"exposureRisk":{"wifeWillingness":{"weights":{"disposition.exhibitionism":25,"sex.libido":20,"affect.arousal":20,"affect.thrill":15,"disposition.receptivity":10,"disposition.boundaryFirmness":-10},"tierThresholds":{"freed":20,"bare":45,"undressed":70}},"stateBonus":{"maxTiers":1,"threshold":65,"weights":{"affect.arousal":40,"affect.thrill":35,"need.climax":25}},"husbandCaution":{"watchfulFloor":40,"nearWatchfulCap":2,"nearObliviousCap":3,"believedFarCap":3,"unknownCap":2},"otherMan":{"weights":{"disposition.assertiveness":15,"drive.pursuit":15,"disposition.discretion":-15},"maxTierDelta":1},"hardCeilings":{"visibleBystanderCap":0,"walkInUnlockedCap":0,"highTrafficCap":0,"nearbyPeopleCap":0}}}""",
         };
         yield return new object[]
@@ -156,8 +159,8 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.ScenarioSetup,
-            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""",
-            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","cast":[],"pairs":[],"couples":[],"locations":[{"id":"l1","label":"Room","privacy":150,"adjacent":[]}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""",
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","maxOtherMen":1,"cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""",
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","maxOtherMen":1,"cast":[],"pairs":[],"couples":[],"locations":[{"id":"l1","label":"Room","privacy":150,"adjacent":[]}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""",
         };
         yield return new object[]
         {
@@ -181,6 +184,106 @@ public sealed class PayloadSchemaValidatorTests
         Assert.Equal("DRAMA-SEED-001", ex.Code);
         Assert.Contains("Field='settingAnchor'", ex.Message, StringComparison.Ordinal);
         Assert.Contains("is required", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GroupStorylet_RequiresAnExplicitParticipantSpec()
+    {
+        const string json =
+            """{"initiator":{"role":"wife"},"intention":{"predicate":"true","strength":"1"},"roles":[{"name":"wife","eligibility":"true","renders":true,"order":0}],"preconditions":"true","interest":"1","tags":[],"checks":[],"effects":[],"contract":{"mustInclude":[],"mustNot":[],"stopCondition":"stop","covertActions":[]},"tempo":"tempo.1","duration":{"min":0,"max":1},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":1},"cooldown":{"minutes":0,"scope":"Storylet"},"milestones":[]}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.Storylet, "group.example", json));
+
+        Assert.Contains("Field='participantSpec'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("is required", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ParticipantSpec_RejectsExactCardinalityAboveTwo()
+    {
+        const string json =
+            """{"initiator":{"role":"wife"},"intention":{"predicate":"true","strength":"1"},"roles":[{"name":"wife","eligibility":"true","renders":true,"order":0}],"preconditions":"true","interest":"1","tags":[],"checks":[],"effects":[],"contract":{"mustInclude":[],"mustNot":[],"stopCondition":"stop","covertActions":[]},"tempo":"tempo.1","duration":{"min":0,"max":1},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":1},"cooldown":{"minutes":0,"scope":"Storylet"},"milestones":[],"participantSpec":{"otherMen":{"mode":"Exact","min":3,"max":3,"scope":"AnyEligiblePool","symmetricSlots":false,"requiresJoinConsent":false},"husband":"Optional","allowInSharedEncounter":false,"budgetCost":1}}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.Storylet, "group.example", json));
+
+        Assert.Contains("Field='participantSpec.otherMen'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("cardinality of 1 or 2", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WithoutMaxOtherMen_FailsWithConfigurationDiagnostic()
+    {
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("EntryId='setup'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Field='maxOtherMen'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public void ScenarioSetup_MaxOtherMenMustBeWithinOneThroughNine(int maxOtherMen)
+    {
+        var json =
+            $$"""{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","maxOtherMen":{{maxOtherMen}},"cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("Field='maxOtherMen'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_RejectsCastAboveMaxOtherMenWithoutTruncating()
+    {
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","maxOtherMen":1,"cast":[{"agentId":"dean","displayName":"Dean","characterDefinitionId":"char.dean","role":"other","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"sam","displayName":"Sam","characterDefinitionId":"char.sam","role":"other2","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("2 other men", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("dean, sam", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("not truncated", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ActBudgetPolicy_AndActSituation_ShareTheSameCeiling_WhileEncounterPolicyDefersUpperBoundToEngineSettings()
+    {
+        const string policy8 =
+            """{"id":"actbudget.private.lingering","situationKind":"Private","durationIntent":"Lingering","variation":"lingering","actBudget":8,"finishAllowed":true,"startRungMode":"Low","mayRouteToPrivate":true,"routeRequired":true,"privacyFloor":67}""";
+        const string situation8 =
+            """{"kind":"Private","actBudget":8,"finishAllowed":true,"privacyFloor":67}""";
+        const string encounterPolicy10 =
+            """{"id":"policy.private.long.one","active":true,"priority":100,"match":{"setting":"Private","exposure":"None","husbandRoles":["Absent","KnownWatcher","Participant"],"times":["Long"],"origins":["Spontaneous","Planned"],"otherManBands":["One"]},"disposition":"Active","actBudget":10,"finishAllowed":true,"finishPolicy":"SingleFinishEnds","locationPolicy":"RouteRequired","privacyFloor":67,"allowPartialDepartureContinuation":true}""";
+        const string policy9 =
+            """{"id":"actbudget.private.lingering","situationKind":"Private","durationIntent":"Lingering","variation":"lingering","actBudget":9,"finishAllowed":true,"startRungMode":"Low","mayRouteToPrivate":true,"routeRequired":true,"privacyFloor":67}""";
+        const string situation9 =
+            """{"kind":"Private","actBudget":9,"finishAllowed":true,"privacyFloor":67}""";
+
+        PayloadSchemaValidator.Validate(CatalogKinds.ActBudgetPolicy, "actbudget.private.lingering", policy8);
+        PayloadSchemaValidator.Validate(CatalogKinds.ActSituation, "actsituation.private", situation8);
+        // EncounterPolicy upper bound belongs solely to persisted EngineSettings.encounter.maxActBudget (EncounterPolicyResolver).
+        PayloadSchemaValidator.Validate(CatalogKinds.EncounterPolicy, "policy.private.long.one", encounterPolicy10);
+
+        var policyException = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ActBudgetPolicy, "actbudget.private.lingering", policy9));
+        var situationException = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ActSituation, "actsituation.private", situation9));
+
+        Assert.Equal("DRAMA-SEED-001", policyException.Code);
+        Assert.Equal("DRAMA-SEED-001", situationException.Code);
+        Assert.Contains("outside 0..8", policyException.Message, StringComparison.Ordinal);
+        Assert.Contains("outside 0..8", situationException.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -298,7 +401,7 @@ public sealed class PayloadSchemaValidatorTests
     public void ScenarioSetup_ThatNamesAnUncastAgent_IsANamedSchemaFailureListingEveryField()
     {
         const string json =
-            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"ken","characterDefinitionId":"char.ken","role":"husband","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[{"a":"becky","b":"ken","originTypeId":null,"statedFacts":[]},{"a":"becky","b":"sam","originTypeId":null,"statedFacts":[]}],"couples":[{"a":"becky","b":"ken","marriage":{"options":[{"presetId":"marriage.warm","weight":1}]},"stated":null}],"locations":[],"startPresence":[{"agentId":"becky","locationId":"hallway"},{"agentId":"sam","locationId":"living-room"}],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","maxOtherMen":1,"cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"ken","characterDefinitionId":"char.ken","role":"husband","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[{"a":"becky","b":"ken","originTypeId":null,"statedFacts":[]},{"a":"becky","b":"sam","originTypeId":null,"statedFacts":[]}],"couples":[{"a":"becky","b":"ken","marriage":{"options":[{"presetId":"marriage.warm","weight":1}]},"stated":null}],"locations":[],"startPresence":[{"agentId":"becky","locationId":"hallway"},{"agentId":"sam","locationId":"living-room"}],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
 
         var ex = Assert.Throws<DramaConfigurationException>(
             () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
@@ -314,7 +417,7 @@ public sealed class PayloadSchemaValidatorTests
     public void ScenarioSetup_WhoseRelationshipsAllNameCastMembers_IsValid()
     {
         const string json =
-            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"ken","characterDefinitionId":"char.ken","role":"husband","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[{"a":"becky","b":"ken","originTypeId":null,"statedFacts":[]}],"couples":[{"a":"becky","b":"ken","marriage":{"options":[{"presetId":"marriage.warm","weight":1}]},"stated":null}],"locations":[],"startPresence":[{"agentId":"becky","locationId":"hallway"},{"agentId":"ken","locationId":"hallway"}],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","maxOtherMen":1,"cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"ken","characterDefinitionId":"char.ken","role":"husband","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[{"a":"becky","b":"ken","originTypeId":null,"statedFacts":[]}],"couples":[{"a":"becky","b":"ken","marriage":{"options":[{"presetId":"marriage.warm","weight":1}]},"stated":null}],"locations":[],"startPresence":[{"agentId":"becky","locationId":"hallway"},{"agentId":"ken","locationId":"hallway"}],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
 
         var payload = Assert.IsType<ScenarioSetup>(
             PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
@@ -338,6 +441,448 @@ public sealed class PayloadSchemaValidatorTests
 
         Assert.Contains("closeExtraction", error.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("exposureRisk", false)]
+    [InlineData("exposureRisk", true)]
+    [InlineData("exposureRisk.stateBonus", false)]
+    [InlineData("exposureRisk.stateBonus", true)]
+    [InlineData("exposureRisk.stateBonus.maxTiers", false)]
+    public void EngineSettings_MissingExposureStateBonusField_FailsCfg002(string field, bool asNull)
+    {
+        var json = EngineSettingsJson();
+        var parts = field.Split('.');
+        var parent = json;
+        foreach (var part in parts[..^1])
+            parent = parent[part]!.AsObject();
+        if (asNull)
+            parent[parts[^1]] = null;
+        else
+            parent.Remove(parts[^1]);
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("Kind='EngineSettings'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("EntryId='engine.test'", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"Field='{field}'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void EngineSettings_AuthoredExposureMaxTiers_PreservesValue(int maxTiers)
+    {
+        var json = EngineSettingsJson();
+        json["exposureRisk"]!["stateBonus"]!["maxTiers"] = maxTiers;
+
+        var settings = Assert.IsType<EngineSettings>(
+            PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal(maxTiers, settings.ExposureRisk!.StateBonus.MaxTiers);
+    }
+
+    [Fact]
+    public void EngineSettings_NegativeExposureMaxTiers_RetainsSchemaDiagnostic()
+    {
+        var json = EngineSettingsJson();
+        json["exposureRisk"]!["stateBonus"]!["maxTiers"] = -1;
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains("exposureRisk.stateBonus.maxTiers", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"exposureRisk":""")]
+    [InlineData("""{"exposureRisk":{"stateBonus":{"maxTiers":"wrong"}}}""")]
+    [InlineData("""{"exposureRisk":{"stateBonus":{"maxTiers":null}}}""")]
+    public void EngineSettings_MalformedJsonOrValue_RetainsSchemaDiagnostic(string json)
+    {
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json));
+
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains("payload is not valid JSON for this schema", error.Message, StringComparison.Ordinal);
+        Assert.Contains("EntryId='engine.test'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void EngineSettings_ExposureOtherManMaxTierDelta_AcceptsZeroAndOne(int maxTierDelta)
+    {
+        var json = EngineSettingsJson();
+        json["exposureRisk"]!["otherMan"]!["maxTierDelta"] = maxTierDelta;
+
+        var settings = Assert.IsType<EngineSettings>(
+            PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal(maxTierDelta, settings.ExposureRisk!.OtherMan.MaxTierDelta);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    public void EngineSettings_ExposureOtherManMaxTierDelta_OutsideZeroToOne_FailsSeed001(int maxTierDelta)
+    {
+        var json = EngineSettingsJson();
+        json["exposureRisk"]!["otherMan"]!["maxTierDelta"] = maxTierDelta;
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains("exposureRisk.otherMan.maxTierDelta", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EngineSettings_MissingExposureOtherManMaxTierDelta_FailsCfg002InsteadOfDefaultingToZero()
+    {
+        var json = EngineSettingsJson();
+        json["exposureRisk"]!["otherMan"]!.AsObject().Remove("maxTierDelta");
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("Kind='EngineSettings'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("EntryId='engine.test'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Field='exposureRisk.otherMan.maxTierDelta'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("exposureRisk.wifeWillingness", false, "DRAMA-SEED-001")]
+    [InlineData("exposureRisk.wifeWillingness", true, "DRAMA-SEED-001")]
+    [InlineData("exposureRisk.wifeWillingness.tierThresholds", false, "DRAMA-SEED-001")]
+    [InlineData("exposureRisk.wifeWillingness.tierThresholds", true, "DRAMA-SEED-001")]
+    [InlineData("exposureRisk.stateBonus", false, "DRAMA-CFG-002")]
+    [InlineData("exposureRisk.stateBonus", true, "DRAMA-CFG-002")]
+    [InlineData("exposureRisk.husbandCaution", false, "DRAMA-SEED-001")]
+    [InlineData("exposureRisk.husbandCaution", true, "DRAMA-SEED-001")]
+    [InlineData("exposureRisk.otherMan", false, "DRAMA-SEED-001")]
+    [InlineData("exposureRisk.otherMan", true, "DRAMA-SEED-001")]
+    [InlineData("exposureRisk.hardCeilings", false, "DRAMA-SEED-001")]
+    [InlineData("exposureRisk.hardCeilings", true, "DRAMA-SEED-001")]
+    public void EngineSettings_MissingOrNullExposureRiskSubObject_ThrowsConfigurationExceptionInsteadOfNullReference(
+        string field,
+        bool asNull,
+        string expectedCode)
+    {
+        var json = EngineSettingsJson();
+        var parts = field.Split('.');
+        var parent = json;
+        foreach (var part in parts[..^1])
+            parent = parent[part]!.AsObject();
+        if (asNull)
+            parent[parts[^1]] = null;
+        else
+            parent.Remove(parts[^1]);
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal(expectedCode, error.Code);
+        Assert.Contains($"Field='{field}'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(99)]
+    public void EngineSettings_AdvanceResponseNonActBand_InvalidOrMissing_FailsSeed001(int? nonActBand)
+    {
+        var json = EngineSettingsJson();
+        var advanceResponse = json["advanceResponse"]!.AsObject();
+        if (nonActBand is null)
+            advanceResponse.Remove("nonActBand");
+        else
+            advanceResponse["nonActBand"] = nonActBand.Value;
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains("advanceResponse.nonActBand", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AdvanceResponseSettings_RequireNonActBand_FailsCfg002WhenMissingOrUnauthored()
+    {
+        var valid = DramaFixtures.AdvanceResponsePolicy();
+        Assert.Equal(1, valid.RequireNonActBand());
+
+        var missing = valid with { NonActBand = null };
+        var missingError = Assert.Throws<DramaConfigurationException>(() => missing.RequireNonActBand());
+        Assert.Equal("DRAMA-CFG-002", missingError.Code);
+        Assert.Contains("EngineSettings.advanceResponse.nonActBand", missingError.Message, StringComparison.Ordinal);
+
+        var belowOne = valid with { NonActBand = 0 };
+        var belowOneError = Assert.Throws<DramaConfigurationException>(() => belowOne.RequireNonActBand());
+        Assert.Equal("DRAMA-CFG-002", belowOneError.Code);
+        Assert.Contains("EngineSettings.advanceResponse.nonActBand", belowOneError.Message, StringComparison.Ordinal);
+
+        var unauthored = valid with { NonActBand = 99 };
+        var unauthoredError = Assert.Throws<DramaConfigurationException>(() => unauthored.RequireNonActBand());
+        Assert.Equal("DRAMA-CFG-002", unauthoredError.Code);
+        Assert.Contains("band 99", unauthoredError.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("director")]
+    [InlineData("claimModes")]
+    [InlineData("displayRisk")]
+    [InlineData("placement")]
+    public void EngineSettings_MissingPhase3PolicyBlock_FailsSeed001(string section)
+    {
+        var json = EngineSettingsJson();
+        json.Remove(section);
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains($"Field='{section}'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EngineSettings_RequirePhase3Policies_FailCfg002WhenNull()
+    {
+        var valid = Assert.IsType<EngineSettings>(
+            PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", EngineSettingsJson().ToJsonString()));
+
+        Assert.Equal(0.80m, valid.RequireDirector().HusbandAlignedUtility);
+        Assert.Equal(100m, valid.RequireClaimModes().AttachmentCeiling);
+        Assert.Equal(40m, valid.RequireDisplayRisk().KnownAttentiveFloor);
+        Assert.Equal(0.8m, valid.RequirePlacement().QuietHouseMultiplier);
+
+        var directorError = Assert.Throws<DramaConfigurationException>(() => (valid with { Director = null }).RequireDirector());
+        Assert.Equal("DRAMA-CFG-002", directorError.Code);
+        Assert.Contains("EngineSettings.director", directorError.Message, StringComparison.Ordinal);
+
+        var claimError = Assert.Throws<DramaConfigurationException>(() => (valid with { ClaimModes = null }).RequireClaimModes());
+        Assert.Equal("DRAMA-CFG-002", claimError.Code);
+        Assert.Contains("EngineSettings.claimModes", claimError.Message, StringComparison.Ordinal);
+
+        var displayError = Assert.Throws<DramaConfigurationException>(() => (valid with { DisplayRisk = null }).RequireDisplayRisk());
+        Assert.Equal("DRAMA-CFG-002", displayError.Code);
+        Assert.Contains("EngineSettings.displayRisk", displayError.Message, StringComparison.Ordinal);
+
+        var placementError = Assert.Throws<DramaConfigurationException>(() => (valid with { Placement = null }).RequirePlacement());
+        Assert.Equal("DRAMA-CFG-002", placementError.Code);
+        Assert.Contains("EngineSettings.placement", placementError.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("director", "husbandAlignedUtility", -0.1)]
+    [InlineData("director", "displayMaxUtility", 2.1)]
+    [InlineData("director", "displayMinUtility", 1.1)]
+    [InlineData("director", "urgencyMin", 1.1)]
+    [InlineData("claimModes", "attachmentCeiling", 0)]
+    [InlineData("claimModes", "facadeThemeBonus", -1)]
+    [InlineData("claimModes", "permittedArrangementWeight", 0)]
+    [InlineData("claimModes", "permittedNoArrangementWeight", 0)]
+    [InlineData("displayRisk", "knownAttentiveFloor", -1)]
+    [InlineData("displayRisk", "knownAttentiveFloor", 101)]
+    [InlineData("displayRisk", "attentiveNearRisk", -0.1)]
+    [InlineData("displayRisk", "believedNearThrillBonus", -0.1)]
+    [InlineData("placement", "quietHouseMultiplier", 0)]
+    [InlineData("placement", "normalHouseMultiplier", -0.5)]
+    public void EngineSettings_Phase3PolicyFieldOutOfBounds_FailsSeed001(string section, string field, double value)
+    {
+        var json = EngineSettingsJson();
+        json[section]![field] = (decimal)value;
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains($"{section}.{field}", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EngineSettings_Phase3PolicyMissingInnerProperty_FailsSeed001WithoutDefaultingToZero()
+    {
+        var json = EngineSettingsJson();
+        json["director"]!.AsObject().Remove("husbandAlignedUtility");
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains("husbandAlignedUtility", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EngineSettings_DirectorMaxOpenActContinuationBeats_RequiresNonNegativeInteger()
+    {
+        var omitted = EngineSettingsJson();
+        omitted["director"]!.AsObject().Remove("maxOpenActContinuationBeats");
+        var omittedError = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", omitted.ToJsonString()));
+        Assert.Equal("DRAMA-SEED-001", omittedError.Code);
+        Assert.Contains("maxOpenActContinuationBeats", omittedError.Message, StringComparison.Ordinal);
+
+        var negative = EngineSettingsJson();
+        negative["director"]!["maxOpenActContinuationBeats"] = -1;
+        var negativeError = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", negative.ToJsonString()));
+        Assert.Equal("DRAMA-SEED-001", negativeError.Code);
+        Assert.Contains("director.maxOpenActContinuationBeats", negativeError.Message, StringComparison.Ordinal);
+
+        var valid = Assert.IsType<EngineSettings>(
+            PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", EngineSettingsJson().ToJsonString()));
+        Assert.Equal(1, valid.RequireDirector().RequireMaxOpenActContinuationBeats());
+
+        var nullError = Assert.Throws<DramaConfigurationException>(
+            () => (valid.RequireDirector() with { MaxOpenActContinuationBeats = null }).RequireMaxOpenActContinuationBeats());
+        Assert.Equal("DRAMA-CFG-002", nullError.Code);
+        Assert.Contains("maxOpenActContinuationBeats", nullError.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("finish", "refractoryBase", 0)]
+    [InlineData("finish", "refractoryBase", -1)]
+    [InlineData("finish", "refractoryRecoverySlope", -0.01)]
+    [InlineData("finish", "refractoryMinBeats", -1)]
+    [InlineData("finish", "refractoryMaxBeats", 1)]
+    [InlineData("postEncounter", "maxBeats", 0)]
+    [InlineData("postEncounter", "worldBeatsBeforeRealization", -1)]
+    [InlineData("postEncounter", "worldBeatsBeforeRealization", 11)]
+    public void EngineSettings_Phase4PolicyFieldOutOfBounds_FailsSeed001(string section, string field, double value)
+    {
+        var json = EngineSettingsJson();
+        json[section]![field] = section == "postEncounter" ? (int)value : (decimal)value;
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains($"{section}.{field}", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("finish", "refractoryBase")]
+    [InlineData("finish", "refractoryRecoverySlope")]
+    [InlineData("finish", "refractoryMinBeats")]
+    [InlineData("finish", "refractoryMaxBeats")]
+    [InlineData("postEncounter", "maxBeats")]
+    [InlineData("postEncounter", "worldBeatsBeforeRealization")]
+    public void EngineSettings_Phase4PolicyMissingInnerProperty_FailsSeed001WithoutDefaultingToZero(string section, string field)
+    {
+        var json = EngineSettingsJson();
+        json[section]!.AsObject().Remove(field);
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains(field, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EngineSettings_MissingPostEncounterBlock_AndRequireHelpers_FailExplicitly()
+    {
+        var json = EngineSettingsJson();
+        json.Remove("postEncounter");
+
+        var schemaError = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+        Assert.Equal("DRAMA-SEED-001", schemaError.Code);
+        Assert.Contains("Field='postEncounter'", schemaError.Message, StringComparison.Ordinal);
+
+        var valid = Assert.IsType<EngineSettings>(
+            PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", EngineSettingsJson().ToJsonString()));
+        Assert.Equal(9m, valid.RequireFinish().RequireRefractoryBase());
+        Assert.Equal(10, valid.RequirePostEncounter().MaxBeats);
+        Assert.Equal(2, valid.RequirePostEncounter().WorldBeatsBeforeRealization);
+
+        Assert.Equal("DRAMA-CFG-002", Assert.Throws<DramaConfigurationException>(
+            () => (valid with { Finish = null }).RequireFinish()).Code);
+        Assert.Equal("DRAMA-CFG-002", Assert.Throws<DramaConfigurationException>(
+            () => (valid with { PostEncounter = null }).RequirePostEncounter()).Code);
+    }
+
+    [Theory]
+    [InlineData("minWords", 0)]
+    [InlineData("maxWords", 19)]
+    [InlineData("maxSentences", 0)]
+    public void EngineSettings_PrivateTargetFieldOutOfBounds_FailsSeed001(string field, int value)
+    {
+        var json = EngineSettingsJson();
+        json["privateTarget"]![field] = value;
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains($"privateTarget.{field}", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("minWords")]
+    [InlineData("maxWords")]
+    [InlineData("maxSentences")]
+    public void EngineSettings_PrivateTargetMissingInnerProperty_FailsSeed001WithoutDefaultingToZero(string field)
+    {
+        var json = EngineSettingsJson();
+        json["privateTarget"]!.AsObject().Remove(field);
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains(field, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EngineSettings_MissingPrivateTargetBlock_AndRequireHelper_FailExplicitly()
+    {
+        var json = EngineSettingsJson();
+        json.Remove("privateTarget");
+
+        var schemaError = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+        Assert.Equal("DRAMA-SEED-001", schemaError.Code);
+        Assert.Contains("Field='privateTarget'", schemaError.Message, StringComparison.Ordinal);
+
+        var valid = Assert.IsType<EngineSettings>(
+            PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", EngineSettingsJson().ToJsonString()));
+        var privateTarget = valid.RequirePrivateTarget();
+        Assert.Equal(20, privateTarget.MinWords);
+        Assert.Equal(80, privateTarget.MaxWords);
+        Assert.Equal(2, privateTarget.MaxSentences);
+
+        var cfgError = Assert.Throws<DramaConfigurationException>(
+            () => (valid with { PrivateTarget = null }).RequirePrivateTarget());
+        Assert.Equal("DRAMA-CFG-002", cfgError.Code);
+        Assert.Contains("EngineSettings.privateTarget", cfgError.Message, StringComparison.Ordinal);
+    }
+
+    private static JsonObject EngineSettingsJson()
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "EngineSettings", "engine.md");
+        var payload = ContentPackFormat.ReadEntry(File.ReadAllText(path)).PayloadJson;
+        return JsonNode.Parse(payload)!.AsObject();
+    }
+
+    [Fact]
+    public void JoinStorylet_MissingAuthoredPath_FailsCfg002()
+    {
+        const string payload =
+            """{"initiator":{"role":"wife"},"intention":{"predicate":"true","strength":"0.5"},"roles":[{"name":"wife","eligibility":"true","renders":true,"order":0}],"preconditions":"true","interest":"1","tags":["advance:join"],"participantSpec":{"otherMen":{"mode":"Exact","min":1,"max":1,"scope":"OutsideCurrentEncounter","symmetricSlots":false,"requiresJoinConsent":true},"husband":"Optional","allowInSharedEncounter":true,"budgetCost":1},"checks":[],"effects":[],"contract":{"mustInclude":[],"mustNot":[],"stopCondition":"stop","covertActions":[]},"tempo":"tempo.1","duration":{"min":10,"max":30},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":3},"cooldown":{"minutes":5,"scope":"Storylet"},"milestones":[],"closesBasins":[]}""";
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.Storylet, "group.invite-join", payload));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("Field='joinPath'", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Timeframe_MissingHistoryWindowMemory_FailsCfg002NamingTheEntryAndField()
     {
@@ -406,6 +951,17 @@ public sealed class PayloadSchemaValidatorTests
     [MemberData(nameof(ValidAndInvalidSamples))]
     public void ValidPayload_PassesValidation(string kind, string validJson, string _)
     {
+        if (kind == CatalogKinds.EngineSettings)
+        {
+            var enginePath = Path.Combine(
+                TestRepositoryRoot.Find(),
+                "content",
+                "drama",
+                "EngineSettings",
+                "engine.md");
+            validJson = ContentPackFormat.ReadEntry(File.ReadAllText(enginePath)).PayloadJson;
+        }
+
         var payload = PayloadSchemaValidator.Validate(kind, "test-entry", validJson);
         Assert.NotNull(payload);
     }

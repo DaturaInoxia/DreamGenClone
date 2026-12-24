@@ -4,6 +4,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
 using DreamGenClone.Tests.RolePlay.Drama;
@@ -218,6 +219,96 @@ public sealed class EncounterRouteTests
         Assert.True(EncounterPhasePolicy.Serves(Candidate(route), new EncounterState(EncounterPhase.None, ActAvailable: true, Intent: Intent())));
     }
 
+    [Fact]
+    public void RouteOrBlockPolicy_ExcludesContactAndFinishWhileLeavingTheRouteAvailable()
+    {
+        var frame = EncounterFrameResolver.Resolve(
+            DramaFixtures.BudgetPolicyTable(),
+            ActSituationKind.Brief,
+            encounterNumber: 1,
+            sceneNumber: 1,
+            openSceneLocationId: "living-room",
+            currentLocationId: "living-room") with
+        {
+            Disposition = EncounterDisposition.RouteOrBlock,
+            ActBudget = 0,
+            FinishAllowed = false,
+            LocationPolicy = EncounterLocationPolicy.CurrentOnly,
+            RouteRequired = false,
+            MayRouteToPrivate = false,
+        };
+        var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+        {
+            ActKind = "brief",
+            ActBudget = frame.ActBudget,
+            ActFinishAllowed = frame.FinishAllowed,
+            Frame = frame,
+        };
+        var finish = DramaFixtures.MakeStorylet(
+            "finish.him",
+            initiatorRole: "other",
+            intentionPredicate: "agent(other).need.attention > 0",
+            intentionStrength: "agent(other).need.attention",
+            interest: "60",
+            tags: ["finish", "finish-him", "agenda:intimacy"],
+            preconditions: "true",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+
+        var outcome = Select([Beat("act.grind.through-cloth", "1g", 30m), finish, Route()],
+            scene, ManualMoves());
+
+        Assert.False(outcome.Report.Candidates.Single(candidate =>
+            candidate.StoryletId == "act.grind.through-cloth").Eligible);
+        Assert.Contains(StoryletSelector.EncounterPolicyRouteOrBlockFailure,
+            outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.grind.through-cloth").Failed);
+        Assert.False(outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.him").Eligible);
+        Assert.Contains(StoryletSelector.EncounterPolicyFinishNotAllowedFailure,
+            outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.him").Failed);
+        Assert.True(outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "brief.slip-away").Eligible);
+    }
+
+    [Fact]
+    public void ActivePolicyWithFinishDisabled_DoesNotSuppressLegalContact()
+    {
+        var frame = EncounterFrameResolver.Resolve(
+            DramaFixtures.BudgetPolicyTable(),
+            ActSituationKind.Brief,
+            encounterNumber: 1,
+            sceneNumber: 1,
+            openSceneLocationId: "living-room",
+            currentLocationId: "living-room") with
+        {
+            Disposition = EncounterDisposition.Active,
+            ActBudget = 2,
+            FinishAllowed = false,
+        };
+        var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+        {
+            ActKind = "brief",
+            ActBudget = frame.ActBudget,
+            ActFinishAllowed = frame.FinishAllowed,
+            Frame = frame,
+        };
+        var finish = DramaFixtures.MakeStorylet(
+            "finish.him",
+            initiatorRole: "other",
+            intentionPredicate: "agent(other).need.attention > 0",
+            intentionStrength: "agent(other).need.attention",
+            interest: "60",
+            tags: ["finish", "finish-him", "agenda:intimacy"],
+            preconditions: "true",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+
+        var outcome = Select([Beat("act.grind.through-cloth", "1g", 30m), finish],
+            scene, ManualMoves());
+
+        Assert.True(outcome.Report.Candidates.Single(candidate =>
+            candidate.StoryletId == "act.grind.through-cloth").Eligible);
+        Assert.False(outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.him").Eligible);
+        Assert.Contains(StoryletSelector.EncounterPolicyFinishNotAllowedFailure,
+            outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.him").Failed);
+    }
+
     // ── fixtures ───────────────────────────────────────────────────────────────────────────────────────────────────
 
     private static EncounterIntent Intent()
@@ -306,6 +397,7 @@ public sealed class EncounterRouteTests
             TiebreakDrawIndex: 0,
             Locations: DramaFixtures.Locations(),
             Scene: scene,
+            Affair: AffairPlacement.Ambient(cast, null, null, placement: DramaFixtures.PlacementPolicy()),
             Threads: threads,
             FinishMoves: moves,
             AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());

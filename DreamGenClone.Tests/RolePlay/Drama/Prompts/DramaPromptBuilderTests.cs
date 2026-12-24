@@ -96,6 +96,48 @@ public sealed class DramaPromptBuilderTests
     }
 
     [Fact]
+    public void Build_MemoryRejectsNegativeExcerptOlderBeats()
+    {
+        var promptRequest = Request(
+            View("becky"),
+            Contract("becky"),
+            memory: MemoryWithRecentAndOlderBeats(),
+            timeframe: TimeframeWithMemoryWindow(new MemoryWindow(1, -1, 2, 400)));
+
+        var exception = Assert.Throws<DramaConfigurationException>(() => DramaPromptBuilder.Build(promptRequest));
+
+        Assert.Equal("DRAMA-CFG-002", exception.Code);
+        Assert.Contains("excerptOlderBeats must be non-negative", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_MemoryAllowsZeroExcerptOlderBeats()
+    {
+        var prompt = DramaPromptBuilder.Build(Request(
+            View("becky"),
+            Contract("becky"),
+            memory: MemoryWithRecentAndOlderBeats(),
+            timeframe: TimeframeWithMemoryWindow(new MemoryWindow(1, 0, 2, 400))));
+
+        Assert.Contains("The most recent beat.", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("An older beat.", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("Earlier memories are not shown here.", prompt.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_MemoryRendersConfiguredNonzeroExcerptOlderBeats()
+    {
+        var prompt = DramaPromptBuilder.Build(Request(
+            View("becky"),
+            Contract("becky"),
+            memory: MemoryWithRecentAndOlderBeats(),
+            timeframe: TimeframeWithMemoryWindow(new MemoryWindow(1, 1, 2, 400))));
+
+        Assert.Contains("The most recent beat.", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("Earlier memory (condensed): An older beat.", prompt.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Build_OffersTheOtherPlacesAndSaysTheyAreReachable()
     {
         var prompt = DramaPromptBuilder.Build(Request(View("becky"), Contract("becky")));
@@ -802,7 +844,8 @@ public sealed class DramaPromptBuilderTests
             [],
             [],
             PrivateWordTarget: ContractBuilder.WatcherPrivateWordTarget,
-            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget);
+            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget,
+            PrivateSentenceTarget: DramaFixtures.PrivateTargetPolicy().SentenceRange());
 
         var prompt = DramaPromptBuilder.Build(Request(View("ken"), watcher) with { IncludeMustInclude = true });
 
@@ -856,7 +899,8 @@ public sealed class DramaPromptBuilderTests
             [],
             [],
             PrivateWordTarget: ContractBuilder.WatcherPrivateWordTarget,
-            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget);
+            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget,
+            PrivateSentenceTarget: DramaFixtures.PrivateTargetPolicy().SentenceRange());
 
         var watcherPrompt = DramaPromptBuilder.Build(Request(View("ken"), watcher, rung: rung));
         var scenePrompt = DramaPromptBuilder.Build(Request(View("becky"), Contract("becky"), rung: rung));
@@ -885,7 +929,8 @@ public sealed class DramaPromptBuilderTests
             [],
             [],
             PrivateWordTarget: ContractBuilder.WatcherPrivateWordTarget,
-            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget);
+            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget,
+            PrivateSentenceTarget: DramaFixtures.PrivateTargetPolicy().SentenceRange());
 
         var prompt = DramaPromptBuilder.Build(Request(View("ken"), watcher) with
         {
@@ -915,7 +960,9 @@ public sealed class DramaPromptBuilderTests
             [ContractBuilder.WatcherPovCovertId],
             [],
             [],
-            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget);
+            PrivateWordTarget: DramaFixtures.PrivateTargetPolicy().WordRange(),
+            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget,
+            PrivateSentenceTarget: DramaFixtures.PrivateTargetPolicy().SentenceRange());
 
         var prompt = DramaPromptBuilder.Build(Request(View("ken"), concealScene));
 
@@ -959,6 +1006,20 @@ public sealed class DramaPromptBuilderTests
             memory ?? ActorMemory.Empty(view.AgentId),
             DimensionBands: DramaFixtures.DimensionBands());
 
+    private static ActorMemory MemoryWithRecentAndOlderBeats()
+        => new(
+            "becky",
+            [
+                new MemoryEntry(2, 280, "The most recent beat.", null, [], null, []),
+                new MemoryEntry(1, 250, "An older beat.", null, [], null, []),
+            ]);
+
+    private static TimeframeProfile TimeframeWithMemoryWindow(MemoryWindow memory)
+        => DramaFixtures.Timeframe() with
+        {
+            HistoryWindow = new HistoryWindow(12, 6, memory),
+        };
+
     private static EngineSettings Engine(SectionBudgets budgets, ChannelFormat format)
         => new(
             1,
@@ -971,7 +1032,18 @@ public sealed class DramaPromptBuilderTests
             format,
             [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
             new AutoPlay(10),
-            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review), Commitments: CommitmentFixtures.Settings);
+            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review),
+            Commitments: CommitmentFixtures.Settings,
+            ExposureRisk: DramaFixtures.ExposureRisk(),
+            AdvanceResponse: DramaFixtures.AdvanceResponsePolicy(),
+            Finish: DramaFixtures.FinishPolicy(),
+            Encounter: DramaFixtures.EncounterConfiguration(),
+            Director: DramaFixtures.DirectorPolicy(),
+            ClaimModes: DramaFixtures.ClaimModePolicy(),
+            DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
+            Placement: DramaFixtures.PlacementPolicy(),
+            PostEncounter: DramaFixtures.PostEncounterPolicy(),
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
 
     private static SectionBudgets BigBudgets() => new(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 2000);
 
@@ -1055,6 +1127,30 @@ public sealed class DramaPromptBuilderTests
             [new BelievedPresence("ken", "Ken", DramaFixtures.LivingRoom, 100m, PresenceSources.Sight, null, null)]);
     }
 
+    [Fact]
+    public void Build_MissingPrivateWordTarget_FailsCfg003()
+    {
+        var contract = Contract("becky") with { PrivateWordTarget = null };
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => DramaPromptBuilder.Build(Request(View("becky"), contract)));
+
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains("PrivateWordTarget", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_MissingPrivateSentenceTarget_FailsCfg003()
+    {
+        var contract = Contract("becky") with { PrivateSentenceTarget = null };
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => DramaPromptBuilder.Build(Request(View("becky"), contract)));
+
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains("PrivateSentenceTarget", error.Message, StringComparison.Ordinal);
+    }
+
     private static BeatContract Contract(string agentId, IReadOnlyList<string>? covertActionIds = null)
         => new(
             agentId,
@@ -1066,7 +1162,9 @@ public sealed class DramaPromptBuilderTests
             new WordRange(200, 400),
             covertActionIds ?? [],
             [],
-            ["boundary.no-same-sex"]);
+            ["boundary.no-same-sex"],
+            PrivateWordTarget: DramaFixtures.PrivateTargetPolicy().WordRange(),
+            PrivateSentenceTarget: DramaFixtures.PrivateTargetPolicy().SentenceRange());
 
     private static PositionPlan Position(string agentId)
         => new(

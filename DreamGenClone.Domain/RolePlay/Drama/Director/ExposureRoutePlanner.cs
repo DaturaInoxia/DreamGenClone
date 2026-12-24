@@ -31,15 +31,6 @@ public static class ExposureRoutePlanner
     public const string NoEligibleRouteFailure = "exposure:no-eligible-route";
     public const string RouteAlreadyUsedFailure = "exposure:route-already-used";
 
-    /// <summary>True for a content route producer, never for the act/display/approach itself.</summary>
-    public static bool IsRouteProducer(string storyletId)
-        => storyletId.StartsWith("brief.slip-away", StringComparison.Ordinal)
-            || storyletId.StartsWith("wife.get-air", StringComparison.Ordinal)
-            || storyletId.StartsWith("om.follow-her", StringComparison.Ordinal)
-            || storyletId.StartsWith("om.opportunity", StringComparison.Ordinal)
-            || storyletId.StartsWith("cover.", StringComparison.Ordinal)
-            || storyletId.StartsWith("world.commit.a-private-room", StringComparison.Ordinal);
-
     public static ExposureRoutePlan Plan(
         StoryletEntry? selectedAct,
         ExposurePolicy.ExposureGateResult? currentGate,
@@ -60,6 +51,13 @@ public static class ExposureRoutePlanner
                 + "decision cannot substitute a default.");
         }
 
+        if (exposureBlocked && string.IsNullOrWhiteSpace(currentGate!.Failure))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"ExposureRoutePlanner: blocked exposure gate for '{selectedAct!.Id}' has no failure reason.");
+        }
+
         if (!exposureBlocked && !framePolicyNeedsPrivate && !stuckNeed)
         {
             return new ExposureRoutePlan(false, false, null, null, null, "not-required");
@@ -78,14 +76,13 @@ public static class ExposureRoutePlanner
 
         var eligible = candidates.Where(candidate =>
             candidate.ProducerAllowed
-            && IsRouteProducer(candidate.StoryletId)
             && (!exposureBlocked
                 || (candidate.Gate is { Allowed: true } && candidate.Gate.RequiredCap == requiredCap)));
         var chosen = eligible.FirstOrDefault();
         if (chosen is null)
         {
             var need = exposureBlocked
-                ? currentGate!.Failure ?? "exposure"
+                ? currentGate!.Failure
                 : framePolicyNeedsPrivate
                     ? "frame-policy"
                     : "stuck";
@@ -99,7 +96,7 @@ public static class ExposureRoutePlanner
         }
 
         var reason = exposureBlocked
-            ? $"routed {currentGate!.Failure ?? "exposure"} via {chosen.StoryletId} to {chosen.DestinationLocationId}"
+            ? $"routed {currentGate!.Failure} via {chosen.StoryletId} to {chosen.DestinationLocationId}"
             : framePolicyNeedsPrivate
                 ? $"routed the frame policy via {chosen.StoryletId} to {chosen.DestinationLocationId}"
                 : $"routed the stuck need via {chosen.StoryletId} to {chosen.DestinationLocationId}";

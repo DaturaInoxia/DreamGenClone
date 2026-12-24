@@ -38,7 +38,8 @@ public sealed class FallsFlatConfirmationTests
     [Fact]
     public async Task LiveCase_FallsFlatDisclosure_WithNoExtractionFact_Commits()
     {
-        const string sceneBody = "The attempt lands on nobody; she says nothing at all and the moment passes unremarked.";
+        const string sceneBody = "The same moment continues in the living room, with no one else arriving and nothing "
+            + "resetting. Becky tries to tell Ken what happened, but the words do not come; the attempt is made and goes nowhere.";
 
         await using var harness = await DramaStepHarness.CreateAsync(
             maxRepairs: 0,
@@ -100,7 +101,8 @@ public sealed class FallsFlatConfirmationTests
     [Fact]
     public async Task LandsDisclosure_WithNoExtractionFact_CommitsWithWithheldEffectsAndReplaysIdentically()
     {
-        const string sceneBody = "She decides to tell him what happened; the words leave her before she can stop them.";
+        const string sceneBody = "The same moment continues in the living room, with no one else arriving and nothing "
+            + "resetting. She decides to tell him what happened; the words leave her before she can stop them.";
 
         await using var harness = await DramaStepHarness.CreateAsync(
             maxRepairs: 0,
@@ -189,7 +191,8 @@ public sealed class FallsFlatConfirmationTests
     [Fact]
     public async Task LandsDisclosure_WithAnUnreadableExtractionAnswer_CommitsWithWithheldEffects()
     {
-        const string sceneBody = "She decides to tell him what happened; the words leave her before she can stop them.";
+        const string sceneBody = "The same moment continues in the living room, with no one else arriving and nothing "
+            + "resetting. She decides to tell him what happened; the words leave her before she can stop them.";
 
         await using var harness = await DramaStepHarness.CreateAsync(
             maxRepairs: 0,
@@ -254,7 +257,8 @@ public sealed class FallsFlatConfirmationTests
     [Fact]
     public async Task FallsFlat_ProseShowsTheAct_StillRejectsAsProseContradiction()
     {
-        const string sceneBody = "The attempt lands on nobody, and yet she tells him everything: the words leave her.";
+        const string sceneBody = "The same moment continues in the living room. The attempt lands on nobody, and yet "
+            + "she tells him everything: the words leave her.";
         const string extraction = """
             {"facts":[
               {"agentId":"becky","factTypeId":"told",

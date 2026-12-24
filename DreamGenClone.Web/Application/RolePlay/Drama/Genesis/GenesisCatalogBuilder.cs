@@ -100,6 +100,7 @@ public sealed class GenesisCatalogBuilder
         // tables itself, but it must pin them so a step cannot resolve a different cell after the pack changes.
         var budgetPolicyEntries = await LoadScopedAsync(CatalogKinds.ActBudgetPolicy, scenarioId, cancellationToken);
         var budgetPacketEntries = await LoadScopedAsync(CatalogKinds.ActBudgetPolicyPacket, scenarioId, cancellationToken);
+        var encounterPolicyEntries = await LoadScopedAsync(CatalogKinds.EncounterPolicy, scenarioId, cancellationToken);
 
         var setupEntry = FindScenarioSetup(setupEntries, scenarioId);
         var setup = string.IsNullOrWhiteSpace(session.ResolvedSetupJson)
@@ -110,6 +111,34 @@ public sealed class GenesisCatalogBuilder
                     "DRAMA-CFG-002",
                     $"Session '{session.SessionId}' has an unreadable projected ScenarioSetup snapshot."),
                 settings);
+
+        // D-527 DQ-14=A / DQ-18=A: ensure any active library CharacterDefinition, OriginType, and Character:<id>
+        // BoundaryRule referenced by the session's projected cast snapshot is loaded and version-pinned into
+        // PinnedCatalog (failing DRAMA-CFG-001 if a referenced entry is retired).
+        await PinReferencedEntriesAsync(
+            CatalogKinds.CharacterDefinition,
+            setup.Cast.Select(member => member.CharacterDefinitionId),
+            characterEntries,
+            cancellationToken);
+        await PinReferencedEntriesAsync(
+            CatalogKinds.OriginType,
+            setup.Pairs.Where(pair => pair.OriginTypeId is not null).Select(pair => pair.OriginTypeId!),
+            originEntries,
+            cancellationToken);
+
+        var characterBoundaryScopes = new List<string>(setup.Cast.Count * 2);
+        foreach (var member in setup.Cast)
+        {
+            characterBoundaryScopes.Add("Character:" + member.AgentId);
+            characterBoundaryScopes.Add("Character:" + member.CharacterDefinitionId);
+        }
+
+        var boundaryEntries = await LoadScopedAsync(
+            CatalogKinds.BoundaryRule,
+            scenarioId,
+            cancellationToken,
+            characterBoundaryScopes);
+
         if (!engineEntries.TryGetValue(EngineSettingsId, out var engineEntry))
         {
             throw new DramaConfigurationException(
@@ -143,6 +172,7 @@ public sealed class GenesisCatalogBuilder
             (CatalogKinds.CharacterDefinition, characterEntries),
             (CatalogKinds.CharacterPreset, presetEntries),
             (CatalogKinds.OriginType, originEntries),
+            (CatalogKinds.BoundaryRule, boundaryEntries),
             (CatalogKinds.GenesisRule, genesisRuleEntries),
             (CatalogKinds.CompatibilityRule, compatibilityEntries),
             (CatalogKinds.FactType, factTypeEntries),
@@ -153,7 +183,8 @@ public sealed class GenesisCatalogBuilder
             (CatalogKinds.TimeframeProfile, timeframeEntries),
             (CatalogKinds.EngineSettings, engineEntries),
             (CatalogKinds.ActBudgetPolicy, budgetPolicyEntries),
-            (CatalogKinds.ActBudgetPolicyPacket, budgetPacketEntries));
+            (CatalogKinds.ActBudgetPolicyPacket, budgetPacketEntries),
+            (CatalogKinds.EncounterPolicy, encounterPolicyEntries));
 
         var input = new GenesisInput(
             session.SessionId,
@@ -191,7 +222,7 @@ public sealed class GenesisCatalogBuilder
         var cast = new List<CastMember>(setup.Cast.Count);
         foreach (var member in setup.Cast)
         {
-            if (!settings.AgentControl.TryGetValue(member.AgentId, out var control))
+            if (settings.AgentControl is null || !settings.AgentControl.TryGetValue(member.AgentId, out var control))
             {
                 throw new DramaConfigurationException(
                     "DRAMA-CFG-002",
@@ -201,17 +232,55 @@ public sealed class GenesisCatalogBuilder
 
             cast.Add(member with
             {
-                Control = control == AgentControl.Operator ? CastControl.OperatorChoice : CastControl.Engine,
+                Control = control switch
+                {
+                    AgentControl.Operator => CastControl.OperatorChoice,
+                    AgentControl.Engine => CastControl.Engine,
+                    _ => throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"Session settings agentControl for agent '{member.AgentId}' is invalid: '{control}'."),
+                },
             });
         }
 
         return setup with { Cast = cast };
     }
 
+    private async Task PinReferencedEntriesAsync(
+        string kind,
+        IEnumerable<string> entryIds,
+        SortedDictionary<string, DramaCatalogEntry> target,
+        CancellationToken cancellationToken)
+    {
+        foreach (var entryId in entryIds)
+        {
+            if (string.IsNullOrWhiteSpace(entryId) || target.ContainsKey(entryId))
+            {
+                continue;
+            }
+
+            var current = await _store.GetCurrentAsync(kind, entryId, cancellationToken);
+            if (current is null)
+            {
+                continue;
+            }
+
+            if (current.Status != DramaCatalogStatus.Active)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-001",
+                    $"Referenced catalog entry is inactive: Kind='{kind}', EntryId='{entryId}', Status='{current.Status}'.");
+            }
+
+            target[current.EntryId] = current;
+        }
+    }
+
     private async Task<SortedDictionary<string, DramaCatalogEntry>> LoadScopedAsync(
         string kind,
         string scenarioId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? extraScopes = null)
     {
         var result = new SortedDictionary<string, DramaCatalogEntry>(StringComparer.Ordinal);
 
@@ -234,6 +303,18 @@ public sealed class GenesisCatalogBuilder
             }
 
             result[entry.EntryId] = entry;
+        }
+
+        if (extraScopes is not null)
+        {
+            foreach (var scope in extraScopes)
+            {
+                var scoped = await _store.QueryAsync(kind, scope, DramaCatalogStatus.Active, cancellationToken);
+                foreach (var entry in scoped)
+                {
+                    result[entry.EntryId] = entry;
+                }
+            }
         }
 
         return result;

@@ -19,6 +19,25 @@ public sealed class ActorMemoryBuilderTests
     private static readonly HistoryWindow Window = new(12, 6, new MemoryWindow(1, 4, 2, 400));
 
     [Fact]
+    public void CommittedPlanWithDurableEncounterId_PreservesTheActorsMemory()
+    {
+        var plan = Plan(2, 300, Position("becky", Contract("becky"))) with
+        {
+            EncounterId = EncounterId.ForOpening(1, 1),
+        };
+        var step = Step(
+            2, 300, plan,
+            Prose("Their shared scene.", new PositionProse("becky", null, [], "Her own thought.", [])));
+
+        var memory = ActorMemoryBuilder.Build("becky", [step], beforeStepIndex: 3, anchorClockMinute: 300, Window);
+
+        var entry = Assert.Single(memory.Entries);
+        Assert.Equal(2, entry.StepIndex);
+        Assert.Equal("Their shared scene.", entry.SceneText);
+        Assert.Equal("Her own thought.", entry.PrivateText);
+    }
+
+    [Fact]
     public void OwnChannels_AreInTheActorsMemory_AndNeverInAnotherActors()
     {
         var step = Step(

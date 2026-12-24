@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -16,6 +17,7 @@ public sealed record AgentTurnInput(
     string PlaceUndressLimit,
     IReadOnlyList<string> CoLocatedAgentIds,
     EncounterIntent Intent,
+    DirectorPolicySettings Policy,
     EncounterPhase Phase = EncounterPhase.None,
     /// <summary>D-462: the act currently open in the encounter, so the agent policy can prefer continuing/escalating it.</summary>
     string? OpenActCode = null,
@@ -29,8 +31,12 @@ public sealed record AgentTurnInput(
     bool OtherManAway = false,
     /// <summary>D-508: derived display-response state for the selected pair; null for callers that do not assemble it.</summary>
     DisplayResponseSnapshot? DisplayResponse = null,
+    /// <summary>D-527: per-viewer display debt; proposal restrictions read only this viewer-keyed map.</summary>
+    DisplayResponseMap? DisplayResponses = null,
     /// <summary>D-508: whether the pair's advance state permits preferring an act over another approach.</summary>
-    bool MayPreferAct = false);
+    bool MayPreferAct = false,
+    /// <summary>Distinct committed steps already landed for <see cref="OpenActCode"/> in the current open encounter.</summary>
+    int OpenActBeats = 1);
 
 /// <summary>D-178: one candidate the manager filtered out before the proposal, with the condition it failed.</summary>
 public sealed record AgentBlocked(string AgentId, string StoryletId, string Condition);
@@ -52,11 +58,13 @@ public sealed record AgentTurn(
 /// </summary>
 public static class AgentDirector
 {
+    private static readonly IReadOnlySet<string> EmptyAgentSet = new HashSet<string>(StringComparer.Ordinal);
+
     /// <summary>D-168: the journal record of a decision, for the step plan.</summary>
     public static AgentTurnJournal Journal(
         AgentTurn turn,
         IReadOnlySet<string>? roundActed = null,
-        DisplayResponseSnapshot? display = null)
+        DisplayResponseMap? displayResponses = null)
     {
         ArgumentNullException.ThrowIfNull(turn);
         return new AgentTurnJournal(
@@ -81,7 +89,8 @@ public static class AgentDirector
             // D-223: the round the scheduler excluded from, so the panel can show why this agent played. An EMPTY list is
             // meaningful (the round reset); null means the caller did not supply one (a pre-D-223 caller).
             RoundActed: roundActed?.OrderBy(id => id, StringComparer.Ordinal).ToList(),
-            DisplayResponse: display ?? turn.Display);
+            DisplayResponse: turn.Display,
+            DisplayResponses: displayResponses);
     }
 
     public static AgentTurn Decide(
@@ -92,9 +101,23 @@ public static class AgentDirector
         IReadOnlyDictionary<string, decimal>? agentTiebreaks = null)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (input.Policy is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "AgentDirector: EngineSettings.director is required; director utility and urgency bounds have no code defaults.");
+        }
 
         var entries = input.Storylets.ToDictionary(entry => entry.Id, StringComparer.Ordinal);
         var agents = input.Agents.ToDictionary(agent => agent.AgentId, StringComparer.Ordinal);
+        var otherManCount = 0;
+        foreach (var agent in input.Agents)
+        {
+            if (DramaRoles.IsOtherMan(agent.Role))
+            {
+                otherManCount++;
+            }
+        }
         var byAgent = new Dictionary<string, List<AgentCandidate>>(StringComparer.Ordinal);
         var blockedCandidates = new List<AgentBlocked>();
 
@@ -129,6 +152,8 @@ public static class AgentDirector
         }
 
         var state = new EncounterState(input.Phase, actAvailable, input.Intent);
+        var wifeId = input.Agents.FirstOrDefault(agent =>
+            string.Equals(agent.Role, DramaRoleNames.Wife, StringComparison.Ordinal))?.AgentId;
         var phaseNeedsTheAct = state.Phase is EncounterPhase.Act or EncounterPhase.Finished or EncounterPhase.Resolved
             || (state.Phase is EncounterPhase.None && state.ActAvailable);
         // D-298/D-299: in the deferred/rebuffed phases the filter is INVERTED - the ordinary party/husband beats are what
@@ -158,20 +183,25 @@ public static class AgentDirector
             // encounter. No gate can force one: the facilitator's own draw decides.
             if (displayConsumedFamilies is { Count: > 0 } consumed
                 && entry.Payload.Tags.Contains("content:display", StringComparer.Ordinal)
-                && consumed.Contains(DisplayFamilies.FamilyOfStorylet(entry.Payload) ?? string.Empty))
+                && DisplayFamilies.FamilyOfStorylet(entry.Payload) is { } family
+                && consumed.Contains(family))
             {
                 continue;
             }
 
-            // The initiator is the role that starts the beat, and the agent who holds that role owns the proposal.
-            // Resolve it from the agents by role name (the candidate's bindings can be incomplete, which is why the
-            // other man's acts were skipped), so a beat he starts is filed to him.
-            var agentId = agents.Values
-                .FirstOrDefault(agent => string.Equals(agent.Role, initiatorRole, StringComparison.Ordinal))
-                ?.AgentId;
-            if (agentId is null || !agents.ContainsKey(agentId))
+            // Authored pool slots are semantic names; the candidate's concrete binding identifies the initiator.
+            if (!candidate.Bindings.TryGetValue(initiatorRole, out var agentId))
             {
-                continue;
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"AgentDirector: storylet '{entry.Id}' has no binding for initiator role '{initiatorRole}'.");
+            }
+
+            if (!agents.ContainsKey(agentId))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"AgentDirector: storylet '{entry.Id}' binds initiator role '{initiatorRole}' to missing agent '{agentId}'.");
             }
 
             // D-466 (operator scope correction): while the other man is away for the return/compose part, no
@@ -193,20 +223,38 @@ public static class AgentDirector
                 bindings[role] = id;
             }
 
+            decimal? partnerArousal = null;
+            if (string.Equals(initiatorRole, DramaRoles.Wife, StringComparison.Ordinal)
+                && bindings.TryGetValue(DramaRoles.Other, out var partnerId)
+                && !bindings.ContainsKey("other2")
+                && DramaRoles.OtherBindings(bindings).Count == 1)
+            {
+                if (agents.TryGetValue(partnerId, out var partnerAgent))
+                {
+                    if (partnerAgent.Dims.TryGetValue("affect.arousal", out var arousal))
+                    {
+                        partnerArousal = arousal;
+                    }
+                }
+                else if (otherManCount >= 2)
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"AgentDirector: storylet '{entry.Id}' binds partner role '{DramaRoles.Other}' to missing agent '{partnerId}'.");
+                }
+            }
+
             var agentCandidate = new AgentCandidate(
                 entry,
                 bindings,
                 candidate.Interest,
                 candidate.IntentionStrength,
-                candidate.Salience);
+                candidate.Salience,
+                ServesRouteForBlockedAct: candidate.ServesRouteForBlockedAct,
+                PartnerArousal: partnerArousal);
 
-            // D-177: the manager's hard conditions filter the CANDIDATES, before the policy proposes. A storylet the
-            // manager would veto is never offered, so the scheduler never picks it and no veto/re-selection is needed.
-            var verdict = EncounterManager.Check(
-                agentCandidate,
-                state,
-                input.PlaceUndressLimit,
-                input.CoLocatedAgentIds);
+            // D-177 / D-527 Phase 3: phase intent matching lives behind EncounterLegalityEvaluator before the policy proposes.
+            var verdict = EncounterLegalityEvaluator.EvaluateIntentMatch(agentCandidate, state);
             if (!verdict.Allowed)
             {
                 blockedCandidates.Add(new AgentBlocked(agentId, entry.Id, verdict.FailedCondition!));
@@ -215,16 +263,21 @@ public static class AgentDirector
 
             // Â§12: the manager's match is a phase filter, not a note. When the phase expects the act, a non-serving
             // proposal is not offered, so the scheduler cannot pick it. The hard boundary stays the only veto.
-            if ((phaseNeedsTheAct || approachOverPhase || postEncounterPhase) && verdict.IntentMatch == false)
+            if ((phaseNeedsTheAct || approachOverPhase || postEncounterPhase)
+                && verdict.IntentMatch == false
+                && !candidate.ServesRouteForBlockedAct)
             {
                 blockedCandidates.Add(new AgentBlocked(agentId, entry.Id, "phase:not-the-encounter"));
                 continue;
             }
 
-            list.Add(agentCandidate with { ServesIntent = verdict.IntentMatch == true });
+            list.Add(agentCandidate with
+            {
+                ServesIntent = verdict.IntentMatch == true || candidate.ServesRouteForBlockedAct,
+            });
         }
 
-        var acted = agentsActedThisRound ?? new HashSet<string>(StringComparer.Ordinal);
+        IReadOnlySet<string> acted = agentsActedThisRound is null ? EmptyAgentSet : agentsActedThisRound;
 
         var proposals = new List<AgentProposal>();
         foreach (var (agentId, candidates) in byAgent.OrderBy(pair => pair.Key, StringComparer.Ordinal))
@@ -237,13 +290,16 @@ public static class AgentDirector
                     AgentGoals.ForRole(agent.Role),
                     candidates,
                     agent.Dims,
+                    input.Policy,
                     ManagerUrgency: state.Intent.Urgency,
                     Tiebreak: TiebreakFor(agentTiebreaks, agentId),
                     OpenActCode: input.OpenActCode,
                     OpenActRegister: input.OpenActRegister,
                     MayPreferAct: input.MayPreferAct,
-                    MayAnswerDisplayResponse: input.DisplayResponse?.Owed == true
-                        && string.Equals(agent.Role, DramaRoleNames.Other, StringComparison.Ordinal)),
+                    MayAnswerDisplayResponse: wifeId is not null
+                        && DramaRoles.IsOtherMan(agent.Role)
+                        && input.DisplayResponses?.IsOwed(wifeId, agentId) == true,
+                    OpenActBeats: input.OpenActBeats),
                 managerBias);
             if (proposal is not null)
             {
@@ -261,7 +317,7 @@ public static class AgentDirector
             // complete. The design resets it and lets the highest proposal play; before this, the director returned no
             // proposal and the orchestrator fell through to the selector's baseline draw (the hand-brush played while
             // the wife's act.gaze 0.818 was a real proposal).
-            next = TurnScheduler.Next(proposals, new HashSet<string>(StringComparer.Ordinal));
+            next = TurnScheduler.Next(proposals, EmptyAgentSet);
         }
 
         if (next is null)
@@ -269,11 +325,7 @@ public static class AgentDirector
             return new AgentTurn(null, null, proposals, blockedCandidates, input.Intent, input.DisplayResponse);
         }
 
-        var verdictFinal = EncounterManager.Check(
-            next.Candidate,
-            state,
-            input.PlaceUndressLimit,
-            input.CoLocatedAgentIds);
+        var verdictFinal = EncounterLegalityEvaluator.EvaluateIntentMatch(next.Candidate, state);
         return new AgentTurn(next, verdictFinal, proposals, blockedCandidates, input.Intent, input.DisplayResponse);
     }
 

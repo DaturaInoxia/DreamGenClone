@@ -158,7 +158,15 @@ public sealed class FallsFlatAttemptContractTests
                 new AutoPlay(10),
                 new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review), null, CommitmentFixtures.Settings,
                 ExposureRisk: DramaFixtures.ExposureRisk(),
-                AdvanceResponse: DramaFixtures.AdvanceResponsePolicy());
+                AdvanceResponse: DramaFixtures.AdvanceResponsePolicy(),
+                Finish: DramaFixtures.FinishPolicy(),
+                Encounter: DramaFixtures.EncounterConfiguration(),
+                Director: DramaFixtures.DirectorPolicy(),
+                ClaimModes: DramaFixtures.ClaimModePolicy(),
+                DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
+                Placement: DramaFixtures.PlacementPolicy(),
+                PostEncounter: DramaFixtures.PostEncounterPolicy(),
+                PrivateTarget: DramaFixtures.PrivateTargetPolicy());
 
         internal static IntensityRung Rung()
             => new(

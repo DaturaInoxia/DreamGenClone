@@ -20,6 +20,55 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Orchestration;
 public sealed class SceneActBudgetTests
 {
     [Fact]
+    public void V2WorldBeat_UsesTheSameCommittedPolicyProjectionAsHeadless()
+    {
+        var catalog = EncounterCatalog();
+        var state = DramaFixtures.State(agents:
+        [
+            DramaFixtures.Agent("becky", "wife", location: "den"),
+            DramaFixtures.Agent("dean", "other", location: "den"),
+            DramaFixtures.Agent("ken", "husband", location: "living-room"),
+        ], stepIndex: 9);
+        var openingSetup = catalog.Setup with
+        {
+            Locations = catalog.Setup.Locations.Select(place => place with { Opportunity = "brief" }).ToList(),
+        };
+        var policy = new EncounterPolicyContext(
+            DreamGenClone.Tests.RolePlay.Drama.Director.EncounterPolicyResolverTests.Resolver(),
+            openingSetup, state, DramaFixtures.Settings(),
+            openingSetup.Locations.ToDictionary(place => place.Id, place => place.Privacy),
+            new RecentBeatWindow(0m, new HashSet<string>()));
+        var id = EncounterId.ForOpening(8, 1);
+        var frame = policy.Open(new Dictionary<string, string> { ["wife"] = "becky", ["other"] = "dean" },
+            1, "den", false) with { EncounterId = id, MaterialChangeSeq = 0 };
+        state = state with
+        {
+            Facts =
+            [
+                DramaFixtures.MakeFact("v2-open", SceneBoundary.OpenFactType, 100,
+                    ("a", "becky"), ("b", "dean"), ("loc", "den"), ("scene", 1m),
+                    ("encounter", id.Value)) with { StepIndex = 8 },
+                EncounterFrame.ToFact("v2-frame", frame, 1m, "Engine", 100, 8),
+                DramaFixtures.MakeFact("v2-act", SceneBoundary.IntimacyStepFactType, 101,
+                    ("a", "becky"), ("b", "dean"), ("code", "1c"), ("scene", 1m),
+                    ("encounter", id.Value)) with { StepIndex = 8 },
+            ],
+        };
+        var scene = SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), 10, DramaFixtures.PostEncounterPolicy());
+
+        var live = DramaStepOrchestrator.SceneBudget(scene, state, catalog, []);
+        var headless = DramaStepPlanner.SceneBudget(scene, state, catalog.Setup, catalog.ActSituations);
+
+        Assert.Equal(headless, live);
+        Assert.Equal(frame, live!.Frame);
+        Assert.Equal(id, live.EncounterId);
+        Assert.Equal("policy.private.brief.one", live.Frame!.PolicyId);
+        Assert.Equal(2, live.ActBudget);
+        Assert.Equal(1, live.ActsLanded);
+        Assert.False(live.FinishPending);
+    }
+
+    [Fact]
     public void ABudgetCountsAPlannedActOnce_EvenWhenTheStepCarriesTwoRungs()
     {
         // Session 093d0854 steps 12-15: the planned act wrote an engine rung and the prose wrote a second one on the
@@ -51,7 +100,7 @@ public sealed class SceneActBudgetTests
             DramaFixtures.MakeFact("prose", "intimacy-step", 14, ("a", "becky"), ("b", "dean"), ("code", "8a"), ("scene", 1m)),
         };
 
-        var state = DramaFixtures.State(facts: facts, stepIndex: 14);
+        var state = WithEncounterIdentity(DramaFixtures.State(facts: facts, stepIndex: 14), openingStep: 1);
         var kinds = new Dictionary<int, string> { [14] = "Brief" };
 
         Assert.Equal(1, SceneBoundary.PairState(state.Facts, "becky", "dean", 14).ActBeatsInScene);
@@ -85,7 +134,8 @@ public sealed class SceneActBudgetTests
                 DramaFixtures.MakeFact("act-4", "intimacy-step", 140, ("a", "becky"), ("b", "dean"), ("code", "8g"), ("scene", 1m)) with { StepIndex = 12 },
             ],
             stepIndex: 12);
-        var scene = SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 13);
+        state = WithEncounterIdentity(state, openingStep: 8);
+        var scene = SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 13, DramaFixtures.PostEncounterPolicy());
         var principals = DramaStepOrchestrator.EncounterPrincipalsForBrief(state, headStepIndex: 12);
 
         Assert.NotNull(scene);
@@ -147,8 +197,9 @@ public sealed class SceneActBudgetTests
             ],
             stepIndex: 5);
 
-        var scene = DramaStepOrchestrator.SceneBudget(
-            SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 6),
+        state = WithEncounterIdentity(state, openingStep: 5);
+        var scene = DramaStepOrchestrator.LegacySceneBudget(
+            SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 6, DramaFixtures.PostEncounterPolicy()),
             state,
             EncounterCatalog(),
             []);
@@ -192,10 +243,11 @@ public sealed class SceneActBudgetTests
                     ("a", "becky"), ("b", "dean"), ("code", "8g"), ("what", "him inside her"), ("started", 13m), ("scene", 1m)) with { StepIndex = 13 },
             ],
             stepIndex: 14);
+        state = WithEncounterIdentity(state, openingStep: 8);
         var catalog = EncounterCatalog();
 
-        var scene = DramaStepOrchestrator.SceneBudget(
-            SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 14),
+        var scene = DramaStepOrchestrator.LegacySceneBudget(
+            SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 14, DramaFixtures.PostEncounterPolicy()),
             state,
             catalog,
             []);
@@ -234,9 +286,10 @@ public sealed class SceneActBudgetTests
                     ("a", "becky"), ("b", "dean"), ("code", "8a"), ("scene", 1m)) with { StepIndex = 14 },
             ],
             stepIndex: 15);
+        state = WithEncounterIdentity(state, openingStep: 14);
         var catalog = EncounterCatalog();
-        var scene = DramaStepOrchestrator.SceneBudget(
-            SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 16),
+        var scene = DramaStepOrchestrator.LegacySceneBudget(
+            SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 16, DramaFixtures.PostEncounterPolicy()),
             state,
             catalog,
             []);
@@ -310,10 +363,11 @@ public sealed class SceneActBudgetTests
                     ("a", "becky"), ("b", "dean"), ("code", "2a"), ("scene", 1m)) with { StepIndex = 9 },
             ],
             stepIndex: 10);
+        state = WithEncounterIdentity(state, openingStep: 8);
         var catalog = EncounterCatalog();
 
-        var scene = DramaStepOrchestrator.SceneBudget(
-            SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 10),
+        var scene = DramaStepOrchestrator.LegacySceneBudget(
+            SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 10, DramaFixtures.PostEncounterPolicy()),
             state,
             catalog,
             []);
@@ -350,16 +404,36 @@ public sealed class SceneActBudgetTests
                     ("a", "becky"), ("b", "dean"), ("code", "1a"), ("scene", 1m)) with { StepIndex = 9 },
             ],
             stepIndex: 10);
+        state = WithEncounterIdentity(state, openingStep: 8);
 
         var error = Assert.Throws<DramaConfigurationException>(() =>
             DramaStepOrchestrator.SceneBudget(
-                SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 10),
+                SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 10, DramaFixtures.PostEncounterPolicy()),
                 state,
                 EncounterCatalog(),
                 []));
 
         Assert.Equal("DRAMA-CFG-003", error.Code);
         Assert.Contains("encounter-frame", error.Message, StringComparison.Ordinal);
+    }
+
+    private static DramaState WithEncounterIdentity(DramaState state, int openingStep)
+    {
+        var encounterId = EncounterId.ForOpening(openingStep, 1);
+        return state with
+        {
+            Facts = state.Facts.Select(fact => fact.Args.ContainsKey("scene")
+                ? fact with
+                {
+                    Args = new SortedDictionary<string, object>(fact.Args, StringComparer.Ordinal)
+                    {
+                        [EncounterFrame.Args.Encounter] = encounterId.Value,
+                        [EncounterFrame.Args.EncounterNumber] = 1m,
+                        [EncounterFrame.Args.MaterialChangeSeq] = 0m,
+                    },
+                }
+                : fact).ToList(),
+        };
     }
 
     private static DramaStepCatalog EncounterCatalog()
@@ -373,7 +447,7 @@ public sealed class SceneActBudgetTests
                 "The room the encounter opened in.", Surfaces: ["bed"], UndressLimit: "full",
                 Facilities: [], Sound: "muffled", WalkIn: true, Opportunity: "long", OwnerRole: "shared"),
         };
-        var setup = DramaFixtures.Setup() with { Locations = locations };
+        var setup = DramaFixtures.Setup() with { Locations = locations, MaxOtherMen = 1 };
         var prologueStorylet = DramaFixtures.MakeStorylet("prologue", roles: []);
 
         return new DramaStepCatalog(
@@ -384,7 +458,15 @@ public sealed class SceneActBudgetTests
                 [], new AutoPlay(1), new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review),
                 Commitments: CommitmentFixtures.Settings,
                 ExposureRisk: DramaFixtures.ExposureRisk(),
-                AdvanceResponse: DramaFixtures.AdvanceResponsePolicy()),
+                AdvanceResponse: DramaFixtures.AdvanceResponsePolicy(),
+                Finish: DramaFixtures.FinishPolicy(),
+                Encounter: DramaFixtures.EncounterConfiguration(),
+                Director: DramaFixtures.DirectorPolicy(),
+                ClaimModes: DramaFixtures.ClaimModePolicy(),
+                DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
+                Placement: DramaFixtures.PlacementPolicy(),
+                PostEncounter: DramaFixtures.PostEncounterPolicy(),
+                PrivateTarget: DramaFixtures.PrivateTargetPolicy()),
             setup,
             DramaFixtures.Timeframe(),
             new WritingStyle(["keep the prose tactile"], "third", "past", ["purple prose"]),

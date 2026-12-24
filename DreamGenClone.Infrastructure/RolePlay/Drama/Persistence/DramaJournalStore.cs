@@ -82,6 +82,54 @@ public sealed class DramaJournalStore : IDramaJournalStore
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task AppendCommittedStepAndUpdateSessionAsync(
+        DramaStepRecord step,
+        IReadOnlyList<DramaLlmCallRecord> calls,
+        DramaState state,
+        IReadOnlyList<Fact> facts,
+        DramaSessionRecord updatedSession,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentNullException.ThrowIfNull(calls);
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(facts);
+        ArgumentNullException.ThrowIfNull(updatedSession);
+
+        if (!string.Equals(step.SessionId, state.SessionId, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"Step session '{step.SessionId}' does not match the state session '{state.SessionId}'.",
+                nameof(state));
+        }
+
+        if (!string.Equals(step.SessionId, updatedSession.SessionId, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"Step session '{step.SessionId}' does not match the updated session '{updatedSession.SessionId}'.",
+                nameof(updatedSession));
+        }
+
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+
+        await InsertStepAsync(connection, transaction, step, cancellationToken);
+        foreach (var call in calls)
+        {
+            await InsertCallAsync(connection, transaction, call, cancellationToken);
+        }
+
+        await InsertSnapshotCoreAsync(connection, transaction, state, cancellationToken);
+        foreach (var fact in facts)
+        {
+            await InsertFactCoreAsync(connection, transaction, step.SessionId, fact, cancellationToken);
+        }
+
+        await UpdateSessionCoreAsync(connection, transaction, updatedSession, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task AppendLlmCallsAsync(string sessionId, IReadOnlyList<DramaLlmCallRecord> calls, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(sessionId))
@@ -788,6 +836,43 @@ public sealed class DramaJournalStore : IDramaJournalStore
         command.Parameters.AddWithValue("$plannedCheckId", SqlBinding.Value(fact.PlannedCheckId));
         command.Parameters.AddWithValue("$evidenceSpan", SqlBinding.Value(fact.EvidenceSpan));
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task UpdateSessionCoreAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        DramaSessionRecord session,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            UPDATE DramaSessions
+            SET Status = $status,
+                PinnedCatalogJson = $pinnedCatalogJson,
+                SettingsJson = $settingsJson,
+                HeadStepIndex = $headStepIndex,
+                HeadStateHash = $headStateHash,
+                ProjectionStepIndex = $projectionStepIndex,
+                UpdatedUtc = $updatedUtc
+            WHERE SessionId = $sessionId;
+            """;
+        command.Parameters.AddWithValue("$sessionId", session.SessionId);
+        command.Parameters.AddWithValue("$status", session.Status.ToString());
+        command.Parameters.AddWithValue("$pinnedCatalogJson", session.PinnedCatalogJson);
+        command.Parameters.AddWithValue("$settingsJson", session.SettingsJson);
+        command.Parameters.AddWithValue("$headStepIndex", session.HeadStepIndex);
+        command.Parameters.AddWithValue("$headStateHash", SqlBinding.Value(session.HeadStateHash));
+        command.Parameters.AddWithValue("$projectionStepIndex", session.ProjectionStepIndex);
+        command.Parameters.AddWithValue("$updatedUtc", session.UpdatedUtc.ToString("o"));
+
+        var affected = await command.ExecuteNonQueryAsync(cancellationToken);
+        if (affected != 1)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Session '{session.SessionId}' does not exist in DramaSessions; atomic step commit and session header update was rolled back.");
+        }
     }
 
     private static async Task InsertStepAsync(

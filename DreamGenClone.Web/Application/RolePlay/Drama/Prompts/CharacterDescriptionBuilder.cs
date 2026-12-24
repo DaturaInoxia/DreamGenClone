@@ -149,7 +149,7 @@ public static class CharacterDescriptionBuilder
         AppendPart(sexual, "stamina", attributes.Stamina);
         AppendPart(sexual, "recovery", attributes.Recovery);
         AppendPart(sexual, "ejaculation", attributes.EjaculationIntensity);
-        var genitalia = (attributes.FemaleGenitalia ?? attributes.VaginalTightness)?.ToLowerInvariant();
+        var genitalia = attributes.ResolvedFemaleGenitalia()?.ToLowerInvariant();
         if (!string.IsNullOrWhiteSpace(genitalia))
         {
             var article = genitalia[0] is 'a' or 'e' or 'i' or 'o' or 'u' ? "an" : "a";

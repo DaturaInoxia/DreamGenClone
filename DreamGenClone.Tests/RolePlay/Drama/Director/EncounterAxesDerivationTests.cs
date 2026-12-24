@@ -1,12 +1,12 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 
 /// <summary>
-/// Phase 0A (D-527): executable arithmetic for the DOCUMENTED five-axis partition. This is independently useful
-/// evidence only; it does not claim the production `EncounterAxes` type exists. A future production-type test must
-/// construct every `EncounterAxes` and derive the same counts, because the current type is absent.
+/// D-527: production axes reject all 156 impossible tuples and resolve all 132 reachable tuples.
 /// </summary>
 public sealed class EncounterAxesDerivationTests
 {
@@ -16,22 +16,30 @@ public sealed class EncounterAxesDerivationTests
         var total = 0;
         var impossible = 0;
         var reachable = 0;
+        var resolver = EncounterPolicyResolverTests.Resolver();
 
-        foreach (Setting setting in Enum.GetValues<Setting>())
-        foreach (Exposure exposure in Enum.GetValues<Exposure>())
-        foreach (HusbandPosition husband in Enum.GetValues<HusbandPosition>())
-        foreach (Company company in Enum.GetValues<Company>())
-        foreach (TimeHorizon time in Enum.GetValues<TimeHorizon>())
-        foreach (Origin origin in Enum.GetValues<Origin>())
+        foreach (var setting in Enum.GetValues<EncounterSetting>())
+        foreach (var exposure in Enum.GetValues<EncounterExposure>())
+        foreach (var husband in Enum.GetValues<EncounterHusbandRole>())
+        foreach (var company in Enum.GetValues<EncounterOtherManBand>())
+        foreach (var time in Enum.GetValues<EncounterTime>())
+        foreach (var origin in Enum.GetValues<EncounterOrigin>())
         {
             total++;
-            var raw = new RawAxes(setting, exposure, husband, company, time, origin);
-            if (StructurallyImpossible(raw))
+            var structural = (setting == EncounterSetting.Public && exposure == EncounterExposure.None)
+                || (setting == EncounterSetting.Private && exposure != EncounterExposure.None)
+                || (setting == EncounterSetting.Private && husband == EncounterHusbandRole.Outsider);
+            if (structural)
             {
+                var error = Assert.Throws<DramaConfigurationException>(() =>
+                    new EncounterAxes(setting, exposure, husband, time, origin, company));
+                Assert.Equal("DRAMA-CFG-002", error.Code);
                 impossible++;
             }
             else
             {
+                var axes = new EncounterAxes(setting, exposure, husband, time, origin, company);
+                Assert.NotNull(resolver.Resolve(axes));
                 reachable++;
             }
         }
@@ -41,22 +49,4 @@ public sealed class EncounterAxesDerivationTests
         Assert.Equal(132, reachable);
     }
 
-    private static bool StructurallyImpossible(RawAxes x) =>
-        (x.Setting == Setting.Public && x.Exposure == Exposure.None)
-        || (x.Setting == Setting.Private && x.Exposure != Exposure.None)
-        || (x.Setting == Setting.Private && x.Husband == HusbandPosition.Outsider);
-
-    private enum Setting { Private, Public }
-    private enum Exposure { None, Covered, Exposed }
-    private enum HusbandPosition { Absent, Outsider, KnownWatcher, Participant }
-    private enum Company { OneMan, Shared }
-    private enum TimeHorizon { Brief, Some, Long }
-    private enum Origin { Spontaneous, Planned }
-    private readonly record struct RawAxes(
-        Setting Setting,
-        Exposure Exposure,
-        HusbandPosition Husband,
-        Company Company,
-        TimeHorizon Time,
-        Origin Origin);
 }

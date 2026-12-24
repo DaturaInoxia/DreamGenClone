@@ -1,5 +1,6 @@
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
@@ -7,26 +8,26 @@ using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
 namespace DreamGenClone.Web.Application.RolePlay.Drama.Prompts;
 
 /// <summary>
-/// D-494 (operator, 2026-12-19): the wife knowledge block that carries BOTH men's full physical descriptions - and
-/// therefore their endowment and sexual-performance bands - into the prompts. The shared scene writer needs them to write
-/// Becky's spoken comparison; Becky's own position prompt needs them for her private. Ken (her husband) is known always;
-/// Dean (the other man) is known only once the pair has crossed (<c>crossed</c>, the first genital contact), because
-/// before that she has not been with him and does not know his body (the D-494 exception to the old D-172 body gate).
-/// Before the crossing the block gives her what she can see of Dean (the appearance) and says plainly that she does not
-/// yet know his body or performance; it never hands her his bands.
+/// D-494 / D-527 Phase 4: the wife knowledge block that carries her husband's and every cast other man's physical
+/// descriptions - and therefore their endowment and sexual-performance bands - into the prompts. The shared scene writer
+/// needs them to write her spoken comparison; her own position prompt needs them for her private. Her husband is known
+/// always; each cast other man is known in full only once the pair has crossed (<c>PostCrossing.HasCrossed</c>, the
+/// first genital contact with THAT man), because before that she has not been with him and does not know his body (the
+/// D-494 exception to the old D-172 body gate). Before crossing with a man the block gives her what she can see of him
+/// (the appearance) and says plainly that she does not yet know his body or performance; it never hands her his bands.
 /// </summary>
 public static class WifeCharacterKnowledge
 {
-    /// <summary>The two-men knowledge block for this state, or null when the cast does not carry the three principals.</summary>
+    /// <summary>The cast knowledge block for this state, or null when the cast lacks wife, husband, or any resolved other man.</summary>
     public static string? Build(DramaStepCatalog catalog, DramaState state)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(state);
 
         AgentRuntime? wife = null;
-        AgentRuntime? other = null;
         AgentRuntime? husband = null;
-        foreach (var agent in state.Agents.Values)
+        var others = new List<AgentRuntime>();
+        foreach (var agent in RoleBinder.CastOrderedAgents(catalog.Setup.Cast, state.Agents.Values))
         {
             if (string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal))
             {
@@ -38,32 +39,61 @@ public static class WifeCharacterKnowledge
             }
             else if (DramaRoles.IsOtherMan(agent.Role))
             {
-                other ??= agent;
+                others.Add(agent);
             }
         }
 
-        if (wife is null || other is null || husband is null)
+        if (wife is null || husband is null || others.Count == 0)
         {
             return null;
         }
 
         var wifeDefinition = Definition(catalog, wife);
-        var otherDefinition = Definition(catalog, other);
         var husbandDefinition = Definition(catalog, husband);
-        if (otherDefinition is null || husbandDefinition is null)
+        if (husbandDefinition is null)
         {
             return null;
         }
 
-        var crossed = PostCrossing.HasCrossed(state.Facts, wife.AgentId, other.AgentId);
-        return Build(
-            crossed,
-            wife.DisplayName,
-            other.DisplayName,
-            otherDefinition,
-            husband.DisplayName,
-            husbandDefinition,
-            wifeDefinition);
+        var resolvedOthers = new List<(AgentRuntime Agent, CharacterDefinition Definition)>(others.Count);
+        foreach (var man in others)
+        {
+            if (Definition(catalog, man) is { } otherDefinition)
+            {
+                resolvedOthers.Add((man, otherDefinition));
+            }
+        }
+
+        if (resolvedOthers.Count == 0)
+        {
+            return null;
+        }
+
+        var lines = new List<string>(resolvedOthers.Count * 2 + 1);
+        var pairLines = new List<string>(resolvedOthers.Count);
+        foreach (var (man, otherDefinition) in resolvedOthers)
+        {
+            var crossed = PostCrossing.HasCrossed(state.Facts, wife.AgentId, man.AgentId);
+            if (crossed)
+            {
+                lines.Add($"{man.DisplayName} (other): {CharacterDescriptionBuilder.Text(otherDefinition)}");
+                if (wifeDefinition is not null
+                    && SexualTraitGuide.Pair(wifeDefinition, otherDefinition, wife.DisplayName, man.DisplayName) is { Length: > 0 } pair)
+                {
+                    pairLines.Add(pair);
+                }
+            }
+            else
+            {
+                lines.Add(
+                    $"{man.DisplayName} (other): {CharacterDescriptionBuilder.AppearanceText(otherDefinition)} - {wife.DisplayName} "
+                    + $"has not yet been with {man.DisplayName}; she knows what she can see of him, not his body or performance.");
+            }
+        }
+
+        lines.Add($"{husband.DisplayName} (husband): {CharacterDescriptionBuilder.Text(husbandDefinition)}");
+        lines.AddRange(pairLines);
+        return string.Join("\n", lines);
     }
 
     /// <summary>

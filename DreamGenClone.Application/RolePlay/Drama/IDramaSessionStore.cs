@@ -46,7 +46,8 @@ public sealed record DramaSessionRecord(
     DateTime CreatedUtc,
     DateTime UpdatedUtc,
     string ResolvedSetupJson = "",
-    bool CompletionCleared = false);
+    bool CompletionCleared = false,
+    int EngineSchemaVersion = 1);
 
 /// <summary>B-170 DATA-MODEL section 2.4: the persisted genesis seed.</summary>
 public sealed record DramaGenesisSeedRecord(

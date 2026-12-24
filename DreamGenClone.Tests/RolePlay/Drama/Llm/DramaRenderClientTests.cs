@@ -58,6 +58,7 @@ public sealed class DramaRenderClientTests
 
         var failed = Assert.IsType<RenderCallResult.ParseFailed>(result);
         Assert.Contains(failed.Errors, error => error.Code == "CH-001");
+        Assert.Single(failed.Errors, error => error.Code == "CH-004");
         Assert.Equal(Untagged, failed.RawText);
         Assert.Equal("render", failed.Call.Purpose);
         Assert.Contains("errors", failed.Call.ParsedJson!, StringComparison.Ordinal);

@@ -1,3 +1,5 @@
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -9,6 +11,8 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 /// </summary>
 public sealed class ClaimModesTests
 {
+    private static readonly ClaimModeSettings Policy = DramaFixtures.ClaimModePolicy();
+
     private static readonly ClaimModeInput Be1a52d0 = new(
         Conscience: 30.6m,
         BoundaryFirmness: 12.1m,
@@ -39,7 +43,7 @@ public sealed class ClaimModesTests
     [Fact]
     public void TheUninhibitedCast_ReachesSecret()
     {
-        var plan = ClaimModes.Compute(Be1a52d0);
+        var plan = ClaimModes.Compute(Be1a52d0, Policy);
 
         Assert.Equal(ClaimMode.Secret, plan.Planned);
         Assert.Equal(ClaimMode.Secret, plan.Ordered[0].Mode);
@@ -52,7 +56,7 @@ public sealed class ClaimModesTests
     [Fact]
     public void TheSecondCast_AlsoReachesSecret_AndItsOrderIsTheHandoffs()
     {
-        var plan = ClaimModes.Compute(F04216cc);
+        var plan = ClaimModes.Compute(F04216cc, Policy);
         var order = plan.Ordered.Select(weight => weight.Mode).ToList();
 
         Assert.Equal(ClaimMode.Secret, plan.Planned);
@@ -64,7 +68,7 @@ public sealed class ClaimModesTests
     [Fact]
     public void ALoyalCast_DoesNotReachSecrecy()
     {
-        var plan = ClaimModes.Compute(Loyal);
+        var plan = ClaimModes.Compute(Loyal, Policy);
 
         Assert.NotEqual(ClaimMode.Secret, plan.Planned);
         Assert.True(
@@ -76,7 +80,7 @@ public sealed class ClaimModesTests
     [Fact]
     public void AnAppetiteWife_IsNeverToldToHesitateForPermission()
     {
-        var note = ClaimModes.Compute(Be1a52d0).DispositionNote;
+        var note = ClaimModes.Compute(Be1a52d0, Policy).DispositionNote;
 
         Assert.Contains("already willing", note, StringComparison.Ordinal);
         Assert.Contains("about who sees", note, StringComparison.Ordinal);
@@ -85,7 +89,7 @@ public sealed class ClaimModesTests
     [Fact]
     public void ALoyalWife_IsToldHerFirstMoveIsToFindOutWhatHeThinks()
     {
-        var note = ClaimModes.Compute(Loyal).DispositionNote;
+        var note = ClaimModes.Compute(Loyal, Policy).DispositionNote;
 
         Assert.Contains("not willing", note, StringComparison.Ordinal);
         // A firm boundary may refuse rather than probe; both notes are the loyal note, and neither lets her be willing.
@@ -95,36 +99,66 @@ public sealed class ClaimModesTests
     [Fact]
     public void NoArrangement_IsNoStandingPermission_NotAnImpossibleOne()
     {
-        var weights = ClaimModes.Compute(Be1a52d0).Ordered;
+        var weights = ClaimModes.Compute(Be1a52d0, Policy).Ordered;
 
         var permitted = Assert.Single(weights, weight => weight.Mode == ClaimMode.Permitted);
         Assert.True(permitted.Weight > 0m, "arrangement none must never zero the permitted mode");
         // But it is not PLANNED without an arrangement.
-        Assert.NotEqual(ClaimMode.Permitted, ClaimModes.Compute(Be1a52d0).Planned);
+        Assert.NotEqual(ClaimMode.Permitted, ClaimModes.Compute(Be1a52d0, Policy).Planned);
     }
 
     [Fact]
     public void Include_NeedsTheHusbandAxisToHaveMoved()
     {
-        var withoutHim = ClaimModes.Compute(Be1a52d0);
+        var withoutHim = ClaimModes.Compute(Be1a52d0, Policy);
         Assert.NotEqual(ClaimMode.Include, withoutHim.Planned);
 
-        var joining = ClaimModes.Compute(Be1a52d0 with { HusbandJoins = true });
+        var joining = ClaimModes.Compute(Be1a52d0 with { HusbandJoins = true }, Policy);
         Assert.Equal(ClaimMode.Include, joining.Planned);
     }
 
     [Fact]
     public void Permitted_IsPlannedOnlyWithAnArrangement()
     {
-        var arranged = ClaimModes.Compute(Be1a52d0 with
-        {
-            Arrangement = "he likes to watch",
-            HusbandJoins = true,
-        });
+        var arranged = ClaimModes.Compute(
+            Be1a52d0 with
+            {
+                Arrangement = "he likes to watch",
+                HusbandJoins = true,
+            },
+            Policy);
 
         Assert.Equal(ClaimMode.Include, arranged.Planned);
         Assert.True(
             arranged.Ordered.Any(weight => weight.Mode == ClaimMode.Permitted && weight.Weight > 0m));
+    }
+
+    [Fact]
+    public void MissingClaimModeSettings_FailsDramaCfg002()
+    {
+        var error = Assert.Throws<DramaConfigurationException>(() => ClaimModes.Compute(Be1a52d0, null!));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("claimModes", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AuthoredClaimModeSettings_DriveBonusesAndArrangementWeights()
+    {
+        var custom = Policy with
+        {
+            FacadeThemeBonus = 150m,
+            PermittedArrangementWeight = 200m,
+            PermittedNoArrangementWeight = 7m,
+        };
+
+        var facadePlan = ClaimModes.Compute(Be1a52d0 with { FacadeThemeLive = true }, custom);
+        Assert.Equal(ClaimMode.Facade, facadePlan.Planned);
+        Assert.Equal(7m, facadePlan.Ordered.Single(weight => weight.Mode == ClaimMode.Permitted).Weight);
+
+        var arrangedPlan = ClaimModes.Compute(Be1a52d0 with { Arrangement = "open marriage" }, custom);
+        Assert.Equal(ClaimMode.Permitted, arrangedPlan.Planned);
+        Assert.Equal(200m, arrangedPlan.Ordered.Single(weight => weight.Mode == ClaimMode.Permitted).Weight);
     }
 
     [Fact]

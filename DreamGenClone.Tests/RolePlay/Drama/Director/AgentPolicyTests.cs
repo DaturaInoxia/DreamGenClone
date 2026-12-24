@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -15,6 +16,7 @@ public sealed class AgentPolicyTests
     private const string Wife = "becky";
     private const string Husband = "ken";
     private const string Other = "dean";
+    private static readonly DirectorPolicySettings Policy = DramaFixtures.DirectorPolicy();
 
     [Fact]
     public void TheOtherMan_ProposesTheAct_AfterAnAcceptedAdvance()
@@ -25,6 +27,7 @@ public sealed class AgentPolicyTests
             AgentGoals.ForRole(DramaRoleNames.Other),
             [Candidate("om.pursue"), Candidate("act.kiss.other")],
             Dimensions(("drive.pursuit", 80m), ("need.sexual", 70m), ("disposition.riskTolerance", 70m)),
+            Policy,
             MayPreferAct: true);
 
         var proposal = AgentPolicy.Propose(input);
@@ -32,6 +35,44 @@ public sealed class AgentPolicyTests
         Assert.NotNull(proposal);
         Assert.Equal("act.kiss.other", proposal.Candidate.Entry.Id);
         Assert.Equal(AgentGoals.PursueSex, proposal.Goal.Kind);
+    }
+
+    [Theory]
+    [InlineData("other")]
+    [InlineData("other2")]
+    [InlineData("other3")]
+    public void EveryOtherManSlot_PursuesSexTargetingTheWife(string role)
+    {
+        var goal = AgentGoals.ForRole(role);
+
+        Assert.Equal(AgentGoals.PursueSex, goal.Kind);
+        Assert.Equal(DramaRoleNames.Wife, goal.TargetRole);
+    }
+
+    [Fact]
+    public void OtherManPoolRoles_ReceiveEqualProposalUtility()
+    {
+        var candidate = Candidate("om.pursue");
+        var dimensions = Dimensions(("drive.pursuit", 70m), ("need.sexual", 70m));
+
+        var other = AgentPolicy.Propose(new AgentPolicyInput(
+            Other,
+            "other",
+            AgentGoals.ForRole("other"),
+            [candidate],
+            dimensions,
+            Policy));
+        var other2 = AgentPolicy.Propose(new AgentPolicyInput(
+            "sam",
+            "other2",
+            AgentGoals.ForRole("other2"),
+            [candidate],
+            dimensions,
+            Policy));
+
+        Assert.NotNull(other);
+        Assert.NotNull(other2);
+        Assert.Equal(other.Utility, other2.Utility);
     }
 
     [Fact]
@@ -43,6 +84,7 @@ public sealed class AgentPolicyTests
             AgentGoals.ForRole(DramaRoleNames.Other),
             [Candidate("om.pursue"), Candidate("act.kiss.other")],
             Dimensions(("drive.pursuit", 80m), ("need.sexual", 70m), ("disposition.riskTolerance", 70m)),
+            Policy,
             MayPreferAct: false);
 
         var proposal = AgentPolicy.Propose(input);
@@ -59,7 +101,8 @@ public sealed class AgentPolicyTests
             DramaRoleNames.Wife,
             AgentGoals.ForRole(DramaRoleNames.Wife),
             [Candidate("act.oral.him"), Candidate("wife.conceal")],
-            Dimensions(("affect.arousal", 70m), ("need.climax", 60m), ("disposition.riskTolerance", 50m)));
+            Dimensions(("affect.arousal", 70m), ("need.climax", 60m), ("disposition.riskTolerance", 50m)),
+            Policy);
 
         var proposal = AgentPolicy.Propose(input);
 
@@ -85,7 +128,8 @@ public sealed class AgentPolicyTests
                 ("affect.arousal", 25m),
                 ("need.climax", 75m),
                 ("disposition.exhibitionism", 99m),
-                ("disposition.riskTolerance", 81m)));
+                ("disposition.riskTolerance", 81m)),
+            Policy);
 
         var proposal = AgentPolicy.Propose(input);
 
@@ -112,6 +156,7 @@ public sealed class AgentPolicyTests
                 ("need.climax", 75m),
                 ("disposition.exhibitionism", 99m),
                 ("disposition.riskTolerance", 81m)),
+            Policy,
             OpenActCode: "1c");
 
         var proposal = AgentPolicy.Propose(input);
@@ -137,6 +182,7 @@ public sealed class AgentPolicyTests
                 ("need.climax", 60m),
                 ("disposition.exhibitionism", 0m),
                 ("disposition.riskTolerance", 90m)),
+            Policy,
             OpenActCode: "1c");
 
         var proposal = AgentPolicy.Propose(input);
@@ -164,6 +210,7 @@ public sealed class AgentPolicyTests
                 ("affect.arousal", 60m),
                 ("need.climax", 60m),
                 ("disposition.riskTolerance", 60m)),
+            Policy,
             OpenActCode: "1f");
 
         var openAct = AgentPolicy.Propose(input);
@@ -200,6 +247,7 @@ public sealed class AgentPolicyTests
                 ("affect.arousal", 60m),
                 ("need.sexual", 60m),
                 ("disposition.riskTolerance", 60m)),
+            Policy,
             OpenActCode: "1f",
             OpenActRegister: "hungry");
 
@@ -207,6 +255,101 @@ public sealed class AgentPolicyTests
 
         Assert.NotNull(proposal);
         Assert.Equal("act.touch.clothed.other.hungry", proposal.Candidate.Entry.Id);
+    }
+
+    [Fact]
+    public void OpenActContinuation_AppliesWhenOpenActBeatsWithinPersistedCap()
+    {
+        var kiss = Candidate("act.kiss") with { Interest = 40m };
+        var bareSkin = Candidate("act.bare-skin") with { Interest = 80m };
+        var input = new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [kiss, bareSkin],
+            Dimensions(
+                ("affect.arousal", 70m),
+                ("need.climax", 70m),
+                ("disposition.exhibitionism", 0m),
+                ("disposition.riskTolerance", 80m)),
+            Policy with { MaxOpenActContinuationBeats = 1 },
+            OpenActCode: "1c",
+            OpenActBeats: 1);
+
+        var proposal = AgentPolicy.Propose(input);
+
+        Assert.NotNull(proposal);
+        Assert.Equal("act.kiss", proposal.Candidate.Entry.Id);
+    }
+
+    [Fact]
+    public void OpenActContinuation_TurnsOffPastPersistedCap_AndHigherInterestActWins()
+    {
+        var kiss = Candidate("act.kiss") with { Interest = 40m };
+        var bareSkin = Candidate("act.bare-skin") with { Interest = 65m };
+        var breast = Candidate("act.breast") with { Interest = 85m };
+        var input = new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [kiss, bareSkin, breast],
+            Dimensions(
+                ("affect.arousal", 70m),
+                ("need.climax", 70m),
+                ("disposition.exhibitionism", 0m),
+                ("disposition.riskTolerance", 80m)),
+            Policy with { MaxOpenActContinuationBeats = 1 },
+            OpenActCode: "1c",
+            OpenActBeats: 2);
+
+        var proposal = AgentPolicy.Propose(input);
+
+        Assert.NotNull(proposal);
+        Assert.Equal("act.breast", proposal.Candidate.Entry.Id);
+
+        // D-522 preserved: authored Interest scaling stays within [0.95, 1.00] and never lifts an act over a
+        // better-aligned display.
+        var withDisplay = AgentPolicy.Propose(new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [kiss, bareSkin, Candidate("display.kneel")],
+            Dimensions(
+                ("affect.arousal", 25m),
+                ("need.climax", 75m),
+                ("disposition.exhibitionism", 99m),
+                ("disposition.riskTolerance", 81m)),
+            Policy with { MaxOpenActContinuationBeats = 1 },
+            OpenActCode: "1c",
+            OpenActBeats: 2));
+
+        Assert.NotNull(withDisplay);
+        Assert.Equal("display.kneel", withDisplay.Candidate.Entry.Id);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(-1)]
+    public void MissingOrNegativeMaxOpenActContinuationBeats_FailsDramaCfg002(int? invalidCap)
+    {
+        var invalidPolicy = Policy with { MaxOpenActContinuationBeats = invalidCap };
+        var input = new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [Candidate("act.kiss")],
+            Dimensions(
+                ("affect.arousal", 60m),
+                ("need.climax", 60m),
+                ("disposition.riskTolerance", 60m)),
+            invalidPolicy,
+            OpenActCode: "1c",
+            OpenActBeats: 1);
+
+        var error = Assert.Throws<DramaConfigurationException>(() => AgentPolicy.Propose(input));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("maxOpenActContinuationBeats", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>D-462: with the start-rung preference removed, a legal display is still the entry and the exhibitionist
@@ -224,6 +367,7 @@ public sealed class AgentPolicyTests
                 ("need.climax", 75m),
                 ("disposition.exhibitionism", 99m),
                 ("disposition.riskTolerance", 81m)),
+            Policy,
             ManagerUrgency: 1m);
 
         var proposal = AgentPolicy.Propose(input);
@@ -247,7 +391,8 @@ public sealed class AgentPolicyTests
                 ("affect.arousal", 25m),
                 ("need.climax", 75m),
                 ("disposition.exhibitionism", 20m),
-                ("disposition.riskTolerance", 81m)));
+                ("disposition.riskTolerance", 81m)),
+            Policy);
 
         var proposal = AgentPolicy.Propose(input);
 
@@ -267,7 +412,8 @@ public sealed class AgentPolicyTests
                 ("affect.arousal", 25m),
                 ("need.climax", 75m),
                 ("disposition.exhibitionism", 20m),
-                ("disposition.riskTolerance", 81m)));
+                ("disposition.riskTolerance", 81m)),
+            Policy);
 
         var proposal = AgentPolicy.Propose(input);
 
@@ -282,9 +428,92 @@ public sealed class AgentPolicyTests
             DramaRoleNames.Other,
             AgentGoals.ForRole(DramaRoleNames.Other),
             [Candidate("om.pursue")],
-            Dimensions(("drive.pursuit", 0m), ("need.sexual", 0m)));
+            Dimensions(("drive.pursuit", 0m), ("need.sexual", 0m)),
+            Policy);
 
         Assert.Null(AgentPolicy.Propose(input));
+    }
+
+    [Fact]
+    public void MissingDirectorPolicy_FailsDramaCfg002()
+    {
+        var input = new AgentPolicyInput(
+            Other,
+            DramaRoleNames.Other,
+            AgentGoals.ForRole(DramaRoleNames.Other),
+            [Candidate("om.pursue")],
+            Dimensions(("drive.pursuit", 70m), ("need.sexual", 70m)),
+            Policy: null!);
+
+        var error = Assert.Throws<DramaConfigurationException>(() => AgentPolicy.Propose(input));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains("director", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AuthoredDirectorPolicy_DrivesHusbandUtilitiesDisplayAlignmentAndUrgencyBounds()
+    {
+        var custom = new DirectorPolicySettings(
+            HusbandAlignedUtility: 0.95m,
+            HusbandUnalignedUtility: 0.25m,
+            DisplayBaseUtility: 0.50m,
+            DisplayExhibitionismScale: 0.40m,
+            DisplayMinUtility: 0.55m,
+            DisplayMaxUtility: 0.80m,
+            UrgencyMin: 0.20m,
+            UrgencyMax: 0.60m,
+            MaxOpenActContinuationBeats: 1);
+
+        var husbandAligned = AgentPolicy.Propose(new AgentPolicyInput(
+            Husband,
+            DramaRoleNames.Husband,
+            AgentGoals.ForRole(DramaRoleNames.Husband),
+            [Candidate("husband.check-in")],
+            Dimensions(("disposition.attentiveness", 100m), ("need.attention", 100m)),
+            custom));
+        Assert.NotNull(husbandAligned);
+        Assert.Equal(0.60m, husbandAligned!.Urgency);
+        Assert.Equal(0.95m * 0.60m, husbandAligned.Utility);
+
+        var wifeDisplay = AgentPolicy.Propose(new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [Candidate("display.kneel")],
+            Dimensions(("affect.arousal", 100m), ("need.climax", 100m), ("disposition.exhibitionism", 100m)),
+            custom));
+        Assert.NotNull(wifeDisplay);
+        Assert.Equal(0.80m * 0.60m, wifeDisplay!.Utility);
+    }
+
+    [Theory]
+    [InlineData("affect.arousal", "act.kiss")]
+    [InlineData("need.climax", "act.kiss")]
+    [InlineData("disposition.riskTolerance", "act.kiss")]
+    [InlineData("disposition.exhibitionism", "display.kneel")]
+    public void MissingRequiredDimension_FailsExplicitly(string missing, string candidate)
+    {
+        var dimensions = new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+        {
+            ["affect.arousal"] = 60m,
+            ["need.climax"] = 60m,
+            ["disposition.riskTolerance"] = 60m,
+            ["disposition.exhibitionism"] = 60m,
+        };
+        dimensions.Remove(missing);
+        var input = new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [Candidate(candidate)],
+            dimensions,
+            Policy);
+
+        var error = Assert.Throws<DramaConfigurationException>(() => AgentPolicy.Propose(input));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains(missing, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -299,7 +528,7 @@ public sealed class AgentPolicyTests
     }
 
     [Fact]
-    public void TheManager_HasNoSoftPrivacyOrCastUnmet_AndAllowsTheActAndTheSlipAway()
+    public void TheLegalityEvaluator_HasNoSoftPrivacyOrCastUnmet_AndAllowsTheActAndTheSlipAway()
     {
         var intent = new EncounterIntent(
             "encounter",
@@ -308,27 +537,24 @@ public sealed class AgentPolicyTests
             "concealed",
             1m,
             [EncounterManager.Privacy, EncounterManager.CastExclusive]);
+        var state = new EncounterState(EncounterPhase.Act, ActAvailable: true, intent);
 
-        var act = new AgentProposal(Other, Candidate("act.grind.bare"), 0.8m, 0.8m, AgentGoals.ForRole(DramaRoleNames.Other));
-        var slip = new AgentProposal(Other, Candidate("brief.slip-away"), 0.8m, 0.8m, AgentGoals.ForRole(DramaRoleNames.Other));
+        var act = Candidate("act.grind.bare");
+        var slip = Candidate("brief.slip-away");
 
         Assert.Equal(
-            new EncounterVerdict(true, null),
-            EncounterManager.Check(act, intent, placeUndressLimit: "none", [Wife, Husband, Other]));
+            new EncounterVerdict(true, null, null, true, null),
+            EncounterLegalityEvaluator.EvaluateIntentMatch(act, state));
         Assert.Equal(
-            new EncounterVerdict(true, null),
-            EncounterManager.Check(act, intent, placeUndressLimit: "full", [Wife, Husband, Other]));
-        Assert.Equal(
-            new EncounterVerdict(true, null),
-            EncounterManager.Check(slip, intent, placeUndressLimit: "none", [Wife, Husband, Other]));
+            new EncounterVerdict(true, null, null, true, null),
+            EncounterLegalityEvaluator.EvaluateIntentMatch(slip, state));
     }
 
     /// <summary>
-    /// D-176 (2026-12-04, operator: "the choice was GAZE"): a band-1/2 act needs no undress, so a place whose undress
-    /// limit is "none" may still host it. The privacy veto is about undressing, not about the "ladder" tag.
+    /// D-176 / D-527 Phase 3: phase intent matching allows a low-band act without soft privacy unmet conditions.
     /// </summary>
     [Fact]
-    public void TheManager_AllowsAGaze_InAPlaceWithNoUndressLimit()
+    public void TheLegalityEvaluator_AllowsAGaze_WithIntentMatch()
     {
         var intent = new EncounterIntent(
             "encounter",
@@ -337,21 +563,21 @@ public sealed class AgentPolicyTests
             "concealed",
             1m,
             [EncounterManager.Privacy]);
+        var state = new EncounterState(EncounterPhase.Act, ActAvailable: true, intent);
 
-        var gaze = new AgentProposal(Other, Candidate("act.kiss"), 0.5m, 0.5m, AgentGoals.ForRole(DramaRoleNames.Other));
+        var gaze = Candidate("act.kiss");
 
         Assert.Equal(
-            new EncounterVerdict(true, null),
-            EncounterManager.Check(gaze, intent, placeUndressLimit: "none", [Wife, Husband, Other]));
+            new EncounterVerdict(true, null, null, true, null),
+            EncounterLegalityEvaluator.EvaluateIntentMatch(gaze, state));
     }
 
     /// <summary>
-    /// D-187 (2026-12-04, session 3027399c step 5; operator: "or make it so they are not blocked"): cast exclusivity reads
-    /// the act's band, like the privacy rule. A band 1-2 act (a kiss) is the public-facade tier and passes with company
-    /// around; a band 1-3 act (a hold, a clothed grind) is still refused while others are in the room.
+    /// D-187 / D-527 Phase 3: phase intent matching evaluates phase service cleanly; live exposure/cover gates live on
+    /// <see cref="EncounterLegalityEvaluator.EvaluateExposureAndRoute"/> and <see cref="EncounterLegalityEvaluator.EvaluateSharedCover"/>.
     /// </summary>
     [Fact]
-    public void TheManager_AllowsALowBandAct_InCompany()
+    public void TheLegalityEvaluator_AllowsLowBandActs_WithoutSoftCastUnmet()
     {
         var intent = new EncounterIntent(
             "encounter",
@@ -360,16 +586,17 @@ public sealed class AgentPolicyTests
             "concealed",
             1m,
             [EncounterManager.CastExclusive]);
+        var state = new EncounterState(EncounterPhase.Act, ActAvailable: true, intent);
 
-        var kiss = new AgentProposal(Other, Candidate("act.kiss"), 0.6m, 0.6m, AgentGoals.ForRole(DramaRoleNames.Other));
-        var hold = new AgentProposal(Other, Candidate("act.hold"), 0.6m, 0.6m, AgentGoals.ForRole(DramaRoleNames.Other));
+        var kiss = Candidate("act.kiss");
+        var hold = Candidate("act.hold");
 
         Assert.Equal(
-            new EncounterVerdict(true, null),
-            EncounterManager.Check(kiss, intent, placeUndressLimit: "none", [Wife, Husband, Other, "guest-1"]));
+            new EncounterVerdict(true, null, null, true, null),
+            EncounterLegalityEvaluator.EvaluateIntentMatch(kiss, state));
         Assert.Equal(
-            new EncounterVerdict(true, null),
-            EncounterManager.Check(hold, intent, placeUndressLimit: "none", [Wife, Husband, Other, "guest-1"]));
+            new EncounterVerdict(true, null, null, true, null),
+            EncounterLegalityEvaluator.EvaluateIntentMatch(hold, state));
     }
 
     /// <summary>
@@ -389,6 +616,7 @@ public sealed class AgentPolicyTests
             AgentGoals.ForRole(DramaRoleNames.Wife),
             candidates,
             dimensions,
+            Policy,
             Tiebreak: draw));
 
         var first = At(0.00m);
@@ -412,6 +640,121 @@ public sealed class AgentPolicyTests
         Assert.Equal(first.Value, again.Value);
         Assert.NotEqual(first.Value, next.Value);
         Assert.True(first.Value >= 0m && first.Value < 1m);
+    }
+
+    [Fact]
+    public void TheWife_PrefersHigherPartnerArousal_WhileEqualPartnerArousalStillTiesCleanly()
+    {
+        var deanCandidate = Candidate("act.grind.her") with
+        {
+            Bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DramaRoleNames.Wife] = Wife,
+                [DramaRoleNames.Husband] = Husband,
+                [DramaRoleNames.Other] = Other,
+            },
+            PartnerArousal = 25.5m,
+        };
+        var samCandidate = Candidate("act.grind.her") with
+        {
+            Bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DramaRoleNames.Wife] = Wife,
+                [DramaRoleNames.Husband] = Husband,
+                [DramaRoleNames.Other] = "sam",
+            },
+            PartnerArousal = 31.65m,
+        };
+        var dimensions = Dimensions(
+            ("affect.arousal", 70m),
+            ("need.climax", 60m),
+            ("disposition.exhibitionism", 0m),
+            ("disposition.riskTolerance", 70m));
+
+        var proposal = AgentPolicy.Propose(new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [deanCandidate, samCandidate],
+            dimensions,
+            Policy,
+            Tiebreak: 0.00m));
+
+        Assert.NotNull(proposal);
+        Assert.Equal("sam", proposal!.Candidate.Bindings[DramaRoleNames.Other]);
+
+        var baseline = AgentPolicy.Propose(new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [Candidate("act.grind.her")],
+            dimensions,
+            Policy));
+        Assert.NotNull(baseline);
+        Assert.Equal(baseline!.Utility, proposal.Utility);
+
+        var equalDean = deanCandidate with { PartnerArousal = 31.65m };
+        var tiedFirst = AgentPolicy.Propose(new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [equalDean, samCandidate],
+            dimensions,
+            Policy,
+            Tiebreak: 0.00m));
+        var tiedSecond = AgentPolicy.Propose(new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [equalDean, samCandidate],
+            dimensions,
+            Policy,
+            Tiebreak: 0.99m));
+
+        Assert.NotNull(tiedFirst);
+        Assert.NotNull(tiedSecond);
+        Assert.Equal(Other, tiedFirst!.Candidate.Bindings[DramaRoleNames.Other]);
+        Assert.Equal("sam", tiedSecond!.Candidate.Bindings[DramaRoleNames.Other]);
+        Assert.Equal(tiedFirst.Utility, tiedSecond.Utility);
+    }
+
+    [Fact]
+    public void TheWife_MixedMissingPartnerArousal_FailsFastWithDramaCfg002()
+    {
+        var deanCandidate = Candidate("act.grind.her") with
+        {
+            Bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DramaRoleNames.Wife] = Wife,
+                [DramaRoleNames.Husband] = Husband,
+                [DramaRoleNames.Other] = Other,
+            },
+            PartnerArousal = 25.5m,
+        };
+        var missingArousalSam = Candidate("act.grind.her") with
+        {
+            Bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DramaRoleNames.Wife] = Wife,
+                [DramaRoleNames.Husband] = Husband,
+                [DramaRoleNames.Other] = "sam",
+            },
+            PartnerArousal = null,
+        };
+        var dimensions = Dimensions(
+            ("affect.arousal", 70m),
+            ("need.climax", 60m),
+            ("disposition.exhibitionism", 0m),
+            ("disposition.riskTolerance", 70m));
+
+        var ex = Assert.Throws<DramaConfigurationException>(() => AgentPolicy.Propose(new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [deanCandidate, missingArousalSam],
+            dimensions,
+            Policy)));
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
     }
 
     private static AgentCandidate Candidate(string entryId)

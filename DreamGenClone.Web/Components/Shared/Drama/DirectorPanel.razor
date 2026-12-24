@@ -61,7 +61,129 @@
             </ul>
             <div class="text-muted">This block is the truth, for the operator only. A character's prompt carries that character's belief, never this.</div>
         }
+        @if (View.ObserverContext is { } observerContext)
+        {
+            <div class="border-top pt-1 mt-2" data-testid="director-observer-context">
+                <strong>Observer context (concealed truth):</strong>
+                @if (observerContext.Observers.Count == 0)
+                {
+                    <span class="text-muted">None</span>
+                }
+                else
+                {
+                    <span>@Names(observerContext.Observers)</span>
+                }
+                <div class="text-muted">Engine-only concealed observers — never part of encounter company or pair prompts.</div>
+            </div>
+        }
     </details>
+
+    @* D-527: the five encounter axes, matched EncounterPolicy (id/budget/finish policy), and participant membership. *@
+    @if (View.EncounterPolicy is not null || View.EncounterParticipants is not null)
+    {
+        <details class="mt-2" data-testid="director-encounter-policy">
+            <summary>Encounter policy, axes &amp; participants — @(View.EncounterPolicy is null ? "participants only" : View.EncounterPolicy.PolicyId)</summary>
+            <dl class="row mb-2 mt-1">
+                @if (View.EncounterPolicy is { } policy)
+                {
+                    <dt class="col-sm-3">Matched policy</dt>
+                    <dd class="col-sm-9">
+                        <strong>@policy.PolicyId</strong>
+                        @if (policy.Disposition is { } disposition)
+                        {
+                            <span class="badge text-bg-@(disposition == "Active" ? "success" : "warning") ms-1">@disposition</span>
+                        }
+                        @if (policy.EncounterId is { } encounterId)
+                        {
+                            <span class="text-muted"> · @encounterId</span>
+                        }
+                        @if (policy.MaterialChangeSeq is { } seq)
+                        {
+                            <span class="text-muted"> · seq @seq</span>
+                        }
+                    </dd>
+                    <dt class="col-sm-3">Budget &amp; finish</dt>
+                    <dd class="col-sm-9">
+                        budget <strong>@policy.ActBudget</strong>
+                        · finish allowed <strong>@(policy.FinishAllowed ? "yes" : "no")</strong>
+                        @if (policy.FinishPolicy is { } finishPolicy)
+                        {
+                            <span> · finish policy <strong>@finishPolicy</strong></span>
+                        }
+                        @if (policy.LocationPolicy is { } locationPolicy)
+                        {
+                            <span> · route <strong>@locationPolicy</strong></span>
+                        }
+                        @if (policy.PrivacyFloor is { } privacyFloor)
+                        {
+                            <span> · privacy floor @Number(privacyFloor)</span>
+                        }
+                        @if (policy.AllowPartialDepartureContinuation is { } partialDeparture)
+                        {
+                            <span> · partial departure @(partialDeparture ? "continue" : "end")</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(policy.BudgetReason))
+                        {
+                            <div class="text-muted">@policy.BudgetReason</div>
+                        }
+                    </dd>
+                    @if (policy.Axes is { } axes)
+                    {
+                        <dt class="col-sm-3">Encounter axes (5)</dt>
+                        <dd class="col-sm-9" data-testid="director-encounter-axes">
+                            <span>Setting/Exposure: <strong>@axes.Setting / @axes.Exposure</strong></span>
+                            <span> · Husband: <strong>@axes.HusbandRole</strong></span>
+                            <span> · Time: <strong>@axes.Time</strong></span>
+                            <span> · Origin: <strong>@axes.Origin</strong></span>
+                            <span> · Other men: <strong>@axes.OtherManBand</strong></span>
+                        </dd>
+                    }
+                    @if (policy.SuccessorFrames.Count > 0)
+                    {
+                        <dt class="col-sm-3">Material-change frames</dt>
+                        <dd class="col-sm-9">
+                            @foreach (var successor in policy.SuccessorFrames)
+                            {
+                                <div>
+                                    seq @(successor.MaterialChangeSeq?.ToString() ?? "-")
+                                    → <strong>@successor.PolicyId</strong>
+                                    (budget @successor.ActBudget, finish @(successor.FinishPolicy ?? (successor.FinishAllowed ? "allowed" : "none")))
+                                </div>
+                            }
+                        </dd>
+                    }
+                }
+                @if (View.EncounterParticipants is { } participants)
+                {
+                    <dt class="col-sm-3">Participants</dt>
+                    <dd class="col-sm-9" data-testid="director-encounter-participants">
+                        @if (!string.IsNullOrWhiteSpace(participants.WifeDisplayName))
+                        {
+                            <div><strong>Wife:</strong> @participants.WifeDisplayName</div>
+                        }
+                        <div><strong>Active men:</strong> @Names(participants.ActiveOtherMen)</div>
+                        <div><strong>Finished men:</strong> @Names(participants.FinishedOtherMen)</div>
+                        <div><strong>Departed men:</strong> @Names(participants.DepartedOtherMen)</div>
+                        <div>
+                            <strong>Husband role:</strong> @Dash(participants.HusbandRole)
+                            @if (!string.IsNullOrWhiteSpace(participants.HusbandDisplayName))
+                            {
+                                <span class="text-muted"> (@participants.HusbandDisplayName)</span>
+                            }
+                        </div>
+                        @if (participants.ThirdParticipants.Count > 0)
+                        {
+                            <div><strong>Third participants:</strong> @Names(participants.ThirdParticipants)</div>
+                        }
+                        @if (participants.MaxOtherMen is { } maxOtherMen)
+                        {
+                            <div class="text-muted">Configured capacity (maxOtherMen): @maxOtherMen</div>
+                        }
+                    </dd>
+                }
+            </dl>
+        </details>
+    }
 
     @* D-178 (2026-12-04, operator: "update the inspect and Step Details to show all the details of the Director and
        Manager ... use proper names not GUID's"): the AgentDirector / EncounterManager decision, named. *@
@@ -172,7 +294,71 @@
                         }
                     </dd>
                 }
-                @if (View.DisplayResponse is { } displayResponse)
+                @if (View.DisplayResponses is { Count: > 0 } displayResponses)
+                {
+                    <dt class="col-sm-3">Display responses (per viewer)</dt>
+                    <dd class="col-sm-9" data-testid="director-display-response-map">
+                        <div class="table-responsive">
+                            <table class="table table-sm table-striped align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Viewer</th>
+                                        <th>Status</th>
+                                        <th>Answer</th>
+                                        <th>Overture</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var entry in displayResponses)
+                                    {
+                                        <tr>
+                                            <td><strong>@entry.ViewerDisplayName</strong></td>
+                                            <td>
+                                                @if (entry.Owed)
+                                                {
+                                                    <span class="badge text-bg-warning">overture owed</span>
+                                                }
+                                                else if (entry.OvertureStep is not null)
+                                                {
+                                                    <span class="badge text-bg-success">overture recorded</span>
+                                                }
+                                                else if (entry.AnswerStep is not null)
+                                                {
+                                                    <span class="badge text-bg-secondary">answered</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">none</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (entry.AnswerStep is { } entryAnswerStep)
+                                                {
+                                                    <span>@(entry.How ?? "answered") at step @entryAnswerStep (@(entry.DisplayWhat ?? "display"))</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">-</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (entry.OvertureStep is { } entryOvertureStep)
+                                                {
+                                                    <span><strong>@(entry.OvertureBeat ?? "?")</strong> at step @entryOvertureStep</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">-</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </dd>
+                }
+                else if (View.DisplayResponse is { } displayResponse)
                 {
                     <dt class="col-sm-3">Display response</dt>
                     <dd class="col-sm-9">
@@ -393,16 +579,21 @@
         </details>
     }
 
-    @* D-446: the advance -> response path (initiator, advance kind, target, verdict, plan). The response is the
-       target's state decision, not prose-extracted: accept/refuse/compromise/defer. *@
+    @* D-446 / D-527: the advance -> response path (initiator, advance kind, target(s), verdict, plan). The response
+       is each target's state decision, not prose-extracted: accept/refuse/compromise/defer. *@
     <details class="mt-2">
-        <summary>Advance response — @(View.Advance is null ? "no advance" : View.Advance.Verdict)</summary>
-        @if (View.Advance is not { } advance)
+        <summary>
+            Advance response — @(View.AdvanceResponses is { Count: > 1 } multiAdvance
+                ? $"{multiAdvance.Count} targets ({string.Join(", ", multiAdvance.Select(item => item.Verdict))})"
+                : View.Advance is null ? "no advance" : View.Advance.Verdict)
+        </summary>
+        @if (View.AdvanceResponses is not { Count: > 0 } advanceList)
         {
             <div class="text-muted">No advance response was journaled for this step (the beat is not an advance).</div>
         }
-        else
+        else if (advanceList.Count == 1)
         {
+            var advance = advanceList[0];
             <dl class="row mb-2 mt-1">
                 <dt class="col-sm-3">Advance</dt>
                 <dd class="col-sm-9">
@@ -446,6 +637,49 @@
                     }
                 </dd>
             </dl>
+        }
+        else
+        {
+            var primary = advanceList[0];
+            <div class="mb-2 mt-1">
+                <strong>@Dash(primary.InitiatorDisplayName)</strong>
+                <span class="text-muted">→</span>
+                <strong>@primary.StoryletId</strong>
+                <span class="text-muted">(@primary.Kind)</span>
+            </div>
+            <div class="table-responsive" data-testid="director-advance-responses">
+                <table class="table table-sm table-striped align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Target</th>
+                            <th>Role</th>
+                            <th>Verdict</th>
+                            <th>Willingness</th>
+                            <th>Appointment</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var response in advanceList)
+                        {
+                            <tr>
+                                <td><strong>@Dash(response.TargetDisplayName)</strong></td>
+                                <td>@Dash(response.TargetRole)</td>
+                                <td>
+                                    <span class="badge text-bg-@(response.Verdict switch
+                                        {
+                                            "accept" => "success",
+                                            "compromise" => "info",
+                                            "defer" => "warning",
+                                            _ => "secondary",
+                                        })">@response.Verdict</span>
+                                </td>
+                                <td>@Number(response.Willingness)</td>
+                                <td>@(response.AppointmentMinute?.ToString() ?? "-")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </details>
 

@@ -50,6 +50,22 @@ public static class ExposureRisk
         ArgumentException.ThrowIfNullOrWhiteSpace(otherId);
         ArgumentException.ThrowIfNullOrWhiteSpace(husbandId);
 
+        if (settings.StateBonus.MaxTiers < 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"exposureRisk.stateBonus.maxTiers must be non-negative; configured value was "
+                + $"{settings.StateBonus.MaxTiers}.");
+        }
+
+        if (settings.OtherMan.MaxTierDelta < 0 || settings.OtherMan.MaxTierDelta > 1)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"exposureRisk.otherMan.maxTierDelta must be 0 or 1; configured value was "
+                + $"{settings.OtherMan.MaxTierDelta}.");
+        }
+
         var wifeScore = Weighted(state, wifeId, settings.WifeWillingness.Weights);
         var wifeCap = TierFor(
             wifeScore,
@@ -57,15 +73,19 @@ public static class ExposureRisk
 
         var stateScore = Weighted(state, wifeId, settings.StateBonus.Weights);
         var stateBonus = stateScore >= settings.StateBonus.Threshold
-            ? Math.Max(0, settings.StateBonus.MaxTiers)
+            ? settings.StateBonus.MaxTiers
             : 0;
 
         var otherScore = Weighted(state, otherId, settings.OtherMan.Weights);
-        var otherDelta = otherScore > 0m
-            ? Math.Min(1, Math.Max(0, settings.OtherMan.MaxTierDelta))
-            : otherScore < 0m
-                ? -Math.Min(1, Math.Max(0, settings.OtherMan.MaxTierDelta))
-                : 0;
+        var otherDelta = 0;
+        if (otherScore > 0m)
+        {
+            otherDelta = settings.OtherMan.MaxTierDelta;
+        }
+        else if (otherScore < 0m)
+        {
+            otherDelta = -settings.OtherMan.MaxTierDelta;
+        }
 
         var concealment = ConcealmentState.InForce(state.AllFacts());
         var belief = BelievedPresenceBuilder.ForOne(

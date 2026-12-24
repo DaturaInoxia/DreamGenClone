@@ -349,22 +349,26 @@ public static class DramaScenePromptBuilder
 
         // D-419: compute the pair handoff before the system rule, because only the watcher-only-final handoff changes
         // the continuation rule. A normal scene keeps D-415's literal last-sentence handoff.
-        var presentIds = request.Present
-            .Select(agent => agent.AgentId)
-            .ToHashSet(StringComparer.Ordinal);
-        IReadOnlyList<string> previousWatcherIds = request.Memory?.WatcherAgentIds ?? Array.Empty<string>();
-        var previousAbsentWatcher = previousWatcherIds.Count > 0
-            && previousWatcherIds.Any(agentId => !presentIds.Contains(agentId));
-        var pairHandoff = request.ContinueFromPreviousPage
-            && request.Memory is { } pairMemory
-            && previousAbsentWatcher
-                ? PairLastParagraph(pairMemory.Scene, request.Present, request.Setup, previousWatcherIds)
-                : null;
-        if (pairHandoff is not null
-            && request.Memory is { } finalMemory
-            && string.Equals(pairHandoff, LastParagraph(finalMemory.Scene), StringComparison.Ordinal))
+        string? pairHandoff = null;
+        if (request.ContinueFromPreviousPage
+            && request.Memory is { WatcherAgentIds: { Count: > 0 } previousWatcherIds } pairMemory)
         {
-            pairHandoff = null;
+            var presentIds = request.Present
+                .Select(agent => agent.AgentId)
+                .ToHashSet(StringComparer.Ordinal);
+            if (previousWatcherIds.Any(agentId => !presentIds.Contains(agentId)))
+            {
+                var candidateHandoff = PairLastParagraph(
+                    pairMemory.Scene,
+                    request.Present,
+                    request.Setup,
+                    previousWatcherIds);
+                if (candidateHandoff is not null
+                    && !string.Equals(candidateHandoff, LastParagraph(pairMemory.Scene), StringComparison.Ordinal))
+                {
+                    pairHandoff = candidateHandoff;
+                }
+            }
         }
 
         var pairHandoffApplies = pairHandoff is not null;

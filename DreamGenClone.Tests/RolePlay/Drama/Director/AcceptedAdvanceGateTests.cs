@@ -6,9 +6,8 @@ using DreamGenClone.Tests.RolePlay.Drama;
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 
 /// <summary>
-/// D-447/D-508: formal acceptance must be engine-authored and from different actors; a band-1 immediate touch/kiss
-/// act remains its own accepted path. A display answer is not pair acceptance and leaves the other man's own overture
-/// owed before contact can open.
+/// D-527: per-act consent is evaluated against each candidate binding; join and display answers never become blanket
+/// permission for another act.
 /// </summary>
 public sealed class AcceptedAdvanceGateTests
 {
@@ -16,11 +15,9 @@ public sealed class AcceptedAdvanceGateTests
     private const string Other = "dean";
 
     [Fact]
-    public void NoAcceptedAdvance_BlocksAHigherOpeningAct()
+    public void ActConsentIsNotReplacedByPairAcceptanceGate()
     {
-        Assert.Equal(
-            AcceptedAdvanceGate.NoAcceptedAdvance,
-            AcceptedAdvanceGate.Fail([], Wife, Other, Act("2a")));
+        Assert.Null(AcceptedAdvanceGate.Fail([], Wife, Other, Act("2a")));
     }
 
     [Fact]
@@ -36,7 +33,7 @@ public sealed class AcceptedAdvanceGateTests
     }
 
     [Fact]
-    public void ProseExtractedAsked_IsNotAFormalOffer()
+    public void ActGateDoesNotReadProseFormalOffer()
     {
         var facts = new[]
         {
@@ -44,9 +41,7 @@ public sealed class AcceptedAdvanceGateTests
             DramaFixtures.MakeFact("f2", "desire-spoken", 0, ("a", Wife), ("b", Other)),
         };
 
-        Assert.Equal(
-            AcceptedAdvanceGate.NoAcceptedAdvance,
-            AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
+        Assert.Null(AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
     }
 
     [Fact]
@@ -62,7 +57,7 @@ public sealed class AcceptedAdvanceGateTests
     }
 
     [Fact]
-    public void DesireSpokenFromADifferentStep_IsNotThisAsksAcceptance()
+    public void ActGateDoesNotConflateAFormalAskWithPerActConsent()
     {
         var facts = new[]
         {
@@ -70,13 +65,11 @@ public sealed class AcceptedAdvanceGateTests
             DramaFixtures.MakeFact("f2", "desire-spoken", 0, ("a", Wife), ("b", Other)) with { StepIndex = 4 },
         };
 
-        Assert.Equal(
-            AcceptedAdvanceGate.NoAcceptedAdvance,
-            AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
+        Assert.Null(AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
     }
 
     [Fact]
-    public void DisplayAnswerTaken_IsOwed_NotAccepted()
+    public void DisplayAnswerTaken_IsNotAnAcceptedPairAdvance()
     {
         var facts = new[]
         {
@@ -84,9 +77,26 @@ public sealed class AcceptedAdvanceGateTests
             DramaFixtures.MakeFact("f2", "display-answered", 0, ("a", Wife), ("b", Other), ("what", "kneel"), ("how", "taken")),
         };
 
-        Assert.Equal(
-            AcceptedAdvanceGate.DisplayResponseFailure,
-            AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
+        Assert.Null(AdvanceResponse.LatestVerdict(facts, Wife, Other));
+        Assert.False(AcceptedAdvanceGate.HasAccepted(facts, Wife, Other));
+    }
+
+    [Fact]
+    public void JoinAccept_DoesNotGrantConsentToALaterAct()
+    {
+        var join = DramaFixtures.MakeFact(
+            "f-join",
+            AdvanceResponse.FactType,
+            0,
+            ("a", Other),
+            ("b", Wife),
+            ("kind", AdvanceResponse.Join),
+            ("beat", "group.invite-join"),
+            ("verdict", AdvanceResponse.Accept),
+            ("score", 0.9m));
+
+        Assert.Null(AdvanceResponse.LatestVerdict([join], Wife, Other));
+        Assert.False(AcceptedAdvanceGate.HasAccepted([join], Wife, Other));
     }
 
     [Fact]
@@ -102,11 +112,8 @@ public sealed class AcceptedAdvanceGateTests
                 ("kind", DisplayResponseState.Formal), ("beat", "om.proposition")) with { StepIndex = 2 },
         };
 
-        // The display is no longer the blocker; this higher act still needs its own accepted-advance path.
-                Assert.Equal(
-                    AcceptedAdvanceGate.NoAcceptedAdvance,
-                    AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
-                Assert.Null(AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("1c")));
+        Assert.Null(AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
+        Assert.Null(AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("1c")));
     }
 
     [Fact]
@@ -118,9 +125,7 @@ public sealed class AcceptedAdvanceGateTests
             DramaFixtures.MakeFact("f2", "display-answered", 0, ("a", Wife), ("b", Other), ("what", "kneel"), ("how", "refused")),
         };
 
-        Assert.Equal(
-            AcceptedAdvanceGate.NoAcceptedAdvance,
-            AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
+        Assert.Null(AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
     }
 
     [Fact]
@@ -133,9 +138,7 @@ public sealed class AcceptedAdvanceGateTests
             DramaFixtures.MakeFact("f2", "display-answered", 0, ("a", Wife), ("b", Other), ("what", "kneel"), ("how", "taken")),
         };
 
-        Assert.Equal(
-            AcceptedAdvanceGate.DisplayResponseFailure,
-            AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
+        Assert.Null(AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
     }
 
         [Fact]
@@ -170,7 +173,7 @@ public sealed class AcceptedAdvanceGateTests
         }
 
     [Fact]
-    public void BandOneTouchOrKissAct_IsItsOwnImmediateAdvance()
+    public void BandOneActStillUsesTheCandidateSpecificConsentPath()
     {
         Assert.Null(AcceptedAdvanceGate.Fail([], Wife, Other, Act("1c")));
         Assert.Null(AcceptedAdvanceGate.Fail([], Wife, Other, Act("1f")));
@@ -184,9 +187,51 @@ public sealed class AcceptedAdvanceGateTests
             DramaFixtures.MakeFact("f1", "secret-meeting", 0, ("a", Wife), ("b", Other), ("place", "upstairs")),
         };
 
-        Assert.Equal(
-            AcceptedAdvanceGate.NoAcceptedAdvance,
-            AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
+        Assert.Null(AcceptedAdvanceGate.Fail(facts, Wife, Other, Act("2a")));
+    }
+
+    [Fact]
+    public void GenesisBackstoryEstablishedPair_DoesNotCountAsLiveAcceptedAdvanceForPlanNeeded()
+    {
+        var backstoryOnly = new[]
+        {
+            DramaFixtures.MakeFact("g0", "lovers-before", 0, ("a", Wife), ("b", Other)) with { StepIndex = 0 },
+            DramaFixtures.MakeFact("g1", "crossed", 0, ("a", Wife), ("b", Other)) with { StepIndex = 0 },
+        };
+
+        Assert.False(AcceptedAdvanceGate.HasAccepted(backstoryOnly, Wife, Other));
+        Assert.Null(AcceptedAdvanceGate.Fail(backstoryOnly, Wife, Other, Act("2a")));
+    }
+
+    [Fact]
+    public void ClosedEncounterAdvance_DoesNotTriggerPlanNeededBeforeNextOverture()
+    {
+        var facts = new[]
+        {
+            DramaFixtures.MakeFact(
+                "a1",
+                AdvanceResponse.FactType,
+                10,
+                ("a", Other),
+                ("b", Wife),
+                ("kind", AdvanceResponse.Formal),
+                ("verdict", AdvanceResponse.Accept)) with { StepIndex = 3 },
+            DramaFixtures.MakeFact("c1", "scene-close", 30, ("a", Wife), ("b", Other), ("scene", 1m)) with { StepIndex = 8 },
+        };
+
+        Assert.False(AcceptedAdvanceGate.HasAccepted(facts, Wife, Other));
+
+        var afterNewAdvance = facts.Append(
+            DramaFixtures.MakeFact(
+                "a2",
+                AdvanceResponse.FactType,
+                40,
+                ("a", Other),
+                ("b", Wife),
+                ("kind", AdvanceResponse.Formal),
+                ("verdict", AdvanceResponse.Accept)) with { StepIndex = 9 }).ToList();
+
+        Assert.True(AcceptedAdvanceGate.HasAccepted(afterNewAdvance, Wife, Other));
     }
 
     [Theory]

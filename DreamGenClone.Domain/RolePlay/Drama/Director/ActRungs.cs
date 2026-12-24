@@ -23,16 +23,23 @@ public static class ActRungs
     {
         ArgumentNullException.ThrowIfNull(payload);
 
-        foreach (var effect in payload.Effects)
+        var codes = payload.Effects
+            .Concat(payload.Checks.SelectMany(check => check.Outcomes).SelectMany(outcome => outcome.Effects))
+            .Where(PhysicalContact.WritesIntimacyStep)
+            .Select(effect => Regex.Match(effect, "code:\\s*'(\\d[a-z])'"))
+            .Where(match => match.Success)
+            .Select(match => match.Groups[1].Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (codes.Count > 1)
         {
-            var match = Regex.Match(effect, "code:\\s*'(\\d[a-z])'");
-            if (match.Success)
-            {
-                return match.Groups[1].Value;
-            }
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Act '{payload.Initiator?.Role ?? "<no-initiator>"}' writes multiple distinct intimacy-step codes: "
+                + string.Join(", ", codes) + ".");
         }
 
-        return null;
+        return codes.SingleOrDefault();
     }
 
     /// <summary>

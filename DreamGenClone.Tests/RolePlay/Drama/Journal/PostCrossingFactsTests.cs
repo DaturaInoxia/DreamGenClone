@@ -1,6 +1,7 @@
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
@@ -110,6 +111,20 @@ public sealed class PostCrossingFactsTests
     }
 
     [Fact]
+    public void TheRelease_RequiresTheSeededConscienceDimension()
+    {
+        var state = State(
+            agents: [WifeAgentWithoutConscience(arousal: 80m), OtherAgent(Other, arousal: 80m), HusbandAgent()]);
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PostCrossing.Release(state, [Finish("fin-missing-conscience", Wife, Other)], Locations(state), 1220));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains(Wife, error.Message, StringComparison.Ordinal);
+        Assert.Contains("disposition.conscience", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheRelease_LeavesHerHighWhenSheDidNotCome_AndMovesHisTensionWhenHeSaw()
     {
         var state = State(agents: [WifeAgent(arousal: 80m), OtherAgent(Other, arousal: 80m), HusbandAgent()]);
@@ -174,6 +189,351 @@ public sealed class PostCrossingFactsTests
         // The release is the pacing: dimension moves only, no fact and no new state.
         Assert.NotEmpty(release.Moves);
         Assert.DoesNotContain(release.Details, detail => detail.Contains("cooldown", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SharedEncounter_ReleasesEachFinisherImmediatelyAndTheWifeOnlyAfterTheLastFinish()
+    {
+        const string encounterId = "enc:5:1";
+        var opened = DramaFixtures.MakeFact(
+            "shared-open",
+            SceneBoundary.OpenFactType,
+            1200,
+            ("a", Wife),
+            ("b", Other),
+            ("c", Other2),
+            ("scene", 1m),
+            (EncounterFrame.Args.Encounter, encounterId));
+        var firstFinish = Finish("shared-finish-1", Other, Wife);
+        var state = State(
+            agents:
+            [
+                WifeAgent(arousal: 80m),
+                OtherAgent(Other, arousal: 80m),
+                OtherAgent(Other2, arousal: 80m),
+                HusbandAgent(),
+            ],
+            facts: [opened, firstFinish]);
+
+        var firstMan = PostCrossing.ReleaseFinisher(state, [firstFinish], Other);
+        var beforeEncounterEnd = PostCrossing.ReleaseEncounterEnd(state, [firstFinish], Locations(state));
+
+        Assert.All(firstMan.Moves, move => Assert.Equal(DramaRoles.Other, move.Role));
+        Assert.Contains(firstMan.Moves, move => move.Delta == PostCrossing.ReleaseArousalHim);
+        Assert.Empty(beforeEncounterEnd.Moves);
+
+        var secondFinish = Finish("shared-finish-2", Other2, Wife);
+        var close = DramaFixtures.MakeFact(
+            "shared-close",
+            SceneBoundary.CloseFactType,
+            1220,
+            ("a", Wife),
+            ("b", Other),
+            ("c", Other2),
+            ("scene", 1m),
+            ("reason", SceneBoundary.SatietyReason),
+            (EncounterFrame.Args.Encounter, encounterId));
+        var finalMan = PostCrossing.ReleaseFinisher(state, [secondFinish], Other2);
+        var encounterEnd = PostCrossing.ReleaseEncounterEnd(
+            state,
+            [secondFinish, close],
+            Locations(state));
+
+        Assert.All(finalMan.Moves, move => Assert.Equal(DramaRoles.Other, move.Role));
+        Assert.Contains(encounterEnd.Moves, move => move.Role == DramaRoles.Wife && move.Delta == -15m);
+        Assert.DoesNotContain(encounterEnd.Moves, move => move.Role == DramaRoles.Other);
+    }
+
+    [Fact]
+    public void Release_SplitByEncounterClosed_ReleasesOnlyFinishingManWhileOpenAndWifeHusbandOnClose()
+    {
+        var state = State(
+            agents:
+            [
+                WifeAgent(arousal: 80m),
+                OtherAgent(Other, arousal: 80m),
+                OtherAgent(Other2, arousal: 80m),
+                HusbandAgent(attentiveness: 20m),
+            ],
+            wifePlace: DramaFixtures.Garden,
+            husbandPlace: DramaFixtures.LivingRoom);
+
+        // (a) 2-man shared encounter: Man A finishes while Man B remains active (encounterClosed: false).
+        // Only Man A releases (with concrete AgentId); wife and husband are untouched.
+        var manAFinish = Finish("split-fin-1", Other, Wife);
+        var openRelease = PostCrossing.Release(state, [manAFinish], Locations(state), 1210, encounterClosed: false);
+
+        Assert.Equal(2, openRelease.Moves.Count);
+        Assert.Contains(openRelease.Moves, move => move.Role == DramaRoles.Other && move.AgentId == Other && move.Dimension == "affect.arousal" && move.Delta == PostCrossing.ReleaseArousalHim);
+        Assert.Contains(openRelease.Moves, move => move.Role == DramaRoles.Other && move.AgentId == Other && move.Dimension == "affect.tension" && move.Delta == PostCrossing.ReleaseTensionHim);
+        Assert.DoesNotContain(openRelease.Moves, move => move.Role == DramaRoles.Wife);
+        Assert.DoesNotContain(openRelease.Moves, move => move.Role == DramaRoles.Husband);
+        Assert.DoesNotContain(openRelease.Moves, move => move.AgentId == Other2);
+
+        // (b) Man B finishes and closes the encounter (encounterClosed: true): Man B AND wife/husband release!
+        var manBFinish = Finish("split-fin-2", Other2, Wife);
+        var watched = DramaFixtures.MakeFact("split-watched", "watched", 1215, ("a", Husband), ("b", Wife));
+        var closedRelease = PostCrossing.Release(state, [manBFinish, watched], Locations(state), 1220, encounterClosed: true);
+
+        Assert.Contains(closedRelease.Moves, move => move.Role == DramaRoles.Other && move.AgentId == Other2 && move.Dimension == "affect.arousal" && move.Delta == PostCrossing.ReleaseArousalHim);
+        Assert.Contains(closedRelease.Moves, move => move.Role == DramaRoles.Other && move.AgentId == Other2 && move.Dimension == "affect.tension" && move.Delta == PostCrossing.ReleaseTensionHim);
+        Assert.DoesNotContain(closedRelease.Moves, move => move.AgentId == Other);
+        Assert.Contains(closedRelease.Moves, move => move.Role == DramaRoles.Wife && move.AgentId == Wife && move.Dimension == "affect.arousal" && move.Delta == PostCrossing.ReleaseArousalHerUnfinished);
+        Assert.Contains(closedRelease.Moves, move => move.Role == DramaRoles.Wife && move.AgentId == Wife && move.Dimension == "affect.thrill" && move.Delta == PostCrossing.ReleaseThrillHer);
+        Assert.Contains(closedRelease.Moves, move => move.Role == DramaRoles.Wife && move.AgentId == Wife && move.Dimension == "affect.guilt" && move.Delta == PostCrossing.ReleaseGuiltHer);
+        Assert.Contains(closedRelease.Moves, move => move.Role == DramaRoles.Husband && move.AgentId == Husband && move.Dimension == "affect.tension" && move.Delta == PostCrossing.ReleaseTensionHusband);
+        Assert.Contains(closedRelease.Moves, move => move.Role == DramaRoles.Husband && move.AgentId == Husband && move.Dimension == "disposition.attentiveness" && move.Delta == PostCrossing.ReleaseAttentivenessHusband);
+    }
+
+    [Fact]
+    public void TheEncounterEndRelease_RequiresTheSeededConscienceDimension()
+    {
+        const string encounterId = "enc:5:1";
+        var opened = DramaFixtures.MakeFact(
+            "missing-conscience-open",
+            SceneBoundary.OpenFactType,
+            1200,
+            ("a", Wife),
+            ("b", Other),
+            ("scene", 1m),
+            (EncounterFrame.Args.Encounter, encounterId));
+        var terminal = Finish("missing-conscience-finish", Other, Wife);
+        var state = State(
+            agents: [WifeAgentWithoutConscience(arousal: 80m), OtherAgent(Other, arousal: 80m), HusbandAgent()],
+            facts: [opened, terminal]);
+        var close = DramaFixtures.MakeFact(
+            "missing-conscience-close",
+            SceneBoundary.CloseFactType,
+            1220,
+            ("a", Wife),
+            ("b", Other),
+            ("scene", 1m),
+            ("reason", SceneBoundary.SatietyReason),
+            (EncounterFrame.Args.Encounter, encounterId));
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PostCrossing.ReleaseEncounterEnd(state, [close], Locations(state)));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains(Wife, error.Message, StringComparison.Ordinal);
+        Assert.Contains("disposition.conscience", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReleaseEncounterEnd_AndRelease_HonorJoinedManAfterPartialDeparture_ForHusbandTensionAndPriorWifeFinish()
+    {
+        var encounterId = EncounterId.ForOpening(1, 1);
+        var opened = DramaFixtures.MakeFact(
+            "join-open",
+            SceneBoundary.OpenFactType,
+            1200,
+            ("a", Wife),
+            ("b", Other),
+            ("scene", 1m),
+            (EncounterFrame.Args.Encounter, encounterId.Value),
+            ("participants", $"{Wife};{Other}")) with { StepIndex = 1 };
+        var joined = DramaFixtures.MakeFact(
+            "join-sam",
+            ActiveEncounterRegistry.JoinedFactType,
+            1205,
+            (EncounterFrame.Args.Encounter, encounterId.Value),
+            ("scene", 1m),
+            ("agent", Other2),
+            ("by", Wife),
+            ("path", "wife-invites")) with { StepIndex = 2 };
+        var herFinishWithManA = DramaFixtures.MakeFact(
+            "her-finish-dean",
+            SceneBoundary.FinishFactType,
+            1208,
+            ("a", Wife),
+            ("b", Other),
+            ("place", "against-him"),
+            ("act", "manual"),
+            ("scene", 1m),
+            ("in-act", 1m),
+            (EncounterFrame.Args.Encounter, encounterId.Value)) with { StepIndex = 3 };
+        var husbandWatchedManA = DramaFixtures.MakeFact(
+            "watch-resp-dean",
+            WatcherPass.ResponseFactType,
+            1210,
+            ("a", Husband),
+            ("b", Other),
+            ("response", "watch"),
+            ("drive", "voyeur"),
+            ("reading", 70m)) with { StepIndex = 3 };
+        var manALeft = DramaFixtures.MakeFact(
+            "left-dean",
+            ActiveEncounterRegistry.LeftFactType,
+            1212,
+            (EncounterFrame.Args.Encounter, encounterId.Value),
+            ("scene", 1m),
+            ("agent", Other),
+            ("reason", "departed")) with { StepIndex = 4 };
+        var state = State(
+            agents:
+            [
+                WifeAgent(arousal: 80m),
+                OtherAgent(Other, arousal: 80m),
+                OtherAgent(Other2, arousal: 80m),
+                HusbandAgent(attentiveness: 20m),
+            ],
+            facts: [opened, joined, herFinishWithManA, husbandWatchedManA, manALeft],
+            wifePlace: DramaFixtures.Garden,
+            husbandPlace: DramaFixtures.LivingRoom);
+
+        var manBFinish = DramaFixtures.MakeFact(
+            "finish-sam",
+            SceneBoundary.FinishFactType,
+            1220,
+            ("a", Other2),
+            ("b", Wife),
+            ("place", "Creampie"),
+            ("act", "penetrative"),
+            ("scene", 1m),
+            (EncounterFrame.Args.Encounter, encounterId.Value)) with { StepIndex = 5 };
+        var close = DramaFixtures.MakeFact(
+            "close-enc",
+            SceneBoundary.CloseFactType,
+            1220,
+            ("a", Wife),
+            ("b", Other2),
+            ("c", Other),
+            ("scene", 1m),
+            ("reason", SceneBoundary.SatietyReason),
+            (EncounterFrame.Args.Encounter, encounterId.Value),
+            ("participants", $"{Wife};{Other2};{Other}")) with { StepIndex = 5 };
+
+        var endRelease = PostCrossing.ReleaseEncounterEnd(state, [manBFinish, close], Locations(state));
+        Assert.Contains(endRelease.Moves, move =>
+            move.Role == DramaRoles.Husband && move.Dimension == "affect.tension" && move.Delta == PostCrossing.ReleaseTensionHusband);
+        Assert.Contains(endRelease.Moves, move =>
+            move.Role == DramaRoles.Wife && move.Dimension == "affect.arousal" && move.Delta == PostCrossing.ReleaseArousalHer);
+
+        var directRelease = PostCrossing.Release(state, [manBFinish, close], Locations(state), 1220, encounterClosed: true);
+        Assert.Contains(directRelease.Moves, move =>
+            move.Role == DramaRoles.Husband && move.Dimension == "affect.tension" && move.Delta == PostCrossing.ReleaseTensionHusband);
+        Assert.Contains(directRelease.Moves, move =>
+            move.Role == DramaRoles.Wife && move.Dimension == "affect.arousal" && move.Delta == PostCrossing.ReleaseArousalHer);
+    }
+
+    [Fact]
+    public void ReleaseEncounterEnd_HonorsSingleFinishEnds_VsAllActiveMenMustFinish()
+    {
+        var encounterId = EncounterId.ForOpening(1, 1);
+        var opened = DramaFixtures.MakeFact(
+            "sfe-open",
+            SceneBoundary.OpenFactType,
+            1200,
+            ("a", Wife),
+            ("b", Other),
+            ("c", Other2),
+            ("scene", 1m),
+            (EncounterFrame.Args.Encounter, encounterId.Value),
+            ("participants", $"{Wife};{Other};{Other2}")) with { StepIndex = 1 };
+        var manAFinish = DramaFixtures.MakeFact(
+            "sfe-fin-dean",
+            SceneBoundary.FinishFactType,
+            1215,
+            ("a", Other),
+            ("b", Wife),
+            ("place", "Creampie"),
+            ("act", "penetrative"),
+            ("scene", 1m),
+            (EncounterFrame.Args.Encounter, encounterId.Value)) with { StepIndex = 2 };
+        var close = DramaFixtures.MakeFact(
+            "sfe-close",
+            SceneBoundary.CloseFactType,
+            1215,
+            ("a", Wife),
+            ("b", Other),
+            ("c", Other2),
+            ("scene", 1m),
+            ("reason", SceneBoundary.SatietyReason),
+            (EncounterFrame.Args.Encounter, encounterId.Value),
+            ("participants", $"{Wife};{Other};{Other2}")) with { StepIndex = 2 };
+
+        EncounterFrame FrameWith(EncounterFinishPolicy policy)
+            => EncounterFrameResolver.Resolve(
+                DramaFixtures.BudgetPolicyTable(),
+                ActSituationKind.Private,
+                encounterNumber: 1,
+                sceneNumber: 1,
+                openSceneLocationId: DramaFixtures.Garden,
+                currentLocationId: DramaFixtures.Garden) with
+            {
+                EncounterId = encounterId,
+                MaterialChangeSeq = 0,
+                Axes = new EncounterAxes(
+                    EncounterSetting.Private,
+                    EncounterExposure.None,
+                    EncounterHusbandRole.Absent,
+                    EncounterTime.Some,
+                    EncounterOrigin.Spontaneous,
+                    EncounterOtherManBand.Multiple),
+                MaterialContext = $"{DramaFixtures.Garden}|{Wife};{Other};{Other2}",
+                FinishPolicy = policy,
+                AllowPartialDepartureContinuation = true,
+                Disposition = EncounterDisposition.Active,
+            };
+
+        var singleFinishState = State(
+            agents: [WifeAgent(arousal: 80m), OtherAgent(Other, arousal: 80m), OtherAgent(Other2, arousal: 80m), HusbandAgent()],
+            facts: [opened, EncounterFrame.ToFact("f-sfe", FrameWith(EncounterFinishPolicy.SingleFinishEnds), 1m, StateCommitter.Provenance, 1200, 1)],
+            wifePlace: DramaFixtures.Garden,
+            husbandPlace: DramaFixtures.LivingRoom);
+
+        var singleRelease = PostCrossing.ReleaseEncounterEnd(singleFinishState, [manAFinish, close], Locations(singleFinishState));
+        Assert.Contains(singleRelease.Moves, move => move.Role == DramaRoles.Wife && move.Dimension == "affect.arousal");
+        Assert.Contains(singleRelease.Moves, move => move.Role == DramaRoles.Husband && move.Dimension == "disposition.attentiveness");
+
+        var allMustFinishState = State(
+            agents: [WifeAgent(arousal: 80m), OtherAgent(Other, arousal: 80m), OtherAgent(Other2, arousal: 80m), HusbandAgent()],
+            facts: [opened, EncounterFrame.ToFact("f-all", FrameWith(EncounterFinishPolicy.AllActiveMenMustFinish), 1m, StateCommitter.Provenance, 1200, 1)],
+            wifePlace: DramaFixtures.Garden,
+            husbandPlace: DramaFixtures.LivingRoom);
+
+        var allRelease = PostCrossing.ReleaseEncounterEnd(allMustFinishState, [manAFinish, close], Locations(allMustFinishState));
+        Assert.Empty(allRelease.Moves);
+    }
+
+    [Fact]
+    public void Release_SameStepTwoManFinish_MovesBothMenOnceEachWithoutDoubleApplyingToFirstMan()
+    {
+        var state = State(
+            agents:
+            [
+                WifeAgent(arousal: 80m),
+                OtherAgent(Other, arousal: 80m),
+                OtherAgent(Other2, arousal: 80m),
+                HusbandAgent(attentiveness: 20m),
+            ]);
+        var deanFinish = Finish("both-fin-dean", Other, Wife);
+        var samFinish = Finish("both-fin-sam", Other2, Wife);
+
+        var release = PostCrossing.Release(state, [deanFinish, samFinish], Locations(state), 1220, encounterClosed: true);
+
+        var deanArousalMove = Assert.Single(release.Moves, m => m.AgentId == Other && m.Dimension == "affect.arousal");
+        var samArousalMove = Assert.Single(release.Moves, m => m.AgentId == Other2 && m.Dimension == "affect.arousal");
+        Assert.Equal(PostCrossing.ReleaseArousalHim, deanArousalMove.Delta);
+        Assert.Equal(PostCrossing.ReleaseArousalHim, samArousalMove.Delta);
+
+        // Executing every EffectSource through CEL must update BOTH Dean and Sam once each (80 -> 40), never Dean twice.
+        var effects = release.Moves.Select(move => CelParser.Parse(PostCrossing.EffectSource(move))).ToList();
+        var delta = CelEffects.Apply(
+            effects,
+            DramaFixtures.View(state),
+            PostCrossing.ReleaseBindings(release.WifeId!, release.OtherId, Husband),
+            new EffectContext(5, 1220, StateCommitter.Provenance, DramaFixtures.FactIds()),
+            DimensionRegistry.ResolveNumericSpec);
+
+        var deanArousalUpdates = delta.DimensionUpdates.Where(u => u.Path == $"agent.{Other}.affect.arousal").ToList();
+        var samArousalUpdates = delta.DimensionUpdates.Where(u => u.Path == $"agent.{Other2}.affect.arousal").ToList();
+        var deanUpdate = Assert.Single(deanArousalUpdates);
+        var samUpdate = Assert.Single(samArousalUpdates);
+        Assert.Equal(40m, deanUpdate.After);
+        Assert.Equal(40m, samUpdate.After);
+        Assert.Single(delta.DimensionUpdates, u => u.Path == $"agent.{Other}.affect.tension");
+        Assert.Single(delta.DimensionUpdates, u => u.Path == $"agent.{Other2}.affect.tension");
     }
 
     [Fact]
@@ -481,6 +841,19 @@ public sealed class PostCrossingFactsTests
         => state.Agents.ToDictionary(agent => agent.Key, agent => agent.Value.LocationId, StringComparer.Ordinal);
 
     private static AgentRuntime WifeAgent(decimal arousal = 20m) => DramaFixtures.Agent(Wife, "wife", arousal: arousal);
+
+    private static AgentRuntime WifeAgentWithoutConscience(decimal arousal = 20m)
+    {
+        var wife = WifeAgent(arousal);
+        var dims = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var dimension in wife.Dims)
+        {
+            dims[dimension.Key] = dimension.Value;
+        }
+
+        dims.Remove("disposition.conscience");
+        return wife with { Dims = dims };
+    }
 
     private static AgentRuntime OtherAgent(string id, decimal arousal = 20m) => DramaFixtures.Agent(id, "other", arousal: arousal);
 

@@ -168,7 +168,17 @@ public static class CompletionCheck
         ArgumentNullException.ThrowIfNull(input.Storylets);
         ArgumentNullException.ThrowIfNull(input.Recognizers);
 
-        var basinKeys = BasinKeys([]);
+        IReadOnlyList<ArcInstance> arcs;
+        if (input.State.Arcs is not null)
+        {
+            arcs = input.State.Arcs;
+        }
+        else
+        {
+            arcs = [];
+        }
+
+        var basinKeys = BasinKeys(arcs);
 
         if (input.ClosingStepPlayed)
         {
@@ -197,17 +207,53 @@ public static class CompletionCheck
         }
 
         var timelineEnded = IsTimelineEnded(input.State, input.Timeframe, input.HorizonMinute);
-        var allInBasins = AllInBasins([]);
-        var terminalKeys = TerminalBasinKeys([], input.Recognizers);
+        var allInBasins = AllInBasins(arcs);
+        var terminalKeys = TerminalBasinKeys(arcs, input.Recognizers);
 
-        // ARCHITECTURE-V2 section 11.12, the primary trigger, corrected by COMPLETION-TERMINAL (2026-11-22): a TERMINAL
-        // basin reached while every active arc rests in a basin schedules a closing. An ambient basin (hidden-ongoing)
-        // is only a resting state, so it is not part of this trigger. It is non-fatal: when the content covers no
-        // terminal basin the reason says so and play continues. THEME-ARC §5: the live dominant theme's arc is preferred
-        // among the reached terminal basins.
-        // NO ARC RECOGNIZER (operator, 2026-12-04): the recognizer (and its terminal basins) is not needed. The ending
-        // is the span end (the horizon/the timeline end) or the operator's take. Player-facing completion never offers
-        // an ending from a basin; the state no longer needs one.
+        // D-527 DQ-11 (2026-12-21, operator RULED): restored descriptive ArcRecognizer completion path.
+        // ARCHITECTURE-V2 section 11.12 / COMPLETION-TERMINAL (2026-11-22): a TERMINAL basin reached while every active
+        // arc rests in a basin OFFERS the chosen closing (EndingAvailable) once the minimum-progress guard is cleared;
+        // it never forces a schedule. An ambient basin (hidden-ongoing) is only a resting state and is not part of this
+        // trigger. Non-fatal: when the content covers no terminal basin the reason says so and play continues.
+        if (!timelineEnded && allInBasins && terminalKeys.Count > 0)
+        {
+            if (input.State.StepIndex < MinimumBeatsBeforeClosing)
+            {
+                return new CompletionResult(
+                    CompletionDecision.None,
+                    null,
+                    null,
+                    basinKeys,
+                    $"the arcs rest in terminal basins [{string.Join(", ", terminalKeys)}] but only "
+                    + $"{input.State.StepIndex} beat(s) of the span have played; a basin-driven closing cannot schedule "
+                    + $"before beat {MinimumBeatsBeforeClosing}, so the session continues");
+            }
+
+            var dominant = DominantThemeOfTheNight(input.State);
+            string? preferredArc = null;
+            var choice = ChooseClosing(terminalKeys, input.Storylets, preferredArc);
+            if (choice.Storylet is not null)
+            {
+                var basinClosing = new Completion(Basins(arcs), choice.Storylet.Id);
+                var why = ClosingReason(choice, dominant, preferredArc);
+                return new CompletionResult(
+                    CompletionDecision.EndingAvailable,
+                    basinClosing,
+                    basinClosing.ClosingStoryletId,
+                    basinKeys,
+                    "every active arc instance rests in a basin and a terminal basin is reached; an ending is available: "
+                    + why);
+            }
+
+            return new CompletionResult(
+                CompletionDecision.None,
+                null,
+                null,
+                basinKeys,
+                $"the arcs rest in terminal basins [{string.Join(", ", terminalKeys)}] but no closing storylet declares "
+                + "them; the session continues");
+        }
+
         if (!timelineEnded)
         {
             if (allInBasins)
@@ -237,7 +283,7 @@ public static class CompletionCheck
             var choice = ChooseClosing(basinKeys, input.Storylets, preferredArc);
             if (choice.Storylet is not null)
             {
-                var basinClosing = new Completion(Basins([]), choice.Storylet.Id);
+                var basinClosing = new Completion(Basins(arcs), choice.Storylet.Id);
                 var why = ClosingReason(choice, dominant, preferredArc);
                 return new CompletionResult(
                     CompletionDecision.ClosingScheduled,
@@ -248,7 +294,7 @@ public static class CompletionCheck
             }
         }
 
-        var unnamedClosing = TryScheduleUnnamedClosing([], input.Recognizers, input.Storylets);
+        var unnamedClosing = TryScheduleUnnamedClosing(arcs, input.Recognizers, input.Storylets);
         if (unnamedClosing is not null)
         {
             return new CompletionResult(
@@ -493,10 +539,9 @@ public static class CompletionCheck
         }
 
         var over = choice.RunnerUpId is null ? string.Empty : $" over '{choice.RunnerUpId}'";
-        var because = dominantTheme is null
+        var because = dominantTheme is null || preferredArc is null
             ? " by basin coverage, then the lowest entry id"
-            : $" because '{dominantTheme}' was dominant"
-                + (preferredArc is null ? string.Empty : $" (arc {preferredArc})")
+            : $" because '{dominantTheme}' was dominant (arc {preferredArc})"
                 + " — the dominant theme's arc comes first, then basin coverage, then the lowest entry id";
         return $"chose '{choice.Storylet.Id}'{over}{because}"
             + (choice.Preferred ? " [arc-preferred]" : " [coverage]");

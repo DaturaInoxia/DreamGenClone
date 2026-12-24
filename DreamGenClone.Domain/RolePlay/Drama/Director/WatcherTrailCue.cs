@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -18,10 +19,20 @@ public static class WatcherTrailCue
     private const string OverheardFact = "overheard";
 
     /// <summary>The catch-up is pending at <paramref name="stepIndex"/>: a fresh slip/overheard, or a repeat catch-up.</summary>
-    public static bool Pending(IReadOnlyList<Fact> facts, IReadOnlyList<AgentRuntime> agents, int stepIndex)
+    public static bool Pending(
+        IReadOnlyList<Fact> facts,
+        IReadOnlyList<AgentRuntime> agents,
+        int stepIndex,
+        PostEncounterSettings postEncounter)
     {
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(agents);
+        if (postEncounter is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.postEncounter is required for watcher trail cue evaluation; post-encounter window bounds have no code defaults.");
+        }
 
         var wife = AgentIn(agents, DramaRoleNames.Wife);
         var other = AgentIn(agents, DramaRoleNames.Other);
@@ -35,7 +46,7 @@ public static class WatcherTrailCue
         // the other man away and excludes the trail with post-encounter:other-man-away; because the trail reservation
         // runs before that phase filter, a reserved-but-excluded trail left zero eligible candidates (DRAMA-SEL-001).
         // The next encounter's catch-up resumes after the window closes (realization or a new scene).
-        if (PostEncounterState.Of(facts, agents, stepIndex) is { Active: true })
+        if (PostEncounterState.Of(facts, agents, stepIndex, postEncounter) is { Active: true })
         {
             return false;
         }

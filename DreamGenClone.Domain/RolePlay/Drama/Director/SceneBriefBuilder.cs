@@ -64,8 +64,26 @@ public static class SceneBriefBuilder
                 + "The open encounter's budget and kind are resolved together.");
         }
 
+        if (frame.EncounterActBudget is { } suppliedEncounterBudget)
+        {
+            if (!frame.HasOpenScene)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"SceneFrame for place '{frame.Place.Id}' supplies EncounterActBudget/EncounterSituation while "
+                    + "HasOpenScene is false.");
+            }
+
+            if (suppliedEncounterBudget < 0)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"SceneFrame for place '{frame.Place.Id}' has negative EncounterActBudget '{suppliedEncounterBudget}'.");
+            }
+        }
+
         var place = frame.Place;
-        var environment = frame.ExposureContext?.Environment ?? frame.Environment;
+        var environment = frame.ExposureContext is not null ? frame.ExposureContext.Environment : frame.Environment;
         var pacing = frame.Pacing;
 
         // ── The place's authored readings. A missing affordance is impossible here: the catalog rejected it at load. ──
@@ -109,26 +127,26 @@ public static class SceneBriefBuilder
         // D-245: the ACT budget counts the pair's acts, not every committed beat. A world frame or an observer watch in
         // the same scene must not spend the encounter's printed budget (session 2f921cd8: the last-guest frame took the
         // second act beat, the brief printed 0 left, and the observer watch filled the beat the pair's act had lost).
-        var actBeats = frame.ActBeatsInScene ?? frame.BeatsCommittedInScene;
+        var actBeats = frame.ActBeatsInScene is { } trackedActs ? trackedActs : frame.BeatsCommittedInScene;
         // D-245 counts the pair's ACT beats against the scene's budget. D-368 uses the same ENCOUNTER budget the selector
         // uses, not the interrupting beat's place/window budget (session 668beaf9 step 16: the world beat in the
-        // living-room printed budgetMax 2 / beats-left 1 while the den's open encounter was at 8).
-        var beatsBudget = frame.EncounterActBudget ?? budgetMax;
-        var beatsRemaining = beatsBudget - actBeats;
-        if (beatsRemaining < 0)
+        // living-room printed budgetMax 2 / beats-left 1 while the den's open encounter was at 8). The printed scene
+        // budget is the same encounter budget so the prompt never says "beat 1 of up to 2" beside "7 beats left".
+        int beatsBudget;
+        if (frame.EncounterActBudget is { } encounterBudget)
         {
-            // The scene has outlived its printed budget. It is REPORTED (0 beats left) and nothing is closed on it
-            // (SCENE-FRAMING §D.13); this is a display floor, not a fallback for a missing value.
-            beatsRemaining = 0;
+            beatsBudget = encounterBudget;
+            budgetMax = encounterBudget;
+            budgetMin = Math.Min(budgetMin, encounterBudget);
+        }
+        else
+        {
+            beatsBudget = budgetMax;
         }
 
-        // The printed scene budget is the same encounter budget: with D-368 active the prompt must not say "beat 1 of up
-        // to 2" beside "7 beats left". A fixture/standalone frame has no override and keeps the pacing reading.
-        if (frame.EncounterActBudget is not null)
-        {
-            budgetMax = beatsBudget;
-            budgetMin = Math.Min(budgetMin, beatsBudget);
-        }
+        // The scene may outlive its printed budget. Remaining clamps to 0 for display (SCENE-FRAMING §D.13) and never
+        // closes the scene on it.
+        var beatsRemaining = EncounterBudgetAccountant.Remaining(beatsBudget, actBeats);
 
         var beatNumber = frame.BeatsCommittedInScene + 1;
 
@@ -151,12 +169,7 @@ public static class SceneBriefBuilder
         var stateBand = frame.ConcealmentReading is { } concealmentReading
             ? FrameBands.Concealment(concealmentReading)
             : (ConcealmentBand?)null;
-        var concealmentBand = stateBand is { } readBand
-            ? (roomBand is { } coverBand && readBand < coverBand ? coverBand : readBand)
-            : roomBand
-                ?? (frame.PairAlone
-                    ? ConcealmentBand.Hidden
-                    : (pairConcealed ? FrameBands.BandOf(coverLift) : ConcealmentBand.Exposed));
+        var concealmentBand = ResolveConcealmentBand(stateBand, roomBand, frame.PairAlone, pairConcealed, coverLift);
         var limit = FrameBands.Lift(placeLimit, FrameBands.LiftOf(concealmentBand));
         // S3: audibility is the dyad's noise floored by the place's sound (a loud room hides sound) when noise exists;
         // the S2 sound-plus-heat reading is the fallback when the dimension is absent.
@@ -330,15 +343,7 @@ public static class SceneBriefBuilder
             }
         }
 
-        return code?[0] switch
-        {
-            '1' or '2' => "warm-up",
-            '3' => "manual",
-            '4' => "grinding",
-            '5' or '6' => "oral",
-            '8' => "penetrative",
-            _ => null,
-        };
+        return RoomGraph.FacadeFamilyForCode(code);
     }
 
     /// <summary>
@@ -571,6 +576,41 @@ public static class SceneBriefBuilder
     }
 
     // ── The readings ─────────────────────────────────────────────────────────────────────────────────────────
+
+    private static ConcealmentBand ResolveConcealmentBand(
+        ConcealmentBand? stateBand,
+        ConcealmentBand? roomBand,
+        bool pairAlone,
+        bool pairConcealed,
+        CoverLift coverLift)
+    {
+        if (stateBand is { } readBand)
+        {
+            if (roomBand is { } coverBand && readBand < coverBand)
+            {
+                return coverBand;
+            }
+
+            return readBand;
+        }
+
+        if (roomBand is { } roomCoverBand)
+        {
+            return roomCoverBand;
+        }
+
+        if (pairAlone)
+        {
+            return ConcealmentBand.Hidden;
+        }
+
+        if (pairConcealed)
+        {
+            return FrameBands.BandOf(coverLift);
+        }
+
+        return ConcealmentBand.Exposed;
+    }
 
     private static ExposureBand Exposure(
         bool plainSight,

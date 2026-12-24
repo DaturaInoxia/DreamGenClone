@@ -323,6 +323,9 @@ Also needed: an optional per-LoRA **trigger token** (the fal realism LoRA needs 
 the prompt) and, following the existing `ImageEditorLoraCapability` precedent, a **capability**
 declaration so capability-gated features can require a specific LoRA.
 
+The render trigger-token helper requires an explicit LoRA list: an empty list leaves the prompt unchanged, while a
+null list is rejected instead of silently treating missing input as an empty stack.
+
 ### 6.3 Sampling and output
 
 | Setting | Proven value |

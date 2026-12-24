@@ -14,12 +14,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Microsoft.Data.Sqlite;
 
 namespace DreamGenClone.SessionHarness;
 
 /// <summary>
-/// Hosts the web app's service container in-process for a harness run. Media background jobs (both the generic queue
-/// and the durable lane) are swapped for no-ops; the 4 RP semantic jobs stay real; the app itself is never modified.
+/// Hosts the web app's service container in-process. Isolated-copy runs suppress media jobs; live runs retain the
+/// production registrations.
 /// </summary>
 internal sealed class HarnessHostFactory : WebApplicationFactory<global::Program>
 {
@@ -52,13 +53,21 @@ internal sealed class HarnessHostFactory : WebApplicationFactory<global::Program
 
     private readonly HarnessRunPaths _paths;
     private readonly string _workingConnectionString;
+    private readonly bool _live;
     private readonly ResolvedModelRoles _roles = new();
     private readonly CallLog _callLog = new();
 
-    internal HarnessHostFactory(HarnessRunPaths paths)
+    internal HarnessHostFactory(HarnessRunPaths paths, string? liveDatabasePath = null)
     {
         _paths = paths;
-        _workingConnectionString = $"Data Source={Path.Combine(paths.WorkingDir, "session.db")}";
+        _live = liveDatabasePath is not null;
+        _workingConnectionString = _live
+            ? new SqliteConnectionStringBuilder
+            {
+                DataSource = liveDatabasePath,
+                Mode = SqliteOpenMode.ReadWrite,
+            }.ToString()
+            : $"Data Source={Path.Combine(paths.WorkingDir, "session.db")}";
         Directory.CreateDirectory(paths.WorkingDir);
         Directory.CreateDirectory(paths.LogsDir);
         Directory.CreateDirectory(paths.MediaDir);
@@ -80,17 +89,27 @@ internal sealed class HarnessHostFactory : WebApplicationFactory<global::Program
 
         builder.ConfigureAppConfiguration((_, config) =>
         {
-            config.AddInMemoryCollection(new Dictionary<string, string?>
+            var settings = new Dictionary<string, string?>
             {
                 ["Persistence:ConnectionString"] = _workingConnectionString,
-                ["Persistence:SceneImageRoot"] = Path.Combine(_paths.MediaDir, "scene-images"),
-                ["Persistence:SceneVideoRoot"] = Path.Combine(_paths.MediaDir, "scene-videos"),
-                ["Serilog:WriteTo:1:Args:path"] = Path.Combine(_paths.LogsDir, "dreamgenclone-harness-.log"),
-            });
+            };
+            if (!_live)
+            {
+                settings["Persistence:SceneImageRoot"] = Path.Combine(_paths.MediaDir, "scene-images");
+                settings["Persistence:SceneVideoRoot"] = Path.Combine(_paths.MediaDir, "scene-videos");
+                settings["Serilog:WriteTo:1:Args:path"] = Path.Combine(_paths.LogsDir, "dreamgenclone-harness-.log");
+            }
+
+            config.AddInMemoryCollection(settings);
         });
 
         builder.ConfigureTestServices(services =>
         {
+            if (_live)
+            {
+                return;
+            }
+
             // The scene-asset startup recovery mutates the working copy at startup; the harness does not recover media.
             var recovery = services.FirstOrDefault(d =>
                 d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(SceneAssetPendingJobRecovery));
@@ -149,7 +168,7 @@ internal sealed class HarnessHostFactory : WebApplicationFactory<global::Program
         if (!string.Equals(options.ConnectionString, _workingConnectionString, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
-                $"The harness host resolved connection string '{options.ConnectionString}' instead of the working copy '{_workingConnectionString}'.");
+                $"The harness host resolved connection string '{options.ConnectionString}' instead of '{_workingConnectionString}'.");
         }
     }
 }

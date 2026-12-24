@@ -116,9 +116,18 @@ public static class ExtractionOutputParser
         }
 
         var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(json));
-        if (!JsonDocument.TryParseValue(ref reader, out var document) || document is null)
+        JsonDocument? document;
+        try
         {
-            error = "the extraction response is not valid JSON.";
+            if (!JsonDocument.TryParseValue(ref reader, out document) || document is null)
+            {
+                error = "the extraction response is not valid JSON.";
+                return null;
+            }
+        }
+        catch (JsonException ex)
+        {
+            error = $"the extraction response is not valid JSON: {ex.Message}";
             return null;
         }
 

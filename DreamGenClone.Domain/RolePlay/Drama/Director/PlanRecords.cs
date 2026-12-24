@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Random;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -145,16 +146,19 @@ public sealed record BeatContract(
 /// its word band or its dimension notes.
 /// </summary>
 /// <summary>
-/// D-378: the journal's terminal finish in a form the return contracts can state without inventing detail. <c>Place</c>
-/// is the finish-locations value (e.g. Creampie) and <c>Act</c> is the act family (e.g. penetrative). <c>ResolvedHow</c>
-/// comes from the matching finish-resolved fact; null before resolve. Neutral ids stay internal — the caller may map
-/// them to authored wording.
+/// D-378 / D-527: the journal's terminal finish(es) in a form the return contracts can state without inventing detail.
+/// <c>Place</c> is the finish-locations value (e.g. Creampie) and <c>Act</c> is the act family (e.g. penetrative).
+/// <c>ResolvedHow</c> comes from the matching finish-resolved fact; null before resolve. <c>FinisherName</c> names the
+/// man who finished, and <c>AdditionalFinishes</c> carries the remaining finishers of a shared multi-man encounter;
+/// both trailing properties omit when null so existing serialized plans remain byte-compatible.
 /// </summary>
 public sealed record FinishMemory(
     string Place,
     string Act,
     int ClockMinute,
-    string? ResolvedHow = null);
+    string? ResolvedHow = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FinisherName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FinishMemory>? AdditionalFinishes = null);
 
 /// <summary>
 /// D-378: the fact a rendered watcher-return beat writes. Its presence is the marker that lets the wife's
@@ -360,7 +364,28 @@ public sealed record StepPlan(
     /// kind, verdict, willingness, clauses/effects). Plan data, so a retry re-commits the same answer and the inspect
     /// panel shows the advance path instead of inferring it from prose. Null on every non-advance beat.
     /// </summary>
-    AdvanceResponseDecision? AdvanceResponse = null);
+    AdvanceResponseDecision? AdvanceResponse = null,
+    /// <summary>
+    /// D-527 Phase 2: the durable v2 encounter key this beat commits against. A newly opening beat carries the key it
+    /// will open; an in-encounter beat carries the key read from the committed open fact. Null only for a v1 replay or
+    /// legacy hand-built plan; scene-number readers are compatibility-only for those records.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    EncounterId? EncounterId = null,
+    /// <summary>
+    /// Scenario-authored maximum other-man capacity used by commit-time encounter validation. Null only on v1 replay
+    /// plans that predate durable encounter validation; a v2 plan must carry the configured value.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    int? MaxOtherMen = null,
+    /// <summary>
+    /// Policy-resolved successor frames, in membership-fact order, keyed by durable encounter id. The boundary stamps
+    /// one revision per committed membership change; these are plan data so retries cannot re-resolve policy.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyDictionary<string, IReadOnlyList<EncounterFrame>>? MaterialChangeFrames = null,
+    /// <summary>D-527: the authored advance-response deferral interval carried with the plan that may commit it.</summary>
+    int? AdvanceDeferralMinutes = null);
 
 /// <summary>D-168: one agent's proposal as the journal records it.</summary>
 public sealed record AgentProposalRecord(
@@ -398,7 +423,8 @@ public sealed record AgentTurnJournal(
     /// D-508: the selected pair's display-answer state at this beat. Persisted so an inspector can read why contact was
     /// withheld without re-running selection against the current pack/state.
     /// </summary>
-    DisplayResponseSnapshot? DisplayResponse = null);
+    DisplayResponseSnapshot? DisplayResponse = null,
+    DisplayResponseMap? DisplayResponses = null);
 
 /// <summary>
 /// B-170 DATA-MODEL section 8 <c>EligibilityReport.candidates</c>: one gathered candidate with every salience term and
@@ -424,6 +450,8 @@ public sealed record EligibilityCandidate(
     /// </summary>
     IReadOnlyList<string> FailedClauses)
 {
+    public bool ServesRouteForBlockedAct { get; init; }
+
     /// <summary>
     /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the multiplier a live activity arena added to this candidate's
     /// interest (<see cref="World.ArenaSchedule.BiasAt"/>): <c>1</c> when the candidate's place is not a live arena with

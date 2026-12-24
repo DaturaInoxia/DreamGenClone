@@ -366,7 +366,7 @@ public static class ScenePlacement
                 return AffairPlacement.ChooseRoom(
                     locations,
                     origin,
-                    affair is null ? AffairContext.None : affair,
+                    RequireAffairContext(affair, storyletId),
                     $"Kind='Storylet', EntryId='{storyletId}' field 'relocation'")?.LocationId;
             }
 
@@ -389,7 +389,7 @@ public static class ScenePlacement
             var choice = AffairPlacement.Choose(
                 locations,
                 origin,
-                affair is null ? AffairContext.None : affair,
+                RequireAffairContext(affair, storyletId),
                 $"Kind='Storylet', EntryId='{storyletId}' field 'relocation'");
             if (choice is null)
             {
@@ -523,7 +523,7 @@ public static class ScenePlacement
             var room = AffairPlacement.ChooseRoom(
                 locations,
                 Origin(storylet, bindings, agents),
-                affair is null ? AffairContext.None : affair,
+                RequireAffairContext(affair, "relocation"),
                 "a storylet's 'relocation' destination");
             return room is not null && string.Equals(sceneLocationId, room.LocationId, StringComparison.Ordinal);
         }
@@ -531,10 +531,23 @@ public static class ScenePlacement
         var choice = AffairPlacement.Choose(
             locations,
             Origin(storylet, bindings, agents),
-            affair is null ? AffairContext.None : affair,
+            RequireAffairContext(affair, "relocation"),
             "a storylet's 'relocation' destination");
         return choice is { Relocates: true }
             && string.Equals(sceneLocationId, choice.LocationId, StringComparison.Ordinal);
+    }
+
+    private static AffairContext RequireAffairContext(AffairContext? affair, string context)
+    {
+        if (affair is null || affair.Placement is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"ScenePlacement for '{context}' requires an AffairContext with EngineSettings.placement; "
+                + "quiet/normal house multipliers have no code defaults.");
+        }
+
+        return affair;
     }
 
     /// <summary>

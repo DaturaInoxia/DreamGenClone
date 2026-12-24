@@ -50,6 +50,7 @@ public static class ChannelParser
         var covertSegments = new List<CovertSegment>();
         var privateText = string.Empty;
         var privateCount = 0;
+        var reportedOutsideText = false;
 
         string? openTag = null;
         var openCovertId = string.Empty;
@@ -174,9 +175,10 @@ public static class ChannelParser
             }
             else if (openTag is null)
             {
-                if (!char.IsWhiteSpace(raw[i]))
+                if (!reportedOutsideText && !char.IsWhiteSpace(raw[i]))
                 {
                     errors.Add(new ChannelParseError("CH-004", "Text outside channel tags."));
+                    reportedOutsideText = true;
                 }
 
                 i++;

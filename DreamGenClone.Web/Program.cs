@@ -86,6 +86,7 @@ builder.Services.Configure<RolePlayFeatureFlagsOptions>(builder.Configuration.Ge
 builder.Services.Configure<SceneImageFeatureFlagsOptions>(builder.Configuration.GetSection(SceneImageFeatureFlagsOptions.SectionName));
 RolePlayMemoryOptionsRegistration.Add(builder.Services, builder.Configuration);
 builder.Services.AddDramaEngine(builder.Configuration);
+builder.Services.AddScoped<DreamGenClone.Web.Application.RolePlay.Drama.Genesis.DramaCastAdmissionService>();
 builder.Services.Configure<RolePlayPromptOptions>(builder.Configuration.GetSection(RolePlayPromptOptions.SectionName));
 
 // Add services to the container.

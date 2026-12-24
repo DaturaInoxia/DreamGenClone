@@ -72,4 +72,28 @@ public sealed class StateHasherTests
         Assert.Equal(2.25m, back.Ratio);
         Assert.Equal(TestKind.Second, back.Kind);
     }
+
+    [Fact]
+    public void LegacyV1DramaStateAndBeliefWithoutOptionalEvidenceOrArcs_HashByteIdentically()
+    {
+        var belief = new Belief("ken", "told(a=dean,b=ken)", true, 0.9m, 2, "dean", string.Empty, "f-1");
+        var beliefJson = JsonSerializer.Serialize(belief, DramaJson.Options);
+        Assert.DoesNotContain("\"evidence\"", beliefJson, StringComparison.Ordinal);
+
+        var state = DramaFixtures.State();
+        var stateJson = JsonSerializer.Serialize(state, DramaJson.Options);
+        Assert.DoesNotContain("\"arcs\"", stateJson, StringComparison.Ordinal);
+        var fromLegacy = JsonSerializer.Deserialize<DramaState>(stateJson, DramaJson.Options);
+        Assert.NotNull(fromLegacy);
+        Assert.Null(fromLegacy!.Arcs);
+        Assert.Equal(StateHasher.Compute(state), StateHasher.Compute(fromLegacy));
+
+        // When Arcs is populated, JsonPropertyOrder places "arcs" strictly between "facts" (8) and "cooldowns" (10).
+        var withArcs = state with { Arcs = [] };
+        var withArcsJson = JsonSerializer.Serialize(withArcs, DramaJson.Options);
+        var factsAt = withArcsJson.IndexOf("\"facts\":", StringComparison.Ordinal);
+        var arcsAt = withArcsJson.IndexOf("\"arcs\":", StringComparison.Ordinal);
+        var cooldownsAt = withArcsJson.IndexOf("\"cooldowns\":", StringComparison.Ordinal);
+        Assert.True(factsAt >= 0 && arcsAt > factsAt && cooldownsAt > arcsAt);
+    }
 }

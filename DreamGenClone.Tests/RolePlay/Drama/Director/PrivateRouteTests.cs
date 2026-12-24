@@ -4,6 +4,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
 using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
@@ -283,6 +284,19 @@ public sealed class PrivateRouteTests
         bool ladderActEligible = false,
         bool finishPending = false)
     {
+        var encounterId = EncounterId.ForOpening(5, frame.SceneNumber);
+        var axes = frame.SituationKind == ActSituationKind.Private
+            ? new EncounterAxes(EncounterSetting.Private, EncounterExposure.None, EncounterHusbandRole.Absent,
+                EncounterTime.Some, EncounterOrigin.Planned, EncounterOtherManBand.One)
+            : new EncounterAxes(EncounterSetting.Public, EncounterExposure.Covered, EncounterHusbandRole.Absent,
+                EncounterTime.Brief, EncounterOrigin.Planned, EncounterOtherManBand.One);
+        frame = frame with
+        {
+            EncounterId = encounterId,
+            MaterialChangeSeq = 0,
+            Axes = axes,
+            Disposition = EncounterDisposition.Active,
+        };
         // The pair are in the frame's live place. A fixture that put them in another room made the frame's privacy floor
         // and the new exposure gate disagree (D-379 correction: the frame floor is authoritative, so act.bare-skin was
         // excluded from a "healthy private encounter" that was actually a living-room encounter under a Garden frame).
@@ -302,6 +316,7 @@ public sealed class PrivateRouteTests
 
         var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
         {
+            Encounter = new EncounterIdentity(frame.EncounterNumber, true, frame.SceneNumber),
             ActKind = frame.SituationKind.ToString().ToLowerInvariant(),
             ActBudget = frame.ActBudget,
             ActFinishAllowed = frame.FinishAllowed,
@@ -314,6 +329,16 @@ public sealed class PrivateRouteTests
         var state = DramaFixtures.State(
             agents: agents,
             dyads: [DramaFixtures.Dyad(Wife, Other, attraction: 60m)],
+            facts:
+            [
+                DramaFixtures.MakeFact(
+                    "open-private-route-test",
+                    "scene-open",
+                    5,
+                    ("encounter", encounterId.Value),
+                    ("scene", (decimal)frame.SceneNumber),
+                    ("participants", Wife + ";" + Other)),
+            ],
             stepIndex: 10);
         return StoryletSelector.TrySelect(new SelectionRequest(
             candidates,
@@ -334,7 +359,8 @@ public sealed class PrivateRouteTests
             0,
             DramaFixtures.Locations(),
             Scene: scene,
-            Setup: DramaFixtures.ExposureSetup(),
+            Affair: AffairPlacement.Ambient(agents, null, null, placement: DramaFixtures.PlacementPolicy()),
+            Setup: DramaFixtures.ExposureSetup() with { MaxOtherMen = 2 },
             ExposureRisk: DramaFixtures.ExposureRisk(),
             AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }

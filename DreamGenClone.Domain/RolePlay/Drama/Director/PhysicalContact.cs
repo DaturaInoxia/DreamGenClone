@@ -43,7 +43,7 @@ public static class PhysicalContact
         return false;
     }
 
-    private static bool WritesIntimacyStep(string? effect)
+    internal static bool WritesIntimacyStep(string? effect)
         => !string.IsNullOrWhiteSpace(effect)
             && (effect.Contains("fact('intimacy-step'", StringComparison.Ordinal)
                 || effect.Contains("fact(\"intimacy-step\"", StringComparison.Ordinal));

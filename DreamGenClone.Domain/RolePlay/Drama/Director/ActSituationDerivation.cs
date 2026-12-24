@@ -225,12 +225,10 @@ public static class ActSituationDerivation
     /// <param name="state">The state whose committed locations are read.</param>
     /// <param name="first">One of the pair.</param>
     /// <param name="second">The other of the pair.</param>
-    /// <param name="concealment">The concealment in force; null derives it from the state.</param>
     public static bool PairAlone(
         DramaState state,
         string first,
-        string second,
-        ConcealmentState? concealment = null)
+        string second)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentException.ThrowIfNullOrWhiteSpace(first);
@@ -244,7 +242,7 @@ public static class ActSituationDerivation
             return false;
         }
 
-        var inForce = concealment ?? ConcealmentState.InForce(state);
+        var inForce = ConcealmentState.InForce(state);
         foreach (var agent in state.Agents.Values)
         {
             if (string.Equals(agent.AgentId, first, StringComparison.Ordinal)

@@ -5,6 +5,7 @@
 @using DreamGenClone.Domain.RolePlay.Drama
 @using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads
 @using DreamGenClone.Domain.RolePlay.Drama.Director
+@using DreamGenClone.Domain.RolePlay.Drama.Genesis
 @using DreamGenClone.Domain.RolePlay.Drama.State
 @using DreamGenClone.Web.Application.RolePlay
 @using DreamGenClone.Web.Application.RolePlay.Drama
@@ -247,6 +248,140 @@
                         </div>
                     </div>
 
+                    @if (_model is not null)
+                    {
+                        <div class="d-flex justify-content-between align-items-center mt-4">
+                            <h6 class="mb-0">Starting Other Men</h6>
+                            <span class="badge @(_model.IsAtOtherManCapacity ? "text-bg-warning" : "text-bg-secondary")">
+                                @_model.OtherManCount / @_model.MaxOtherMen
+                            </span>
+                        </div>
+                        <p class="small text-muted">
+                            Add or remove other men for this session only. Changes apply only to this session's cast
+                            snapshot and never modify the active scenario setup. At least
+                            @SessionCastBuilder.MinimumStartingOtherMen other man is required at session creation.
+                        </p>
+
+                        @if (_castEditErrorCode is not null)
+                        {
+                            <div class="alert alert-danger py-2 small" role="alert">
+                                <span class="fw-semibold">@_castEditErrorCode</span>
+                                <span class="ms-1">@_castEditErrorMessage</span>
+                            </div>
+                        }
+
+                        <div class="mb-2">
+                            @foreach (var otherMan in _model.CurrentOtherMen)
+                            {
+                                var isPinnedPersona = string.Equals(_personaAgentId, otherMan.AgentId, StringComparison.Ordinal);
+                                var removeDisabled = !_model.CanRemoveOtherMan(otherMan.AgentId) || _creating;
+                                <div @key="otherMan.AgentId"
+                                     class="d-flex justify-content-between align-items-center border rounded p-2 mb-1">
+                                    <div>
+                                        <span class="fw-semibold">@otherMan.DisplayName</span>
+                                        @if (_model.StartLocationLabel(otherMan.AgentId) is { } startRoomLabel)
+                                        {
+                                            <span class="badge text-bg-light border ms-2">@startRoomLabel</span>
+                                        }
+                                        @if (isPinnedPersona)
+                                        {
+                                            <span class="badge text-bg-info ms-2">Persona</span>
+                                        }
+                                    </div>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger"
+                                            disabled="@removeDisabled"
+                                            title="@RemoveDisabledReason(isPinnedPersona)"
+                                            @onclick="@(() => OnRemoveOtherManAsync(otherMan.AgentId))">
+                                        Remove
+                                    </button>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="border rounded p-2 mb-3">
+                            <div class="row g-2">
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label small fw-semibold mb-1" for="drama-add-other-candidate">
+                                        Candidate character
+                                    </label>
+                                    <select id="drama-add-other-candidate"
+                                            class="form-select form-select-sm"
+                                            value="@_selectedCandidateAgentId"
+                                            disabled="@(_model.IsAtOtherManCapacity || _creating)"
+                                            @onchange="OnSelectedCandidateChanged">
+                                        <option value="">(select an other man)</option>
+                                        @foreach (var candidate in _model.CandidateOtherMen)
+                                        {
+                                            <option value="@candidate.AgentId">
+                                                @candidate.DisplayName (@candidate.SourceLabel)
+                                            </option>
+                                        }
+                                    </select>
+                                    @if (_model.CandidateOtherMen.Count == 0)
+                                    {
+                                        <div class="form-text">No additional active characters are available to add.</div>
+                                    }
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label small fw-semibold mb-1" for="drama-add-other-location">
+                                        Starting location
+                                    </label>
+                                    <select id="drama-add-other-location"
+                                            class="form-select form-select-sm"
+                                            value="@_selectedStartLocationId"
+                                            disabled="@(_model.IsAtOtherManCapacity || _creating)"
+                                            @onchange="OnSelectedStartLocationChanged">
+                                        <option value="">(select a starting room)</option>
+                                        @foreach (var location in _model.Locations)
+                                        {
+                                            <option value="@location.LocationId">@location.Label</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+
+                            @if (_model.RequiredPairPartners.Count > 0 && _model.OriginTypes.Count > 0)
+                            {
+                                <div class="row g-2 mt-2">
+                                    @foreach (var partner in _model.RequiredPairPartners)
+                                    {
+                                        <div @key="partner.AgentId" class="col-12 col-md-4">
+                                            <label class="form-label small mb-0">
+                                                Origin with @partner.DisplayName (optional)
+                                            </label>
+                                            <select class="form-select form-select-sm"
+                                                    value="@PendingOriginValue(partner.AgentId)"
+                                                    disabled="@(_model.IsAtOtherManCapacity || _creating)"
+                                                    @onchange="@(args => OnPendingOriginChanged(partner.AgentId, args))">
+                                                <option value="">(Genesis proposes)</option>
+                                                @foreach (var origin in _model.OriginTypes)
+                                                {
+                                                    <option value="@origin.OriginTypeId">@origin.Label</option>
+                                                }
+                                            </select>
+                                        </div>
+                                    }
+                                </div>
+                            }
+
+                            <div class="d-flex align-items-center gap-2 mt-2">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary"
+                                        disabled="@(_model.IsAtOtherManCapacity || _creating || _model.CandidateOtherMen.Count == 0)"
+                                        @onclick="OnAddOtherManAsync">
+                                    Add other man
+                                </button>
+                                @if (_model.IsAtOtherManCapacity)
+                                {
+                                    <span class="small text-muted">
+                                        Capacity reached (@_model.OtherManCount / @_model.MaxOtherMen).
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                    }
+
                     <h6 class="mt-4">Persona (optional)</h6>
                     <p class="small text-muted">
                         The persona is recorded on the session as a label for display only. It does not change who the
@@ -280,7 +415,7 @@
                     </p>
                     @foreach (var character in _options.CastPresets)
                     {
-                        <div class="border rounded p-2 mb-2">
+                        <div @key="character.AgentId" class="border rounded p-2 mb-2">
                             <div class="fw-semibold">@character.DisplayName</div>
                             <div class="row g-2 mt-1">
                                 <div class="col-12 col-md-6">
@@ -443,12 +578,20 @@
     public EventCallback<RolePlayEngineKind> EngineChanged { get; set; }
 
     private DramaSessionOptionSet? _options;
+    private DramaSessionOptionsModel? _model;
+    private Scenario? _scenario;
     private string? _loadErrorCode;
     private string? _loadErrorMessage;
     private string? _createErrorCode;
     private string? _createErrorMessage;
+    private string? _castEditErrorCode;
+    private string? _castEditErrorMessage;
     private string? _loadedKey;
     private bool _creating;
+
+    private string _selectedCandidateAgentId = string.Empty;
+    private string _selectedStartLocationId = string.Empty;
+    private readonly Dictionary<string, string> _pendingPairOrigins = new(StringComparer.Ordinal);
 
     private readonly List<DramaTendencyOption> _tendencies = [];
     private readonly List<DramaCastControlOption> _cast = [];
@@ -516,14 +659,25 @@
     private async Task LoadOptionsAsync()
     {
         _options = null;
+        _model = null;
+        _scenario = null;
         _loadErrorCode = null;
         _loadErrorMessage = null;
         _createErrorCode = null;
         _createErrorMessage = null;
+        _castEditErrorCode = null;
+        _castEditErrorMessage = null;
+        _selectedCandidateAgentId = string.Empty;
+        _selectedStartLocationId = string.Empty;
+        _pendingPairOrigins.Clear();
         _tendencies.Clear();
         _cast.Clear();
         _personalityPreset.Clear();
         _sexualSelfPreset.Clear();
+        _speechVocal.Clear();
+        _speechExplicit.Clear();
+        _speechAdoration.Clear();
+        _speechHusbandReference.Clear();
         _personaAgentId = null;
         _pin = null;
         _autoPlay = false;
@@ -546,12 +700,14 @@
                     $"Scenario='{ScenarioId}': the scenario does not exist.");
             }
 
-            var options = await DramaSessionCreation.LoadOptionsAsync(Store, scenario, CancellationToken.None);
+            var options = await DramaSessionCreation.LoadOptionsAsync(Store, scenario, Assets, CancellationToken.None);
             Apply(options);
 
             // Scenario.DefaultPersonaCharacterId is only a DEFAULT for this per-session choice. LoadOptionsAsync has
             // already failed DRAMA-CFG-002 if it does not name a cast member, so it can preselect directly here.
+            _scenario = scenario;
             _personaAgentId = scenario.DefaultPersonaCharacterId;
+            _model = new DramaSessionOptionsModel(options, _personaAgentId);
             _options = options;
         }
         catch (DramaConfigurationException ex)
@@ -700,6 +856,142 @@
     {
         var value = args.Value?.ToString();
         _personaAgentId = string.IsNullOrWhiteSpace(value) ? null : value;
+        if (_model is not null)
+        {
+            _model.PersonaAgentId = _personaAgentId;
+        }
+    }
+
+    private void OnSelectedCandidateChanged(ChangeEventArgs args)
+    {
+        _selectedCandidateAgentId = args.Value?.ToString() ?? string.Empty;
+        _castEditErrorCode = null;
+        _castEditErrorMessage = null;
+    }
+
+    private void OnSelectedStartLocationChanged(ChangeEventArgs args)
+    {
+        _selectedStartLocationId = args.Value?.ToString() ?? string.Empty;
+        _castEditErrorCode = null;
+        _castEditErrorMessage = null;
+    }
+
+    private void OnPendingOriginChanged(string partnerAgentId, ChangeEventArgs args)
+    {
+        SetPreset(_pendingPairOrigins, partnerAgentId, args.Value?.ToString());
+        _castEditErrorCode = null;
+        _castEditErrorMessage = null;
+    }
+
+    private string PendingOriginValue(string partnerAgentId)
+        => PresetValue(_pendingPairOrigins, partnerAgentId);
+
+    private string RemoveDisabledReason(bool isPinnedPersona)
+    {
+        if (isPinnedPersona)
+        {
+            return "Clear or change the Persona label before removing this character.";
+        }
+
+        if (_model is not null && _model.OtherManCount <= SessionCastBuilder.MinimumStartingOtherMen)
+        {
+            return $"At least {SessionCastBuilder.MinimumStartingOtherMen} starting other man is required.";
+        }
+
+        return "Remove this other man from this session only.";
+    }
+
+    private async Task OnAddOtherManAsync()
+    {
+        if (_model is null || _scenario is null)
+        {
+            return;
+        }
+
+        _castEditErrorCode = null;
+        _castEditErrorMessage = null;
+
+        DramaOtherManCandidate? selected = null;
+        foreach (var candidate in _model.CandidateOtherMen)
+        {
+            if (string.Equals(candidate.AgentId, _selectedCandidateAgentId, StringComparison.Ordinal))
+            {
+                selected = candidate;
+                break;
+            }
+        }
+
+        if (selected is null)
+        {
+            _castEditErrorCode = "DRAMA-CFG-002";
+            _castEditErrorMessage = "Field='candidate': choose an active character to add as a starting other man.";
+            return;
+        }
+
+        var pairOrigins = new SortedDictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var partner in _model.RequiredPairPartners)
+        {
+            if (_pendingPairOrigins.TryGetValue(partner.AgentId, out var originId)
+                && !string.IsNullOrWhiteSpace(originId))
+            {
+                pairOrigins[partner.AgentId] = originId;
+            }
+        }
+
+        var addition = new SessionOtherManAddition(
+            selected.AgentId,
+            selected.DisplayName,
+            selected.CharacterDefinitionId,
+            _selectedStartLocationId,
+            pairOrigins.Count == 0 ? null : pairOrigins);
+
+        try
+        {
+            var updated = await _model.AddOtherManAsync(Store, _scenario, addition, CancellationToken.None);
+            _options = updated;
+            _cast.Clear();
+            _cast.AddRange(updated.AgentControl);
+            _selectedCandidateAgentId = string.Empty;
+            _selectedStartLocationId = string.Empty;
+            _pendingPairOrigins.Clear();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _castEditErrorCode = ex.Code;
+            _castEditErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task OnRemoveOtherManAsync(string agentId)
+    {
+        if (_model is null || _scenario is null)
+        {
+            return;
+        }
+
+        _castEditErrorCode = null;
+        _castEditErrorMessage = null;
+        _model.PersonaAgentId = _personaAgentId;
+
+        try
+        {
+            var updated = await _model.RemoveOtherManAsync(Store, _scenario, agentId, CancellationToken.None);
+            _options = updated;
+            _cast.Clear();
+            _cast.AddRange(updated.AgentControl);
+            _personalityPreset.Remove(agentId);
+            _sexualSelfPreset.Remove(agentId);
+            _speechVocal.Remove(agentId);
+            _speechExplicit.Remove(agentId);
+            _speechAdoration.Remove(agentId);
+            _speechHusbandReference.Remove(agentId);
+            _pendingPairOrigins.Remove(agentId);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _castEditErrorCode = ex.Code;
+            _castEditErrorMessage = ex.Message;
+        }
     }
 
     private void OnPersonalityPresetChanged(DramaCastPresetOptions character, ChangeEventArgs args)
@@ -877,20 +1169,35 @@
                     $"Scenario '{_options.ScenarioId}' was not found, so its Drama locations cannot be projected.");
             var baseSetup = await DramaSessionCreation.LoadActiveSetupAsync(
                 Store, _options.ScenarioId, CancellationToken.None);
+            var withBaseLocations = await DramaLocationsProjector.ProjectAsync(
+                scenario, baseSetup, Assets, CancellationToken.None);
+            var editedSetup = _model is not null && _model.CastEdits.Count > 0
+                ? await DramaSessionCreation.ApplyCastEditsAsync(
+                    Store,
+                    withBaseLocations,
+                    _options.ScenarioId,
+                    _model.CastEdits,
+                    _personaAgentId,
+                    CancellationToken.None)
+                : withBaseLocations;
             // The Drama cast's voyeur flag comes from the same encounter profile the RP path reads. It is resolved
             // once here and snapshotted, so neither engine has to guess from a generated dimension.
             var withVoyeurFlags = await DramaCastVoyeurResolver.ResolveAsync(
-                scenario, baseSetup, Profiles, CancellationToken.None);
+                scenario, editedSetup, Profiles, CancellationToken.None);
+            var withLibraryBodies = await DramaSessionCreation.ResolveLibraryBodiesAsync(
+                Store, _options.ScenarioId, withVoyeurFlags, CancellationToken.None);
             // D-135 section 3.2: pin each character's wardrobe catalogue (every linked garment, with its authored prose
             // and hints) before the location projection, so the setup the prompts, the genesis review and the studio read
             // carries the wardrobe this session was accepted with. Without this step the cast has no catalogue, genesis
             // records no outfit, and the session's clothing state starts empty.
             var withWardrobe = await DramaWardrobeResolver.ResolveCatalogueAsync(
-                withVoyeurFlags, WardrobeReadiness, CancellationToken.None);
+                withLibraryBodies, WardrobeReadiness, CancellationToken.None);
             // Every scenario's places come from its linked Asset Manager nodes. This is not a per-scenario opt-in:
             // the scenario's location list is the world, and the assets are the canonical place records.
             var resolvedSetup = await DramaLocationsProjector.ProjectAsync(
                 scenario, withWardrobe, Assets, CancellationToken.None);
+            var pinnedCatalogJson = await DramaSessionCreation.BuildPinnedCatalogJsonAsync(
+                Store, _options.ScenarioId, resolvedSetup, CancellationToken.None);
             var resolvedSetupJson = JsonSerializer.Serialize(resolvedSetup, DramaJson.Options);
 
             var result = await DramaSessionCreation.CreateAsync(
@@ -903,7 +1210,8 @@
                 settings: settings,
                 seedValue: DramaSessionCreation.NewSeedValue(),
                 resolvedSetupJson: resolvedSetupJson,
-                cancellationToken: CancellationToken.None);
+                cancellationToken: CancellationToken.None,
+                pinnedCatalogJson: pinnedCatalogJson);
 
             if (settings.GenesisMode == GenesisMode.AutoAccept)
             {

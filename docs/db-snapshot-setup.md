@@ -35,37 +35,52 @@ Never hand-copy `dreamgenclone.dev.db` over the snapshot — it contains DPAPI-e
 session media. Portable changes are either content (refreshed by `content-export`) or idempotent named
 `DreamGenClone.DbQuery` commands (host-local configuration such as `b100-analyzer-configure`).
 
+The Party room graph is authored in `content/drama/room-graph/party.json` and persisted on `SceneAssets`. Apply graph
+changes to the source dev DB with `helpers/dbq.ps1 drama-room-graph` before `content-export`; the importer takes a
+backup and refuses to replace a different non-empty graph unless `--force` is explicitly supplied. After export, a
+fresh host gets the migrated `SceneAssets` from the snapshot. An existing working DB remains independent and needs a
+one-time import if it still has the older graph.
+
 ## One-time setup on a new host
 
 1. Clone the repo (with Git LFS: `git lfs install`, then `git clone …`, `git lfs pull`).
 2. Optionally verify the snapshot directly (no working DB needed): `content-verify`.
 3. Create the working database from the snapshot:
    ```powershell
-   copy DreamGenClone.Web\data\dreamgenclone.snapshot.db DreamGenClone.Web\data\dreamgenclone.dev.db
+   $workingDb = 'DreamGenClone.Web\data\dreamgenclone.dev.db'
+   if (Test-Path -LiteralPath $workingDb) {
+       throw "Working database already exists at $workingDb; do not overwrite it during setup."
+   }
+   Copy-Item -LiteralPath 'DreamGenClone.Web\data\dreamgenclone.snapshot.db' -Destination $workingDb
    ```
    (macOS/Linux: `cp …`; note that DB-stored API keys require Windows DPAPI — see the main setup doc.)
-4. Refresh Model Manager config from the tracked mirror:
+4. The snapshot already contains Model Manager configuration. If you intentionally need to synchronize an existing
+   working DB from the key-free tracked export, run:
    ```powershell
-   dotnet run --project DreamGenClone.DbQuery -- modelmanager-import
+   dotnet run --project DreamGenClone.DbQuery -- modelmanager-import "DreamGenClone.Web\data\model-manager.export.json"
    ```
-5. Apply host-local configuration commands (endpoints/analyzer) as needed:
+5. Apply the required host-local configuration commands:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\helpers\dbq.ps1 b100-analyzer-configure
+   powershell -ExecutionPolicy Bypass -File .\helpers\dbq.ps1 b137-krea2-configure
    ```
-6. Start the app (Development): `powershell -ExecutionPolicy Bypass -File .\helpers\start-webapp-dev-clean.ps1`.
-7. Transfer API keys without git, either by encrypted transfer:
+6. Import the encrypted Model Manager secrets bundle **before** starting the app. If it is at the repository root:
    ```powershell
-   # source host, as the Windows user that entered the keys
-   dotnet run --project DreamGenClone.DbQuery -- modelmanager-secrets-export D:\secure\model-manager.secrets.json
-   # target host, as the Windows user that runs the app, after modelmanager-import
-   dotnet run --project DreamGenClone.DbQuery -- modelmanager-secrets-import D:\secure\model-manager.secrets.json
+   dotnet run --project DreamGenClone.DbQuery -- modelmanager-secrets-import ".\model-manager.secrets.json"
    ```
    or by re-entering each provider key in **Model Manager** and setting the `ModelManagerSecrets` values in the
-   target's git-ignored `DreamGenClone.Web/appsettings.Local.json`.
+   target's git-ignored `DreamGenClone.Web/appsettings.Local.json`. `model-manager.secrets.json` is the encrypted
+   bundle from the source host; it is different from the key-free tracked
+   `DreamGenClone.Web/data/model-manager.export.json`.
+7. For IDE debugging, launch `DreamGenClone.Web` with the `http` profile from its launch settings, from the project
+   directory, in Development mode. The URL is `http://localhost:5003`; the app uses the `dreamgenclone.dev.db`
+   working copy, not the tracked snapshot.
 
 ## Keeping your working DB safe
 
 - `dreamgenclone.dev.db` is git-ignored. A `git pull` will **never** overwrite it.
+- Only copy the snapshot to `dev.db` when `dev.db` does not already exist. Overwriting an existing working DB loses
+  local sessions, host settings, and API keys.
 - **NEVER run `git clean -fd` or `git clean -fdx`** — this deletes ignored files, including your working database and
   session media.
 - Always start the app from the `DreamGenClone.Web` folder in Development mode (the helper script does this). If you
@@ -74,10 +89,10 @@ session media. Portable changes are either content (refreshed by `content-export
 
 ## Refreshing content from git later
 
-`git pull` updates the snapshot, the model-manager mirror and LFS assets. To adopt the updated snapshot on an existing
-host, either re-copy it over `dev.db` (loses local sessions and re-requires keys/step 4+5) or run the idempotent
-`modelmanager-import` / seeding commands you need. Re-enter or re-import API keys after replacing `dev.db` from the
-key-free snapshot.
+`git pull` updates the snapshot, the model-manager mirror and LFS assets. Do not overwrite an existing `dev.db` just
+to adopt the updated snapshot: that replaces local sessions, host settings, and API keys. Use the appropriate
+idempotent import/seeding commands for changed content. Recreate `dev.db` from the snapshot only when intentionally
+resetting the working database, after backing up anything you need.
 
 ## What is intentionally not portable in the DB
 

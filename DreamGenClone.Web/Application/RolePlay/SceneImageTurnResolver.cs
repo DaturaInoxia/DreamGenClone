@@ -101,5 +101,6 @@ public sealed class SceneImageTurnResolver
     }
 
     private static bool IsNarrative(RolePlayInteraction interaction)
-        => string.Equals(interaction.ActorName, "Narrative", StringComparison.OrdinalIgnoreCase);
+        => string.Equals(interaction.ActorName, "Narrative", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(interaction.ActorName, "Summary", StringComparison.OrdinalIgnoreCase);
 }

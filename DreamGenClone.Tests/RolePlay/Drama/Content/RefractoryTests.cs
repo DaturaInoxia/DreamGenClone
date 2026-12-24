@@ -74,8 +74,9 @@ public sealed class RefractoryTests
     }
 
     /// <summary>
-    /// The generated finish family carries the refractory on HIS variants only. A her-finish variant maps her own climax
-    /// (her oversensitivity is the gate), and his recovery has no business gating it.
+    /// The finish renderers (D-146: <c>finish.him</c> and <c>finish.her</c>; the orchestrator writes the <c>finish</c>
+    /// fact from the selected move) carry the recovery refractory on HIS finish only. Her finish carries her own
+    /// 2-beat refractory, never his <c>sex.recovery</c> gate.
     /// </summary>
     [Fact]
     public void EveryHisFinishStorylet_CarriesTheRefractory_AndNoHerFinishDoes()
@@ -90,12 +91,14 @@ public sealed class RefractoryTests
             var payload = Assert.IsType<DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Storylet>(
                 PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
 
-            var isHer = payload.Effects.Any(effect => effect.Contains("a: wife", StringComparison.Ordinal)
-                && effect.Contains("fact('finish'", StringComparison.Ordinal));
+            var isHer = payload.Tags.Contains("finish-her", StringComparer.Ordinal)
+                || payload.Effects.Any(effect => effect.Contains("a: wife", StringComparison.Ordinal)
+                    && effect.Contains("fact('finish'", StringComparison.Ordinal));
             if (isHer)
             {
                 her++;
-                Assert.DoesNotContain("beats_since(", payload.Preconditions, StringComparison.Ordinal);
+                Assert.DoesNotContain("fact('finish', {a: other})", payload.Preconditions, StringComparison.Ordinal);
+                Assert.DoesNotContain("agent(other).sex.recovery", payload.Preconditions, StringComparison.Ordinal);
                 continue;
             }
 
@@ -107,8 +110,8 @@ public sealed class RefractoryTests
                 StringComparison.Ordinal);
         }
 
-        Assert.Equal(8, his);
-        Assert.Equal(4, her);
+        Assert.Equal(1, his);
+        Assert.Equal(1, her);
     }
 
     /// <summary>

@@ -455,7 +455,11 @@ internal sealed record ReviewRun(
     /// <c>extraction.discarded</c> array — readable one beat at a time and countable nowhere. Null on a run with no
     /// discards, so the report can say "none" rather than printing a zero that looks like a measurement.
     /// </summary>
-    IReadOnlyDictionary<string, int>? DiscardsByFactType = null);
+    IReadOnlyDictionary<string, int>? DiscardsByFactType = null,
+    /// <summary>
+    /// D-527 Phase 7 Slice 7B (Handoff 09 §5.3): mandatory pre-step-1 GenesisValidationGate report.
+    /// </summary>
+    GenesisValidationReport? GenesisValidation = null);
 
 /// <summary>The whole <c>drama-create</c> run report, written to <c>--out/report.json</c>.</summary>
 internal sealed record ReviewSessionReport(
@@ -560,6 +564,26 @@ internal static class DramaCreateRunner
         TextWriter output,
         CancellationToken cancellationToken = default)
     {
+        var report = await RunAndReturnReportAsync(services, command, paths, calls, output, cancellationToken)
+            .ConfigureAwait(false);
+
+        var clean = report.Runs.All(run =>
+            run.Crash is null
+            && run.FailureCode is null
+            && (run.GenesisValidation is null || run.GenesisValidation.Passed)
+            && (run.Completed || (command.LiveFreshGenesis && run.StepsPlayed == command.MaxSteps
+                && run.G2.Any(check => string.Equals(check.Id, "g2-5-replay", StringComparison.Ordinal) && check.Passed))));
+        return clean ? 0 : 4;
+    }
+
+    internal static async Task<ReviewSessionReport> RunAndReturnReportAsync(
+        DramaCreateServices services,
+        DramaCreateCommand command,
+        HarnessRunPaths paths,
+        Func<IReadOnlyList<RecordedCall>> calls,
+        TextWriter output,
+        CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(paths);
@@ -567,7 +591,7 @@ internal static class DramaCreateRunner
         ArgumentNullException.ThrowIfNull(output);
 
         var scenario = await ResolveScenarioAsync(services, command.Scenario, cancellationToken).ConfigureAwait(false);
-        var baseSeed = command.Seed ?? DramaSessionCreation.NewSeedValue();
+        var baseSeed = command.Seed is long explicitSeed ? explicitSeed : DramaSessionCreation.NewSeedValue();
         var profile = DescribeProfile(command);
         Directory.CreateDirectory(paths.Root);
         Directory.CreateDirectory(paths.TranscriptsDir);
@@ -581,7 +605,7 @@ internal static class DramaCreateRunner
             output.WriteLine(
                 $"drama-create run {runIndex + 1}/{command.Runs}: scenario '{scenario.Name}', seed {seed}, profile {profile}");
 
-            var run = await RunOneAsync(services, command, paths, scenario, runIndex, seed, calls, cancellationToken)
+            var run = await RunOneAsync(services, command, paths, scenario, runIndex, seed, calls, output, cancellationToken)
                 .ConfigureAwait(false);
             runs.Add(run);
             await WriteRunArtifactsAsync(paths, Path.Combine(paths.Root, $"run-{runIndex}"), run, cancellationToken)
@@ -603,7 +627,7 @@ internal static class DramaCreateRunner
 
         var report = new ReviewSessionReport(
             "drama-create",
-            scenario.Name ?? scenario.Id,
+            scenario.Name is { Length: > 0 } scenarioName ? scenarioName : scenario.Id,
             scenario.Id,
             profile,
             command.WifePersonality,
@@ -641,8 +665,7 @@ internal static class DramaCreateRunner
             output.WriteLine($"  run {run.RunIndex}: {Path.Combine(paths.Root, $"run-{run.RunIndex}")}");
         }
 
-        var clean = runs.All(run => run.Completed && run.Crash is null && run.FailureCode is null);
-        return clean ? 0 : 4;
+        return report;
     }
 
     private static async Task<ReviewRun> RunOneAsync(
@@ -653,6 +676,7 @@ internal static class DramaCreateRunner
         int runIndex,
         long seed,
         Func<IReadOnlyList<RecordedCall>> calls,
+        TextWriter output,
         CancellationToken cancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
@@ -662,10 +686,13 @@ internal static class DramaCreateRunner
 
         string sessionId;
         SessionSettings settings;
+        IReadOnlyList<string> expectedCastAgentIds;
+        IReadOnlyDictionary<string, SessionPresetOverride> requestedPresetOverrides;
         try
         {
-            (sessionId, settings) = await CreateHeaderAsync(services, command, scenario, runIndex, seed, cancellationToken)
-                .ConfigureAwait(false);
+            (sessionId, settings, expectedCastAgentIds, requestedPresetOverrides) =
+                await CreateHeaderAsync(services, command, paths, scenario, runIndex, seed, output, cancellationToken)
+                    .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -675,6 +702,7 @@ internal static class DramaCreateRunner
 
         ReviewGenesis genesis;
         DramaSessionRecord session;
+        GenesisValidationReport genesisValidation;
         try
         {
             await services.Sessions.CreateGenesisDraftAsync(sessionId, cancellationToken).ConfigureAwait(false);
@@ -683,6 +711,19 @@ internal static class DramaCreateRunner
             genesis = BuildGenesis(accepted);
             session = await services.SessionStore.GetSessionAsync(sessionId, cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"Drama session '{sessionId}' disappeared after genesis.");
+
+            // D-527 Phase 7 Slice 7B (Handoff 09 §5.3): mandatory GenesisValidationGate BEFORE step 1.
+            // If any check fails, stop immediately before burning any LLM render call.
+            genesisValidation = await GenesisValidationGate.ValidateAsync(
+                services.SessionStore,
+                services.Journal,
+                services.Catalog,
+                services.Replayer,
+                sessionId,
+                new GenesisValidationExpectations(
+                    ExpectedAgentIds: expectedCastAgentIds,
+                    RequestedPresetOverrides: requestedPresetOverrides),
+                cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -690,15 +731,45 @@ internal static class DramaCreateRunner
             return FailedRun(runIndex, sessionId, seed, command, callsBefore, calls, stopwatch, exception, sessionId);
         }
 
+        if (!genesisValidation.Passed)
+        {
+            stopwatch.Stop();
+            var callsThisRunOnGateFail = calls().Skip(callsBefore).ToList();
+            return new ReviewRun(
+                runIndex,
+                sessionId,
+                seed,
+                GenesisValidationReport.VerdictFailed,
+                Completed: false,
+                LimitReached: false,
+                command.MaxSteps,
+                StepsPlayed: 0,
+                CommittedSteps: 1,
+                stopwatch.ElapsedMilliseconds,
+                callsThisRunOnGateFail.Count,
+                callsThisRunOnGateFail.Count(call => call.Error is not null),
+                CallsByRole(callsThisRunOnGateFail),
+                FailedAtStep: "genesis-validation",
+                FailureCode: GenesisValidationReport.VerdictFailed,
+                FailureStage: "GenesisValidationGate",
+                FailureMessage: string.Join("; ", genesisValidation.Failures),
+                Crash: null,
+                genesis,
+                Beats: [],
+                IsolationWarnings: [],
+                G2: [],
+                GenesisValidation: genesisValidation);
+        }
+
         DramaAutoPlayResult? autoPlay = null;
         string? crash = null;
         string? retriedAfterCrash = null;
 
+        var introductionsByStep = BuildIntroductionSchedule(command.Introductions);
+
         // A provider transport fault (HttpRequestException: "Error while copying content to a stream") is not an engine
         // outcome: iteration 8 lost two of five seeds to it. Retry ONCE, resuming from the state already committed (the
-        // session is durable), and record that the retry happened so the report never presents a flake as a night. The
-        // retry's budget is the REMAINING steps: passing the full cap again let one resumed session play 31 beats against
-        // a 25-beat command (iteration 9, seed 42), which is a harness defect, not a story one.
+        // session is durable), and record that the retry happened so the report never presents a flake as a night.
         var committedBefore = 0;
         for (var attempt = 1; attempt <= 2; attempt++)
         {
@@ -706,25 +777,29 @@ internal static class DramaCreateRunner
             {
                 var budget = attempt == 1 ? command.MaxSteps : Math.Max(1, command.MaxSteps - committedBefore);
                 var pins = command.StoryletPins;
-                if ((pins is null || pins.Count == 0) && !command.IgnoreProseMoves && !command.AgentDirected)
+                var granularity = command.Granularity is DramaGranularity g ? g : DramaGranularity.Normal;
+                if ((pins is null || pins.Count == 0)
+                    && !command.IgnoreProseMoves
+                    && !command.AgentDirected
+                    && introductionsByStep.Count == 0)
                 {
                     autoPlay = await DramaAutoPlay.RunAsync(
                             services.Sessions,
                             sessionId,
                             budget,
-                            command.Granularity ?? DramaGranularity.Normal,
+                            granularity,
                             cancellationToken)
                         .ConfigureAwait(false);
                 }
                 else
                 {
-                    // S3 (acceptance): a pinned storylet at a chosen journal step, and/or a presence-pinned controlled
-                    // run. The pin reads the session head for the step number, so the same command still works after a
-                    // transport-fault retry resumes the session.
                     var byStep = new SortedDictionary<int, string>();
-                    foreach (var pin in pins ?? [])
+                    if (pins is not null)
                     {
-                        byStep[pin.StepIndex] = pin.StoryletId;
+                        foreach (var pin in pins)
+                        {
+                            byStep[pin.StepIndex] = pin.StoryletId;
+                        }
                     }
 
                     autoPlay = await DramaAutoPlay.RunAsync(
@@ -732,14 +807,39 @@ internal static class DramaCreateRunner
                             {
                                 var current = await services.SessionStore
                                     .GetSessionAsync(sessionId, token).ConfigureAwait(false);
-                                var nextStep = (current?.HeadStepIndex ?? 0) + 1;
+                                var nextStep = (current is not null ? current.HeadStepIndex : 0) + 1;
+
+                                if (introductionsByStep.TryGetValue(nextStep, out var introSpec))
+                                {
+                                    var admitted = await ExecuteIntroductionAsync(services, sessionId, introSpec, token)
+                                        .ConfigureAwait(false);
+                                    return new DramaStepResult(
+                                        admitted.StepId,
+                                        admitted.StepIndex,
+                                        DramaStepStatus.Committed,
+                                        DramaStepKind.CastAdmission,
+                                        FailureCode: null,
+                                        FailureMessage: null,
+                                        admitted.StateHashAfter,
+                                        SessionCompleted: false,
+                                        ProjectionTurnId: null,
+                                        ProjectionFailed: false,
+                                        ProjectionFailureCode: null);
+                                }
+
+                                if (byStep.Count == 0 && !command.IgnoreProseMoves && !command.AgentDirected)
+                                {
+                                    return await services.Sessions.PlayStepAsync(sessionId, granularity, token)
+                                        .ConfigureAwait(false);
+                                }
+
                                 byStep.TryGetValue(nextStep, out var pinnedId);
                                 return await services.Orchestrator.PlayStepAsync(
                                     new DramaStepRequest(
                                         sessionId,
                                         new SortedDictionary<string, string>(StringComparer.Ordinal),
                                         pinnedId,
-                                        command.Granularity ?? DramaGranularity.Normal,
+                                        granularity,
                                         command.IgnoreProseMoves,
                                         AgentDirected: command.AgentDirected),
                                     token).ConfigureAwait(false);
@@ -840,7 +940,7 @@ internal static class DramaCreateRunner
             autoPlay?.Completed ?? finished.Status == DramaSessionStatus.Completed,
             autoPlay?.LimitReached ?? false,
             command.MaxSteps,
-            autoPlay?.Steps.Count ?? 0,
+            autoPlay?.Steps.Count ?? beats.Count,
             committedSteps,
             stopwatch.ElapsedMilliseconds,
             callsThisRun.Count,
@@ -859,7 +959,8 @@ internal static class DramaCreateRunner
             deviationsByClass,
             endings,
             themes,
-            discardsByFactType);
+            discardsByFactType,
+            genesisValidation);
 
         return run;
     }
@@ -929,69 +1030,508 @@ internal static class DramaCreateRunner
     }
 
     /// <summary>
-    /// Creates the session header exactly as the web component does (locations projected from the asset tree, voyeur flags
-    /// from the encounter profile, the same defaults). The genesis draft is a separate call so a draft failure leaves a
-    /// real session id behind for the report.
+    /// Creates the session header through the real <see cref="DramaSessionCreation"/> + <see cref="SessionCastBuilder"/>
+    /// pipeline (per-session other-man add/remove, voyeur flags, library bodies, wardrobe catalogue, location
+    /// projection, concrete <c>AgentId</c>-keyed <see cref="SessionSettings.PresetOverrides"/>, and initial catalog
+    /// pins). Never mutates the active catalog <see cref="ScenarioSetup"/> row.
     /// </summary>
-    private static async Task<(string SessionId, SessionSettings Settings)> CreateHeaderAsync(
+    internal static async Task<(
+        string SessionId,
+        SessionSettings Settings,
+        IReadOnlyList<string> ExpectedAgentIds,
+        IReadOnlyDictionary<string, SessionPresetOverride> RequestedPresetOverrides)> CreateHeaderAsync(
         DramaCreateServices services,
         DramaCreateCommand command,
+        HarnessRunPaths paths,
         Scenario scenario,
         int runIndex,
         long seed,
+        TextWriter output,
         CancellationToken cancellationToken)
     {
-        var options = await DramaSessionCreation.LoadOptionsAsync(services.Catalog, scenario, cancellationToken)
-            .ConfigureAwait(false);
-        var settings = DramaSessionCreation.BuildSettings(
-            options,
-            options.TendencyInfluence.Value,
-            options.CrossingPropensityScale.Value,
-            options.IntensityFloor.Value,
-            options.IntensityCeiling.Value,
-            intensityPin: null,
-            // THEMES-LIVE acceptance: --no-tendencies is the engine's base mode (an empty selection), not a zero weight.
-            command.NoTendencies
-                ? []
-                : command.Tendencies is { Count: > 0 } pinned
-                    ? options.Tendencies.Where(option => pinned.Contains(option.TendencyId, StringComparer.Ordinal)).ToList()
-                    : options.Tendencies,
-            options.AgentControl,
-            scenario.DefaultPersonaCharacterId,
-            string.IsNullOrWhiteSpace(options.Arrangement.Value) ? "none" : options.Arrangement.Value,
-            GenesisMode.Review,
-            autoPlay: false);
+        var options = await DramaSessionCreation.LoadOptionsAsync(
+            services.Catalog, scenario, services.Assets, cancellationToken).ConfigureAwait(false);
 
-        var baseSetup = await DramaSessionCreation.LoadActiveSetupAsync(services.Catalog, options.ScenarioId, cancellationToken)
-            .ConfigureAwait(false);
-        // OPERATOR CORRECTION (2026-11-24): `--other-character` names the scenario characters that fill the other-man
-        // slots, in order. It reorders the setup's other-man cast members; it never invents one (the id must already be
-        // an other-man scenario character of this setup).
+        var baseSetup = options.EffectiveSetup
+            ?? await DramaSessionCreation.LoadActiveSetupAsync(services.Catalog, options.ScenarioId, cancellationToken)
+                .ConfigureAwait(false);
+
+        // Existing --other-character reorders other men already in ScenarioSetup.Cast.
         baseSetup = ApplyOtherCharacterOrder(baseSetup, command.OtherCharacters);
+
+        // D-527 Slice 7B (I-66b): per-session --remove-other / --add-other via DramaSessionCreation & SessionCastBuilder.
+        var castEdits = BuildSessionCastEdits(options, baseSetup, command);
+        var editedSetup = castEdits.Count == 0
+            ? baseSetup
+            : await DramaSessionCreation.ApplyCastEditsAsync(
+                services.Catalog,
+                baseSetup,
+                options.ScenarioId,
+                castEdits,
+                scenario.DefaultPersonaCharacterId,
+                cancellationToken).ConfigureAwait(false);
+
         var withVoyeurFlags = await DramaCastVoyeurResolver.ResolveAsync(
-            scenario, baseSetup, services.Profiles, cancellationToken).ConfigureAwait(false);
-        // D-135 section 3.2: pin each character's wardrobe catalogue (all linked garments + authored prose + hints)
-        // before the location projection, so the pinned setup the prompts, the studio and the review screen read holds
-        // the wardrobe it was accepted with.
+            scenario, editedSetup, services.Profiles, cancellationToken).ConfigureAwait(false);
+        var withLibraryBodies = await DramaSessionCreation.ResolveLibraryBodiesAsync(
+            services.Catalog, options.ScenarioId, withVoyeurFlags, cancellationToken).ConfigureAwait(false);
         var withWardrobe = await DramaWardrobeResolver.ResolveCatalogueAsync(
-            withVoyeurFlags, services.WardrobeReadiness, cancellationToken).ConfigureAwait(false);
+            withLibraryBodies, services.WardrobeReadiness, cancellationToken).ConfigureAwait(false);
         var resolvedSetup = await DramaLocationsProjector.ProjectAsync(
             scenario, withWardrobe, services.Assets, cancellationToken).ConfigureAwait(false);
+
+        var effectiveOptions = await ReloadOptionsForResolvedSetupAsync(
+            services.Catalog, scenario, options, resolvedSetup, cancellationToken).ConfigureAwait(false);
+
+        // Resolve concrete AgentId-keyed PresetOverrides (fixing I-66b so Dean and Sam get independent presets).
+        var presetOverrides = ResolveActorPresetOverrides(resolvedSetup.Cast, command);
+
+        var chosenTendencies = command.NoTendencies
+            ? (IReadOnlyList<DramaTendencyOption>)[]
+            : command.Tendencies is { Count: > 0 } pinned
+                ? effectiveOptions.Tendencies.Where(option => pinned.Contains(option.TendencyId, StringComparer.Ordinal)).ToList()
+                : effectiveOptions.Tendencies;
+
+        var settings = DramaSessionCreation.BuildSettings(
+            effectiveOptions,
+            effectiveOptions.TendencyInfluence.Value,
+            effectiveOptions.CrossingPropensityScale.Value,
+            effectiveOptions.IntensityFloor.Value,
+            effectiveOptions.IntensityCeiling.Value,
+            intensityPin: null,
+            chosenTendencies,
+            effectiveOptions.AgentControl,
+            scenario.DefaultPersonaCharacterId,
+            string.IsNullOrWhiteSpace(effectiveOptions.Arrangement.Value) ? "none" : effectiveOptions.Arrangement.Value,
+            GenesisMode.Review,
+            autoPlay: false,
+            presetOverrides: presetOverrides.Count == 0 ? null : presetOverrides);
+
+        var pinnedCatalogJson = await DramaSessionCreation.BuildPinnedCatalogJsonAsync(
+            services.Catalog, options.ScenarioId, resolvedSetup, cancellationToken).ConfigureAwait(false);
         var resolvedSetupJson = JsonSerializer.Serialize(resolvedSetup, DramaJson.Options);
+
+        var title = command.LiveFreshGenesis
+            ? $"Drama harness - {scenario.Name} — {DescribeProfile(command)}"
+            : $"{scenario.Name} — {DescribeProfile(command)} (run {runIndex})";
 
         var created = await DramaSessionCreation.CreateAsync(
             services.LegacySessions,
             services.SessionStore,
             options.ScenarioId,
-            $"{scenario.Name} — {DescribeProfile(command)} (run {runIndex})",
+            title,
             scenario.DefaultPersonaCharacterId,
             "You",
             settings,
             seed,
             resolvedSetupJson,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            pinnedCatalogJson).ConfigureAwait(false);
 
-        return (created.SessionId, settings);
+        if (command.LiveFreshGenesis)
+        {
+            Directory.CreateDirectory(paths.Root);
+            await File.WriteAllTextAsync(
+                Path.Combine(paths.Root, "session-id.txt"),
+                created.SessionId,
+                cancellationToken).ConfigureAwait(false);
+            output.WriteLine($"Live session: /drama/session/{created.SessionId}");
+        }
+
+        var expectedIds = resolvedSetup.Cast
+            .Where(member => member.Principal)
+            .Select(member => member.AgentId)
+            .ToList();
+
+        return (created.SessionId, settings, expectedIds, presetOverrides);
+    }
+
+    private static async Task<DramaSessionOptionSet> ReloadOptionsForResolvedSetupAsync(
+        IDramaCatalogStore catalog,
+        Scenario scenario,
+        DramaSessionOptionSet baseOptions,
+        ScenarioSetup resolvedSetup,
+        CancellationToken cancellationToken)
+    {
+        if (ReferenceEquals(baseOptions.EffectiveSetup, resolvedSetup))
+        {
+            return baseOptions;
+        }
+
+        // Refresh options against the edited session setup via DramaSessionCreation without touching catalog persistence.
+        var current = baseOptions with { EffectiveSetup = resolvedSetup };
+        var refreshed = await DramaSessionCreation.LoadOptionsAsync(catalog, scenario, cancellationToken)
+            .ConfigureAwait(false);
+
+        // If the cast changed, replay the exact add/remove delta through DramaSessionCreation's own in-memory helpers
+        // so AgentControl and role-filtered CastPresets match resolvedSetup.Cast 1:1.
+        var originalIds = refreshed.EffectiveSetup is not null
+            ? refreshed.EffectiveSetup.Cast.Select(m => m.AgentId).ToHashSet(StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
+        var resolvedIds = resolvedSetup.Cast.Select(m => m.AgentId).ToHashSet(StringComparer.Ordinal);
+
+        var removed = originalIds.Where(id => !resolvedIds.Contains(id)).ToList();
+        var added = resolvedSetup.Cast.Where(m => !originalIds.Contains(m.AgentId)).ToList();
+
+        var working = refreshed with { EffectiveSetup = refreshed.EffectiveSetup is not null
+            ? refreshed.EffectiveSetup with { Locations = resolvedSetup.Locations }
+            : resolvedSetup };
+
+        if (added.Count == 0 && removed.Count == 0)
+        {
+            return working with { EffectiveSetup = resolvedSetup };
+        }
+
+        var baseOtherCount = working.EffectiveSetup!.Cast.Count(m => DramaRoles.IsOtherMan(m.Role));
+        var removeFirst = added.Count == 0 || (baseOtherCount - removed.Count >= SessionCastBuilder.MinimumStartingOtherMen);
+        if (removeFirst)
+        {
+            foreach (var id in removed)
+            {
+                working = await DramaSessionCreation.RemoveOtherManAsync(
+                    catalog, scenario, working, id, personaAgentId: null, cancellationToken).ConfigureAwait(false);
+            }
+
+            foreach (var member in added)
+            {
+                working = await AddResolvedMemberAsync(catalog, scenario, working, resolvedSetup, member, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            foreach (var member in added)
+            {
+                working = await AddResolvedMemberAsync(catalog, scenario, working, resolvedSetup, member, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            foreach (var id in removed)
+            {
+                working = await DramaSessionCreation.RemoveOtherManAsync(
+                    catalog, scenario, working, id, personaAgentId: null, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return working with { EffectiveSetup = resolvedSetup };
+    }
+
+    private static Task<DramaSessionOptionSet> AddResolvedMemberAsync(
+        IDramaCatalogStore catalog,
+        Scenario scenario,
+        DramaSessionOptionSet working,
+        ScenarioSetup resolvedSetup,
+        CastMember member,
+        CancellationToken cancellationToken)
+    {
+        var presence = resolvedSetup.StartPresence.FirstOrDefault(p =>
+            string.Equals(p.AgentId, member.AgentId, StringComparison.Ordinal));
+        if (presence is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Added cast member '{member.AgentId}' has no StartPresence entry in resolved setup.");
+        }
+
+        return DramaSessionCreation.AddOtherManAsync(
+            catalog,
+            scenario,
+            working,
+            new SessionOtherManAddition(
+                member.AgentId,
+                member.DisplayName,
+                member.CharacterDefinitionId,
+                presence.LocationId),
+            cancellationToken);
+    }
+
+    private static IReadOnlyList<SessionCastEdit> BuildSessionCastEdits(
+        DramaSessionOptionSet options,
+        ScenarioSetup baseSetup,
+        DramaCreateCommand command)
+    {
+        var removals = command.RemovedOthers;
+        var additions = command.AddedOthers;
+        var hasRemovals = removals is { Count: > 0 };
+        var hasAdditions = additions is { Count: > 0 };
+        if (!hasRemovals && !hasAdditions)
+        {
+            return [];
+        }
+
+        var candidatePool = options.CandidateOtherMen ?? [];
+        var resolvedRemovals = new List<string>();
+        if (removals is not null)
+        {
+            foreach (var rawId in removals)
+            {
+                var match = baseSetup.Cast.FirstOrDefault(m =>
+                    string.Equals(m.AgentId, rawId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(m.CharacterDefinitionId, rawId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(m.DisplayName, rawId, StringComparison.OrdinalIgnoreCase));
+                resolvedRemovals.Add(match is not null ? match.AgentId : rawId);
+            }
+        }
+
+        var baseOtherCount = baseSetup.Cast.Count(m => DramaRoles.IsOtherMan(m.Role));
+        var removeFirst = !hasAdditions
+            || (baseOtherCount - resolvedRemovals.Count >= SessionCastBuilder.MinimumStartingOtherMen);
+
+        var resolvedAdditions = new List<SessionOtherManAddition>();
+        if (additions is not null)
+        {
+            var runningSetup = baseSetup;
+            if (removeFirst && resolvedRemovals.Count > 0)
+            {
+                var removalSet = new HashSet<string>(resolvedRemovals, StringComparer.Ordinal);
+                runningSetup = runningSetup with
+                {
+                    Cast = runningSetup.Cast.Where(m => !removalSet.Contains(m.AgentId)).ToList(),
+                    StartPresence = runningSetup.StartPresence.Where(p => !removalSet.Contains(p.AgentId)).ToList(),
+                    Pairs = runningSetup.Pairs.Where(p => !removalSet.Contains(p.A) && !removalSet.Contains(p.B)).ToList(),
+                };
+            }
+
+            foreach (var spec in additions)
+            {
+                var candidate = ResolveCandidate(candidatePool, spec.CharacterId, "--add-other");
+                var locationId = ResolveAdditionLocation(runningSetup, spec);
+                IReadOnlyDictionary<string, string?>? pairOrigins = null;
+                if (!string.IsNullOrWhiteSpace(spec.OriginTypeId))
+                {
+                    var dict = new Dictionary<string, string?>(StringComparer.Ordinal);
+                    foreach (var partner in SessionCastBuilder.RequiredPairPartners(runningSetup))
+                    {
+                        dict[partner.AgentId] = spec.OriginTypeId.Trim();
+                    }
+
+                    pairOrigins = dict;
+                }
+
+                var addition = new SessionOtherManAddition(
+                    candidate.AgentId,
+                    candidate.DisplayName,
+                    candidate.CharacterDefinitionId,
+                    locationId,
+                    pairOrigins);
+                resolvedAdditions.Add(addition);
+
+                // Track added agent in runningSetup so subsequent --add-other calls see earlier added men as partners (DQ-18=A).
+                runningSetup = runningSetup with
+                {
+                    Cast = runningSetup.Cast.Append(new CastMember(
+                        candidate.AgentId,
+                        candidate.DisplayName,
+                        candidate.CharacterDefinitionId,
+                        DramaRoles.Other,
+                        CastControl.Engine,
+                        Principal: true,
+                        [])).ToList(),
+                };
+            }
+        }
+
+        var edits = new List<SessionCastEdit>(resolvedRemovals.Count + resolvedAdditions.Count);
+        if (removeFirst)
+        {
+            foreach (var id in resolvedRemovals) edits.Add(SessionCastEdit.Remove(id));
+            foreach (var add in resolvedAdditions) edits.Add(SessionCastEdit.Add(add));
+        }
+        else
+        {
+            foreach (var add in resolvedAdditions) edits.Add(SessionCastEdit.Add(add));
+            foreach (var id in resolvedRemovals) edits.Add(SessionCastEdit.Remove(id));
+        }
+
+        return edits;
+    }
+
+    private static DramaOtherManCandidate ResolveCandidate(
+        IReadOnlyList<DramaOtherManCandidate> pool,
+        string requestedId,
+        string flagName)
+    {
+        var exact = pool.FirstOrDefault(c =>
+            string.Equals(c.AgentId, requestedId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(c.CharacterDefinitionId, requestedId, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null)
+        {
+            return exact;
+        }
+
+        var byName = pool.Where(c =>
+            string.Equals(c.DisplayName, requestedId, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (byName.Count == 1)
+        {
+            return byName[0];
+        }
+
+        if (byName.Count > 1)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"{flagName} '{requestedId}' matches multiple candidates ({string.Join(", ", byName.Select(c => c.AgentId))}); pass an exact AgentId or CharacterDefinitionId.");
+        }
+
+        var available = string.Join(", ", pool.Select(c => $"{c.DisplayName} ({c.AgentId} / {c.CharacterDefinitionId})"));
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"{flagName} '{requestedId}' is not an available active other-man candidate (O-14: no invented cast). Available: [{available}].");
+    }
+
+    private static string ResolveAdditionLocation(ScenarioSetup setup, DramaAddOtherSpec spec)
+    {
+        if (!string.IsNullOrWhiteSpace(spec.LocationId))
+        {
+            return spec.LocationId.Trim();
+        }
+
+        var wife = setup.Cast.FirstOrDefault(m => string.Equals(m.Role, DramaRoles.Wife, StringComparison.Ordinal));
+        if (wife is not null)
+        {
+            var wifePresence = setup.StartPresence.FirstOrDefault(p =>
+                string.Equals(p.AgentId, wife.AgentId, StringComparison.Ordinal));
+            if (wifePresence is not null && !string.IsNullOrWhiteSpace(wifePresence.LocationId))
+            {
+                return wifePresence.LocationId;
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"--add-other '{spec.CharacterId}' omitted ':location=<locId>' and the scenario setup has no wife StartPresence location to derive from; pass ':location=<locId>' explicitly.");
+    }
+
+    private static SortedDictionary<int, DramaIntroduceOtherSpec> BuildIntroductionSchedule(
+        IReadOnlyList<DramaIntroduceOtherSpec>? introductions)
+    {
+        var schedule = new SortedDictionary<int, DramaIntroduceOtherSpec>();
+        if (introductions is null)
+        {
+            return schedule;
+        }
+
+        foreach (var intro in introductions)
+        {
+            if (!schedule.TryAdd(intro.StepIndex, intro))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Duplicate --introduce-other scheduled for step {intro.StepIndex}; schedule at most one CastAdmission per step index.");
+            }
+        }
+
+        return schedule;
+    }
+
+    internal static async Task<DramaCastAdmissionResult> ExecuteIntroductionAsync(
+        DramaCreateServices services,
+        string sessionId,
+        DramaIntroduceOtherSpec spec,
+        CancellationToken cancellationToken)
+    {
+        var options = await services.Sessions.LoadCastAdmissionOptionsAsync(sessionId, cancellationToken)
+            .ConfigureAwait(false);
+        if (!options.CanAdmit)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Cannot execute --introduce-other '{spec.CharacterId}' at step {spec.StepIndex}: capacity reached ({options.CurrentOtherManCount}/{options.MaxOtherMen}).");
+        }
+
+        var candidate = ResolveAdmissionCandidate(options.Candidates, spec.CharacterId);
+
+        if (string.IsNullOrWhiteSpace(spec.PersonalityPresetId))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"--introduce-other '{spec.CharacterId}' at step {spec.StepIndex} requires explicit 'personality=<id>' (DQ-16=1+X+R1: no default preset).");
+        }
+
+        if (string.IsNullOrWhiteSpace(spec.SexualSelfPresetId))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"--introduce-other '{spec.CharacterId}' at step {spec.StepIndex} requires explicit 'sexualSelf=<id>' (DQ-16=1+X+R1: no default preset).");
+        }
+
+        if (string.IsNullOrWhiteSpace(spec.OriginTypeId))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"--introduce-other '{spec.CharacterId}' at step {spec.StepIndex} requires explicit 'origin=<originId>' (DQ-18=A: no default origin).");
+        }
+
+        if (!spec.OffStage && string.IsNullOrWhiteSpace(spec.LocationId))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"--introduce-other '{spec.CharacterId}' at step {spec.StepIndex} requires explicit 'location=<locId>' or 'offStage=true' (no default room).");
+        }
+
+        var pairOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var partner in options.RequiredPartners)
+        {
+            string chosenOrigin;
+            if (string.Equals(partner.Role, DramaRoles.Husband, StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(spec.HusbandOriginTypeId))
+            {
+                chosenOrigin = spec.HusbandOriginTypeId.Trim();
+            }
+            else if (DramaRoles.IsOtherMan(partner.Role)
+                && !string.IsNullOrWhiteSpace(spec.OtherOriginTypeId))
+            {
+                chosenOrigin = spec.OtherOriginTypeId.Trim();
+            }
+            else
+            {
+                chosenOrigin = spec.OriginTypeId.Trim();
+            }
+
+            pairOrigins[partner.AgentId] = chosenOrigin;
+        }
+
+        var request = new DramaCastAdmissionRequest(
+            SessionId: sessionId,
+            AgentId: candidate.AgentId,
+            CharacterDefinitionId: candidate.CharacterDefinitionId,
+            PersonalityPresetId: spec.PersonalityPresetId.Trim(),
+            SexualSelfPresetId: spec.SexualSelfPresetId.Trim(),
+            ArrivalLocationId: spec.OffStage ? null : spec.LocationId!.Trim(),
+            PairOrigins: pairOrigins,
+            OffStage: spec.OffStage,
+            DisplayName: candidate.DisplayName,
+            SpeechVocal: spec.SpeechVocal,
+            SpeechExplicit: spec.SpeechExplicit,
+            SpeechAdoration: spec.SpeechAdoration,
+            SpeechHusbandReference: spec.SpeechHusbandReference);
+
+        return await services.Sessions.AdmitOtherManAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static DramaCastAdmissionCandidateOption ResolveAdmissionCandidate(
+        IReadOnlyList<DramaCastAdmissionCandidateOption> pool,
+        string requestedId)
+    {
+        var exact = pool.FirstOrDefault(c =>
+            string.Equals(c.AgentId, requestedId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(c.CharacterDefinitionId, requestedId, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null)
+        {
+            return exact;
+        }
+
+        var byName = pool.Where(c =>
+            string.Equals(c.DisplayName, requestedId, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (byName.Count == 1)
+        {
+            return byName[0];
+        }
+
+        var available = string.Join(", ", pool.Select(c => $"{c.DisplayName} ({c.AgentId} / {c.CharacterDefinitionId})"));
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"--introduce-other '{requestedId}' did not uniquely match an admissible candidate. Available: [{available}].");
     }
 
     /// <summary>
@@ -1060,34 +1600,220 @@ internal static class DramaCreateRunner
         return setup with { Cast = cast };
     }
 
-    private static async Task ApplyProfileAsync(
+    /// <summary>
+    /// D-527 Phase 7 Slice 7B (I-66b): resolves every actor preset override to its EXACT concrete <c>AgentId</c>.
+    /// Supports concrete <c>AgentId</c>s and explicit 1-based slots (<c>wife</c>, <c>husband</c>, <c>other:1</c>,
+    /// <c>other:2</c>, ...). Legacy <c>--other-personality</c> / <c>--other-sexual-self</c> flags remain compatible on a
+    /// single-other-man cast and fail fast with <c>DRAMA-CFG-002</c> if used ambiguously on a 2+ other-man cast.
+    /// NEVER broadcasts one preset across all <c>Role == "other"</c> agents.
+    /// </summary>
+    internal static SortedDictionary<string, SessionPresetOverride> ResolveActorPresetOverrides(
+        IReadOnlyList<CastMember> cast,
+        DramaCreateCommand command)
+        => ResolveActorPresetOverridesCore(
+            cast.Select(m => (m.AgentId, m.Role)).ToList(),
+            command);
+
+    internal static SortedDictionary<string, SessionPresetOverride> ResolveActorPresetOverrides(
+        IReadOnlyList<AgentSeed> agents,
+        DramaCreateCommand command)
+        => ResolveActorPresetOverridesCore(
+            agents.Select(a => (a.AgentId, a.Role)).ToList(),
+            command);
+
+    internal static string ResolveTargetAgentId(
+        IReadOnlyList<CastMember> cast,
+        string target,
+        string flagName)
+        => ResolveTargetAgentIdCore(cast.Select(m => (m.AgentId, m.Role)).ToList(), target, flagName);
+
+    internal static string ResolveTargetAgentId(
+        IReadOnlyList<AgentSeed> agents,
+        string target,
+        string flagName)
+        => ResolveTargetAgentIdCore(agents.Select(a => (a.AgentId, a.Role)).ToList(), target, flagName);
+
+    private static SortedDictionary<string, SessionPresetOverride> ResolveActorPresetOverridesCore(
+        IReadOnlyList<(string AgentId, string Role)> cast,
+        DramaCreateCommand command)
+    {
+        var result = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal);
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        void Bind(string agentId, SessionPresetOverride ov, string sourceFlag)
+        {
+            if (!result.TryAdd(agentId, ov))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Duplicate preset override for concrete agent '{agentId}': already bound by {sources[agentId]}, repeated by {sourceFlag}.");
+            }
+
+            sources[agentId] = sourceFlag;
+        }
+
+        if (command.WifePersonality is not null || command.WifeSexualSelf is not null)
+        {
+            var wifeId = ResolveTargetAgentIdCore(cast, WifeRole, "--wife-personality");
+            Bind(wifeId, new SessionPresetOverride(command.WifePersonality, command.WifeSexualSelf), "--wife-personality/--wife-sexual-self");
+        }
+
+        if (command.HusbandPersonality is not null || command.HusbandSexualSelf is not null)
+        {
+            var husbandId = ResolveTargetAgentIdCore(cast, HusbandRole, "--husband-personality");
+            Bind(husbandId, new SessionPresetOverride(command.HusbandPersonality, command.HusbandSexualSelf), "--husband-personality/--husband-sexual-self");
+        }
+
+        if (command.OtherPersonality is not null || command.OtherSexualSelf is not null)
+        {
+            var otherMen = cast.Where(m => DramaRoles.IsOtherMan(m.Role)).ToList();
+            if (otherMen.Count == 0)
+            {
+                throw new DramaConfigurationException(
+                    "GEN-011",
+                    "Kind='ScenarioSetup', Field='cast': the scenario has no cast member with role 'other', so --other-personality cannot be applied.");
+            }
+
+            var hasExplicitOtherActorPreset = command.ActorPresets is not null
+                && command.ActorPresets.Any(spec =>
+                    spec.Target.StartsWith("other:", StringComparison.OrdinalIgnoreCase)
+                    || otherMen.Any(m => string.Equals(m.AgentId, spec.Target, StringComparison.OrdinalIgnoreCase)));
+
+            if (otherMen.Count > 1 && !hasExplicitOtherActorPreset)
+            {
+                var ids = string.Join(", ", otherMen.Select(m => m.AgentId));
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"--other-personality / --other-sexual-self is ambiguous on a multi-man cast ({otherMen.Count} other men: [{ids}]). "
+                    + "Use explicit '--actor-preset other:1:...' / '--actor-preset other:2:...' or '--actor-preset <agentId>:...' instead (I-66b).");
+            }
+
+            Bind(
+                otherMen[0].AgentId,
+                new SessionPresetOverride(command.OtherPersonality, command.OtherSexualSelf),
+                "--other-personality/--other-sexual-self");
+        }
+
+        if (command.ActorPresets is not null)
+        {
+            foreach (var spec in command.ActorPresets)
+            {
+                var agentId = ResolveTargetAgentIdCore(cast, spec.Target, "--actor-preset");
+                Bind(
+                    agentId,
+                    new SessionPresetOverride(
+                        spec.PersonalityPresetId,
+                        spec.SexualSelfPresetId,
+                        spec.SpeechVocal,
+                        spec.SpeechExplicit,
+                        spec.SpeechAdoration,
+                        spec.SpeechHusbandReference),
+                    $"--actor-preset {spec.Target}");
+            }
+        }
+
+        return result;
+    }
+
+    private static string ResolveTargetAgentIdCore(
+        IReadOnlyList<(string AgentId, string Role)> cast,
+        string target,
+        string flagName)
+    {
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            throw new DramaConfigurationException("DRAMA-CFG-002", $"{flagName} target must be non-blank.");
+        }
+
+        var trimmed = target.Trim();
+        if (string.Equals(trimmed, DramaRoles.Other, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"{flagName} cannot target bare role 'other' (I-66b: never broadcast across all other men). Use 'other:1', 'other:2', ... or a concrete AgentId.");
+        }
+
+        if (string.Equals(trimmed, WifeRole, StringComparison.OrdinalIgnoreCase))
+        {
+            var match = cast.FirstOrDefault(m => string.Equals(m.Role, WifeRole, StringComparison.Ordinal));
+            if (match.AgentId is null)
+            {
+                throw new DramaConfigurationException(
+                    "GEN-011",
+                    $"Kind='ScenarioSetup', Field='cast': the scenario has no cast member with role '{WifeRole}', so {flagName} cannot be applied.");
+            }
+
+            return match.AgentId;
+        }
+
+        if (string.Equals(trimmed, HusbandRole, StringComparison.OrdinalIgnoreCase))
+        {
+            var match = cast.FirstOrDefault(m => string.Equals(m.Role, HusbandRole, StringComparison.Ordinal));
+            if (match.AgentId is null)
+            {
+                throw new DramaConfigurationException(
+                    "GEN-011",
+                    $"Kind='ScenarioSetup', Field='cast': the scenario has no cast member with role '{HusbandRole}', so {flagName} cannot be applied.");
+            }
+
+            return match.AgentId;
+        }
+
+        if (trimmed.StartsWith("other:", StringComparison.OrdinalIgnoreCase))
+        {
+            var rawSlot = trimmed["other:".Length..].Trim();
+            if (!int.TryParse(rawSlot, NumberStyles.Integer, CultureInfo.InvariantCulture, out var slot) || slot < 1)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"{flagName} slot '{trimmed}' must be a 1-based positive integer (e.g. other:1, other:2).");
+            }
+
+            var otherMen = cast.Where(m => DramaRoles.IsOtherMan(m.Role)).ToList();
+            if (slot > otherMen.Count)
+            {
+                var ids = string.Join(", ", otherMen.Select(m => m.AgentId));
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"{flagName} slot 'other:{slot}' is out of range for this session's {otherMen.Count} other-man cast member(s) [{ids}].");
+            }
+
+            return otherMen[slot - 1].AgentId;
+        }
+
+        var exact = cast.FirstOrDefault(m => string.Equals(m.AgentId, trimmed, StringComparison.Ordinal));
+        if (exact.AgentId is not null)
+        {
+            return exact.AgentId;
+        }
+
+        var caseInsensitive = cast.Where(m => string.Equals(m.AgentId, trimmed, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (caseInsensitive.Count == 1)
+        {
+            return caseInsensitive[0].AgentId;
+        }
+
+        var known = string.Join(", ", cast.Select(m => $"{m.AgentId} ({m.Role})"));
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"{flagName} target '{trimmed}' does not match any cast agent. Cast: [{known}].");
+    }
+
+    internal static async Task ApplyProfileAsync(
         DramaCreateServices services,
         string sessionId,
         DramaCreateCommand command,
         CancellationToken cancellationToken)
     {
-        var presetEdits = new List<(string Role, string? Personality, string? SexualSelf, string Flag)>();
-        if (command.WifePersonality is not null || command.WifeSexualSelf is not null)
-        {
-            presetEdits.Add((WifeRole, command.WifePersonality, command.WifeSexualSelf, "--wife-personality"));
-        }
-
-        if (command.HusbandPersonality is not null || command.HusbandSexualSelf is not null)
-        {
-            presetEdits.Add((HusbandRole, command.HusbandPersonality, command.HusbandSexualSelf, "--husband-personality"));
-        }
-
-        // POST-CROSSING (2026-12-09): the first other man's personality preset, the same review-screen edit as
-        // --wife-personality. It is what makes the genesis "already crossed" seed reachable on the harness: the pack's
-        // history sources are the `om.old-flame` preset and the `origin.her-ex` dyad origin, and a pinned session is the
-        // only way a seeded run can start as a dyad with a past (`DyadHistory.ImpliesHistory`).
-        if (command.OtherPersonality is not null || command.OtherSexualSelf is not null)
-        {
-            presetEdits.Add((DreamGenClone.Domain.RolePlay.Drama.DramaRoles.Other, command.OtherPersonality, command.OtherSexualSelf, "--other-personality"));
-        }
-
+        var hasPresetRequests = command.WifePersonality is not null
+            || command.WifeSexualSelf is not null
+            || command.HusbandPersonality is not null
+            || command.HusbandSexualSelf is not null
+            || command.OtherPersonality is not null
+            || command.OtherSexualSelf is not null
+            || (command.ActorPresets is { Count: > 0 });
         var wantPins = command.WifeDimensions.Count > 0 || command.HusbandDimensions is { Count: > 0 };
-        if (presetEdits.Count == 0 && !wantPins)
+        if (!hasPresetRequests && !wantPins)
         {
             return;
         }
@@ -1097,42 +1823,101 @@ internal static class DramaCreateRunner
                 "GEN-001",
                 $"Session '{sessionId}' has no genesis draft to edit after it was created.");
 
-        if (presetEdits.Count > 0)
+        if (hasPresetRequests)
         {
+            // Concrete AgentId-keyed resolution using ScenarioSetup.Cast slot order (NEVER alphabetically-sorted
+            // draft.Agents, where a GUID starting with '4' would sort ahead of 'dean' and swap other:1 / other:2!).
+            var sessionRecord = await services.SessionStore.GetSessionAsync(sessionId, cancellationToken)
+                .ConfigureAwait(false);
+            ScenarioSetup? resolvedSetup = null;
+            if (sessionRecord is not null && !string.IsNullOrWhiteSpace(sessionRecord.ResolvedSetupJson))
+            {
+                resolvedSetup = JsonSerializer.Deserialize<ScenarioSetup>(sessionRecord.ResolvedSetupJson, DramaJson.Options);
+            }
+
+            var overridesByAgentId = resolvedSetup is not null
+                ? ResolveActorPresetOverrides(resolvedSetup.Cast, command)
+                : ResolveActorPresetOverrides(draft.Agents, command);
             var agents = new List<AgentSeed>(draft.Agents.Count);
+            var anyChanged = false;
+
             foreach (var agent in draft.Agents)
             {
-                var edit = presetEdits.FirstOrDefault(candidate =>
-                    string.Equals(agent.Role, candidate.Role, StringComparison.Ordinal));
-                if (edit.Role is null)
+                if (!overridesByAgentId.TryGetValue(agent.AgentId, out var ov))
                 {
                     agents.Add(agent);
                     continue;
                 }
 
-                // No override id means "keep the drawn preset" — stated explicitly rather than with ??, because the
-                // no-fallback guard forbids silent defaults in the Drama folders.
-                var personality = edit.Personality is { } chosenPersonality ? chosenPersonality : agent.PresetRefs.Personality;
-                var sexualSelf = edit.SexualSelf is { } chosenSexualSelf ? chosenSexualSelf : agent.PresetRefs.SexualSelf;
-                agents.Add(agent with
+                var personality = ov.PersonalityPresetId is { } chosenPersonality
+                    ? chosenPersonality
+                    : agent.PresetRefs.Personality;
+                var sexualSelf = ov.SexualSelfPresetId is { } chosenSexualSelf
+                    ? chosenSexualSelf
+                    : agent.PresetRefs.SexualSelf;
+
+                var hasSpeechPin = ov.SpeechVocal is not null
+                    || ov.SpeechExplicit is not null
+                    || ov.SpeechAdoration is not null
+                    || ov.SpeechHusbandReference is not null;
+
+                var speechProfile = agent.SpeechProfile;
+                if (hasSpeechPin)
+                {
+                    var defEntry = await services.Catalog.GetCurrentAsync(
+                        CatalogKinds.CharacterDefinition, agent.CharacterDefinitionId, cancellationToken).ConfigureAwait(false);
+                    if (defEntry is null || defEntry.Status != DramaCatalogStatus.Active)
+                    {
+                        throw new DramaConfigurationException(
+                            "GEN-003",
+                            $"Agent '{agent.AgentId}' pins speech axes, but CharacterDefinition '{agent.CharacterDefinitionId}' is missing or inactive.");
+                    }
+
+                    if (PayloadSchemaValidator.Validate(defEntry.Kind, defEntry.EntryId, defEntry.PayloadJson) is not CharacterDefinition definition
+                        || definition.SpeechProfile is not { } standing)
+                    {
+                        throw new DramaConfigurationException(
+                            "GEN-003",
+                            $"Agent '{agent.AgentId}' pins speech axes, but CharacterDefinition '{agent.CharacterDefinitionId}' carries no standing speech profile.");
+                    }
+
+                    speechProfile = standing;
+                }
+
+                var nextVocal = ov.SpeechVocal is not null ? ov.SpeechVocal : agent.SpeechVocal;
+                var nextExplicit = ov.SpeechExplicit is not null ? ov.SpeechExplicit : agent.SpeechExplicit;
+                var nextAdoration = ov.SpeechAdoration is not null ? ov.SpeechAdoration : agent.SpeechAdoration;
+                var nextHusbandRef = ov.SpeechHusbandReference is not null ? ov.SpeechHusbandReference : agent.SpeechHusbandReference;
+
+                var updatedAgent = agent with
                 {
                     PresetRefs = new GenesisPresetRefs(personality, sexualSelf, agent.PresetRefs.Circumstance),
-                });
-            }
+                    SpeechProfile = speechProfile,
+                    SpeechVocal = nextVocal,
+                    SpeechExplicit = nextExplicit,
+                    SpeechAdoration = nextAdoration,
+                    SpeechHusbandReference = nextHusbandRef,
+                };
 
-            foreach (var (role, _, _, flag) in presetEdits)
-            {
-                if (agents.All(agent => !string.Equals(agent.Role, role, StringComparison.Ordinal)))
+                if (!string.Equals(updatedAgent.PresetRefs.Personality, agent.PresetRefs.Personality, StringComparison.Ordinal)
+                    || !string.Equals(updatedAgent.PresetRefs.SexualSelf, agent.PresetRefs.SexualSelf, StringComparison.Ordinal)
+                    || !Equals(updatedAgent.SpeechProfile, agent.SpeechProfile)
+                    || updatedAgent.SpeechVocal != agent.SpeechVocal
+                    || updatedAgent.SpeechExplicit != agent.SpeechExplicit
+                    || updatedAgent.SpeechAdoration != agent.SpeechAdoration
+                    || updatedAgent.SpeechHusbandReference != agent.SpeechHusbandReference)
                 {
-                    throw new DramaConfigurationException(
-                        "GEN-011",
-                        $"Kind='ScenarioSetup', Field='cast': the scenario has no cast member with role '{role}', so "
-                        + $"{flag} cannot be applied.");
+                    anyChanged = true;
                 }
+
+                agents.Add(updatedAgent);
             }
 
-            await services.Sessions.EditGenesisDraftAsync(sessionId, draft with { Agents = agents }, cancellationToken)
-                .ConfigureAwait(false);
+            if (anyChanged)
+            {
+                await services.Sessions.EditGenesisDraftAsync(sessionId, draft with { Agents = agents }, cancellationToken)
+                    .ConfigureAwait(false);
+            }
         }
 
         if (!wantPins)
@@ -1290,7 +2075,7 @@ internal static class DramaCreateRunner
         }
 
         var catalog = await new DramaStepCatalogBuilder(services.Catalog)
-            .LoadAsync(session, settings, cancellationToken)
+            .LoadAsync(session, settings, committed, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         var storyletTitles = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var displayNames = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -1306,6 +2091,10 @@ internal static class DramaCreateRunner
         {
             var after = (await services.Replayer.ReplayToAsync(session.SessionId, step.StepIndex, cancellationToken)
                 .ConfigureAwait(false)).State;
+            foreach (var agent in after.Agents.Values)
+            {
+                displayNames[agent.AgentId] = agent.DisplayName;
+            }
             var plan = string.IsNullOrWhiteSpace(step.PlanJson)
                 ? null
                 : JsonSerializer.Deserialize<StepPlan>(step.PlanJson, DramaJson.Options);
@@ -1932,6 +2721,13 @@ internal static class DramaCreateRunner
             Path.Combine(runDirectory, "session-id.txt"),
             run.SessionId + Environment.NewLine,
             cancellationToken).ConfigureAwait(false);
+        if (run.GenesisValidation is not null)
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(runDirectory, "genesis-validation.json"),
+                JsonSerializer.Serialize(run.GenesisValidation, ReportJsonOptions),
+                cancellationToken).ConfigureAwait(false);
+        }
         await WriteTranscriptAsync(
             Path.Combine(runDirectory, "transcript.md"),
             BuildTranscript(run),
@@ -2345,6 +3141,30 @@ internal static class DramaCreateRunner
         {
             cast.Append("; pinned husband ")
                 .Append(string.Join(", ", husbandPins.Select(pin => $"{pin.Path}={Number(pin.Value)}")));
+        }
+
+        if (command.AddedOthers is { Count: > 0 } addedOthers)
+        {
+            cast.Append("; add-other ")
+                .Append(string.Join(", ", addedOthers.Select(a => a.CharacterId)));
+        }
+
+        if (command.RemovedOthers is { Count: > 0 } removedOthers)
+        {
+            cast.Append("; remove-other ")
+                .Append(string.Join(", ", removedOthers));
+        }
+
+        if (command.ActorPresets is { Count: > 0 } actorPresets)
+        {
+            cast.Append("; actor-presets ")
+                .Append(string.Join(", ", actorPresets.Select(p => $"{p.Target}({p.PersonalityPresetId ?? "*"}/{p.SexualSelfPresetId ?? "*"})")));
+        }
+
+        if (command.Introductions is { Count: > 0 } introductions)
+        {
+            cast.Append("; introduce-other ")
+                .Append(string.Join(", ", introductions.Select(i => $"{i.StepIndex}={i.CharacterId}")));
         }
 
         if (command.NoTendencies)

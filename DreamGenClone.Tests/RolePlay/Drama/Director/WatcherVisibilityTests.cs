@@ -67,7 +67,6 @@ public sealed class WatcherVisibilityTests
     [Fact]
     public void PairAlone_IsBrokenOnlyByAVisibleThirdParty()
     {
-        var concealed = FactsOf(HusbandConcealed());
         var state = DramaFixtures.State(
             agents:
             [
@@ -78,7 +77,7 @@ public sealed class WatcherVisibilityTests
             facts: [HusbandConcealed()]);
 
         // Hidden in the room: still "alone" for the pair, which is their belief.
-        Assert.True(ActSituationDerivation.PairAlone(state, Wife, Other, concealed));
+        Assert.True(ActSituationDerivation.PairAlone(state, Wife, Other));
 
         // Not hidden: a third party in the room and the pair are not alone.
         var visibleState = DramaFixtures.State(

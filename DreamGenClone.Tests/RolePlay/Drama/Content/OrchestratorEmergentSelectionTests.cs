@@ -197,6 +197,7 @@ public sealed class OrchestratorEmergentSelectionTests
                 
                 new Character { Id = "28d673b0-88ce-4932-a99e-65c5b4957412", Name = "Sam" },],
         };
+        DramaPartyAssets.Link(scenario);
         var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
         var overrides = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal)
         {
@@ -220,7 +221,11 @@ public sealed class OrchestratorEmergentSelectionTests
 
         // Seat all three in the opening room. The Party's authored start presence has the wife and husband alone in the
         // guest room and the other man elsewhere; the exhibitionism spark needs the three together.
-        var setup = await DramaSessionCreation.LoadActiveSetupAsync(db.Catalog, options.ScenarioId);
+        var projected = await DramaPartyAssets.ProjectAsync(scenario);
+        var setup = (await DramaSessionCreation.LoadActiveSetupAsync(db.Catalog, options.ScenarioId)) with
+        {
+            Locations = projected.Locations,
+        };
         if (seatTogether)
         {
             var seated = setup.StartPresence

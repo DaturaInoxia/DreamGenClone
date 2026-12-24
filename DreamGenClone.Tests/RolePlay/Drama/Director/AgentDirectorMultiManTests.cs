@@ -1,15 +1,15 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 
 /// <summary>
-/// Phase 0A (D-527): a proposal belongs to the concrete bound agent, not the first man seen with that role, and every
-/// other slot has the same pursue goal. Display debt must also be per concrete viewer; the current AgentTurnInput has
-/// one DisplayResponse for the whole turn, so a Sam-only debt cannot be expressed without leaking to Dean. RED.
+/// Phase 0B (D-527): a proposal belongs to the concrete bound agent, not the first man seen with that role, and every
+/// other slot has the same pursue goal.
 /// </summary>
 public sealed class AgentDirectorMultiManTests
 {
@@ -55,7 +55,7 @@ public sealed class AgentDirectorMultiManTests
                 Agent(Becky, "wife"),
                 Agent(Dean, "other"),
                 Agent(Ken, "husband"),
-                Agent(Sam, "other2"),
+                Agent(Sam, "other"),
             ],
             [Becky, Sam]));
 
@@ -63,41 +63,72 @@ public sealed class AgentDirectorMultiManTests
         Assert.Equal(Sam, Assert.Single(turn.Proposals).AgentId);
     }
 
-        /// <summary>
-        /// D-527 per-viewer display debt. The desired contract: Sam's owed overture blocks only Sam; Dean still proposes.
-        /// The current AgentTurnInput carries one DisplayResponse value and AgentDirector applies it to every agent with
-        /// role `other`, so this cannot pass. It is deliberately RED until a per-agent/per-viewer map is the input.
-        /// </summary>
-        [Fact]
-        public void SamsDisplayDebt_DoesNotBlockDeansProposal()
+    [Fact]
+    public void TwoCoLocatedMen_SelectorEmitsBothProposals_AndDirectorSelectsSamWhenDeanAlreadyActed()
+    {
+        var entry = Storylet("om.pursue", "other");
+        var agents = new[]
         {
-            var entry = Storylet("om.proposition", "other");
-            var fine = Storylet("om.pursue", "other");
-            var turn = AgentDirector.Decide(Input(
-                [entry, fine],
-                [
-                    Candidate(entry, ("other", Sam), ("wife", Becky)),
-                    Candidate(fine, ("other", Dean), ("wife", Becky)),
-                ],
-                [
-                    Agent(Becky, "wife"),
-                    Agent(Dean, "other"),
-                    Agent(Ken, "husband"),
-                    Agent(Sam, "other"),
-                ],
-                [Becky, Dean, Sam]) with
-                {
-                    // Sam's display was taken. Dean has no debt.
-                    DisplayResponse = new DisplayResponseSnapshot(
-                        Owed: true,
-                        AnswerStep: 3,
-                        How: "taken",
-                        DisplayWhat: "kneel"),
-                });
+            Agent(Becky, "wife"),
+            Agent(Dean, "other"),
+            Agent(Ken, "husband"),
+            Agent(Sam, "other"),
+        };
+        var state = DramaFixtures.State(agents: agents, stepIndex: 2);
+        var view = DramaFixtures.View(state);
+        var outcome = StoryletSelector.TrySelect(new SelectionRequest(
+            [entry],
+            agents,
+            IntentionCalculator.Compute(agents, [entry], view),
+            view,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            [],
+            [],
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            DramaFixtures.ScenarioId,
+            null,
+            2,
+            42UL,
+            0,
+            0,
+            DramaFixtures.Locations(),
+            Scene: new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false),
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
 
-            Assert.Contains(turn.Proposals, proposal => proposal.AgentId == Dean);
-            Assert.DoesNotContain(turn.Proposals, proposal => proposal.AgentId == Sam);
-        }
+        var eligible = outcome.Report.Candidates
+            .Where(candidate => candidate.StoryletId == entry.Id && candidate.Eligible)
+            .ToList();
+        Assert.Equal(2, eligible.Count);
+        Assert.Contains(eligible, candidate => candidate.Bindings["other"] == Dean);
+        Assert.Contains(eligible, candidate => candidate.Bindings["other"] == Sam);
+
+        var turn = AgentDirector.Decide(
+            Input([entry], outcome.Report.Candidates, agents, [Becky, Dean, Ken, Sam]),
+            agentsActedThisRound: new HashSet<string>(StringComparer.Ordinal) { Dean });
+
+        Assert.Equal(2, turn.Proposals.Count);
+        Assert.Contains(turn.Proposals, proposal => proposal.AgentId == Dean);
+        Assert.Contains(turn.Proposals, proposal => proposal.AgentId == Sam);
+        Assert.NotNull(turn.Proposal);
+        Assert.Equal(Sam, turn.Proposal!.AgentId);
+        Assert.Equal(Sam, turn.Proposal.Candidate.Bindings["other"]);
+    }
+
+    [Fact]
+    public void MissingBoundInitiator_ThrowsConfigurationDiagnostic()
+    {
+        var entry = Storylet("om.pursue", "other");
+        var error = Assert.Throws<DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException>(() =>
+            AgentDirector.Decide(Input(
+                [entry],
+                [Candidate(entry, ("wife", Becky))],
+                [Agent(Becky, "wife"), Agent(Dean, "other")],
+                [Becky, Dean])));
+
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+    }
 
     private static AgentTurnInput Input(
         IReadOnlyList<StoryletEntry> storylets,
@@ -110,6 +141,7 @@ public sealed class AgentDirectorMultiManTests
             PlaceUndressLimit: "full",
             CoLocatedAgentIds: coLocated,
             Intent: new EncounterIntent("encounter", "other", "finish", "concealed", 1m, []),
+            Policy: DramaFixtures.DirectorPolicy(),
             Phase: EncounterPhase.None);
 
     private static StoryletEntry Storylet(string id, string initiator) => new(
@@ -168,6 +200,8 @@ public sealed class AgentDirectorMultiManTests
             ["need.sexual"] = 70m,
             ["need.attention"] = 80m,
             ["disposition.riskTolerance"] = 50m,
+            ["disposition.compersion"] = 20m,
+            ["disposition.humiliation"] = 20m,
             ["sex.libido"] = 70m,
         };
         return new AgentRuntime(

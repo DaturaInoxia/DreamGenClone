@@ -33,8 +33,25 @@ public static class EncounterRecall
             return null;
         }
 
+        var rawWhat = Text(act, "what");
         var code = Text(act, "code");
-        var what = Text(act, "what") ?? "the act";
+        var hasWhat = !string.IsNullOrWhiteSpace(rawWhat);
+        string action;
+        if (hasWhat)
+        {
+            action = rawWhat!;
+        }
+        else if (!string.IsNullOrWhiteSpace(code))
+        {
+            action = "carried out act code " + code;
+        }
+        else
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Encounter recall: fact '{act.FactId}' ({act.FactTypeId}) has neither 'what' nor 'code'; recall cannot invent an act description.");
+        }
+
         var scene = Arg(act, "scene");
 
         Fact? finish = null;
@@ -50,8 +67,8 @@ public static class EncounterRecall
 
         var text = "Recall from the record: at "
             + Time(act.ClockMinute)
-            + " she " + what
-            + (code is null ? string.Empty : " (code " + code + ")")
+            + " she " + action
+            + (hasWhat && !string.IsNullOrWhiteSpace(code) ? " (code " + code + ")" : string.Empty)
             + (scene is null
                 ? string.Empty
                 : ", scene " + Convert.ToString(scene, System.Globalization.CultureInfo.InvariantCulture));

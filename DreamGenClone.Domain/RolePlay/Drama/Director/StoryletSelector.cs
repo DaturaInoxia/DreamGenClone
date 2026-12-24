@@ -36,8 +36,8 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     /// </summary>
     public int DeferredAtMinute { get; init; }
 
-    /// <summary>D-298: the step the pending appointment was made, so the skip waits for the social window.</summary>
-    public int DeferredSinceStep { get; init; }
+    /// <summary>D-298: the step the pending appointment was made, or null when none, so the skip waits for the social window.</summary>
+    public int? DeferredSinceStep { get; init; }
 
     /// <summary>
     /// D-223 (2026-12-07): THE encounter identity this beat is selected in â€” the pair's scene number, its open state, and
@@ -47,6 +47,12 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     /// (a fixture, a preview) leaves <see cref="EncounterIdentity.None"/>.
     /// </summary>
     public EncounterIdentity Encounter { get; init; } = EncounterIdentity.None;
+
+    /// <summary>
+    /// The durable id of the encounter this beat belongs to. V2 facts and frames are read by this id; null is retained
+    /// only for pre-v2 journal/fixture compatibility, where readers may use the explicitly documented scene-number path.
+    /// </summary>
+    public EncounterId? EncounterId { get; init; }
 
     /// <summary>The committed beats in the open scene, the opening beat counting as 1. Zero when no scene is open.</summary>
     public int BeatsInScene { get; init; }
@@ -186,6 +192,9 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
         /// </summary>
         public DisplayResponseSnapshot DisplayResponse { get; init; } = DisplayResponseSnapshot.None;
 
+    /// <summary>D-527: independently tracked display-response debt for every wife/viewer pair in the cast.</summary>
+    public DisplayResponseMap DisplayResponses { get; init; } = DisplayResponseMap.Empty;
+
     /// <summary>
     /// D-508: whether the pair's advance state lets the other man prefer an act over a second approach. It is true
     /// after his own display-clearing overture or another accepted advance. Before that, his phase menu must keep the
@@ -211,7 +220,43 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     public static SceneSelectionContext? For(
         IReadOnlyList<Fact> facts,
         IReadOnlyList<AgentRuntime> agents,
-        int stepIndex)
+        int stepIndex,
+        PostEncounterSettings postEncounter)
+    {
+        if (postEncounter is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.postEncounter is required for scene selection context; post-encounter window bounds have no code defaults.");
+        }
+
+        SceneBoundary.RequireV2Lifecycle(facts, stepIndex - 1);
+        return ForCore(facts, agents, stepIndex, SceneBoundary.PairState, postEncounter);
+    }
+
+    /// <summary>Read-only scene projection for explicitly legacy historical journals, never live selection.</summary>
+    public static SceneSelectionContext? ForLegacy(
+        IReadOnlyList<Fact> facts,
+        IReadOnlyList<AgentRuntime> agents,
+        int stepIndex,
+        PostEncounterSettings postEncounter)
+    {
+        if (postEncounter is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.postEncounter is required for legacy scene selection context; post-encounter window bounds have no code defaults.");
+        }
+
+        return ForCore(facts, agents, stepIndex, SceneBoundary.LegacyPairState, postEncounter);
+    }
+
+    private static SceneSelectionContext? ForCore(
+        IReadOnlyList<Fact> facts,
+        IReadOnlyList<AgentRuntime> agents,
+        int stepIndex,
+        Func<IReadOnlyList<Fact>, string, string, int, SceneBoundary.PairSceneState> readPair,
+        PostEncounterSettings postEncounterSettings)
     {
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(agents);
@@ -224,6 +269,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
             {
                 wife = agent;
             }
+
             else if (DramaRoles.IsOtherMan(agent.Role))
             {
                 others.Add(agent);
@@ -236,15 +282,25 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
         }
 
         // MULTIPLE OTHER MEN (2026-11-23): the scene loop used to pick "the" other man by cast order. With a pool the
-        // pair the scene is about is the one whose pair state is OPEN, else the man who is actually in her room, else the
-        // first in ordinal id order â€” a deterministic choice that never depends on which suitor happened to be cast last.
+        // pair the scene is about is the one whose pair state is OPEN, else the man who has an unresolved terminal
+        // finish or pending finish return, else the man who is actually in her room, else the first in ordinal id
+        // order — a deterministic choice that never depends on which suitor happened to be cast last.
         others.Sort((left, right) => string.CompareOrdinal(left.AgentId, right.AgentId));
         var head = stepIndex - 1;
+        // D-378: on the concealment path, the resolve makes the watcher's RENDERED return the next beat. The wife's
+        // return stays suppressed until that beat has committed its marker. Non-watcher paths have no pending state
+        // and keep the exact D-289 ordering.
+        var husbandId = agents.FirstOrDefault(agent =>
+            string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal))?.AgentId;
+        var watcherReturnPending = husbandId is not null
+            && WatcherReturn.AwaitingReturn(facts, husbandId, wife.AgentId, head)
+            && WatcherReturn.BelievedPlace(facts, wife.AgentId, husbandId) is not null;
+
         var other = others[0];
-        var pair = SceneBoundary.PairState(facts, wife.AgentId, other.AgentId, head);
+        var pair = readPair(facts, wife.AgentId, other.AgentId, head);
         foreach (var candidate in others)
         {
-            var candidatePair = SceneBoundary.PairState(facts, wife.AgentId, candidate.AgentId, head);
+            var candidatePair = readPair(facts, wife.AgentId, candidate.AgentId, head);
             if (candidatePair.IsOpen && !pair.IsOpen)
             {
                 other = candidate;
@@ -259,6 +315,54 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
             {
                 other = candidate;
                 pair = candidatePair;
+            }
+        }
+
+        if (!pair.IsOpen)
+        {
+            AgentRuntime? pendingFinishOther = null;
+            SceneBoundary.PairSceneState? pendingFinishPair = null;
+            Fact? pendingFinishFact = null;
+            var pendingIsUnresolved = false;
+            foreach (var candidate in others)
+            {
+                var candidateFinish = NewestFinishOf(facts, wife.AgentId, candidate.AgentId, terminalOnly: true);
+                if (candidateFinish is null)
+                {
+                    continue;
+                }
+
+                var candidateResolved = ResolvedAfter(facts, candidateFinish, wife.AgentId, candidate.AgentId);
+                var candidateReturned = ReturnedAfter(facts, candidateFinish, wife.AgentId);
+                var candidateUnresolved = !candidateResolved && !candidateReturned;
+                var candidateReturnPending = head - candidateFinish.StepIndex <= 3
+                    && candidateResolved
+                    && !candidateReturned
+                    && !watcherReturnPending;
+                if (!candidateUnresolved && !candidateReturnPending)
+                {
+                    continue;
+                }
+
+                var better = pendingFinishFact is null
+                    || (candidateUnresolved && !pendingIsUnresolved)
+                    || (candidateUnresolved == pendingIsUnresolved
+                        && (candidateFinish.StepIndex > pendingFinishFact.StepIndex
+                            || (candidateFinish.StepIndex == pendingFinishFact.StepIndex
+                                && string.CompareOrdinal(candidate.AgentId, pendingFinishOther!.AgentId) < 0)));
+                if (better)
+                {
+                    pendingFinishOther = candidate;
+                    pendingFinishPair = readPair(facts, wife.AgentId, candidate.AgentId, head);
+                    pendingFinishFact = candidateFinish;
+                    pendingIsUnresolved = candidateUnresolved;
+                }
+            }
+
+            if (pendingFinishOther is not null && pendingFinishPair is not null)
+            {
+                other = pendingFinishOther;
+                pair = pendingFinishPair;
             }
         }
         var gap = false;
@@ -329,20 +433,15 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
         }
 
         var newestResolveFinish = NewestFinishOf(facts, wife.AgentId, other.AgentId, terminalOnly: true);
+        var finishReturned = newestResolveFinish is not null
+            && ReturnedAfter(facts, newestResolveFinish, wife.AgentId);
         var finishUnresolved = newestResolveFinish is not null
-            && !ResolvedAfter(facts, newestResolveFinish, wife.AgentId, other.AgentId);
-                // D-378: on the concealment path, the resolve makes the watcher's RENDERED return the next beat. The wife's
-                // return stays suppressed until that beat has committed its marker. Non-watcher paths have no pending state
-                // and keep the exact D-289 ordering.
-                var husbandId = agents.FirstOrDefault(agent =>
-                    string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal))?.AgentId;
-                var watcherReturnPending = husbandId is not null
-                    && WatcherReturn.AwaitingReturn(facts, husbandId, wife.AgentId, head)
-                    && WatcherReturn.BelievedPlace(facts, wife.AgentId, husbandId) is not null;
+            && !ResolvedAfter(facts, newestResolveFinish, wife.AgentId, other.AgentId)
+            && !finishReturned;
         var finishReturnPending = newestResolveFinish is not null
             && head - newestResolveFinish.StepIndex <= 3
             && ResolvedAfter(facts, newestResolveFinish, wife.AgentId, other.AgentId)
-                    && !ReturnedAfter(facts, newestResolveFinish, wife.AgentId)
+                    && !finishReturned
                     && !watcherReturnPending;
         var finishPlace = newestResolveFinish is not null
             && newestResolveFinish.Args.TryGetValue("place", out var placeValue)
@@ -372,7 +471,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
         // D-466: after the return and before the realization the night is in the post-encounter window, not the closed
         // encounter's hold and not a fresh pre-scene. The state is derived from the return/aftermath, the composure, the
         // world/timetable window, the wife's realization and the real knowledge state.
-        var postEncounter = PostEncounterState.Of(facts, agents, head);
+        var postEncounter = PostEncounterState.Of(facts, agents, head, postEncounterSettings);
         var phase = pair.IsOpen
             ? EncounterPhase.Act
             : finishUnresolved
@@ -388,6 +487,10 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
                                 : EncounterPhase.None;
 
         var displayResponse = DisplayResponseState.Read(facts, wife.AgentId, other.AgentId);
+        var displayResponses = DisplayResponseState.ReadAll(
+            facts,
+            wife.AgentId,
+            others.Select(candidate => candidate.AgentId));
                 var mayPreferAct = AcceptedAdvanceGate.HasAccepted(facts, wife.AgentId, other.AgentId)
                     || (displayResponse.AnswerStep is not null && displayResponse.OvertureStep is not null);
 
@@ -409,11 +512,13 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
             LastClosedAnchorCode = lastClosedAnchorCode,
             BeatsSinceHisFinish = beatsSinceHisFinish,
             FinishedOtherId = finishedOtherId,
+            EncounterId = pair.EncounterId,
             // D-298: the pending appointment's minute and the step it was made, so the orchestrator can skip to it after
             // the social window has had its beats.
             DeferredAtMinute = deferredFact is null ? 0 : AtMinuteOf(deferredFact),
-            DeferredSinceStep = deferredFact?.StepIndex ?? 0,
+            DeferredSinceStep = deferredFact?.StepIndex,
                         DisplayResponse = displayResponse,
+                        DisplayResponses = displayResponses,
                                     MayPreferAct = mayPreferAct,
         };
     }
@@ -622,7 +727,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
         return false;
     }
 
-    private static Fact? NewestFinishOf(IReadOnlyList<Fact> facts, string wifeId, string otherId, bool terminalOnly = false)
+    internal static Fact? NewestFinishOf(IReadOnlyList<Fact> facts, string wifeId, string otherId, bool terminalOnly = false)
     {
         Fact? newest = null;
         foreach (var fact in facts)
@@ -753,6 +858,10 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
 }
 
 /// <summary>The inputs of one storylet selection (stage 4, ARCHITECTURE-V2 section 11 items 1-3).</summary>
+/// <param name="Agents">
+/// The scenario cast in its declared cast order. Other-man pool slots use this order for deterministic slot identity;
+/// ordinary role traversal is separately sorted by agent id.
+/// </param>
 /// <param name="Locations">
 /// The scenario's declared places (ARCHITECTURE-V2 section 16.1). Selection resolves the beat's place once from the
 /// chosen binding and the storylet's optional declared <c>location</c>, and rejects a candidate whose bound roles are not
@@ -868,11 +977,6 @@ public sealed record SelectionRequest(
     /// </summary>
     ExposureRiskSettings? ExposureRisk = null,
     /// <summary>
-    /// ENCOUNTER EXPOSURE Slice 2: the agent-directed caller routes a blocked selected act instead of excluding it at
-    /// selection. The post-manager route planner owns that decision; the non-agent path keeps the gate.
-    /// </summary>
-    bool RouteExposureBlockedActs = false,
-    /// <summary>
     /// D-458 (2026-12-18): the state's next index in <see cref="AgentPolicy.TiebreakStream"/>, from which the
     /// agent-directed selection takes one seeded equal-utility tiebreak draw per agent. Null for callers that do not run
     /// the agent-director path; the agent-directed path fails loudly if it is missing.
@@ -884,7 +988,10 @@ public sealed record SelectionRequest(
     /// during selection. Required for that evaluation; null for callers whose candidate set has no advance that needs
     /// it. A needed-but-missing policy is a named <c>DRAMA-CFG-002</c> at the gate, never a code default.
     /// </summary>
-    AdvanceResponseSettings? AdvanceResponsePolicy = null)
+    AdvanceResponseSettings? AdvanceResponsePolicy = null,
+    FinishSettings? FinishPolicy = null,
+    string? PickedInitiatorAgentId = null,
+    string? PickedPartnerAgentId = null)
 {
     /// <summary>The scenario's declared places, the one answer existence and adjacency come from.</summary>
     public LocationMap Places { get; } = LocationMap.From(Locations);
@@ -1149,6 +1256,10 @@ public static class StoryletSelector
     /// </summary>
     public const string RelocationTag = "content:relocation";
 
+    public const string EncounterPolicyRouteOrBlockFailure = "encounter-policy:route-or-block";
+
+    public const string EncounterPolicyFinishNotAllowedFailure = "encounter-policy:finish-not-allowed";
+
     /// <summary>The failure every other candidate carries on the beat the scene's own exit route owns.</summary>
     public const string SceneExitFailure = "scene:route-out";
 
@@ -1291,8 +1402,12 @@ public static class StoryletSelector
     }
 
     public static SelectionResult Select(SelectionRequest request)
+        => RequireResult(TrySelect(request));
+
+    /// <summary>Returns the selected result or reports the original selection's eligibility failures.</summary>
+    public static SelectionResult RequireResult(SelectionOutcome outcome)
     {
-        var outcome = TrySelect(request);
+        ArgumentNullException.ThrowIfNull(outcome);
         if (outcome.Result is null)
         {
             throw new DramaConfigurationException("DRAMA-SEL-001", Describe(outcome.Report.Candidates));
@@ -1330,7 +1445,29 @@ public static class StoryletSelector
         ArgumentNullException.ThrowIfNull(request.IntensityWindow);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ScenarioId);
 
+        if (request.RequiredCastRoles is { } requiredCastRoles)
+        {
+            for (var index = 0; index < requiredCastRoles.Count; index++)
+            {
+                if (string.IsNullOrWhiteSpace(requiredCastRoles[index]))
+                {
+                    throw ConfigError($"RequiredCastRoles[{index}] must be a non-blank role.");
+                }
+            }
+        }
+
         var agents = new List<AgentRuntime>(request.Agents);
+        var castIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var agent in agents)
+        {
+            if (!castIds.Add(agent.AgentId))
+            {
+                throw ConfigError(
+                    $"Kind='ScenarioSetup', EntryId='{request.ScenarioId}' field 'cast': "
+                    + $"duplicate agent id '{agent.AgentId}'.");
+            }
+        }
+
         agents.Sort((left, right) => string.CompareOrdinal(left.AgentId, right.AgentId));
 
         var byId = new SortedDictionary<string, StoryletEntry>(StringComparer.Ordinal);
@@ -1355,7 +1492,14 @@ public static class StoryletSelector
                     $"Kind='Storylet', EntryId='{request.PickedStoryletId}': the picked storylet is not in the pinned catalog.");
             }
 
-            var pinnedEvaluation = Evaluate(picked, request, agents, ref tiebreakIndex, draws);
+            var pinnedEvaluation = Evaluate(
+                picked,
+                request,
+                agents,
+                ref tiebreakIndex,
+                draws,
+                constrainedInitiatorAgentId: request.PickedInitiatorAgentId,
+                constrainedPartnerAgentId: request.PickedPartnerAgentId);
             evaluations.Add(pinnedEvaluation);
 
             // D-273 (2026-12-09): THE PIN'S REPORT CARRIES EVERY CANDIDATE. The pin exists so the manager's pick is not
@@ -1363,6 +1507,11 @@ public static class StoryletSelector
             // rest for the REPORT only, on a scratch tiebreak stream so the pin's own draws are unchanged.
             var reportIndex = tiebreakIndex;
             var reportDraws = new List<RngDraw>();
+            var reportRequest = request with
+            {
+                PickedInitiatorAgentId = null,
+                PickedPartnerAgentId = null,
+            };
             foreach (var entry in byId.Values)
             {
                 if (string.Equals(entry.Id, picked.Id, StringComparison.Ordinal))
@@ -1370,7 +1519,7 @@ public static class StoryletSelector
                     continue;
                 }
 
-                evaluations.Add(Evaluate(entry, request, agents, ref reportIndex, reportDraws));
+                EvaluateForEntry(entry, reportRequest, agents, ref reportIndex, reportDraws, evaluations);
             }
 
             // D-190 (operator, 2026-12-05): THE PIN IS THE LAW. The coherence passes below (the thread/the scene
@@ -1408,7 +1557,7 @@ public static class StoryletSelector
         {
             foreach (var entry in byId.Values)
             {
-                evaluations.Add(Evaluate(entry, request, agents, ref tiebreakIndex, draws));
+                EvaluateForEntry(entry, request, agents, ref tiebreakIndex, draws, evaluations);
             }
         }
 
@@ -1436,6 +1585,7 @@ public static class StoryletSelector
         // family is excluded BY NAME, and only while a non-display beat is available (the rule shape this file uses).
         ApplyDisplayOutOfEncounterExclusion(evaluations, request);
         ApplyFrameOutOfEncounterExclusion(evaluations, request);
+        ApplyEncounterPolicyRules(evaluations, request);
 
         // D-462 (2026-12-18): the act ladder's one-drawing-per-rung pass is removed. The base act and its three
         // registers are all legal candidates; the open-act continuation preference in the agent policy lets the
@@ -1684,10 +1834,27 @@ public static class StoryletSelector
         EnforceOpenEncounterHasAction(evaluations, request);
 
         var selectable = new List<Evaluation>();
+        var bestByStoryletId = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var evaluation in evaluations)
         {
-            if (evaluation.Report.Eligible && evaluation.Report.Salience > 0m)
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
             {
+                continue;
+            }
+
+            if (bestByStoryletId.TryGetValue(evaluation.Storylet.Id, out var existingIndex))
+            {
+                var existing = selectable[existingIndex];
+                if (evaluation.Report.Salience > existing.Report.Salience
+                    || (evaluation.Report.Salience == existing.Report.Salience
+                        && CompareEvaluationPoolCastOrder(evaluation, existing, request.Agents) < 0))
+                {
+                    selectable[existingIndex] = evaluation;
+                }
+            }
+            else
+            {
+                bestByStoryletId.Add(evaluation.Storylet.Id, selectable.Count);
                 selectable.Add(evaluation);
             }
         }
@@ -2661,6 +2828,7 @@ public static class StoryletSelector
             }
 
             var sparks = new List<SparkCandidate>();
+            var sparkIndexByStoryletId = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var index in themeIndices)
             {
                 var evaluation = evaluations[index];
@@ -2693,7 +2861,7 @@ public static class StoryletSelector
                 // whose only unmet condition is scene/place/tableau is Expected and may take the slot â€” so the spark
                 // drops the placement failures and keeps every other failure (preconditions, intention, boundary, limit,
                 // cooldown). The act still has to be playable or expected; this is not a bypass of the capability gate.
-                sparks.Add(new SparkCandidate(
+                var sparkCandidate = new SparkCandidate(
                     evaluation.Storylet,
                     family,
                     ThemeIgnition.ClassLabel(ThemeIgnition.ClassOf(payload)),
@@ -2704,7 +2872,19 @@ public static class StoryletSelector
                     otherId,
                     husbandId,
                     actCapability,
-                    other2Id));
+                    other2Id);
+                if (sparkIndexByStoryletId.TryGetValue(evaluation.Storylet.Id, out var existingSparkIndex))
+                {
+                    if (sparkCandidate.Eligible && !sparks[existingSparkIndex].Eligible)
+                    {
+                        sparks[existingSparkIndex] = sparkCandidate;
+                    }
+                }
+                else
+                {
+                    sparkIndexByStoryletId.Add(evaluation.Storylet.Id, sparks.Count);
+                    sparks.Add(sparkCandidate);
+                }
             }
 
             if (sparks.Count > 0)
@@ -3035,8 +3215,14 @@ public static class StoryletSelector
             return;
         }
 
-        husband.Dims.TryGetValue("disposition.compersion", out var compersion);
-        husband.Dims.TryGetValue("disposition.humiliation", out var humiliation);
+        var compersion = RequiredDimension.Read(
+            husband.Dims,
+            "disposition.compersion",
+            $"agent '{husband.AgentId}'");
+        var humiliation = RequiredDimension.Read(
+            husband.Dims,
+            "disposition.humiliation",
+            $"agent '{husband.AgentId}'");
         var frame = SituationModifiers.Consent(compersion, humiliation);
 
         for (var index = 0; index < evaluations.Count; index++)
@@ -3193,99 +3379,21 @@ public static class StoryletSelector
     /// </summary>
     private static void ApplyExposureRequirement(List<Evaluation> evaluations, SelectionRequest request)
     {
-        for (var index = 0; index < evaluations.Count; index++)
+        var outcome = EncounterLegalityEvaluator.EvaluateExposureAndRoute(
+            ToLegalityCandidates(evaluations),
+            request);
+        foreach (var (index, failure) in outcome.ExposureFailures)
         {
-            var evaluation = evaluations[index];
-            if (!evaluation.Report.Eligible)
-            {
-                continue;
-            }
+            Exclude(evaluations, index, failure);
+        }
 
-            if (ExposurePolicy.RequiredCap(evaluation.Storylet) is not int requiredCap)
+        foreach (var routeIndex in outcome.RoutePromotions)
+        {
+            var route = evaluations[routeIndex];
+            evaluations[routeIndex] = route with
             {
-                continue;
-            }
-
-            if (request.RouteExposureBlockedActs)
-            {
-                // The manager's pick is law; the post-manager route planner evaluates the live need and either routes
-                // or re-selects without the act. The non-agent path still uses this gate directly.
-                continue;
-            }
-
-            if (string.IsNullOrWhiteSpace(evaluation.SceneLocationId))
-            {
-                // presence:scene already failed the candidate; nothing is placed to judge.
-                continue;
-            }
-
-            if (!evaluation.Bindings.TryGetValue(DramaRoles.Wife, out var wifeId)
-                || !evaluation.Bindings.TryGetValue(DramaRoles.Other, out var otherId))
-            {
-                throw new DramaConfigurationException(
-                    "DRAMA-CFG-002",
-                    $"Storylet '{evaluation.Storylet.Id}' is an exposure act but its binding lacks the wife/other pair; "
-                    + "the exposure gate reads the live pair and has no default.");
-            }
-
-            if (request.Setup is null)
-            {
-                throw new DramaConfigurationException(
-                    "DRAMA-CFG-002",
-                    $"Storylet '{evaluation.Storylet.Id}' is an exposure act but the selection request has no scenario "
-                    + "setup; the live environment/traffic reading is required and has no default.");
-            }
-
-            if (request.ExposureRisk is null)
-            {
-                throw new DramaConfigurationException(
-                    "DRAMA-CFG-002",
-                    $"Storylet '{evaluation.Storylet.Id}' is an exposure act but the selection request has no "
-                    + "exposureRisk block; the actor-risk gate has no default.");
-            }
-
-            var husband = request.Agents.FirstOrDefault(agent =>
-                string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal));
-            if (husband is null)
-            {
-                throw new DramaConfigurationException(
-                    "DRAMA-CFG-002",
-                    $"Storylet '{evaluation.Storylet.Id}' is an exposure act but the cast has no husband; the actor-risk "
-                    + "husband-caution term has no default.");
-            }
-
-            var place = request.Places.Require(
-                evaluation.SceneLocationId,
-                $"the exposure requirement of '{evaluation.Storylet.Id}'");
-            var openKnowledge = SituationKnowledge.Of(request.State.AllFacts(), husband.AgentId, wifeId)
-                == KnowledgeState.Open;
-            var frame = request.Scene?.Frame;
-            var gate = ExposurePolicy.Evaluate(
-                request.State,
-                request.Setup,
-                place,
-                evaluation.SceneLocationId,
-                evaluation.Storylet,
-                request.ExposureRisk,
-                wifeId,
-                otherId,
-                husband.AgentId,
-                openKnowledge,
-                openFrame: frame is not null,
-                framePrivacyFloor: frame?.PrivacyFloor);
-
-            if (gate is null)
-            {
-                continue;
-            }
-
-            if (!gate.Allowed)
-            {
-                Exclude(
-                    evaluations,
-                    index,
-                    gate.Failure ?? ExposurePolicy.FailureFor(gate.RequiredCap));
-            }
+                Report = route.Report with { ServesRouteForBlockedAct = true },
+            };
         }
     }
 
@@ -3302,100 +3410,31 @@ public static class StoryletSelector
     /// </summary>
     private static void ApplyFacadeCover(List<Evaluation> evaluations, SelectionRequest request)
     {
-        // D-460: the open scene can have guests (no husband) or the husband (facade) as its audience. The brief/private
-        // scenes are already covered/private and are not asked for a room cover here.
-        if (request.Scene is not { ActKind: "facade" or "open" })
+        var outcome = EncounterLegalityEvaluator.EvaluateSharedCover(
+            ToLegalityCandidates(evaluations),
+            request,
+            FacadeNoCoverFailure,
+            ContactNoCoverFailure);
+        foreach (var (index, failure) in outcome.CoverFailures)
         {
-            return;
-        }
-
-        var concealment = ConcealmentState.InForce(request.State.AllFacts());
-        var audienceByLocation = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        for (var index = 0; index < evaluations.Count; index++)
-        {
-            var evaluation = evaluations[index];
-            if (!evaluation.Report.Eligible
-                || evaluation.Report.Salience <= 0m
-                || string.IsNullOrEmpty(evaluation.SceneLocationId))
-            {
-                continue;
-            }
-
-            var family = RoomGraph.FacadeFamily(evaluation.Storylet.Payload);
-            if (family is null)
-            {
-                continue;
-            }
-
-            var location = evaluation.SceneLocationId;
-            if (!audienceByLocation.TryGetValue(location, out var audiences))
-            {
-                audiences = ContactAudienceRoles(location, request, concealment);
-                audienceByLocation[location] = audiences;
-            }
-
-            if (audiences.Count == 0)
-            {
-                // Nobody but the pair is here: no one to hide from.
-                continue;
-            }
-
-            var place = request.Places.Require(location, "the facade cover check");
-            if (RoomGraph.ReadFacadeForAudience(place, audiences, family) is null)
-            {
-                Exclude(
-                    evaluations,
-                    index,
-                    request.Scene.ActKind == "facade" ? FacadeNoCoverFailure : ContactNoCoverFailure);
-            }
+            Exclude(evaluations, index, failure);
         }
     }
 
-    /// <summary>
-    /// D-460 (2026-12-18): the visible audience in the room, in the room graph's roles. The husband is the role
-    /// <c>husband</c>; the background guests are the role <c>guests</c>. A concealed agent is not an audience (the
-    /// pair cannot see them and the D-239 sightline is the pair's belief), and the pair themselves are never an audience.
-    /// </summary>
-    private static IReadOnlyList<string> ContactAudienceRoles(
-        string location, SelectionRequest request, ConcealmentState concealment)
+    private static List<ExposureLegalityCandidate> ToLegalityCandidates(List<Evaluation> evaluations)
     {
-        var roles = new List<string>(2);
-        foreach (var person in request.State.PresentAt(location))
+        var candidates = new List<ExposureLegalityCandidate>(evaluations.Count);
+        foreach (var evaluation in evaluations)
         {
-            if (concealment.IsConcealed(person))
-            {
-                continue;
-            }
-
-            AgentRuntime? agent = null;
-            foreach (var candidate in request.Agents)
-            {
-                if (string.Equals(candidate.AgentId, person, StringComparison.Ordinal))
-                {
-                    agent = candidate;
-                    break;
-                }
-            }
-
-            if (agent is null)
-            {
-                continue;
-            }
-
-            if (string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal))
-            {
-                if (!roles.Contains(DramaRoles.Husband, StringComparer.Ordinal))
-                {
-                    roles.Add(DramaRoles.Husband);
-                }
-            }
-            else if (!agent.Principal && !roles.Contains("guests", StringComparer.Ordinal))
-            {
-                roles.Add("guests");
-            }
+            candidates.Add(new ExposureLegalityCandidate(
+                evaluation.Storylet,
+                evaluation.Bindings,
+                evaluation.SceneLocationId,
+                evaluation.Report.Eligible,
+                evaluation.Report.Salience));
         }
 
-        return roles;
+        return candidates;
     }
 
     /// <summary>
@@ -3539,7 +3578,7 @@ public static class StoryletSelector
             // lane rule keeps it legal under a live watch.
             if (string.Equals(live.Kind, SceneThread.Watch, StringComparison.Ordinal)
                             && (IsEscalation(evaluation.Storylet)
-                                || IsDisplayResponseOverture(evaluation.Storylet, request)
+                                || IsDisplayResponseOverture(evaluation.Storylet, evaluation.Bindings, request)
                                 || IsEncounterRelocation(evaluation.Storylet)))
             {
                 row.Decision = "watch-lane";
@@ -3720,6 +3759,30 @@ public static class StoryletSelector
             {
                 ApplyFinishAtCeiling(evaluations);
             }
+        }
+    }
+
+    private static void ApplyEncounterPolicyRules(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        var frame = request.Scene?.Frame;
+        if (frame is null)
+            return;
+        if (frame.EncounterId is not null && (frame.Axes is null || frame.Disposition is null))
+            throw new DramaConfigurationException("DRAMA-CFG-003",
+                $"Encounter '{frame.EncounterId.Value}' frame is missing required D-527 policy fields.");
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var storylet = evaluations[index].Storylet;
+            if (!frame.FinishAllowed && FinishVariation.IsFinish(storylet))
+            {
+                Exclude(evaluations, index, EncounterPolicyFinishNotAllowedFailure);
+                continue;
+            }
+
+            if (frame.Disposition == EncounterDisposition.RouteOrBlock
+                && PhysicalContact.IsContact(storylet.Payload))
+                Exclude(evaluations, index, EncounterPolicyRouteOrBlockFailure);
         }
     }
 
@@ -3996,14 +4059,12 @@ public static class StoryletSelector
             // an explicit phase rule, not a proposal accident. World/ambient beats (initiator null) can bring him back
             // for the world; the world/realization ends the absence for the next approach.
             //
-            // D-517 (operator, 2026-12-20): away is not only a binding rule. A world movement beat whose resolved place
-            // is the other man's location would stage the wife with the man who is supposed to be away; exclude it by
-            // the same rule. Other-man binding is still checked for every beat.
+            // D-517 / D-527 DQ-7b: only other men who actually participated in the closed encounter are in
+            // post.OtherMenAway; uninvolved cast other men remain free for ordinary party/world beats.
             if (post is { OtherManAway: true }
-                && (EncounterPhasePolicy.BindsTheOtherMan(evaluation.Storylet)
+                && (BindsAwayOtherMan(evaluation, post)
                     || (EncounterPhasePolicy.IsWorldMovement(evaluation.Storylet)
-                        && !string.IsNullOrWhiteSpace(scene.OtherManLocationId)
-                        && string.Equals(evaluation.SceneLocationId, scene.OtherManLocationId, StringComparison.Ordinal))))
+                        && IsAtAwayOtherManLocation(evaluation.SceneLocationId, request.Agents, post))))
             {
                 Exclude(evaluations, i, EncounterPhasePolicy.PostCounterOtherManAwayFailure);
             }
@@ -4050,6 +4111,42 @@ public static class StoryletSelector
             evaluations,
             evaluation => evaluation.Storylet.Payload.Tags.Contains(RealizationTag, StringComparer.Ordinal),
             EncounterPhasePolicy.PostEncounterRealizationFailure);
+    }
+
+    private static bool BindsAwayOtherMan(Evaluation evaluation, PostEncounterState post)
+    {
+        foreach (var agentId in evaluation.Bindings.Values)
+        {
+            if (post.IsOtherManAway(agentId))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsAtAwayOtherManLocation(
+        string? sceneLocationId,
+        IReadOnlyList<AgentRuntime> agents,
+        PostEncounterState post)
+    {
+        if (string.IsNullOrWhiteSpace(sceneLocationId))
+        {
+            return false;
+        }
+
+        foreach (var agent in agents)
+        {
+            if (post.IsOtherManAway(agent.AgentId)
+                && !string.IsNullOrWhiteSpace(agent.LocationId)
+                && string.Equals(agent.LocationId, sceneLocationId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>D-466: keep the highest-salience eligible beat of one family and exclude the rest for this beat.</summary>
@@ -4207,29 +4304,26 @@ public static class StoryletSelector
             return;
         }
 
-        if (frame.LocationPolicy == EncounterLocationPolicy.CurrentOnly)
-        {
-            return;
-        }
-
         if (frame.RouteCompletedAtStep is not null)
         {
-            // THE ROUTE RAN ONCE. No later route may be silently substituted, so the producers lose the ordinary draw —
-            // except in D-284's terminal case, where the cannot-finish route-out keeps its own trigger and the pair may
-            // still need the same relocation beats to reach a place a finish can happen in.
-            if (request.Scene is { FinishPending: true })
-            {
-                return;
-            }
-
+            // THE ROUTE RAN ONCE. SceneBoundary.ValidateRouteRequest forbids committing a second route for an
+            // encounter whose route already completed (regardless of LocationPolicy or FinishPending), so exclude every
+            // route producer before it can be proposed or drawn.
             for (var index = 0; index < evaluations.Count; index++)
             {
-                if (evaluations[index].Report.Eligible && IsEncounterRelocation(evaluations[index].Storylet))
+                if (evaluations[index].Report.Eligible
+                    && (IsEncounterRelocation(evaluations[index].Storylet)
+                        || StoryletRelocations.IsPrivatePolicy(evaluations[index].Storylet.Payload.Relocation)))
                 {
                     Exclude(evaluations, index, RouteCompletedFailure);
                 }
             }
 
+            return;
+        }
+
+        if (frame.LocationPolicy == EncounterLocationPolicy.CurrentOnly)
+        {
             return;
         }
 
@@ -4338,7 +4432,17 @@ public static class StoryletSelector
             .OrderByDescending(index => evaluations[index].Report.Salience)
             .ThenBy(index => index)
             .ToList();
-        var candidates = ordered
+        var seenRouteIds = new HashSet<string>(StringComparer.Ordinal);
+        var uniqueOrdered = new List<int>(ordered.Count);
+        foreach (var index in ordered)
+        {
+            if (seenRouteIds.Add(evaluations[index].Storylet.Id))
+            {
+                uniqueOrdered.Add(index);
+            }
+        }
+
+        var candidates = uniqueOrdered
             .Select(index => new ExposureRouteCandidate(
                 evaluations[index].Storylet.Id,
                 string.Empty,
@@ -4357,7 +4461,7 @@ public static class StoryletSelector
             return -1;
         }
 
-        foreach (var index in ordered)
+        foreach (var index in uniqueOrdered)
         {
             if (string.Equals(evaluations[index].Storylet.Id, plan.RouteStoryletId, StringComparison.Ordinal))
             {
@@ -4423,6 +4527,11 @@ public static class StoryletSelector
             return false;
         }
 
+        if (request.Scene.Frame?.RouteCompletedAtStep is not null)
+        {
+            return false;
+        }
+
         // A caller with no finishing-move catalog (a fixture/preview) cannot say an act is unfinishable; the D-284 route
         // is not forced on a catalog the caller did not assemble. A real session always carries the move catalog.
         if (request.FinishMoves is not { Count: > 0 })
@@ -4459,20 +4568,12 @@ public static class StoryletSelector
     private static void ApplyAdvanceCompromiseCeiling(List<Evaluation> evaluations, SelectionRequest request)
     {
         if (request.PickedStoryletId is not null
-            || request.Scene is not { IsOpen: false, Phase: EncounterPhase.None, PairTogether: true })
+            || request.Scene is not { PairTogether: true })
         {
             return;
         }
 
-        var wifeId = WifeIdOf(request);
-        var otherId = OtherIdOf(request);
-        if (wifeId is null || otherId is null
-            || !AdvanceResponse.HasPendingCompromise(request.State.AllFacts(), wifeId, otherId))
-        {
-            return;
-        }
-
-        int? highest = null;
+        var highestByTarget = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var evaluation in evaluations)
         {
             if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m
@@ -4486,14 +4587,22 @@ public static class StoryletSelector
                 continue;
             }
 
-            var band = ActRungs.BandOf(code);
-            if (highest is null || band > highest)
+            var band = AdvanceResponse.BandOf(evaluation.Storylet.Payload);
+            foreach (var (wifeId, otherId) in AdvanceMatrix.ActPairsFor(evaluation.Storylet, evaluation.Bindings))
             {
-                highest = band;
+                if (!AdvanceResponse.HasPendingCompromise(request.State.AllFacts(), wifeId, otherId))
+                {
+                    continue;
+                }
+
+                if (!highestByTarget.TryGetValue(otherId, out var highest) || band > highest)
+                {
+                    highestByTarget[otherId] = band;
+                }
             }
         }
 
-        if (highest is null)
+        if (highestByTarget.Count == 0)
         {
             return;
         }
@@ -4503,13 +4612,22 @@ public static class StoryletSelector
             var evaluation = evaluations[index];
             if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m
                 || FinishVariation.IsFinish(evaluation.Storylet)
-                || ActRungs.CodeOf(evaluation.Storylet.Payload) is not { } code
-                || ActRungs.BandOf(code) != highest.Value)
+            || ActRungs.CodeOf(evaluation.Storylet.Payload) is not { } code)
             {
                 continue;
             }
 
-            Exclude(evaluations, index, "response:compromise");
+            var band = AdvanceResponse.BandOf(evaluation.Storylet.Payload);
+            foreach (var (wifeId, otherId) in AdvanceMatrix.ActPairsFor(evaluation.Storylet, evaluation.Bindings))
+            {
+            if (highestByTarget.TryGetValue(otherId, out var highest)
+                && band == highest
+                && AdvanceResponse.HasPendingCompromise(request.State.AllFacts(), wifeId, otherId))
+            {
+                Exclude(evaluations, index, "advance:compromise-ceiling:" + otherId);
+                break;
+            }
+            }
         }
     }
 
@@ -4792,14 +4910,21 @@ public static class StoryletSelector
             return;
         }
 
+        var finishedOtherId = request.Scene.OtherAgentId;
         var available = false;
+        var matchingFinishedOtherAvailable = false;
         foreach (var evaluation in evaluations)
         {
             if (evaluation.Report.Eligible
                 && evaluation.Storylet.Payload.Tags.Contains(FinishResolveTag, StringComparer.Ordinal))
             {
                 available = true;
-                break;
+                if (finishedOtherId is not null
+                    && evaluation.Bindings.TryGetValue(DramaRoles.Other, out var boundOther)
+                    && string.Equals(boundOther, finishedOtherId, StringComparison.Ordinal))
+                {
+                    matchingFinishedOtherAvailable = true;
+                }
             }
         }
 
@@ -4811,10 +4936,19 @@ public static class StoryletSelector
         for (var index = 0; index < evaluations.Count; index++)
         {
             var evaluation = evaluations[index];
-            if (!evaluation.Report.Eligible
-                || evaluation.Storylet.Payload.Tags.Contains(FinishResolveTag, StringComparer.Ordinal))
+            if (!evaluation.Report.Eligible)
             {
                 continue;
+            }
+
+            if (evaluation.Storylet.Payload.Tags.Contains(FinishResolveTag, StringComparer.Ordinal))
+            {
+                if (!matchingFinishedOtherAvailable
+                    || (evaluation.Bindings.TryGetValue(DramaRoles.Other, out var boundOther)
+                        && string.Equals(boundOther, finishedOtherId, StringComparison.Ordinal)))
+                {
+                    continue;
+                }
             }
 
             Exclude(evaluations, index, FinishResolveFailure);
@@ -5569,10 +5703,16 @@ public static class StoryletSelector
         IReadOnlyList<int> actIndices)
     {
         var actIds = new List<string>(actIndices.Count);
+        var seenActIds = new HashSet<string>(StringComparer.Ordinal);
         var reserved = new HashSet<int>();
         foreach (var index in actIndices)
         {
-            actIds.Add(evaluations[index].Storylet.Id);
+            var id = evaluations[index].Storylet.Id;
+            if (seenActIds.Add(id))
+            {
+                actIds.Add(id);
+            }
+
             reserved.Add(index);
         }
 
@@ -5610,9 +5750,8 @@ public static class StoryletSelector
             // D-180: the manager's cast condition. A role the encounter requires keeps its candidate even when the
             // theme's reservation would exclude it: the theme reserves the act slot, not the cast.
             if (request.RequiredCastRoles is { Count: > 0 } requiredRoles
-                && requiredRoles.Contains(
-                    evaluations[index].Storylet.Payload.Initiator.Role ?? string.Empty,
-                    StringComparer.Ordinal))
+                && evaluations[index].Storylet.Payload.Initiator.Role is { } initiatorRole
+                && requiredRoles.Contains(initiatorRole, StringComparer.Ordinal))
             {
                 continue;
             }
@@ -5706,12 +5845,305 @@ public static class StoryletSelector
         };
     }
 
+    private static void EvaluateForEntry(
+        StoryletEntry entry,
+        SelectionRequest request,
+        IReadOnlyList<AgentRuntime> agents,
+        ref long tiebreakIndex,
+        List<RngDraw> draws,
+        List<Evaluation> evaluations)
+    {
+        if (request.PickedInitiatorAgentId is not null || request.PickedPartnerAgentId is not null)
+        {
+            var constrainedInitiator = request.PickedInitiatorAgentId is not null
+                && entry.Payload.Initiator is { Role: not null, World: not true }
+                ? request.PickedInitiatorAgentId
+                : null;
+            var constrainedPartner = request.PickedPartnerAgentId is not null
+                && IsSingleOtherRoleStorylet(entry)
+                ? request.PickedPartnerAgentId
+                : null;
+            evaluations.Add(Evaluate(
+                entry,
+                request,
+                agents,
+                ref tiebreakIndex,
+                draws,
+                constrainedInitiator,
+                constrainedPartner));
+            return;
+        }
+
+        if (entry.Payload.Initiator is { Role: { } initiatorRole, World: not true }
+            && DramaRoles.IsOtherMan(initiatorRole))
+        {
+            var matchingInitiators = new List<AgentRuntime>();
+            foreach (var agent in request.Agents)
+            {
+                if (DramaRoles.SlotMatches(initiatorRole, agent.Role)
+                    && request.Intentions.TryGetStrength(agent.AgentId, entry.Id, out _))
+                {
+                    matchingInitiators.Add(agent);
+                }
+            }
+
+            if (matchingInitiators.Count >= 2)
+            {
+                var perInitiator = new List<(AgentRuntime Man, Evaluation Eval, List<RngDraw> LocalDraws)>(matchingInitiators.Count);
+                var eligibleCount = 0;
+                foreach (var man in matchingInitiators)
+                {
+                    var localTiebreak = tiebreakIndex;
+                    var localDraws = new List<RngDraw>();
+                    var evaluation = Evaluate(entry, request, agents, ref localTiebreak, localDraws, man.AgentId);
+                    perInitiator.Add((man, evaluation, localDraws));
+                    if (evaluation.Report.Eligible)
+                    {
+                        eligibleCount++;
+                    }
+                }
+
+                if (eligibleCount >= 2)
+                {
+                    var anyDraws = false;
+                    foreach (var item in perInitiator)
+                    {
+                        if (item.Eval.Report.Eligible && item.LocalDraws.Count > 0)
+                        {
+                            anyDraws = true;
+                            break;
+                        }
+                    }
+
+                    foreach (var item in perInitiator)
+                    {
+                        if (!item.Eval.Report.Eligible)
+                        {
+                            continue;
+                        }
+
+                        if (anyDraws)
+                        {
+                            evaluations.Add(Evaluate(entry, request, agents, ref tiebreakIndex, draws, item.Man.AgentId));
+                        }
+                        else
+                        {
+                            evaluations.Add(item.Eval);
+                        }
+                    }
+
+                    return;
+                }
+
+                if (eligibleCount == 1)
+                {
+                    foreach (var item in perInitiator)
+                    {
+                        if (!item.Eval.Report.Eligible)
+                        {
+                            continue;
+                        }
+
+                        if (item.LocalDraws.Count > 0)
+                        {
+                            evaluations.Add(Evaluate(entry, request, agents, ref tiebreakIndex, draws, item.Man.AgentId));
+                        }
+                        else
+                        {
+                            evaluations.Add(item.Eval);
+                        }
+
+                        return;
+                    }
+                }
+            }
+        }
+        else if (entry.Payload.Initiator is { Role: { } wifeInitiatorRole, World: not true }
+            && string.Equals(wifeInitiatorRole, DramaRoles.Wife, StringComparison.Ordinal)
+            && IsSingleOtherRoleStorylet(entry))
+        {
+            var wifeHasIntention = false;
+            var matchingPartners = new List<AgentRuntime>();
+            foreach (var agent in request.Agents)
+            {
+                if (string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal)
+                    && request.Intentions.TryGetStrength(agent.AgentId, entry.Id, out _))
+                {
+                    wifeHasIntention = true;
+                }
+                else if (string.Equals(agent.Role, DramaRoles.Other, StringComparison.Ordinal))
+                {
+                    matchingPartners.Add(agent);
+                }
+            }
+
+            if (wifeHasIntention
+                && request.Scene is { Phase: EncounterPhase.PostEncounter, PostEncounter: { OtherManAway: true } awayPost })
+            {
+                var presentPartners = new List<AgentRuntime>(matchingPartners.Count);
+                foreach (var partner in matchingPartners)
+                {
+                    if (!awayPost.IsOtherManAway(partner.AgentId))
+                    {
+                        presentPartners.Add(partner);
+                    }
+                }
+
+                if (presentPartners.Count > 0)
+                {
+                    matchingPartners = presentPartners;
+                }
+            }
+
+            if (wifeHasIntention && matchingPartners.Count >= 2)
+            {
+                var perPartner = new List<(AgentRuntime Man, Evaluation Eval, List<RngDraw> LocalDraws)>(matchingPartners.Count);
+                var eligibleCount = 0;
+                foreach (var man in matchingPartners)
+                {
+                    var localTiebreak = tiebreakIndex;
+                    var localDraws = new List<RngDraw>();
+                    var evaluation = Evaluate(
+                        entry,
+                        request,
+                        agents,
+                        ref localTiebreak,
+                        localDraws,
+                        constrainedInitiatorAgentId: null,
+                        constrainedPartnerAgentId: man.AgentId);
+                    perPartner.Add((man, evaluation, localDraws));
+                    if (evaluation.Report.Eligible)
+                    {
+                        eligibleCount++;
+                    }
+                }
+
+                if (eligibleCount >= 2)
+                {
+                    var anyDraws = false;
+                    foreach (var item in perPartner)
+                    {
+                        if (item.Eval.Report.Eligible && item.LocalDraws.Count > 0)
+                        {
+                            anyDraws = true;
+                            break;
+                        }
+                    }
+
+                    foreach (var item in perPartner)
+                    {
+                        if (!item.Eval.Report.Eligible)
+                        {
+                            continue;
+                        }
+
+                        if (anyDraws)
+                        {
+                            evaluations.Add(Evaluate(
+                                entry,
+                                request,
+                                agents,
+                                ref tiebreakIndex,
+                                draws,
+                                constrainedInitiatorAgentId: null,
+                                constrainedPartnerAgentId: item.Man.AgentId));
+                        }
+                        else
+                        {
+                            evaluations.Add(item.Eval);
+                        }
+                    }
+
+                    return;
+                }
+
+                if (eligibleCount == 1)
+                {
+                    foreach (var item in perPartner)
+                    {
+                        if (!item.Eval.Report.Eligible)
+                        {
+                            continue;
+                        }
+
+                        if (item.LocalDraws.Count > 0)
+                        {
+                            evaluations.Add(Evaluate(
+                                entry,
+                                request,
+                                agents,
+                                ref tiebreakIndex,
+                                draws,
+                                constrainedInitiatorAgentId: null,
+                                constrainedPartnerAgentId: item.Man.AgentId));
+                        }
+                        else
+                        {
+                            evaluations.Add(item.Eval);
+                        }
+
+                        return;
+                    }
+                }
+            }
+        }
+
+        evaluations.Add(Evaluate(entry, request, agents, ref tiebreakIndex, draws));
+    }
+
+    private static bool IsSingleOtherRoleStorylet(StoryletEntry entry)
+    {
+        var projection = EncounterBinder.Project(entry);
+        return projection.Mode == EncounterBindingMode.Exact1
+            && projection.OtherManRoles.Count == 1
+            && string.Equals(projection.OtherManRoles[0], DramaRoles.Other, StringComparison.Ordinal);
+    }
+
+    private static int CompareEvaluationPoolCastOrder(
+        Evaluation left,
+        Evaluation right,
+        IReadOnlyList<AgentRuntime> scenarioCast)
+    {
+        var castOrder = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var index = 0; index < scenarioCast.Count; index++)
+        {
+            castOrder[scenarioCast[index].AgentId] = index;
+        }
+
+        var orderedRoles = new List<StoryletRole>(left.Storylet.Payload.Roles);
+        orderedRoles.Sort(CompareRoles);
+        foreach (var role in orderedRoles)
+        {
+            if (!DramaRoles.IsOtherMan(role.Name))
+            {
+                continue;
+            }
+
+            if (!left.Bindings.TryGetValue(role.Name, out var leftAgentId)
+                || !right.Bindings.TryGetValue(role.Name, out var rightAgentId)
+                || !castOrder.TryGetValue(leftAgentId, out var leftIndex)
+                || !castOrder.TryGetValue(rightAgentId, out var rightIndex))
+            {
+                continue;
+            }
+
+            if (leftIndex != rightIndex)
+            {
+                return leftIndex.CompareTo(rightIndex);
+            }
+        }
+
+        return 0;
+    }
+
     private static Evaluation Evaluate(
         StoryletEntry entry,
         SelectionRequest request,
         IReadOnlyList<AgentRuntime> agents,
         ref long tiebreakIndex,
-        List<RngDraw> draws)
+        List<RngDraw> draws,
+        string? constrainedInitiatorAgentId = null,
+        string? constrainedPartnerAgentId = null)
     {
         var storylet = entry.Payload;
         if (storylet.Initiator is null)
@@ -5738,7 +6170,12 @@ public static class StoryletSelector
 
         // D-122 change 5 (2026-11-28): MONOTONIC WITHIN A SCENE, AND A FINISH CLOSES THE LADDER - delegated to LadderPolicy, which
         // is unit-tested on its own. Scene-context callers only; a fixture with no scene has nothing to be monotonic inside.
-        if (LadderGate(entry, request) is { } ladderFailure)
+        var deferMultiManOpeningGate = request.Scene is not { IsOpen: true }
+            && constrainedInitiatorAgentId is null
+            && constrainedPartnerAgentId is null
+            && CountOtherMen(request.Agents) >= 2;
+        if (!deferMultiManOpeningGate
+            && LadderGateForInitiator(entry, request, constrainedInitiatorAgentId, constrainedPartnerAgentId) is { } ladderFailure)
         {
             failed.Add(ladderFailure);
         }
@@ -5763,38 +6200,6 @@ public static class StoryletSelector
 
         // FINISH-LOCATIONS IS THE FINISH (2026-11-30): a finish-renderer beat is a candidate only when a finishing move is
         // permitted â€” its own precondition cannot know her limits or the act family, so the move catalog decides.
-        if (storylet.Tags.Contains(FinishRendererTag, StringComparer.Ordinal)
-            && request.FinishMoves is { Count: > 0 } allFinishMoves)
-        {
-            // D-198: the finish renderer reads its owner's list (finish.him -> finish-locations, finish.her ->
-            // finish-her-locations); the other list's places are not offered to it.
-            var ownerMoves = FinishMoveSelector.ForOwner(entry.Id, allFinishMoves);
-            var finishRequest = FinishMoveSelector.ForState(
-                agents,
-                request.Scene?.OpenActCode,
-                ownerMoves);
-            var wifeAgent = agents.FirstOrDefault(agent => string.Equals(agent.Role, "wife", StringComparison.Ordinal));
-            var finishPermitted = ownerMoves.Count > 0
-                && finishRequest is not null
-                && wifeAgent is not null;
-            if (finishPermitted)
-            {
-                // D-465: the finish is offered only when the wife's heat admits at least one move from the act-family,
-                // limit and dominance permitted set. The wife is the scene's initiator; the finish's storylet initiator
-                // (other for finish.him) is not the heat actor. The menu is selected later by the finish chooser.
-                var wifeHeat = FinishSelectionPolicy.WifeHeat(
-                    request.State,
-                    agents,
-                    request.State.LocationPrivacy(wifeAgent!.AgentId));
-                finishPermitted = FinishSelectionPolicy.PermittedMoves(finishRequest!, wifeHeat).Count > 0;
-            }
-
-            if (!finishPermitted)
-            {
-                failed.Add(FinishNoPermittedMoveFailure);
-            }
-        }
-
         var boundaryIds = new List<string>();
         var intentionStrength = WorldIntentionStrength;
         string? sceneLocationId = null;
@@ -5807,6 +6212,12 @@ public static class StoryletSelector
             {
                 // MULTIPLE OTHER MEN (2026-11-23): an `other`-initiated beat may be initiated by ANY other man.
                 if (!DramaRoles.SlotMatches(initiatorRole, agent.Role))
+                {
+                    continue;
+                }
+
+                if (constrainedInitiatorAgentId is not null
+                    && !string.Equals(agent.AgentId, constrainedInitiatorAgentId, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -5832,7 +6243,16 @@ public static class StoryletSelector
         var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal);
         if (failed.Count == 0)
         {
-            var chosen = ChooseBinding(entry, initiatorRole, initiatorAgents, request, agents, ref tiebreakIndex, draws, failed);
+            var chosen = ChooseBinding(
+                entry,
+                initiatorRole,
+                initiatorAgents,
+                request,
+                agents,
+                ref tiebreakIndex,
+                draws,
+                failed,
+                constrainedPartnerAgentId);
             if (chosen is null)
             {
                 if (initiatorRole is not null)
@@ -5849,6 +6269,144 @@ public static class StoryletSelector
             }
 
             bindings = chosen;
+
+            if (request.Scene is not { IsOpen: true })
+            {
+                var boundOtherMen = DramaRoles.OtherBindings(bindings);
+                if (boundOtherMen.Count > 0)
+                {
+                    foreach (var (_, boundOtherId) in boundOtherMen)
+                    {
+                        if (string.Equals(boundOtherId, constrainedInitiatorAgentId, StringComparison.Ordinal)
+                            || string.Equals(boundOtherId, constrainedPartnerAgentId, StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        if (LadderGateForInitiator(
+                                entry,
+                                request,
+                                constrainedInitiatorAgentId: null,
+                                constrainedPartnerAgentId: boundOtherId) is { } otherOpeningFailure)
+                        {
+                            failed.Add(otherOpeningFailure);
+                            break;
+                        }
+                    }
+                }
+                else if (deferMultiManOpeningGate
+                    && LadderGateForInitiator(entry, request, constrainedInitiatorAgentId, constrainedPartnerAgentId) is { } unbackedOpeningFailure)
+                {
+                    failed.Add(unbackedOpeningFailure);
+                }
+            }
+            else if (constrainedInitiatorAgentId is null
+                && initiatorRole is not null
+                && DramaRoles.IsOtherMan(initiatorRole)
+                && bindings.TryGetValue(initiatorRole, out var boundOtherInitiator)
+                && LadderGateForInitiator(entry, request, boundOtherInitiator, constrainedPartnerAgentId) is { } boundLadderFailure)
+            {
+                failed.Add(boundLadderFailure);
+            }
+            else if (constrainedPartnerAgentId is null
+                && string.Equals(initiatorRole, DramaRoles.Wife, StringComparison.Ordinal)
+                && IsSingleOtherRoleStorylet(entry)
+                && bindings.TryGetValue(DramaRoles.Other, out var boundOtherPartner)
+                && LadderGateForInitiator(entry, request, constrainedInitiatorAgentId, boundOtherPartner) is { } partnerLadderFailure)
+            {
+                failed.Add(partnerLadderFailure);
+            }
+
+            if (storylet.Tags.Contains(FinishRendererTag, StringComparer.Ordinal)
+                && request.FinishMoves is { Count: > 0 } finishMoves)
+            {
+                var wifeId = bindings.TryGetValue(DramaRoles.Wife, out var boundWife) ? boundWife : null;
+                var finisherId = initiatorRole is not null
+                    && DramaRoles.IsOtherMan(initiatorRole)
+                    && bindings.TryGetValue(initiatorRole, out var boundInitiator)
+                        ? boundInitiator
+                        : DramaRoles.OtherBinding(bindings)?.Value;
+                var ownerMoves = FinishMoveSelector.ForOwner(entry.Id, finishMoves);
+                string? finisherOpenActCode = null;
+                if (wifeId is not null && finisherId is not null)
+                {
+                    var pairOpenAct = ActContinuity.Open(request.State.AllFacts(), wifeId, finisherId);
+                    if (pairOpenAct is not null)
+                    {
+                        finisherOpenActCode = pairOpenAct.Code;
+                    }
+                    else if (string.Equals(finisherId, request.Scene?.OtherAgentId, StringComparison.Ordinal))
+                    {
+                        finisherOpenActCode = request.Scene!.OpenActCode;
+                    }
+                }
+
+                var finishRequest = wifeId is not null && finisherId is not null
+                    ? FinishMoveSelector.ForState(
+                        agents,
+                        wifeId,
+                        finisherId,
+                        finisherOpenActCode,
+                        ownerMoves)
+                    : null;
+                var finishPermitted = ownerMoves.Count > 0 && finishRequest is not null;
+                if (finishPermitted)
+                {
+                    var wifeHeat = FinishSelectionPolicy.WifeHeat(
+                        request.State,
+                        wifeId!,
+                        finisherId!,
+                        request.State.LocationPrivacy(wifeId!));
+                    finishPermitted = FinishSelectionPolicy.PermittedMoves(
+                        finishRequest!,
+                        wifeHeat,
+                        request.FinishPolicy ?? throw new DramaConfigurationException(
+                            "DRAMA-CFG-002",
+                            "EngineSettings.finish is required to evaluate the intense-finish menu; there is no code threshold."))
+                        .Count > 0;
+                }
+
+                if (!finishPermitted)
+                {
+                    failed.Add(FinishNoPermittedMoveFailure);
+                }
+            }
+
+            if (AdvanceMatrix.DisplayDebtFailure(entry, bindings, request.State.AllFacts()) is { } displayDebtFailure)
+            {
+                failed.Add(displayDebtFailure);
+            }
+
+            var advanceKind = AdvanceResponse.KindOf(storylet);
+            if (advanceKind is AdvanceResponse.Act or AdvanceResponse.Join)
+            {
+                var responsePolicy = request.AdvanceResponsePolicy
+                    ?? throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        "EngineSettings.advanceResponse is required to evaluate advance participants; there is no code default.");
+                if (advanceKind == AdvanceResponse.Act)
+                {
+                    failed.AddRange(AdvanceMatrix.ActFailures(
+                        entry,
+                        bindings,
+                        request.State.AllFacts(),
+                        request.State,
+                        responsePolicy));
+                }
+                else if (request.Scene is { IsOpen: true } openScene)
+                {
+                    if (openScene.Frame?.EncounterId is null)
+                    {
+                        throw new DramaConfigurationException(
+                            "DRAMA-CFG-003",
+                            $"Join storylet '{entry.Id}' requires an open encounter with a durable id.");
+                    }
+                }
+                else
+                {
+                    failed.Add(AdvanceMatrix.JoinRequiresOpenEncounterFailure);
+                }
+            }
 
             if (initiatorRole is not null && bindings.TryGetValue(initiatorRole, out var chosenInitiator))
             {
@@ -5867,9 +6425,12 @@ public static class StoryletSelector
             // ground through five clothed beats in a public living room because the manual/oral rungs were "refused"
             // by the room the act would have left). When the relocation fires into a private-enough place, that place is
             // the beat's room and satisfies the arm. Every other clause is still judged as it stands.
+            var affair = request.Affair is { } ambient
+                ? AffairPlacement.ForBeat(ambient, bindings)
+                : null;
             var preconditionText = storylet.Preconditions;
             if (PreconditionWindow.HasArm(preconditionText)
-                && PreconditionWindow.SatisfiedByRelocation(storylet, bindings, agents, request.Places, entry.Id))
+                && PreconditionWindow.SatisfiedByRelocation(storylet, bindings, agents, request.Places, entry.Id, affair))
             {
                 preconditionText = PreconditionWindow.WithoutArm(preconditionText);
             }
@@ -5912,12 +6473,8 @@ public static class StoryletSelector
             //
             // THE PARTY AS CONCURRENT ARENAS (2026-11-23): a storylet that declares an `arena` happens where the
             // TIMETABLE says that arena is at this minute, and the beat moves its roles there. An arena that is not live
-            // (or that this scenario does not declare) makes the candidate ineligible by the arena's own name â€” never a
+            // (or that this scenario does not declare) makes the candidate ineligible by the arena's own name — never a
             // fallback to some other room, and never a configuration failure for a scenario with no schedule.
-            var ambient = request.Affair;
-            var affair = AffairPlacement.ForBeat(
-                ambient is null ? AffairContext.None : ambient,
-                bindings);
             var arenaLocationId = storylet.Arena is null
                 ? null
                 : ArenaSchedule.LocationIdOf(request.LiveArenas, storylet.Arena);
@@ -6097,7 +6654,8 @@ public static class StoryletSelector
         IReadOnlyList<AgentRuntime> agents,
         ref long tiebreakIndex,
         List<RngDraw> draws,
-        List<string> failed)
+        List<string> failed,
+        string? constrainedPartnerAgentId = null)
     {
         var orderedRoles = new List<StoryletRole>(entry.Payload.Roles);
         orderedRoles.Sort(CompareRoles);
@@ -6108,6 +6666,10 @@ public static class StoryletSelector
             slots.Add((role.Name, role.Eligibility));
         }
 
+        var bindingProjection = EncounterBinder.Project(entry);
+        var activeParticipants = bindingProjection.Mode == EncounterBindingMode.AllCurrent
+            ? ActiveParticipantsForBinding(entry, request)
+            : null;
         var seeds = new List<SortedDictionary<string, string>>();
         if (initiatorRole is null)
         {
@@ -6124,11 +6686,42 @@ public static class StoryletSelector
             }
         }
 
+        if (constrainedPartnerAgentId is not null
+            && bindingProjection.Mode == EncounterBindingMode.Exact1
+            && bindingProjection.OtherManRoles.Count == 1
+            && string.Equals(bindingProjection.OtherManRoles[0], DramaRoles.Other, StringComparison.Ordinal))
+        {
+            var constrainedSeeds = new List<SortedDictionary<string, string>>(seeds.Count);
+            foreach (var seed in seeds)
+            {
+                if (seed.TryGetValue(DramaRoles.Other, out var existingOther))
+                {
+                    if (string.Equals(existingOther, constrainedPartnerAgentId, StringComparison.Ordinal))
+                    {
+                        constrainedSeeds.Add(seed);
+                    }
+                }
+                else
+                {
+                    seed[DramaRoles.Other] = constrainedPartnerAgentId;
+                    constrainedSeeds.Add(seed);
+                }
+            }
+
+            seeds = constrainedSeeds;
+        }
+
         var results = new List<SortedDictionary<string, string>>();
         var blocked = new HashSet<string>(StringComparer.Ordinal);
         foreach (var seed in seeds)
         {
-            var search = RoleBinder.Enumerate(slots, seed, agents, request.State);
+            var search = EncounterBinder.Enumerate(
+                entry,
+                slots,
+                seed,
+                request.Agents,
+                request.State,
+                activeParticipants);
             results.AddRange(search.Bindings);
             foreach (var role in search.BlockedRoles)
             {
@@ -6163,13 +6756,26 @@ public static class StoryletSelector
         //     with the stronger wife-to-him dyad (attraction / familiarity / trust), slot by slot in role order â€” so a
         //     beat binding `other` and `other2` gives the stronger suitor `other` and the second man `other2`.
         // The RNG tie-break still decides between assignments the rules cannot separate, so the draw stream is unchanged.
+        // D-527 DQ-7b: during PostEncounter, prefer bindings that do not bind a participating away man so an
+        // uninvolved cast other man remains bindable for ordinary party/world beats.
+        if (request.Scene is { Phase: EncounterPhase.PostEncounter, PostEncounter: { OtherManAway: true } awayPost })
+        {
+            var presentMenBindings = results
+                .Where(binding => !binding.Values.Any(awayPost.IsOtherManAway))
+                .ToList();
+            if (presentMenBindings.Count > 0)
+            {
+                results = presentMenBindings;
+            }
+        }
+
         var preferred = PreferPreconditions(entry, results, request);
         if (preferred.Count > 0)
         {
             results = preferred;
         }
 
-        var ranked = RankPoolBindings(entry, orderedRoles, results, request, agents);
+        var ranked = RankPoolBindings(entry, orderedRoles, results, request);
         if (ranked.Count == 1)
         {
             return ranked[0];
@@ -6191,6 +6797,31 @@ public static class StoryletSelector
         }
 
         return ranked[index];
+    }
+
+    private static EncounterParticipantSet? ActiveParticipantsForBinding(
+        StoryletEntry entry,
+        SelectionRequest request)
+    {
+        if (request.Scene is not { IsOpen: true } scene)
+        {
+            return null;
+        }
+
+        var frame = scene.Frame
+            ?? throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Open scene for storylet '{entry.Id}' has no encounter frame for AllCurrent binding.");
+        var maxOtherMen = request.Setup?.MaxOtherMen
+            ?? throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Storylet '{entry.Id}' requires scenario-configured maxOtherMen for AllCurrent binding.");
+        var agents = request.Agents.ToDictionary(agent => agent.AgentId, StringComparer.Ordinal);
+        return EncounterPolicyContext.ParticipantsFor(
+            frame,
+            request.State.AllFacts(),
+            agents,
+            maxOtherMen);
     }
 
     /// <summary>
@@ -6230,17 +6861,14 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// MULTIPLE OTHER MEN: ranks the candidate assignments for a beat that binds at least one pool slot. The comparison is
-    /// lexicographic over the pool slots in ROLE order, each slot contributing (is the man in the anchor's room, his
-    /// wife-to-him dyad strength). A non-pool beat returns every assignment unchanged, so the single-other-man behaviour
-    /// is exactly what it was.
+    /// Ranks candidate pool bindings by their explicit scenario-cast order. Slot assignments are never re-ranked by
+    /// location or dyad values, so a score cannot exchange the agents occupying authored semantic slots.
     /// </summary>
     private static List<SortedDictionary<string, string>> RankPoolBindings(
         StoryletEntry entry,
         IReadOnlyList<StoryletRole> orderedRoles,
         List<SortedDictionary<string, string>> results,
-        SelectionRequest request,
-        IReadOnlyList<AgentRuntime> agents)
+        SelectionRequest request)
     {
         if (results.Count < 2)
         {
@@ -6261,36 +6889,50 @@ public static class StoryletSelector
             return results;
         }
 
-        var anchorLocation = AnchorLocation(results, agents);
-        var wifeId = results[0].TryGetValue("wife", out var wife) ? wife : null;
-        var scored = new List<(SortedDictionary<string, string> Bindings, List<(int Present, decimal Dyad)> Score)>(results.Count);
+        var castOrder = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var index = 0; index < request.Agents.Count; index++)
+        {
+            var agentId = request.Agents[index].AgentId;
+            if (!castOrder.TryAdd(agentId, index))
+            {
+                throw ConfigError(
+                    $"Kind='ScenarioSetup', EntryId='{request.ScenarioId}' field 'cast': "
+                    + $"duplicate agent id '{agentId}'.");
+            }
+        }
+
+        var scored = new List<(SortedDictionary<string, string> Bindings, List<int> Score)>(results.Count);
         foreach (var bindings in results)
         {
-            var score = new List<(int Present, decimal Dyad)>(poolSlots.Count);
+            var score = new List<int>(poolSlots.Count);
             foreach (var slot in poolSlots)
             {
                 if (!bindings.TryGetValue(slot, out var agentId))
                 {
-                    score.Add((0, 0m));
-                    continue;
+                    throw ConfigError(
+                        $"Kind='Storylet', EntryId='{entry.Id}' field 'bindings': "
+                        + $"semantic pool slot '{slot}' is missing.");
                 }
 
-                var agent = FindAgent(agents, agentId);
-                var present = anchorLocation is not null
-                    && agent.LocationId is not null
-                    && string.Equals(agent.LocationId, anchorLocation, StringComparison.Ordinal);
-                score.Add((Convert.ToInt32(present), DyadStrength(request.State, agentId, wifeId)));
+                if (!castOrder.TryGetValue(agentId, out var castIndex))
+                {
+                    throw ConfigError(
+                        $"Kind='ScenarioSetup', EntryId='{request.ScenarioId}' field 'cast': "
+                        + $"bound agent id '{agentId}' is not in the ordered scenario cast.");
+                }
+
+                score.Add(castIndex);
             }
 
             scored.Add((bindings, score));
         }
 
-        scored.Sort((left, right) => ComparePoolScores(right.Score, left.Score));
+        scored.Sort((left, right) => CompareCastOrder(left.Score, right.Score));
         var best = scored[0].Score;
         var ranked = new List<SortedDictionary<string, string>>(scored.Count);
         foreach (var (bindings, score) in scored)
         {
-            if (ComparePoolScores(score, best) != 0)
+            if (CompareCastOrder(score, best) != 0)
             {
                 break;
             }
@@ -6301,80 +6943,18 @@ public static class StoryletSelector
         return ranked;
     }
 
-    /// <summary>The lexicographic comparison of two pool-slot score vectors (positive = left is preferable).</summary>
-    private static int ComparePoolScores(
-        IReadOnlyList<(int Present, decimal Dyad)> left,
-        IReadOnlyList<(int Present, decimal Dyad)> right)
+    private static int CompareCastOrder(IReadOnlyList<int> left, IReadOnlyList<int> right)
     {
         for (var index = 0; index < left.Count && index < right.Count; index++)
         {
-            if (left[index].Present != right[index].Present)
+            if (left[index] != right[index])
             {
-                return left[index].Present.CompareTo(right[index].Present);
-            }
-
-            if (left[index].Dyad != right[index].Dyad)
-            {
-                return left[index].Dyad.CompareTo(right[index].Dyad);
+                return left[index].CompareTo(right[index]);
             }
         }
 
         return 0;
     }
-
-    /// <summary>
-    /// The place a pool man is preferred to be: the wife's when she is bound to the beat, else the husband's, else the
-    /// first non-pool bound agent's. Null when the beat binds no anchor at all (then presence cannot be compared).
-    /// </summary>
-    private static string? AnchorLocation(
-        IReadOnlyList<SortedDictionary<string, string>> results,
-        IReadOnlyList<AgentRuntime> agents)
-    {
-        if (results.Count == 0)
-        {
-            return null;
-        }
-
-        var bindings = results[0];
-        foreach (var role in new[] { DramaRoles.Wife, DramaRoles.Husband })
-        {
-            if (bindings.TryGetValue(role, out var agentId))
-            {
-                return FindAgent(agents, agentId).LocationId;
-            }
-        }
-
-        foreach (var pair in bindings)
-        {
-            if (!DramaRoles.IsOtherMan(pair.Key))
-            {
-                return FindAgent(agents, pair.Value).LocationId;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>How strong her dyad with one man is: attraction + familiarity + trust, all seeded by genesis.</summary>
-    private static decimal DyadStrength(ICelState state, string manId, string? wifeId)
-    {
-        if (wifeId is null || string.Equals(manId, wifeId, StringComparison.Ordinal))
-        {
-            return 0m;
-        }
-
-        var total = 0m;
-        foreach (var dimension in new[] { "attraction", "familiarity", "trust" })
-        {
-            if (state.TryDyadDimension(manId, wifeId, dimension, out var value))
-            {
-                total += value;
-            }
-        }
-
-        return total;
-    }
-
 
     private static IReadOnlyList<string> EvaluateBoundaries(
         StoryletEntry entry,
@@ -6656,20 +7236,31 @@ public static class StoryletSelector
         /// thread. The predicate is intentionally narrow: the exact other-to-wife display debt must still be owed AND this
         /// storylet must author the <c>advance-started</c> fact that clears it. Ordinary pursue beats are not privileged.
         /// </summary>
-        private static bool IsDisplayResponseOverture(StoryletEntry entry, SelectionRequest request)
+        private static bool IsDisplayResponseOverture(
+            StoryletEntry entry,
+            IReadOnlyDictionary<string, string> bindings,
+            SelectionRequest request)
         {
-                    // One source for the display debt: the same DisplayResponseState the accepted-advance gate reads.
-                    var wifeId = WifeIdOf(request);
-                    var otherId = OtherIdOf(request);
-                    if (wifeId is null || otherId is null
-                        || !DisplayResponseState.Read(request.State.AllFacts(), wifeId, otherId).Owed)
+            var wifeId = WifeIdOf(request);
+            var initiatorRole = entry.Payload.Initiator?.Role;
+            if (wifeId is null
+                || initiatorRole is null
+                || !bindings.TryGetValue(initiatorRole, out var initiatorId))
             {
-                        return false;
+                return false;
             }
 
-            // D-520: the same predicate AgentDirector uses for ordinary response selection. One definition means the
-            // watch-lane protection and the proposal path cannot disagree about which beat answers the display.
-            return DisplayResponseState.WritesAdvanceStarted(entry);
+            foreach (var (role, viewerId) in DramaRoles.OtherBindings(bindings))
+            {
+                if (string.Equals(viewerId, initiatorId, StringComparison.Ordinal)
+                    && DisplayResponseState.Read(request.State.AllFacts(), wifeId, viewerId).Owed
+                    && DisplayResponseState.WritesAdvanceStarted(entry, role))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
     /// <summary>
@@ -6974,7 +7565,12 @@ public static class StoryletSelector
     /// it a scene could reopen at foreplay after sex (session b08d5e8d: 2a then 1a).
     /// </para>
     /// </summary>
-    private static string? OpeningGate(Storylet storylet, SelectionRequest request, bool isFinish)
+    private static string? OpeningGate(
+        Storylet storylet,
+        SelectionRequest request,
+        bool isFinish,
+        string? constrainedInitiatorAgentId = null,
+        string? constrainedPartnerAgentId = null)
     {
         // D-226 (2026-12-07, operator): "it does not have to start at 1, it can start at 5. It can start anywhere." The
         // first act of a new scene is whatever the state admits - a 2-budget quickie may open at a high rung, a 6/8 low.
@@ -6985,32 +7581,77 @@ public static class StoryletSelector
             return null;
         }
 
+        string? targetOtherId;
+        if (constrainedInitiatorAgentId is not null
+            && DramaRoles.IsOtherMan(storylet.Initiator?.Role))
+        {
+            targetOtherId = constrainedInitiatorAgentId;
+        }
+        else if (constrainedPartnerAgentId is not null)
+        {
+            targetOtherId = constrainedPartnerAgentId;
+        }
+        else
+        {
+            targetOtherId = OtherIdOf(request);
+        }
+
+        var wifeId = WifeIdOf(request);
+        var pairTogether = PairIsTogether(request.Agents, wifeId, targetOtherId, scene);
+
         // D-508: the accepted-advance/contact gate is applied to the opening pre-scene and to physical contact in every
-                // phase. A non-ladder contact beat whose intimacy-step lives in a check outcome (om.touch) reaches it through
-                // the entry check below; non-contact beats keep their ordinary gates. The act's own target response remains
-                // authoritative inside the gate.
-                if (scene.PairTogether
-                    && (scene.Phase is EncounterPhase.None || PhysicalContact.IsContact(storylet)))
-                {
+        // phase. A non-ladder contact beat whose intimacy-step lives in a check outcome (om.touch) reaches it through
+        // the entry check below; non-contact beats keep their ordinary gates. The act's own target response remains
+        // authoritative inside the gate.
+        if (pairTogether
+            && (scene.Phase is EncounterPhase.None || PhysicalContact.IsContact(storylet)))
+        {
             var gateFailure = AcceptedAdvanceGate.Fail(
                 request.State.AllFacts(),
-                WifeIdOf(request),
-                OtherIdOf(request),
-                storylet,
-                request.State,
-                request.AdvanceResponsePolicy);
+                wifeId,
+                targetOtherId,
+                storylet);
             if (gateFailure is not null)
             {
                 return gateFailure;
             }
         }
 
-        if (scene.BeatsSinceHisFinish is { } beats
-            && scene.FinishedOtherId is { } otherId
-            && scene.PairTogether)
+        decimal? refractoryBeats = null;
+        string? refractoryOtherId = null;
+        if (targetOtherId is not null && wifeId is not null)
         {
+            if (SceneSelectionContext.NewestFinishOf(request.State.AllFacts(), wifeId, targetOtherId) is { } newestFinish)
+            {
+                var head = request.StepIndex - 1;
+                var elapsed = head - newestFinish.StepIndex;
+                if (elapsed < 0)
+                {
+                    elapsed = 0;
+                }
+
+                refractoryBeats = elapsed;
+                refractoryOtherId = targetOtherId;
+            }
+        }
+        else if (targetOtherId is null
+            && scene.BeatsSinceHisFinish is { } sceneBeats
+            && scene.FinishedOtherId is { } sceneOtherId)
+        {
+            refractoryBeats = sceneBeats;
+            refractoryOtherId = sceneOtherId;
+        }
+
+        if (refractoryBeats is { } beats
+            && refractoryOtherId is { } otherId
+            && pairTogether)
+        {
+            var finishPolicy = request.FinishPolicy
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    "EngineSettings.finish is required to evaluate the post-finish refractory window; there is no code default.");
             var recovery = request.State.AgentDimension(otherId, "sex.recovery");
-            var window = FinishRefractory.BeatsOf(recovery);
+            var window = FinishRefractory.BeatsOf(recovery, finishPolicy);
             if (beats < window)
             {
                 return $"ladder:aftermath ({beats:0.#} beat(s) since his finish, refractory {window:0.#})";
@@ -7023,7 +7664,67 @@ public static class StoryletSelector
         return null;
     }
 
+    private static int CountOtherMen(IReadOnlyList<AgentRuntime> agents)
+    {
+        var count = 0;
+        foreach (var agent in agents)
+        {
+            if (DramaRoles.IsOtherMan(agent.Role))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static bool PairIsTogether(
+        IReadOnlyList<AgentRuntime> agents,
+        string? wifeId,
+        string? targetOtherId,
+        SceneSelectionContext scene)
+    {
+        if (wifeId is null || targetOtherId is null)
+        {
+            return scene.PairTogether;
+        }
+
+        AgentRuntime? wife = null;
+        AgentRuntime? other = null;
+        foreach (var agent in agents)
+        {
+            if (string.Equals(agent.AgentId, wifeId, StringComparison.Ordinal))
+            {
+                wife = agent;
+            }
+            else if (string.Equals(agent.AgentId, targetOtherId, StringComparison.Ordinal))
+            {
+                other = agent;
+            }
+        }
+
+        if (wife is null || other is null)
+        {
+            return scene.PairTogether;
+        }
+
+        if (string.IsNullOrWhiteSpace(wife.LocationId) && string.IsNullOrWhiteSpace(other.LocationId))
+        {
+            return scene.PairTogether;
+        }
+
+        return !string.IsNullOrWhiteSpace(wife.LocationId)
+            && string.Equals(wife.LocationId, other.LocationId, StringComparison.Ordinal);
+    }
+
     private static string? LadderGate(StoryletEntry entry, SelectionRequest request)
+        => LadderGateForInitiator(entry, request, constrainedInitiatorAgentId: null, constrainedPartnerAgentId: null);
+
+    private static string? LadderGateForInitiator(
+        StoryletEntry entry,
+        SelectionRequest request,
+        string? constrainedInitiatorAgentId,
+        string? constrainedPartnerAgentId = null)
     {
         var storylet = entry.Payload;
         var isFinish = storylet.Tags.Contains("finish", StringComparer.Ordinal);
@@ -7049,7 +7750,7 @@ public static class StoryletSelector
                 if (!isFinish && !isLadder)
         {
             return PhysicalContact.IsContact(storylet) && request.Scene is not { IsOpen: true }
-                ? OpeningGate(storylet, request, isFinish: false)
+                ? OpeningGate(storylet, request, isFinish: false, constrainedInitiatorAgentId, constrainedPartnerAgentId)
                 : null;
         }
 
@@ -7059,26 +7760,7 @@ public static class StoryletSelector
         // declared close while the pair stay together).
         if (request.Scene is not { IsOpen: true })
         {
-            return OpeningGate(storylet, request, isFinish);
-        }
-
-        // D-513 (IMPLEMENTATION BUG, session 4f9d522b step 12): the open-scene ladder path used to skip
-        // AcceptedAdvanceGate, so a 7b act could be selected/rendered while its own target response was refuse. The
-        // response is an ELIGIBILITY input, not a post-selection annotation. Run the same one gate here for every
-        // ladder act; a non-accept makes the act ineligible and selection continues to another beat.
-        if (!isFinish && request.Scene is { IsOpen: true, PairTogether: true })
-        {
-            var actResponseFailure = AcceptedAdvanceGate.Fail(
-                request.State.AllFacts(),
-                WifeIdOf(request),
-                OtherIdOf(request),
-                storylet,
-                request.State,
-                request.AdvanceResponsePolicy);
-            if (actResponseFailure is not null)
-            {
-                return actResponseFailure;
-            }
+            return OpeningGate(storylet, request, isFinish, constrainedInitiatorAgentId, constrainedPartnerAgentId);
         }
 
         var facts = request.State.AllFacts();
@@ -7090,6 +7772,18 @@ public static class StoryletSelector
         // is a beat inside the encounter, not its end; before this, her `.her` finish closed the scene and the man's orgasm
         // became unreachable in it.
         var wifeId = WifeIdOf(request);
+        if (request.Scene.Frame?.FinishPolicy == EncounterFinishPolicy.AllActiveMenMustFinish)
+        {
+            var closedByFinish = IsClosedByFinishForAllActiveMen(
+                facts,
+                request,
+                sceneNumber,
+                wifeId,
+                constrainedInitiatorAgentId,
+                constrainedPartnerAgentId);
+            return LadderPolicy.Deny(closedByFinish);
+        }
+
         var sceneFinished = facts.Any(fact =>
             string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal)
             && SceneOf(fact) is { } scope
@@ -7099,42 +7793,118 @@ public static class StoryletSelector
             // ladder or the encounter.
             && !FinishTerminal.IsInAct(fact));
 
-        var recorded = new List<string>();
+        return LadderPolicy.Deny(sceneFinished);
+    }
+
+    private static bool IsClosedByFinishForAllActiveMen(
+        IReadOnlyList<Fact> facts,
+        SelectionRequest request,
+        int sceneNumber,
+        string? wifeId,
+        string? constrainedInitiatorAgentId,
+        string? constrainedPartnerAgentId = null)
+    {
+        var encounterId = request.Scene!.EncounterId;
+        if (encounterId is null && request.Scene.Frame is not null)
+        {
+            encounterId = request.Scene.Frame.EncounterId;
+        }
+
+        var otherManIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var agent in request.Agents)
+        {
+            if (DramaRoles.IsOtherMan(agent.Role))
+            {
+                otherManIds.Add(agent.AgentId);
+            }
+        }
+
+        var participatingMen = new HashSet<string>(StringComparer.Ordinal);
+        var departedMen = new HashSet<string>(StringComparer.Ordinal);
+        var finishedMen = new HashSet<string>(StringComparer.Ordinal);
+        var anyHisFinish = false;
+
         foreach (var fact in facts)
         {
-            // D-379 S4 (2026-12-15): attempts are diagnostics only and do not move ladder history. Only a LANDED
-            // intimacy-step is a recorded rung; an intimacy-attempt neither blocks the next rung nor raises the band
-            // floor, and it cannot satisfy a ladder/finish requirement or open/close an act. (The selector's repeated
-            // draw of a rung the writer could not render is the repair path's problem; a failed wrong-act beat is now
-            // Rejected before commit, not retried by a history fact.)
-            if (!string.Equals(fact.FactTypeId, "intimacy-step", StringComparison.Ordinal))
+            if (!fact.Truth || !FactMatchesOpenEncounter(fact, encounterId, sceneNumber))
             {
                 continue;
             }
 
-            if (SceneOf(fact) is { } factScene && factScene != sceneNumber)
+            if (string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal))
             {
-                continue;
+                foreach (var participantId in ActiveEncounterRegistry.ParticipantIds(fact))
+                {
+                    if (otherManIds.Contains(participantId))
+                    {
+                        participatingMen.Add(participantId);
+                    }
+                }
             }
-
-            if (fact.Args.TryGetValue("code", out var value) && value is string text)
+            else if (string.Equals(fact.FactTypeId, ActiveEncounterRegistry.JoinedFactType, StringComparison.Ordinal))
             {
-                recorded.Add(text);
+                if (fact.Args.TryGetValue("agent", out var rawJoined)
+                    && rawJoined is string joinedId
+                    && otherManIds.Contains(joinedId))
+                {
+                    participatingMen.Add(joinedId);
+                    departedMen.Remove(joinedId);
+                }
+            }
+            else if (string.Equals(fact.FactTypeId, ActiveEncounterRegistry.LeftFactType, StringComparison.Ordinal))
+            {
+                if (fact.Args.TryGetValue("agent", out var rawLeft)
+                    && rawLeft is string leftId
+                    && otherManIds.Contains(leftId))
+                {
+                    departedMen.Add(leftId);
+                }
+            }
+            else if (string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
+                && IsHisFinishFact(fact, wifeId)
+                && !FinishTerminal.IsInAct(fact))
+            {
+                anyHisFinish = true;
+                if (fact.Args.TryGetValue("a", out var rawFinisher)
+                    && rawFinisher is string finisherId
+                    && !string.IsNullOrWhiteSpace(finisherId))
+                {
+                    finishedMen.Add(finisherId);
+                }
             }
         }
 
-        // D-139: the adjacency is the next IMPLEMENTED code. The 32-code order has holes (2c, 4a, 4b, 4d carry no act), so a
-        // strict next-code rule dead-ends in the first hole. The implemented set is the codes the candidate universe carries.
-        var implemented = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var candidate in request.Candidates)
+        participatingMen.ExceptWith(departedMen);
+        if (participatingMen.Count == 0)
         {
-            if (ActRungs.CodeOf(candidate.Payload) is { } candidateCode)
-            {
-                implemented.Add(candidateCode);
-            }
+            return anyHisFinish;
         }
 
-        return LadderPolicy.Deny(IntimacyCode(storylet), recorded, sceneFinished, isFinish);
+        if (participatingMen.All(finishedMen.Contains))
+        {
+            return true;
+        }
+
+        if (constrainedInitiatorAgentId is not null
+            && finishedMen.Contains(constrainedInitiatorAgentId))
+        {
+            return true;
+        }
+
+        return constrainedPartnerAgentId is not null
+            && finishedMen.Contains(constrainedPartnerAgentId);
+    }
+
+    private static bool FactMatchesOpenEncounter(Fact fact, EncounterId? encounterId, int sceneNumber)
+    {
+        if (encounterId is not null
+            && fact.Args.TryGetValue(EncounterFrame.Args.Encounter, out var rawEncounter)
+            && rawEncounter is string factEncounterId)
+        {
+            return string.Equals(factEncounterId, encounterId.Value, StringComparison.Ordinal);
+        }
+
+        return SceneOf(fact) is { } scope && scope == sceneNumber;
     }
 
 
@@ -7143,13 +7913,6 @@ public static class StoryletSelector
             && decimal.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture), out var scene)
                 ? (int)scene
                 : null;
-
-    /// <summary>
-    /// The act's own intimacy-step code (2e), or null when it writes none. Delegates to <see cref="ActRungs.CodeOf"/> so the
-    /// gate and the ceiling cannot disagree: this method used to carry a second copy of the extraction whose regex captured
-    /// only the digit, so every act reached LadderPolicy as "1" and was denied with "anchor 1c, expected 1d".
-    /// </summary>
-    private static string? IntimacyCode(Storylet storylet) => ActRungs.CodeOf(storylet);
 
     /// <summary>The mutable working row behind <see cref="ThreadSelectionReport"/>, built before the pass mutates reports.</summary>
     private sealed class ThreadRow

@@ -35,6 +35,16 @@ public sealed record AdvanceResponseDecision(
     int? AppointmentMinute,
     IReadOnlyList<string> MustInclude,
     IReadOnlyList<string> MustNot,
+    IReadOnlyList<string> Effects,
+    IReadOnlyList<AdvanceResponseTargetDecision>? AdditionalTargets = null);
+
+public sealed record AdvanceResponseTargetDecision(
+    string TargetAgentId,
+    string TargetRole,
+    string Verdict,
+    decimal Willingness,
+    IReadOnlyList<string> MustInclude,
+    IReadOnlyList<string> MustNot,
     IReadOnlyList<string> Effects);
 
 public static class AdvanceResponse
@@ -46,6 +56,7 @@ public static class AdvanceResponse
     public const string Display = "display";
     public const string Immediate = "immediate";
     public const string Act = "act";
+    public const string Join = "join";
 
     public const string Accept = "accept";
     public const string Refuse = "refuse";
@@ -62,6 +73,12 @@ public static class AdvanceResponse
     public static string? KindOf(Storylet storylet)
     {
         ArgumentNullException.ThrowIfNull(storylet);
+        if (storylet.Tags.Contains("advance:join", StringComparer.Ordinal))
+        {
+            RequireJoinPath(storylet);
+            return Join;
+        }
+
         if (storylet.Tags.Contains(FormalTag, StringComparer.Ordinal))
         {
             return Formal;
@@ -75,12 +92,28 @@ public static class AdvanceResponse
 
         // D-443/D-446/D-467: a ladder act is itself the offer; the target's state answers it. The actor's class and
         // the willingness floors come from the act's rung band, so a higher act needs the higher current willingness.
-        if (storylet.Tags.Contains("ladder", StringComparer.Ordinal) && ActRungs.CodeOf(storylet) is not null)
+        if (storylet.Tags.Contains("ladder", StringComparer.Ordinal)
+            || ActRungs.CodeOf(storylet) is not null
+            || PhysicalContact.IsContact(storylet))
         {
             return Act;
         }
 
         return storylet.Tags.Contains("advance:immediate", StringComparer.Ordinal) ? Immediate : null;
+    }
+
+    public static string RequireJoinPath(Storylet storylet)
+    {
+        ArgumentNullException.ThrowIfNull(storylet);
+        var path = storylet.JoinPath;
+        if (string.IsNullOrWhiteSpace(path) || path.Any(char.IsWhiteSpace) || path.Contains('\''))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "An advance:join storylet requires an authored joinPath token without whitespace or a single quote.");
+        }
+
+        return path;
     }
 
     public static bool IsAdvance(Storylet storylet) => KindOf(storylet) is not null;
@@ -90,7 +123,20 @@ public static class AdvanceResponse
     {
         ArgumentNullException.ThrowIfNull(storylet);
         var code = ActRungs.CodeOf(storylet);
-        return code is null ? 1 : ActRungs.BandOf(code) ?? 1;
+        if (code is null && !storylet.Tags.Contains("ladder", StringComparer.Ordinal))
+        {
+            return 1;
+        }
+
+        var band = ActRungs.BandOf(code);
+        if (band is null || band < 1)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Advance response: ladder act has no valid band (code '{code ?? "<missing>"}').");
+        }
+
+        return band.Value;
     }
 
     /// <summary>
@@ -102,38 +148,56 @@ public static class AdvanceResponse
         StoryletEntry entry,
         IReadOnlyDictionary<string, string> bindings,
         ICelState state,
-        AdvanceResponseSettings policy)
+        AdvanceResponseSettings policy,
+        EncounterId? encounterId = null,
+        int? encounterSceneNumber = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(bindings);
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(policy);
 
-        var kind = KindOf(entry.Payload);
-        if (kind is null)
+        return AdvanceMatrix.Resolve(entry, bindings, state, policy, encounterId, encounterSceneNumber);
+    }
+
+    public static AdvanceResponseDecision ResolveForTarget(
+        StoryletEntry entry,
+        IReadOnlyDictionary<string, string> bindings,
+        ICelState state,
+        AdvanceResponseSettings policy,
+        string kind,
+        string initiatorRole,
+        string initiatorId,
+        string targetRole,
+        string targetId,
+        EncounterId? encounterId = null,
+        int? encounterSceneNumber = null)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(bindings);
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(policy);
+        if (!state.HasAgent(initiatorId) || !state.HasAgent(targetId))
         {
-            return null;
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Advance response for '{entry.Id}': initiator '{initiatorId}' or target '{targetId}' is missing.");
         }
 
-        var initiatorRole = entry.Payload.Initiator?.Role;
-        var targetRole = TargetRoleOf(initiatorRole);
-        if (initiatorRole is null || targetRole is null)
+        if (string.Equals(kind, Join, StringComparison.Ordinal) && encounterId is null)
         {
-            return null;
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                $"Join storylet '{entry.Id}' requires the durable id of its open encounter.");
         }
 
-        if (!bindings.TryGetValue(initiatorRole, out var initiatorId) || string.IsNullOrWhiteSpace(initiatorId)
-            || !bindings.TryGetValue(targetRole, out var targetId) || string.IsNullOrWhiteSpace(targetId)
-            || !state.HasAgent(initiatorId) || !state.HasAgent(targetId))
-        {
-            return null;
-        }
-
-        var band = KindOf(entry.Payload) == Act ? BandOf(entry.Payload) : 1;
-        var willingness = Willingness(state, targetId, initiatorId, targetRole, band);
+        var band = string.Equals(kind, Act, StringComparison.Ordinal) ? BandOf(entry.Payload) : policy.RequireNonActBand();
+        var willingness = Willingness(state, targetId, initiatorId, targetRole, policy, band);
         var verdict = VerdictForScore(willingness, policy, band);
         var clauses = Clauses(kind, verdict, targetRole);
-        var appointment = verdict == Defer ? state.ClockMinute + SecretMeeting.DeferralMinutes : (int?)null;
+        var appointment = verdict == Defer
+            ? state.ClockMinute + policy.RequireDeferralMinutes()
+            : (int?)null;
         var effects = EffectsOf(
             kind,
             verdict,
@@ -144,7 +208,9 @@ public static class AdvanceResponse
             targetRole,
             willingness,
             appointment,
-            entry.Payload);
+            entry.Payload,
+            encounterId,
+            encounterSceneNumber);
 
         return new AdvanceResponseDecision(
             entry.Id,
@@ -166,39 +232,50 @@ public static class AdvanceResponse
         => initiatorRole switch
         {
             "wife" => "other",
-            "other" => "wife",
+            "other" or "other2" => "wife",
             _ => null,
         };
 
     /// <summary>
     /// The raw, UNCAPPED willingness score of <paramref name="targetId"/> for an act/offer at <paramref name="band"/>.
     /// The base blend reproduces the proposition/touch checks' own weights; the role terms are the operator-ruled
-    /// additions. A missing dyad reading is neutral (the relationship track is not seeded); a missing agent dimension or
-    /// place privacy fails loudly. D-513: the return is NOT clamped to 0..1 -- the persisted response policy is calibrated
+    /// additions. Missing required dyad readings fail loudly. D-513: the return is NOT clamped to 0..1 -- the persisted response policy is calibrated
     /// on this raw scale, and a strongly willing target must remain distinguishable from one who merely crosses 1.
     /// </summary>
-    public static decimal Willingness(ICelState state, string targetId, string initiatorId, string targetRole, int band = 1)
+    public static decimal Willingness(
+        ICelState state,
+        string targetId,
+        string initiatorId,
+        string targetRole,
+        AdvanceResponseSettings policy,
+        int band = 1)
     {
         ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(policy);
         if (band < 1)
         {
             throw new DramaConfigurationException("DRAMA-CFG-002", $"Advance response: act band {band} is below band 1.");
         }
 
+        var formula = policy.RequireFormula();
         var libido = state.AgentDimension(targetId, "sex.libido");
         var arousal = state.AgentDimension(targetId, "affect.arousal");
         var conscience = state.AgentDimension(targetId, "disposition.conscience");
         var boundary = state.AgentDimension(targetId, "disposition.boundaryFirmness");
         var guilt = state.AgentDimension(targetId, "affect.guilt");
-        var attraction = TryDyad(state, targetId, initiatorId, "attraction");
+        var attraction = RequireDyad(state, targetId, initiatorId, "attraction");
         var privacy = state.LocationPrivacy(targetId);
 
-        var positive = 0.45m * (libido / 100m) + 0.35m * (arousal / 100m) + 0.20m * (attraction / 100m);
-        var negative = 0.40m * (conscience / 100m)
-            + 0.25m * (boundary / 100m)
-            + 0.20m * (1m - (privacy / 100m))
-            + 0.15m * (guilt / 100m);
-        return 0.5m + 1.15m * (positive - negative) + RoleTerm(state, targetId, initiatorId, targetRole);
+        var positive = formula.LibidoWeight * (libido / 100m)
+            + formula.ArousalWeight * (arousal / 100m)
+            + formula.AttractionWeight * (attraction / 100m);
+        var negative = formula.ConscienceWeight * (conscience / 100m)
+            + formula.BoundaryWeight * (boundary / 100m)
+            + formula.PrivacyWeight * (1m - (privacy / 100m))
+            + formula.GuiltWeight * (guilt / 100m);
+        return formula.BaseScore
+            + formula.DifferenceScale * (positive - negative)
+            + RoleTerm(state, targetId, initiatorId, targetRole, formula);
     }
 
     /// <summary>
@@ -255,7 +332,8 @@ public static class AdvanceResponse
 
             if (!includeDisplay
                 && fact.Args.TryGetValue("kind", out var kindValue)
-                && string.Equals(kindValue as string, Display, StringComparison.Ordinal))
+                && kindValue is string answerKind
+                && answerKind is Display or Join or Act)
             {
                 continue;
             }
@@ -295,17 +373,23 @@ public static class AdvanceResponse
         return true;
     }
 
-    private static decimal RoleTerm(ICelState state, string targetId, string initiatorId, string targetRole)
+    private static decimal RoleTerm(
+        ICelState state,
+        string targetId,
+        string initiatorId,
+        string targetRole,
+        AdvanceResponseFormula formula)
     {
         if (string.Equals(targetRole, "wife", StringComparison.Ordinal))
         {
             var receptivity = state.AgentDimension(targetId, "disposition.receptivity");
             var attention = state.AgentDimension(targetId, "need.attention");
             var marriage = CoupleSatisfaction(state, targetId);
-            var role = 0.15m * (receptivity / 100m) + 0.10m * (attention / 100m);
+            var role = formula.WifeReceptivityWeight * (receptivity / 100m)
+                + formula.WifeAttentionWeight * (attention / 100m);
             if (marriage is not null)
             {
-                role += 0.20m * (1m - (marriage.Value / 100m));
+                role += formula.WifeMarriageDissatisfactionWeight * (1m - (marriage.Value / 100m));
             }
 
             return role;
@@ -313,12 +397,12 @@ public static class AdvanceResponse
 
         var pursuit = state.AgentDimension(targetId, "drive.pursuit");
         var attentionTerm = state.AgentDimension(targetId, "need.attention");
-        var trust = TryDyad(state, targetId, initiatorId, "trust");
-        var stakes = TryDyad(state, targetId, initiatorId, "stakes");
-        return 0.20m * (pursuit / 100m)
-            + 0.15m * (trust / 100m)
-            + 0.10m * (stakes / 100m)
-            + 0.05m * (attentionTerm / 100m);
+        var trust = RequireDyad(state, targetId, initiatorId, "trust");
+        var stakes = RequireDyad(state, targetId, initiatorId, "stakes");
+        return formula.OtherPursuitWeight * (pursuit / 100m)
+            + formula.OtherTrustWeight * (trust / 100m)
+            + formula.OtherStakesWeight * (stakes / 100m)
+            + formula.OtherAttentionWeight * (attentionTerm / 100m);
     }
 
     private static decimal? CoupleSatisfaction(ICelState state, string agentId)
@@ -329,21 +413,23 @@ public static class AdvanceResponse
             return null;
         }
 
-        try
+        if (!state.HasCouple(agentId, spouse))
         {
-            var value = state.CoupleItem(agentId, spouse, "satisfaction", agentId);
-            return value is decimal satisfaction ? satisfaction : null;
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Advance response: spouse '{spouse}' for '{agentId}' has no couple runtime.");
         }
-        catch (DramaConfigurationException ex) when (ex.Code == "DRAMA-CEL-003")
-        {
-            // A fixture/cast with a spouse id but no seeded couple track has no marriage-satisfaction reading; the
-            // other role terms still apply. A seeded session always carries the couple and reads it.
-            return null;
-        }
+
+        var value = state.CoupleItem(agentId, spouse, "satisfaction", agentId);
+        return value is decimal satisfaction
+            ? satisfaction
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Advance response: couple '{agentId}|{spouse}' has invalid satisfaction for '{agentId}'.");
     }
 
-    private static decimal TryDyad(ICelState state, string a, string b, string dimension)
-        => state.TryDyadDimension(a, b, dimension, out var value) ? value : 0m;
+    private static decimal RequireDyad(ICelState state, string a, string b, string dimension)
+        => state.DyadDimension(a, b, dimension);
 
     private static (IReadOnlyList<string> MustInclude, IReadOnlyList<string> MustNot) Clauses(
         string kind,
@@ -354,19 +440,21 @@ public static class AdvanceResponse
         var mustNot = new List<string>(2);
         var display = string.Equals(kind, Display, StringComparison.Ordinal);
         var act = string.Equals(kind, Act, StringComparison.Ordinal);
-        var subject = string.Equals(targetRole, "wife", StringComparison.Ordinal)
+        var targetIsWife = string.Equals(targetRole, DramaRoles.Wife, StringComparison.Ordinal);
+        var targetIsOther = DramaRoles.IsOtherMan(targetRole);
+        var subject = targetIsWife
             ? "The wife"
-            : string.Equals(targetRole, "other", StringComparison.Ordinal)
+            : targetIsOther
                 ? "The other man"
                 : "The target";
-        var possessive = string.Equals(targetRole, "wife", StringComparison.Ordinal)
+        var possessive = targetIsWife
             ? "her"
-            : string.Equals(targetRole, "other", StringComparison.Ordinal)
+            : targetIsOther
                 ? "his"
                 : "their";
-        var pronoun = string.Equals(targetRole, "wife", StringComparison.Ordinal)
+        var pronoun = targetIsWife
             ? "she"
-            : string.Equals(targetRole, "other", StringComparison.Ordinal)
+            : targetIsOther
                 ? "he"
                 : "they";
         var offer = display ? "the display" : act ? "this act" : "the proposition";
@@ -429,15 +517,20 @@ public static class AdvanceResponse
         string targetRole,
         decimal willingness,
         int? appointmentMinute,
-        Storylet storylet)
+        Storylet storylet,
+        EncounterId? encounterId,
+        int? encounterSceneNumber)
     {
-        var wifeId = string.Equals(initiatorRole, "wife", StringComparison.Ordinal) ? initiatorId : targetId;
-        var otherId = string.Equals(initiatorRole, "other", StringComparison.Ordinal) ? initiatorId : targetId;
+        var wifeId = string.Equals(initiatorRole, DramaRoles.Wife, StringComparison.Ordinal) ? initiatorId : targetId;
+        var otherId = DramaRoles.IsOtherMan(initiatorRole) ? initiatorId : targetId;
+        var encounterArgument = string.Equals(kind, Join, StringComparison.Ordinal)
+            ? ", encounter: '" + RequireJoinEncounterId(encounterId).Value + "'"
+            : string.Empty;
         var effects = new List<string>(6)
         {
             "fact('" + FactType + "', {a: '" + initiatorId + "', b: '" + targetId + "', kind: '" + kind
                 + "', beat: '" + storyletId + "', verdict: '" + verdict + "', score: " + Number(willingness)
-                + "}, channel: 'Private')",
+                + encounterArgument + "}, channel: 'Private')",
         };
 
         switch (verdict)
@@ -447,6 +540,16 @@ public static class AdvanceResponse
                 {
                     effects.Add("fact('display-answered', {a: '" + wifeId + "', b: '" + otherId
                         + "', what: '" + DisplayWhat(storylet, storyletId) + "', how: 'taken'}, channel: 'Private')");
+                }
+                else if (string.Equals(kind, Join, StringComparison.Ordinal))
+                {
+                    var joiningAgentId = DramaRoles.IsOtherMan(initiatorRole) ? initiatorId : targetId;
+                    var scene = RequireJoinScene(encounterSceneNumber);
+                    effects.Add("fact('encounter-joined', {encounter: '"
+                        + RequireJoinEncounterId(encounterId).Value
+                        + "', scene: " + scene
+                        + ", agent: '" + joiningAgentId + "', by: '" + wifeId + "', path: '"
+                        + RequireJoinPath(storylet) + "'}, channel: 'Private')");
                 }
                 else if (string.Equals(kind, Act, StringComparison.Ordinal))
                 {
@@ -503,6 +606,18 @@ public static class AdvanceResponse
 
         return effects;
     }
+
+    private static EncounterId RequireJoinEncounterId(EncounterId? encounterId)
+        => encounterId ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-003",
+            "An advance:join storylet requires the durable id of its open encounter.");
+
+    private static int RequireJoinScene(int? encounterSceneNumber)
+        => encounterSceneNumber is > 0
+            ? encounterSceneNumber.Value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-003",
+                "An advance:join storylet requires the scene number of its open encounter.");
 
     /// <summary>The <c>what</c> a display storylet writes to its <c>displayed</c> fact, or the id when absent.</summary>
     private static string DisplayWhat(Storylet storylet, string storyletId)

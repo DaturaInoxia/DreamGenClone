@@ -43,6 +43,7 @@ public sealed class DramaTranscriptWordCountTests
           "storyletId": "world.montage", "storyletVersion": 1, "sceneLocationId": "game-room",
           "arrivedAgentIds": [], "roleBindings": {}, "checks": [], "positions": [], "rung": 1,
           "tempoId": "tempo.steady", "draws": [],
+          "encounterId": { "value": "enc:3:1" },
           "arenaChoice": {
             "card": {
               "activityId": "cards", "label": "Cards in the game room", "locationId": "game-room",

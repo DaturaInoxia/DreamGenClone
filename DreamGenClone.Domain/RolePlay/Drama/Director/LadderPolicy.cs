@@ -30,15 +30,13 @@ public static class LadderPolicy
     {
         ArgumentNullException.ThrowIfNull(recordedCodes);
 
-        if (sceneFinished)
-        {
-            return "ladder:closed-by-finish";
-        }
-
         _ = candidateCode;
         _ = isFinish;
-        return null;
+        return Deny(sceneFinished);
     }
+
+    public static string? Deny(bool sceneFinished)
+        => sceneFinished ? "ladder:closed-by-finish" : null;
 
     /// <summary>
     /// The earlier, strict-next-code signature, kept for the callers that still pass the implemented set. It delegates: the

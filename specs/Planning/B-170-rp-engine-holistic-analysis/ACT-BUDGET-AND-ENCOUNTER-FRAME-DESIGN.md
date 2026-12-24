@@ -1,5 +1,18 @@
 # Act Budget and Encounter Frame — design
 
+## D-527 policy-source override (2026-12-21)
+
+`[code]` Production opening frames use `EncounterPolicyResolver`, not `ActBudgetPolicyTable`: the exact ten authored
+`content/drama/EncounterPolicy` rows select budgets/finish/routes from participant-aware axes. Time is the existing
+place/environment `OpportunityBand` narrowed by `FrameBands.Narrower`, with `Open` folded into `Long`; no time matrix
+or new threshold exists. Required maximum budget comes from UI-backed `EngineSettings.encounter.maxActBudget`.
+Genesis records the scope-resolved `EncounterPolicy` versions in the session pin; the runtime does not substitute
+active-catalog policy rows when the session pin is absent.
+`[code]` `SceneBoundary` re-resolves material successors after presence/membership changes; `EncounterPolicyContext`
+keeps ordinary unchanged frames frozen. Identity, opening location and landed intimacy-step history survive a revision.
+`[code]` This slice preserves distinct landed-step accounting, not DQ-2's unimplemented weighted `storylet.budgetCost`
+accountant. See handoff 01 §6 and `EncounterPolicyResolverTests`; no night acceptance is claimed.
+
 **Status: planning contracts locked 2026-12-14; S1 and S2 landed 2026-12-14/15; S3 (start-rung preference and state-aware exposure) landed 2026-12-15; S4 (failed-act consistency) landed 2026-12-15; the D-382 finish-promotion ordering fix landed in the S2 pass (2026-12-15); the D-379 correction after the failed night `1e56d413` is source + targeted-tested (2026-12-15, §13.15); D-379 is not accepted and the fresh non-harness night is still owed.** This is the design for the
 encounter's budget and placement. It supersedes the implementation choice in D-227 that made `OpportunityActBudget` the
 primary budget source over the situation. It does not supersede D-226's ruling that a short budget may start high and a
@@ -1002,6 +1015,11 @@ and writes nothing (a failed route leaves the frame unchanged; a retry runs fres
 no frame is `DRAMA-CFG-003`; a scene this pass closes takes no route. `OpenSceneLocationId` stays the opening place;
 `CurrentLocationId` follows the route. One decision path: the headless simulator journals the same two plan fields.
 
+**I-59 correction (2026-12-22).** A private move before an encounter opens commits movement but does not declare
+an encounter route. Opening/open encounters still require durable route identity and reject repeated routes.
+The live orchestrator has targeted regressions for both pre-encounter movement and an open-encounter route;
+headless planning parity remains a separate open D-527 task.
+
 **5. Visible occupancy (§13.5, V1).** `AffairContext.HusbandVisible` is computed once in `AffairPlacement.Ambient`
 from `ConcealmentState.InForce` (the caller passes the committed facts; a fixture without the read derives the
 empty-fact answer — nobody hidden — which is the pre-S2b behavior, never a second default). `OccupiedByHusband`
@@ -1324,6 +1342,13 @@ The live place `undressLimit`, visible occupancy/cover, frame privacy floor and 
 `DRAMA-CFG-001` (the empty-pin test fixture remains the harness's no-pin path). The selected cell remains frozen on the
 frame. Test: `DramaGenesisServiceTests.AcceptedSessionPin_ContainsBudgetPoliciesAndPackets_WithOneSelectedCellPerKind`.
 [code; test]
+
+**EncounterPolicy pin correction (2026-12-22).** Genesis now also pins every active scope-resolved `EncounterPolicy`
+version. The step catalog requires that kind and fails a non-empty session pin that omits it; it cannot silently read
+the current active policy in place of a session pin. Regression:
+`DramaGenesisServiceTests.AutoAccept_PersistsEncounterConfigurationPinsInSessionAndSeed` proves the accepted seed and
+session record carry the authored budget-policy, packet, and encounter-policy IDs and versions. The reported session
+`ccb0dd46-2dcb-4707-b09d-6cafb1265fbd` remains unchanged and is not live-session acceptance. `[code; test; journal]`
 
 **Pack.** Re-manifested with the approved `pack-manifest` tool to `drama-core@1.9.132`, 893 entries, hash
 `ec02f8d8430d00c6acd8d5d54364e353271271e7abe0659b0df54d22a25377d8`; no migration converter was edited. `[content/test]`
