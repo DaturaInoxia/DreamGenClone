@@ -1,11 +1,14 @@
 # B-034: Unified "Wife Willingness to Cheat" Algorithm
 
-**State**: `planned`
+**State**: `implemented` — Option A landed in code, verified 2026-12-23 (`WifeWillingnessCalculator.cs`:
+same formula/weights/verdict bands/ceiling; shared by `ScenarioGuidanceGenerator`, the derived-formula
+evaluator, and the adaptive panel; consumed by the legacy prompt path and the Drama engine — `DialoguePlanner`,
+`IntensityRung`, `SpeechProfile`, `PayloadSchemaValidator`).
 **Priority**: high
 **Scope**: large
 **Backlog**: B-034 (Wife Willingness — refactor and implement); supersedes B-009 (resistance & motivation gap); relates to B-030 (woman willingness profile), B-054 (stat profile directive injector), B-073/S-020 (resistance band ignores narrative state)
-**Spec folder**: `specs/002-wife-willingness-to-cheat/`
-**Date**: 2026-08-10
+**Spec folder**: `specs/Archive/002-wife-willingness-to-cheat/` (moved 2026-12-22)
+**Date**: 2026-08-10 (implemented; re-stamped 2026-12-23)
 
 ---
 
@@ -94,7 +97,7 @@ Full detail (formulas, term owners, strengths/weaknesses, switch-to steps) in `s
 
 ---
 
-## Artifacts (spec folder `specs/002-wife-willingness-to-cheat/`)
+## Artifacts (spec folder `specs/Archive/002-wife-willingness-to-cheat/`)
 
 - `plan.md` — full plan + Option Analysis (§3.8)
 - `spec.md` — feature spec (US1-3)

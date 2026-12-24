@@ -1,6 +1,10 @@
 # Multimodal Production Program Roadmap
 
-**State:** Active coordination plan — **partially superseded, see banner**
+> **➡ Superseded as the program spine (2026-12-22):** cross-leg sequencing and the AVN end goal now live in
+> `ROADMAP/` (`specs/Planning/ROADMAP/README.md`). This document remains as history; B-111 still controls the
+> visual layer, and this doc still describes the B-100 ↔ B-101 relationship.
+
+**State:** historical spine — partially superseded, see banners
 **Updated:** 2026-09-05
 **Scope:** current `001-scene-image-generator` branch only; B-032, B-097, B-098, B-099, B-100, B-101, and B-102
 

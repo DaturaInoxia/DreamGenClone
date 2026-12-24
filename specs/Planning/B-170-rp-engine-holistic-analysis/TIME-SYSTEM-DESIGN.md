@@ -1,8 +1,12 @@
 # TIME SYSTEM — BREAKOUT DESIGN
 
-**Status:** Phase A built (2026-11-26, §12); §11 ruled 2026-12-01; Phases B–E are design. **Owner:** this document owns *clock and duration
+**Status:** Phase A built (2026-11-26, §12); §11 ruled 2026-12-01; Phases B–E are design. **Re-stamped
+2026-12-21 against the code:** the `time-jump` fact landed early via **D-302 (2026-12-10)** — §4.2 and §9
+Phase B updated accordingly; `time-passed` still does not exist. The deferred-appointment declared skip
+(**D-298, 2026-12-09**) is a third skip source beyond the night skip and the arena montage. **Owner:** this document owns *clock and duration
 mechanics*; the occasions/timetable (slots, activities, chooser) stays in `TIME-AND-OCCASIONS-DESIGN.md`.
-**Problem item:** D-006 (P0). **Related:** D-075 (repeated beat / pacing), D-064 (drift uses elapsed hours),
+**Problem item:** D-006 (P0) — the DRAMA-BACKLOG time item, not the DECISIONS.md D-006 ("Appetite is the
+genesis attraction"); the two D-### namespaces are separate. **Related:** D-075 (repeated beat / pacing), D-064 (drift uses elapsed hours),
 D-053 (late-night and breakfast slots), D-052 (the night's horizon).
 
 ---
@@ -119,6 +123,10 @@ elapsed(step N+1) = clamp(
 - **Rounding**: to the nearest minute; scenes may use 5-minute rounding at the display layer only.
 - **The band is the played storylet's `duration` + `gap`.** It is already the advance's own input; what changes in Phase C
   is the *narrowing of the authored ranges*, not a new table of tempo bands.
+- **Speed law (§11, ruled 2026-12-01) — the formula above is the Scene row only.** The full rule switches on the
+  storylet's declared `TempoMode`: **Scene** → the cue/midpoint formula above; **Summary** → an authored span;
+  **Ellipsis** → 0 plus a declared skip; **Pause** → 0. Phase B must implement the mode switch, not just the
+  Scene row. (Not yet built: no `TempoMode` band logic exists in `PayloadSchemaValidator` or the orchestrator.)
 
 ### 3.3 Bands (proposal — to be calibrated against real nights)
 
@@ -187,6 +195,11 @@ in SQL, add one column then — not three now (YAGNI, and Phase A must be a smal
 *Phase A does not write these facts yet:* a fact is state (it enters the CEL, the reconciler and the state hash), while
 Phase A must change no behaviour. The plan record is the read-only half; the facts land with the cue in Phase B.
 
+**Re-stamped 2026-12-21:** `time-jump` **landed early via D-302 (2026-12-10)** — `Domain/RolePlay/Drama/Journal/TimeJump.cs`
+(`FactType = "time-jump"`) and the orchestrator folds it at commit (`DramaStepOrchestrator.cs` ~6977): a declared
+skip/montage/clamp, or an over-band draw, commits the fact so the state records the passage the page states.
+`time-passed` still does not exist anywhere in code and remains a Phase B item.
+
 
 ### 4.3 Session
 
@@ -215,12 +228,12 @@ beat's block.
 |---|---|
 | `World/WorldAdvancer.cs` (`Advance`) | **no longer draws a random minute**; receives the decided `elapsed` and applies it (still owns the roll-over and the day boundary) |
 | `DramaStepOrchestrator` (~445–530) | decides the band (the played storylet's `duration` + `gap`, via `ResolveAdvanceDuration`), reads the previous beat's close cue, passes `elapsed` to the advancer. **Phase A built:** records `plan.Time`; Phase B swaps the draw for the cue/midpoint |
-| `Headless/HeadlessSimulator` (~279) | **the fixed `new MinuteRange(10, 30)` must become the played storylet's duration**, or a headless night's clock keeps diverging from a live one; Phase A journals the divergence per beat |
+| `Headless/HeadlessSimulator` (~297) | **the fixed `new MinuteRange(10, 30)` must become the played storylet's duration**, or a headless night's clock keeps diverging from a live one; Phase A journals the divergence per beat. *(Re-stamped 2026-12-21: still hard-coded at line 297; the headless run also has NO arena chooser/montage — grep finds no `ArenaChooser`/`ArenaMontage` reference in `HeadlessSimulator.cs`, so a headless night's clock diverges from a live one by more than the band.)* |
 | `ContractBuilder` / scene brief | the frame's *"The window: minutes, not an hour"* line is replaced by the band, stated plainly (*"this beat is a minute or two"*) |
 | `DriftApplier` call (`elapsedHours`) | now genuinely small (1–8 min); **the per-hour drift magnitudes must be rescaled** or the night's drift disappears (D-064 part 3) |
-| `DayCycle` / `NightSkipMinutes` | unchanged; sleep is a declared skip with its own band |
-| `CompletionCheck` / span end | unchanged, but the horizon now arrives when the story says |
-| `ArenaChooser` / activity windows | unchanged; they read the clock, which is now honest |
+| `DayCycle` / `NightSkipMinutes` | unchanged; sleep is a declared skip with its own band. *(Built 2026-11-23, STEP 10 — see `TIME-AND-OCCASIONS-DESIGN.md` §7 T3.)* |
+| `CompletionCheck` / span end | unchanged, but the horizon now arrives when the story says. *(Built: the horizon is the opening of the `closing`-tagged activity — the Party's breakfast, minute 720 — via `CompletionCheck.HorizonMinuteOf`, D-052.)* |
+| `ArenaChooser` / activity windows | unchanged; they read the clock, which is now honest. *(Built 2026-11-23, STEP 11 — see `TIME-AND-OCCASIONS-DESIGN.md` §3.4–§3.6.)* |
 | `Journal`/night report (`DramaNightView`) | **Phase A built:** `elapsedMinutes` + source per beat, and the night total |
 
 
@@ -279,7 +292,9 @@ reading for a plan written before the record existed; the two render tests pin `
    and no fact: the change is pure data. *(Landed as one small change; see §12.)*
 2. **Phase B — infer from the cue.** The close extractor reads the cue; the beat uses it when present, midpoint
    otherwise, clamped to the storylet's band; the source becomes `prose` / `midpoint` / `clamped`. Add the
-   `time-passed`/`time-jump` facts here, where their behaviour is wanted. *(The core change.)*
+   `time-passed` fact here, where its behaviour is wanted. *(The core change.)* **Re-stamped 2026-12-21:**
+   `time-jump` already landed via D-302 (2026-12-10) — Phase B adds only `time-passed` and the cue/midpoint
+   elapsed; the mode switch of §11 (Scene/Summary/Ellipsis/Pause) is part of this phase.
 3. **Phase C — bands.** Narrow the storylet `duration` ranges to §3.3 **under the ruled speed law** (§11: mode →
    legal band, `PayloadSchemaValidator`-enforced at pack load; the kind rows are advice) and stop the random draw
    (§11: cue or midpoint, never a draw). Make `HeadlessSimulator` use **the same band-resolution function** as the
@@ -362,11 +377,16 @@ rather than inventing one.
   SQL.
 - **No `time-passed`/`time-jump` facts.** Facts are state: they enter the CEL, the reconciler and the state hash. A
   "record only, zero behaviour change" phase cannot write them; they belong with the cue in Phase B.
+  *(Re-stamped 2026-12-21: `time-jump` subsequently landed via D-302 (2026-12-10); `time-passed` remains open.)*
 - **No change to `HeadlessSimulator`'s fixed band.** Fixing it changes headless nights, so it is a Phase C change with
-  its own night — but the record now makes the divergence visible instead of silent.
+  its own night — but the record now makes the divergence visible instead of silent. *(Still true as of
+  2026-12-21: `HeadlessSimulator.cs` ~297 still passes `new MinuteRange(10, 30)`.)*
 
 
 ## D-466 (2026-12-19) - the world/timetable in the post-encounter window
+
+*(Decision-log entry about the ADJACENT post-encounter world window, not about this document's clock mechanics —
+the behaviours it describes are landed engine behaviour.)*
 
 The timetable/activity systems are unchanged and remain the generic source: the post-encounter `WorldWindow` reads a generic `scene-beat`/activity/gather fact (and **D-479**'s `thread-start social` couple-time), not a card table or game room; the phase reserves a world/ambient beat until that window. `SceneThread.PostEncounterWorldCap = 1m`; the other man is away through the Settling and World stages and returns after the realization (**D-478** supersedes D-466's return-at-the-World). **D-482:** the window is PER ENCOUNTER (the world/window facts and the `got-away` exit are scoped to the latest return). Eight generic world/ambient events were added across ambient time/light/weather, arrivals/departures, background social activity, regular-life/household and interruptions/opportunities; no scenario-specific engine branch. The Party's cards activity is content, not an engine requirement. No seed/publish/restart; pack 1.9.163; run 5 `d1b959b3` is the per-encounter evidence. Open questions in D-466.
 

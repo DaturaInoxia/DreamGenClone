@@ -1,8 +1,11 @@
 # Time and occasions — design proposal
 
-**Status: proposed, not approved.** This records the time/timetable discussion as the *next potential change*.
-Nothing here is implemented; the engine today still advances a single absolute clock by each storylet's
-authored duration, sliced by `DramaGranularity`.
+**Status: partially built (re-stamped 2026-12-21 against the code).** The chooser, the arena timetable, the
+montage commit, the day cycle and the D-053 late-night/breakfast slots are **implemented and wired** (see the
+"Built" notes in §3.4–§3.6, §4.1b and §7). What remains open: the `Programme` content kind with per-slot
+`duration` bands and `spine`/`weight` fields (§3.3 — the shipped `ActivityArena` carries none of these),
+`span = open` / weekly rhythm (T4), and the Campground day-template content (§4.2). The clock mechanics
+(elapsed per beat) are owned by `TIME-SYSTEM-DESIGN.md`, whose Phases B–E are still design.
 
 ---
 
@@ -90,7 +93,22 @@ Authored data, not code:
   must not vanish.
 - **weight** — how much story the slot can carry when nothing else decides.
 
+**Re-stamped 2026-12-21 — the shipped shape differs.** The built payload is `ActivityArena`
+(`ScenarioSetup.activities`): `id`, `label`, `locationId` (single, not `locations`), `openMinute`/`closeMinute`
+(wall-clock minute-of-day with midnight wrap, not `start`+`duration`), `expectedRoles`, `tags`, `draw` (0..1,
+the interest bias — not `weight`), and a required `passProse` (the one sentence a pass writes). There is **no
+`duration` band, no `spine` field and no `weight` field**: the spine is derived from position (first/last
+activity of the programme, `ArenaChooser.IsSpine`), and the frame's window comes from the arena's open/close
+rather than a per-slot duration. The fields above remain the proposal's target shape; whether the shipped
+shape is extended toward it is an open decision.
+
 ### 3.4 The chooser's verdicts
+
+**Built (2026-11-23, STEP 11):** `ArenaChooser.Decide` (`Domain/RolePlay/Drama/World/ArenaChooser.cs`) implements
+exactly these four verdicts and no fifth; the verdict is journaled on the plan (`StepPlan.ArenaChoice`, an
+`ArenaCard` with all four terms and the reason) and a pass/skip commits its facts through `ArenaMontage`
+(`activity-passed` + optional `joined-activity`; `activity-skipped` on the first skip only). The chooser is wired
+into the orchestrator (`DramaStepOrchestrator.cs` ~631) and runs per beat against the live arenas.
 
 For the current slot:
 
@@ -115,6 +133,13 @@ A small, journaled score of four terms — a threshold, not a second director:
 Verdicts: above X → play; below → pass; below Y → skip. Journaled with the reason so the Director panel can
 say *"passed the games — nothing had a stake in them"*.
 
+**Built values (code constants, `ArenaChooser.cs`):** weights `0.30·storyFit + 0.30·opportunity + 0.15·novelty
++ 0.25·pacing`; `PlayThreshold = 0.62`, `SkipFloor = 0.45`, `PassOpportunityFloor = 0.60`,
+`PassWindowCapMinutes = 90`; pacing per granularity Collapse 0.30 / Normal 0.60 / PlayOut 1.0, with a spine
+boost (Collapse 0.40, Normal 1.0). **Open:** these are code constants, not UI-backed persisted configuration —
+the repo rule says every RP behavior control must be configurable in UI-backed data; whether the chooser's
+weights/thresholds fall under that rule is an operator decision, not yet ruled.
+
 ### 3.6 Time arithmetic
 
 - **Played slot**: the clock enters the slot and advances by the beats' cumulative durations; the scene may
@@ -125,6 +150,20 @@ say *"passed the games — nothing had a stake in them"*.
   without needing a separate skip mechanism.
 - **Explicit `time-skip`**: a beat may advance the calendar by a stated amount outside its band; it closes the
   scene and applies drift for the elapsed time.
+
+**Built (2026-11-23/26):** a pass jumps the clock to the activity's close (`ArenaChoice.ClockEnd`, clamped so a
+montage never jumps over the last spine activity — `ArenaChooser.MontageMinutes`); a skip does not jump. Drift
+applies over the whole jump because the orchestrator computes `elapsedHours` from `clockEnd - clockStart` after
+the montage (`DramaStepOrchestrator.cs` ~731), so open decision 2 (drift over skips) is **implemented: yes**.
+The montage commits under a synthetic `engine.arena-montage` storylet whose payload is empty, so the commit
+stage writes nothing but the montage's own facts.
+
+**Correction (2026-12-21):** "the timetable is contiguous" is **not true of the shipped Party data** — the
+activities overlap by design (cards 21:30–00:30 runs concurrently with hot-tub 22:30–02:00; buffet overlaps
+games; hot-tub overlaps dancing). Overlap is the mechanism that creates concurrent occasions ("she is in the
+garden and he is at the golf club"), and the engine handles it: several arenas are live at once
+(`ArenaSchedule.LiveAt`), nothing orders them, and a pass jumps only to *its own* activity's close. The
+contiguity claim should be read as "the programme covers the night", not "slots never overlap".
 
 ---
 
@@ -168,9 +207,15 @@ opportunity without scripting it. `hot-tub` is the only slot expecting the pair 
 
 ### 4.1b The night and the morning — two slots the programme is missing
 
-**Operator's design (2026-11-25), recorded not yet built.** The Party programme above ends at 01:00 and has no
-late-night slot and no breakfast slot. Both are needed, and both are *occasions with possibilities*, never
-prescriptions:
+**Operator's design (2026-11-25). BUILT (2026-11-26, D-052/D-053):** both slots exist in the shipped Party
+scenario (`content/drama/ScenarioSetup/a3f6e87d-….md`) as `late-night` ("The dead hours", open 02:00 / close
+06:00, tags `private/night/unhurried/full-ladder`, draw 0.9) and `breakfast` (open 07:00 / close 09:00, tags
+`morning/reality/consequence/closing`, draw 0.6), each with an authored `passProse`. `breakfast`'s `closing`
+tag makes it the night's **horizon**: `CompletionCheck.HorizonMinuteOf` reads the timeline as ended when the
+closing-tagged activity opens (minute 720 after the scenario start), earlier than the 960-minute span end
+(`ConcurrentArenasTests.TheProgrammeEndsWhenBreakfastOpens_SoTheNightHasAHorizonItReaches`). The JSON below is
+the original proposal's shape (`start`/`duration`/`locations`); the shipped shape is the `ActivityArena`
+(`openMinute`/`closeMinute`/`locationId`/`passProse`) — same intent, different field names.
 
 ```json
 { "id": "late-night", "start": 1560, "duration": { "min": 180, "max": 240 },
@@ -273,22 +318,33 @@ nothing in the data changed.
 ## 6. Open decisions
 
 1. **Chapter unit per scenario** (night / day / week / open) — declared, not assumed. Recommend: declared by
-   `TimeframeProfile`.
+   `TimeframeProfile`. **Built for night/day:** `TimeframeProfile.chapterUnit` is required (`DayCycle.IsMultiDay`
+   fails with DRAMA-CFG-002 when absent — `DayCycleTests.APayloadWithoutAChapterUnit_IsANamedFailure_NotADefault`);
+   the Party declares `"night"`/`days: 1`, the Campground `"day"`/`days: 14`. `week`/`open` remain unbuilt.
 2. **Does drift apply to skips?** Recommend yes — a six-hour skip drains arousal and eases tension; otherwise
-   time is free and the clock is decorative.
+   time is free and the clock is decorative. **Implemented: yes** — drift is computed from `clockEnd - clockStart`
+   after the montage/skip (`DramaStepOrchestrator.cs` ~731), so a jump carries its drift (see §3.6).
 3. **Can a scene cross slots?** Recommend yes: the scene lives by the story; the timetable simply has less to
    say afterwards.
 4. **Who owns deviation?** Recommend: the prose proposes, the chooser accepts or refuses, and a refusal is
-   journaled rather than fought.
+   journaled rather than fought. **Built (2026-11-23):** `ArenaChooser` accepts a reroute when some of the
+   activity's people are together elsewhere and refuses (journaled with the reason) when they are scattered;
+   the spine is never rerouted (`ArenaChooserTests` deviation proofs).
 5. **Can a passed slot be reopened as a flashback?** Recommend no — it stays a memory.
 6. **Minimum spine:** should the chooser be forced to play the first and last slot of a programme? Recommend
-   yes, and no other forcing.
+   yes, and no other forcing. **Built (2026-11-23):** the spine is the first and last activity of the programme
+   read relative to the programme's own start (`ArenaChooser.IsSpine`/`SinceStart`, midnight-safe); Normal and
+   PlayOut play it, Collapse may pass it but never skip it, and the spine is never rerouted by a deviate. The
+   shipped `ActivityArena` payload carries **no `spine` field** — the spine is derived from position, not
+   authored, which differs from §3.3's proposed `spine: true/false` field.
 7. **Open-ended spans** (`span = open`): a weekly rhythm generating occasions indefinitely, with the chooser
    preferring occasions that serve the live theme and the next milestone. Recommend yes — it is the same
    mechanism with a different declaration.
 8. **Beat duration band**: authored per storylet as a *band*, with the actual elapsed time read from the prose
    (or declared by the writer as a marker) and clamped to the band. Recommend reading from the prose, with the
-   band as guardrail and the reading journalled.
+   band as guardrail and the reading journalled. **Owned by `TIME-SYSTEM-DESIGN.md` §9 Phases B/C** (ruled
+   2026-12-01, §11 there): cue or midpoint, never a draw; the band is the storylet's `duration`+`gap` under the
+   `TempoMode` speed law. Not yet built.
 
 ---
 
@@ -296,12 +352,14 @@ nothing in the data changed.
 
 | stage | delivers | verification |
 |---|---|---|
-| **T1** | `Programme` content kind + converter; the Party and Campground timetables; the chooser with play/pass/skip at slot granularity; slot facts + clock advance | default nights: the clock follows the slots, passed slots leave facts, two seeds produce different play/pass sets |
-| **T2** | beat duration as a band + elapsed reading + explicit `time-skip`; scene clock vs calendar separation | a night where one beat skips hours, with drift applied and continuity intact; replay identical |
-| **T3** | multi-day chapters: day loop, `span = days`, day-boundary ageing of arcs and memory | campground over three days: arc milestones persist and age, drift applies per day, no scene leaks across days |
+| **T1** | ~~`Programme` content kind + converter~~ **superseded:** the shipped shape is `ScenarioSetup.activities` (`ActivityArena`), not a separate `Programme` kind. **BUILT (2026-11-23):** the Party timetable (8 activities incl. late-night/breakfast); the chooser with play/pass/skip/deviate at activity granularity; activity facts + clock advance. **Not built:** the Campground timetable content, per-slot `duration` bands, authored `spine`/`weight` fields | default nights: the clock follows the slots, passed slots leave facts, two seeds produce different play/pass sets — **pinned by `ArenaChooserTests` (unit + level proofs A/B/C/F) and `ConcurrentArenasTests`** |
+| **T2** | beat duration as a band + elapsed reading + explicit `time-skip`; scene clock vs calendar separation — **this is `TIME-SYSTEM-DESIGN.md` §9 Phases B/C, which own clock mechanics; not restated or re-staged here.** The declared-skip half is partly built: the night skip (`DayCycle.NightSkipMinutes`) and the deferred-appointment skip (D-298) exist; the prose cue/midpoint elapsed does not | a night where one beat skips hours, with drift applied and continuity intact; replay identical |
+| **T3** | multi-day chapters: day loop, `span = days`, day-boundary ageing of arcs and memory — **BUILT (2026-11-23, STEP 10):** `DayCycle` writes `day-opened`/`day-closed`, the night passes as a declared skip with drift over it, day-scoped counters reset at the boundary; the Campground timeframe is authored (`chapterUnit: "day"`, `days: 14`, 20160-minute span). **Not built:** the Campground day-template + overrides content (§4.2) | campground over three days: arc milestones persist and age, drift applies per day, no scene leaks across days — **pinned by `DayCycleTests` (level proofs A–F)** |
 | **T4** | `span = open` with a weekly rhythm and an occasion chooser that prefers story-relevant occasions | a life-sim run of several in-game weeks with the affair progressing and the schedule respected |
 
-Each stage: default settings, no pins, multiple seeds; the proof is the clock and the prose, not the suite.
+Each stage: default settings, no pins; the proof is the clock and the prose, not the suite. **Harness rule:**
+the SessionHarness is opt-in and single-session (`--runs 1`) — multi-seed verification above means unit/level
+proofs and the operator's own app nights, not harness sweeps.
 
 ---
 
@@ -320,6 +378,10 @@ Each stage: default settings, no pins, multiple seeds; the proof is the clock an
 
 ## 9. Why this is the next change
 
+*(2026-12-21: written when T1 was still ahead; the chooser/timetable half has since landed — see the status
+header. What remains "next" is the unbuilt half: per-slot duration bands, the Campground timetable content,
+and `span = open`.)*
+
 It is the piece the last several changes kept circling:
 
 - The **frame** already computes a window; the timetable gives it real slots instead of a place-derived guess.
@@ -332,5 +394,8 @@ And it fixes the operator's core complaint about time: a beat can be ten seconds
 prose and the slot say so, while the clock stays authoritative for everything that reads it.
 
 ## D-466 (2026-12-19) - the post-encounter world window is generic
+
+*(Decision-log entry about the ADJACENT post-encounter world window, not about this design — the behaviours
+it describes are landed engine behaviour, while this document's own status is in the header above.)*
 
 After the return/compose part, the post-encounter phase uses whatever world/ambient/timetable content the scenario supplies. The world window is generic (`scene-beat`, `gathered`, `joined-activity`, `game-played`; **D-479** adds the `thread-start social` couple-time); there is NO at-table/card-table/game-room requirement and no Party-specific engine branch. **D-478:** the window requires **two** generic world/regular-life beats before the realization; the other man is away through the return/compose and the World stage and returns only after the realization for the next approach. **D-482:** the window is PER ENCOUNTER — each finished encounter's return opens its own compose -> world -> realization, and the world/regular-life check and the `got-away` exit are scoped to the latest return. `SceneThread.PostEncounterWorldCap = 1m` lifts the 0.35x world cap while the phase is live. Eight generic world/ambient events were added (ambient light/hour and weather; guest arrives/departs; background conversation/activity; regular-life message; interruption); the existing world/ambient families and scenario activities remain the source. The Party's cards/game-room/publicfacade remain optional content; the temporary a-card-table was removed. The card table is not a direction. Wife-reawakening is not armed; 1.23 shortfall is observation only. Open questions: who chooses the next stage (state/intents/world), guest/world actor shape, and the later configurations. **D-517 (2026-12-20):** the world window is the couple's regular life: the wife's probe `world.movement.wife-husband-probe` (wife + husband; `move_to`; `scene-beat`; per-return gate; no other man/no `got-away`/no `noticed`) is one of the two beats, and a solo wife `world.movement.*` beat is excluded inside the post-encounter window only (`post-encounter:wife-alone`). The other man's absence is by binding and by destination; a world movement at his location is excluded while he is away. `wife.composes` remains the return handling, not the probe.

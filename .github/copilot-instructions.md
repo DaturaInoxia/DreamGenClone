@@ -24,6 +24,15 @@
 
 These rules are mandatory for all coding tasks in this repository.
 
+## Hard Rule: Loop Guard (No Repeated Commands)
+- If a command (grep, glob, shell, read) returns **identical output twice**, do NOT re-run it. The result is final.
+- After a duplicate result: change approach (different pattern, different file, different tool) or stop and report
+  the blocker to the user. Never retry the same command a third time.
+- If the user says "STOP", "you are looping", or similar: halt the current activity immediately, acknowledge, and
+  report state. Do not resume the looped activity without an explicit go-ahead.
+- Background: on 2026-12-22 an agent re-issued an identical grep dozens of times after it had already returned
+  "No matches found" repeatedly, burning ~7 hours. This rule exists to prevent that failure mode.
+
 ## Hard Rule: Never Use Git Restore
 - Do NOT use `git restore`, `git checkout --`, `git reset --hard`, or any equivalent to revert files.
 - All fixes are forward-only code changes. If a change was wrong, fix it with another forward code edit.
