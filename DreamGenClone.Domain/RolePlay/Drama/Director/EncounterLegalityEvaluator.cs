@@ -388,6 +388,27 @@ public static class EncounterLegalityEvaluator
     }
 
     /// <summary>
+    /// The room graph vantage role for a visible non-participant (D-460/D-527): the husband is <c>husband</c>; another
+    /// principal (a second other man) is <c>other</c> only when the room authors that vantage; every other visible
+    /// person (background guests, a guest or a host) is <c>guests</c>. The one mapping the selector, the brief, the
+    /// verifier and the encounter-axes derivation all read; D-536 fixes the axes path, which had passed the raw
+    /// <c>background</c> role and therefore read no cover.
+    /// </summary>
+    public static string AudienceVantageRole(LocationDefinition place, AgentRuntime agent)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        ArgumentNullException.ThrowIfNull(agent);
+        if (string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal))
+        {
+            return DramaRoles.Husband;
+        }
+
+        return agent.Principal && RoomGraph.VantagesOf(place, DramaRoles.Other).Count > 0
+            ? DramaRoles.Other
+            : "guests";
+    }
+
+    /// <summary>
     /// Visible audience outside the complete encounter inner circle, mapped to the room graph's authored vantage roles.
     /// </summary>
     public static IReadOnlyList<string> ContactAudienceRoles(
@@ -402,7 +423,6 @@ public static class EncounterLegalityEvaluator
         ArgumentNullException.ThrowIfNull(innerCircleAgentIds);
 
         var roles = new List<string>(4);
-        var otherVantageExists = RoomGraph.VantagesOf(place, DramaRoles.Other).Count > 0;
         foreach (var person in request.State.PresentAt(place.Id))
         {
             if (innerCircleAgentIds.Contains(person) || concealment.IsConcealed(person))
@@ -427,9 +447,7 @@ public static class EncounterLegalityEvaluator
                     $"Visible person '{person}' at '{place.Id}' is absent from the selection cast.");
             }
 
-            var audienceRole = string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal)
-                ? DramaRoles.Husband
-                : agent.Principal && otherVantageExists ? DramaRoles.Other : "guests";
+            var audienceRole = AudienceVantageRole(place, agent);
             if (!roles.Contains(audienceRole, StringComparer.Ordinal))
             {
                 roles.Add(audienceRole);

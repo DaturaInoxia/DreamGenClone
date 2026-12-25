@@ -219,6 +219,210 @@ public sealed class FacadeCoverCapacityTests
             effects: ["fact('intimacy-step', {a: wife, b: other, code: '1c'}, channel: 'Private')"],
             location: "living-room");
 
+    private static StoryletEntry OralHim()
+        => DramaFixtures.MakeStorylet(
+            "act.oral.him",
+            tags: ["ladder", "agenda:pursue"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            preconditions: "present(wife) and present(other) and together(wife, other)",
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '5b'}, channel: 'Private')"],
+            location: "living-room");
+
+    private static StoryletEntry OralHer()
+        => DramaFixtures.MakeStorylet(
+            "act.oral.her",
+            tags: ["ladder", "agenda:pursue"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            preconditions: "present(wife) and present(other) and together(wife, other)",
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '5a'}, channel: 'Private')"],
+            location: "living-room");
+
+    private static StoryletEntry Beat(string id, string code, PublicContact contact)
+    {
+        var entry = DramaFixtures.MakeStorylet(
+            id,
+            tags: ["ladder", "agenda:pursue"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            preconditions: "present(wife) and present(other) and together(wife, other)",
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '" + code + "'}, channel: 'Private')"],
+            location: "living-room");
+        return entry with { Payload = entry.Payload with { PublicContact = contact } };
+    }
+
+    [Fact]
+    public void AOralAct_BehindTheLapCover_WithThePartyPresent_IsNotDrawable()
+    {
+        // D-535 (session 9f3b8f38): 5a/5b oral are whole-body acts; the chest-high sofa/bar back leaves the heads above
+        // it, so the lap cover that hides a clothed grope cannot hide a mouth act. The pair must slip to a private place.
+        var outcome = Select(
+            [OralHim(), OralHer(), Act()],
+            [Room(withCover: true, guestsVantage: true, guestsSightlineState: "partial")],
+            facade: true,
+            withGuests: true,
+            agentsOverride: AcceptingAgents(withGuests: true));
+
+        foreach (var id in new[] { "act.oral.him", "act.oral.her" })
+        {
+            var row = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == id);
+            Assert.False(row.Eligible, string.Join(",", row.Failed));
+            Assert.Contains("facade:no-cover", row.Failed);
+        }
+
+        var touch = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.touch.clothed");
+        Assert.True(touch.Eligible, string.Join(",", touch.Failed));
+    }
+
+    private static IReadOnlyList<AgentRuntime> AcceptingAgents(bool withGuests, bool withHusband = true)
+    {
+        var other = DramaFixtures.Agent("dean", "other");
+        other = other with
+        {
+            Dims = new SortedDictionary<string, decimal>(other.Dims, StringComparer.Ordinal)
+            {
+                ["sex.libido"] = 100m,
+                ["affect.arousal"] = 100m,
+                ["disposition.conscience"] = 0m,
+                ["disposition.boundaryFirmness"] = 0m,
+                ["affect.guilt"] = 0m,
+            },
+        };
+        var cast = new List<AgentRuntime> { DramaFixtures.Agent("becky", "wife"), other };
+        if (withHusband)
+        {
+            cast.Add(DramaFixtures.Agent("ken", "husband"));
+        }
+
+        if (withGuests)
+        {
+            cast.Add(DramaFixtures.Agent("priya", "background", principal: false));
+        }
+
+        return cast;
+    }
+
+    private static Fact OpenFact(EncounterId id)
+        => DramaFixtures.MakeFact(
+            "open-1", SceneBoundary.OpenFactType, 100,
+            ("a", "becky"), ("b", "dean"), ("participants", "becky;dean"),
+            ("scene", 1m), (EncounterFrame.Args.Encounter, id.Value)) with { StepIndex = 5 };
+
+    [Fact]
+    public void OpeningAxes_WithBackgroundGuests_ReadTheRoomsCover()
+    {
+        // D-536 (session 9f3b8f38): the axes derivation must map background guests to the room graph's guest vantage
+        // role. Passing the raw "background" role read no cover and opened the covered living-room encounter as
+        // Public/Exposed (CurrentOnly) instead of Covered/Facade (RouteIfNeeded).
+        var agents = new List<AgentRuntime>
+        {
+            DramaFixtures.Agent("becky", "wife"),
+            DramaFixtures.Agent("dean", "other"),
+            DramaFixtures.Agent("ken", "husband"),
+            DramaFixtures.Agent("priya", "background", principal: false),
+        };
+        var state = DramaFixtures.State(agents: agents);
+        var participants = new EncounterParticipantSet(
+            "becky", ["dean"], [], EncounterHusbandRole.Outsider, "ken", [], 2);
+        var place = Room(withCover: true, guestsVantage: true, guestsSightlineState: "partial");
+        var environment = new ScenarioEnvironment("party", "The party", "high", "critical", "long", "true");
+
+        var reading = EncounterAxesDerivation.Derive(
+            participants, state, place, environment, EncounterOrigin.Spontaneous);
+
+        Assert.Equal(EncounterSetting.Public, reading.Axes.Setting);
+        Assert.Equal(EncounterExposure.Covered, reading.Axes.Exposure);
+        Assert.Equal(EncounterHusbandRole.Outsider, reading.Axes.HusbandRole);
+    }
+
+    [Fact]
+    public void ACoveredContactAct_UnderAnExposedFrame_IsNotDrawable()
+    {
+        // D-537 (session 9f3b8f38): policy.public.exposed.exhibition is authored "gated by act publicContact == Open"
+        // (D-527 handoff 01 row 10); no code read the gate, so a Covered act opened the Exposed encounter. Under an
+        // Exposed frame the Covered contact is excluded by name; the Open contact stays legal.
+        var covered = Beat("act.touch.clothed", "1f", PublicContact.Covered);
+        var open = Beat("act.show.him", "2c", PublicContact.Open);
+        var encounterId = EncounterId.ForOpening(16, 1);
+        var frame = new EncounterFrame(
+            EncounterNumber: 1,
+            SceneNumber: 1,
+            SituationKind: ActSituationKind.Open,
+            DurationIntent: DurationIntentKind.Urgent,
+            PolicyId: "policy.public.exposed.exhibition",
+            ActBudget: 2,
+            FinishAllowed: true,
+            BudgetReason: "test",
+            StartRungMode: StartRungMode.Any,
+            LocationPolicy: EncounterLocationPolicy.CurrentOnly,
+            RouteRequired: false,
+            MayRouteToPrivate: false,
+            PrivacyFloor: 0m,
+            OpenSceneLocationId: "living-room",
+            CurrentLocationId: "living-room",
+            RouteDestinationId: null,
+            RouteCompletedAtStep: null,
+            EncounterId: encounterId,
+            MaterialChangeSeq: 0,
+            Axes: new EncounterAxes(
+                EncounterSetting.Public,
+                EncounterExposure.Exposed,
+                EncounterHusbandRole.Absent,
+                EncounterTime.Brief,
+                EncounterOrigin.Spontaneous,
+                EncounterOtherManBand.One),
+            MaterialContext: "living-room|Public/Exposed/Absent/Brief/Spontaneous/One|||",
+            FinishPolicy: EncounterFinishPolicy.AllActiveMenMustFinish,
+            AllowPartialDepartureContinuation: true,
+            Disposition: EncounterDisposition.Active);
+        var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+        {
+            ActKind = "open",
+            Frame = frame,
+            EncounterId = encounterId,
+            ActBudget = 2,
+            ActFinishAllowed = true,
+            BeatsInScene = 1,
+        };
+
+        var outcome = Select(
+            [covered, open],
+            [Room(withCover: false)],
+            facade: false,
+            actKind: "open",
+            withHusband: false,
+            sceneOverride: scene,
+            agentsOverride: AcceptingAgents(withGuests: false, withHusband: false),
+            facts: [OpenFact(encounterId)]);
+
+        var coveredRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.touch.clothed");
+        Assert.False(coveredRow.Eligible, string.Join(",", coveredRow.Failed));
+        Assert.Contains(StoryletSelector.ExposedContactFailure, coveredRow.Failed);
+
+        var openRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.show.him");
+        Assert.True(openRow.Eligible, string.Join(",", openRow.Failed));
+        Assert.DoesNotContain(StoryletSelector.ExposedContactFailure, openRow.Failed);
+    }
+
+    [Fact]
+    public void RoomCoverHidesTheOpeningFacadeAct_FromTheVisibleAudience()
+    {
+        // D-544: the planner and the opening contract read the same room cover the selector used to make the facade
+        // contact legal. The cover must be proven for every visible audience vantage, so a clear guest line is not cover.
+        var act = Act();
+        var covered = Room(withCover: true, guestsVantage: true, guestsSightlineState: "partial");
+
+        Assert.True(FacadeCover.RoomCoverHidesPair(covered, act, ["husband", "guests"], coveredParticipantCount: 2));
+        Assert.True(FacadeCover.RoomCoverHidesPair(Room(withCover: true), act, ["husband"], coveredParticipantCount: 2));
+        Assert.False(FacadeCover.RoomCoverHidesPair(Room(withCover: false), act, ["husband"], coveredParticipantCount: 2));
+        Assert.False(FacadeCover.RoomCoverHidesPair(
+            Room(withCover: true, guestsVantage: true, guestsSightlineState: "clear"),
+            act,
+            ["husband", "guests"],
+            coveredParticipantCount: 2));
+        Assert.False(FacadeCover.RoomCoverHidesPair(covered, act, [], coveredParticipantCount: 2));
+        Assert.Throws<ArgumentNullException>(() =>
+            FacadeCover.RoomCoverHidesPair(covered, null!, ["husband"], coveredParticipantCount: 2));
+    }
+
     private static LocationDefinition Room(
         bool withCover,
         bool faceCover = false,
@@ -282,7 +486,10 @@ public sealed class FacadeCoverCapacityTests
         string? actKind = null,
         bool withGuests = false,
         bool withHusband = true,
-        bool withPrincipalOtherOutsider = false)
+        bool withPrincipalOtherOutsider = false,
+        SceneSelectionContext? sceneOverride = null,
+        IReadOnlyList<AgentRuntime>? agentsOverride = null,
+        IReadOnlyList<Fact>? facts = null)
     {
         var agents = new List<AgentRuntime>
         {
@@ -304,8 +511,14 @@ public sealed class FacadeCoverCapacityTests
             agents.Add(DramaFixtures.Agent("sam", "other2"));
         }
 
+        if (agentsOverride is not null)
+        {
+            agents = agentsOverride.ToList();
+        }
+
         var state = DramaFixtures.State(
             agents: agents,
+            facts: facts,
             dyads:
             [
                 new DyadRuntime(
@@ -342,11 +555,12 @@ public sealed class FacadeCoverCapacityTests
             0,
             0,
             locations,
-            Scene: new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false)
+            Scene: sceneOverride ?? new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false)
             {
                 ActKind = actKind ?? (facade ? "facade" : "private"),
                 BeatsInScene = 2,
             },
+            Setup: DramaFixtures.Setup() with { MaxOtherMen = 2 },
             AdvanceResponsePolicy: advanceResponse);
 
         Assert.Same(advanceResponse, request.AdvanceResponsePolicy);

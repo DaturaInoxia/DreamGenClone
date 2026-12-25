@@ -81,6 +81,11 @@ public sealed class OpenAiStructuredTextCompletionClient :
         // which glm-4.7/OpenRouter handles reliably. Enabled thinking is expressed via
         // chat_template_kwargs below, never via `reasoning`.
         var reasoning = (ReasoningOptions?)null;
+        var reasoningEffort = resolved.ThinkingMode == ThinkingMode.Low
+            && resolved.SupportsThinkingControl
+            && ProviderEndpoint.IsSelfHostedRuntime(resolved.ProviderBaseUrl)
+            ? "low"
+            : null;
         var chatTemplateKwargs = resolved.ThinkingMode == ThinkingMode.Enabled
             ? new Dictionary<string, object> { ["thinking"] = true }
             : null;
@@ -92,6 +97,7 @@ public sealed class OpenAiStructuredTextCompletionClient :
             resolved.MaxTokens,
             responseFormat,
             reasoning,
+            reasoningEffort,
             chatTemplateKwargs,
             resolved.PresencePenalty);
 
@@ -366,6 +372,7 @@ public sealed class OpenAiStructuredTextCompletionClient :
         [property: JsonPropertyName("max_tokens")] int MaxTokens,
         [property: JsonPropertyName("response_format")] ResponseFormat ResponseFormat,
         [property: JsonPropertyName("reasoning"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReasoningOptions? Reasoning,
+        [property: JsonPropertyName("reasoning_effort"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReasoningEffort,
         [property: JsonPropertyName("chat_template_kwargs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, object>? ChatTemplateKwargs,
         // B-167: sent only when the function's row declares one. Omitted otherwise, so a provider that rejects the
         // parameter (or applies its own default) sees exactly the request it saw before this existed.

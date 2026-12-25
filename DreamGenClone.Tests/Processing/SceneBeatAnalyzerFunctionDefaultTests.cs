@@ -38,6 +38,27 @@ public sealed class SceneBeatAnalyzerFunctionDefaultTests
     }
 
     [Fact]
+    public async Task Save_RoundTripsLowThinkingMode()
+    {
+        var fixture = await CreateFixtureAsync();
+        try
+        {
+            var expected = CreateValidDefault();
+            expected.ThinkingMode = ThinkingMode.Low;
+            await fixture.Repository.SaveAsync(expected);
+
+            var actual = await fixture.Repository.GetByFunctionAsync(AppFunction.RolePlaySceneBeatAnalyzer);
+
+            Assert.NotNull(actual);
+            Assert.Equal(ThinkingMode.Low, actual!.ThinkingMode);
+        }
+        finally
+        {
+            Cleanup(fixture.DatabasePath);
+        }
+    }
+
+    [Fact]
     public async Task Save_RejectsMissingAnalyzerExecutionPolicy()
     {
         var fixture = await CreateFixtureAsync();

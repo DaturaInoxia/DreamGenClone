@@ -43,6 +43,18 @@ public sealed class WatcherPovTests
             ]));
 
     [Fact]
+    public void AReleasedFacadeCover_DoesNotHideThePairFromTheConcealedWatcher()
+        => Assert.Equal("ken", Watcher(
+            Encounter(),
+            bindings: Pair(),
+            facts:
+            [
+                Concealed(),
+                DramaFixtures.MakeFact("f-cover", "cover", 1200, ("a", "becky"), ("b", "dean"), ("kind", "sofa"), ("scope", "facade")),
+                DramaFixtures.MakeFact("f-release", "cover", 1201, ("a", "becky"), ("b", "dean"), ("kind", "none")),
+            ]));
+
+    [Fact]
     public void ANonEncounterBeat_HasNoWatcher()
         => Assert.Null(Watcher(DramaFixtures.MakeStorylet("om.flirt"), bindings: Pair(), facts: [Concealed()]));
 

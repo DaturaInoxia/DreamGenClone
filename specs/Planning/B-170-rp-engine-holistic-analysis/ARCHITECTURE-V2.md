@@ -602,6 +602,12 @@ the guest-room window, Ken's render of the same beat has the window still stuck 
 - Output format (A-35: architect-owned configuration stored with the renderer template; the initial shape below is
   confirmed by V1): `<public>...</public>`, `<covert id="...">...</covert>`,
   `<private>...</private>`. The parser is deterministic; a format violation triggers repair, then step failure.
+- **Render-envelope guard (D-529, 2026-12-24).** Before the call, `DramaRenderClient` repeats the format rule as a final
+  `FORMAT CHECK` after any `SCENE SO FAR` block, and sends the provider stop sequence for the output's closing tag
+  (`</private>` for a position, `</public>` for the scene). OpenAI-compatible providers omit the matched stop string
+  from the returned content, so the client restores that one closing tag before `ChannelParser`; a response that never
+  opened the tag is still rejected by name. This closes the envelope after the last tag and leaves the content prompt,
+  sampling and narrative reasoning unchanged.
 - Operator-controlled agents supply their position as text (default public; the UI can mark private or covert).
 
 ## 13. Verification (W5)

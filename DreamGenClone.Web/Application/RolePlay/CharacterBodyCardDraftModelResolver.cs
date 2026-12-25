@@ -56,7 +56,7 @@ public sealed class CharacterBodyCardDraftModelResolver : ICharacterBodyCardDraf
             throw new ModelResolutionException(
                 $"Function '{Function}' Max Tokens exceeds model '{model.DisplayName}' maximum output capability.");        if (functionDefault.ThinkingMode == ThinkingMode.Default)
             throw new ModelResolutionException(
-                $"Function '{Function}' requires an explicit thinking mode (Enabled or Disabled).");
+                $"Function '{Function}' requires an explicit thinking mode (Enabled, Disabled, or Low).");
         if (functionDefault.ThinkingMode == ThinkingMode.Enabled && !model.SupportsThinkingControl)
             throw new ModelResolutionException(
                 $"Function '{Function}' configures thinking control, but model '{model.DisplayName}' does not "
@@ -74,6 +74,13 @@ public sealed class CharacterBodyCardDraftModelResolver : ICharacterBodyCardDraf
             throw new ModelResolutionException($"Function '{Function}' provider chat completions path is invalid.");
         if (provider.TimeoutSeconds < 1)
             throw new ModelResolutionException($"Function '{Function}' provider timeout must be positive.");
+        var selfHostedRuntime = ProviderEndpoint.IsSelfHostedRuntime(provider.BaseUrl);
+        if (functionDefault.ThinkingMode == ThinkingMode.Low
+            && (!model.SupportsThinkingControl || !selfHostedRuntime))
+        {
+            throw new ModelResolutionException(
+                $"Function '{Function}' configures low reasoning effort, which requires a self-hosted model that supports thinking control.");
+        }
 
         var resolvedModel = new ResolvedModel(
             provider.BaseUrl,
@@ -88,7 +95,8 @@ public sealed class CharacterBodyCardDraftModelResolver : ICharacterBodyCardDraf
             IsSessionOverride: false)
         {
             SupportsThinkingControl = model.SupportsThinkingControl,
-            ThinkingMode = functionDefault.ThinkingMode
+            ThinkingMode = functionDefault.ThinkingMode,
+            IsSelfHostedRuntime = selfHostedRuntime
         };
 
         return new ResolvedStructuredTextFunction(

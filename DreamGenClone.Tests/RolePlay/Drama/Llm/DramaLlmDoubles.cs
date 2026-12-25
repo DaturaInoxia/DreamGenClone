@@ -317,6 +317,19 @@ internal sealed class ScriptedCompletionClient : ICompletionClient
 
     internal List<(string System, string User)> Requests { get; } = [];
 
+    internal List<IReadOnlyList<string>> StopSequences { get; } = [];
+
+    public Task<string> GenerateAsync(
+        string systemMessage,
+        string userMessage,
+        ResolvedModel resolved,
+        IReadOnlyList<string> stopSequences,
+        CancellationToken cancellationToken = default)
+    {
+        StopSequences.Add(stopSequences);
+        return GenerateAsync(systemMessage, userMessage, resolved, cancellationToken);
+    }
+
     public Task<string> GenerateAsync(
         string systemMessage,
         string userMessage,

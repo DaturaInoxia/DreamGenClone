@@ -309,6 +309,8 @@ The willingness formula, band floors, and deferral interval come only from requi
 AdvanceResponse.cs, CatalogValidator.cs, PayloadSchemaValidator.cs, ActiveEncounterRegistry.cs,
 AcceptedAdvanceGate.cs, FinishMoveSelector.cs, FinishSelectionPolicy.cs, EngineSettings.cs, DramaKindDescriptors.cs]`
 
+**D-441/D-442 closed (2026-12-24, D-542).** The universal "accepted offer + meeting plan before any encounter" gate is not the rule. D-441 and D-442 are CLOSED/SUPERSEDED by D-447/D-542; the implemented rule is the path-aware accepted-advance model above: established pair, formal `asked`+`desire-spoken`, display-answered taken (then his own overture), or a band-1 immediate act; a plan is required only for a deferral or a place that cannot host the act. The accepted-advance / encounter-start path is accepted on session `1be74b5d` steps 3-5.
+
 ### 3.2A D-508 display-response correction (2026-12-20) - a taken display is not pair acceptance
 
 `display-answered {how: taken}` is the other man's answer to the wife's display, not an accepted advance. It creates a
@@ -419,9 +421,11 @@ FacadeFamily` (and `RoomGraph.FacadeFamilyForCode` shared by `SceneBriefBuilder.
 kiss/neck/hold (`1c`/`1d`/`1e`) to `FaceLevelWarmUpFamily` (`faces`/`whole-body` cover required), mutual oral (`6a`) and
 non-seated penetrative acts (`6b`/`7a`/`7b`/`8a`–`8e`/`8g`, e.g. bent-over/standing/missionary/riding) to
 `FullBodyActFamily` (`whole-body` cover required, so waist-high sofa backs never hide standing penetrative or 69),
-seated lap penetrative (`8f`) to `penetrative` (`seated-act`/`whole-body`), single-partner manual/oral (`3*`/`5a`/`5b`)
-to `lap`/`lower-body`, grinding (`1g`/`2e`/`4c`) to `lap`/`standing-grope`, and remaining warm-ups (`1*`/`2*`) to
-`WarmUpFamily`; `RoomGraph.ReadFacadeForAudience` requires a cover for each role and returns the least occluded reading.
+seated lap penetrative (`8f`) to `penetrative` (`seated-act`/`whole-body`), single-partner manual (`3*`) to
+`lap`/`lower-body` (D-535 leaves manual lap-level; the facade ceiling for manual is still an open ruling), oral
+(`5a`/`5b` and `6a`) to `FullBodyActFamily` (D-535), grinding (`1g`/`2e`/`4c`) to `lap`/`standing-grope`, and remaining
+warm-ups (`1*`/`2*`) to `WarmUpFamily`; `RoomGraph.ReadFacadeForAudience` requires a cover for each role and returns the
+least occluded reading.
 `StoryletSelector.ApplyFacadeCover` applies that reading in facade and open scenes with an audience (concealed agents
 excluded; open failure `contact:no-cover`, facade failure `facade:no-cover`); `SceneBriefBuilder` and the verifier's
 `facadeInPlainSight` consume the same reading. `[code: `RoomGraph.cs`, `StoryletSelector.ApplyFacadeCover`,
@@ -434,7 +438,19 @@ D-522 (2026-12-20) fixes the selection half. `AgentPolicy` prices each candidate
 
 D-523 (2026-12-21) corrects D-521. The ordinary `cover` fact is the pair's Brief-scene marker: writing it for a facade room cover made `ActSituationDerivation` derive Brief, reset the Facade act count and let the next beat pick a penetrative act (session `449e3573` steps 5-7). The facade cover now carries `scope: 'facade'`; `FacadeCover.IsFacadeScopedCover` and `SceneSituationFacts` ignore that scope for `coverInForce`, while `ConcealmentState` and the facade-only beats still read the cover. Ordinary pair-cover beats write no scope and keep Brief. `[code: FacadeCover, DramaStepOrchestrator.SceneSituationFacts; journal: session 449e3573 steps 5-7; D-523]`
 
-D-526 (2026-12-21): the D-525 watch-stance change was reverted. The baseline `SituationStance.Of(KnowledgeState, husbandInScene, husbandInTheAct)` is in force (Watches in the room, Excluded absent, Unaware when unaware, Participates in the act); there is no `Occluded` stance/frame and no `husbandCanSeePair` gate. The cover/`together` contradiction and the `displayWitness` `thrills` knowledge gap remain open. `[code: reverted; tests 48/48]`
+D-540 (2026-12-24, operator report, session `1be74b5d` step 8): the facade-scoped cover is the facade's room cover and must not follow the pair when their committed route leaves the facade for the brief/private place. `SceneBoundary` Stage 3b's `ReleaseFacadeCoverOnRoute` writes a `cover` release (`kind: none`, encounter id) and a `cover-change` (`to: none`, `how: left`, `scope: facade`) for the pair when the active cover is facade-scoped; ordinary pair covers are untouched and the route successor frame is unchanged. Without this, the locationless facade cover keeps hiding the pair from a concealed watcher who has followed them: `WatcherPov.AgentId` cannot return him and the brief acts get the `hidden` frame with no husband position. With the release, the existing D-316 predicate returns the concealed husband, `ContractBuilder` uses the `conceal` frame (W4b) and appends the `WatcherPov` position with the `watch` covert and his private. `[code: SceneBoundary.ReleaseFacadeCoverOnRoute, FacadeCover.LeftHow, WatcherPov; journal: session 1be74b5d steps 5/7/8/12/13; D-540]`
+
+D-526 (2026-12-21): the D-525 watch-stance change was reverted because it had not been requested. **D-534 (2026-12-24, operator, session 9f3b8f38) re-instates it** and supersedes D-461/D-404 for a covered facade: `SceneStance.Hidden` (he is in the room, the cover hides the pair from him; he is not watching), `SituationStance.Of(KnowledgeState, husbandInScene, husbandInTheAct, husbandCanSeePair)` with the perception read from `ConcealmentState.InForce(...).Perceives` in `DramaStepOrchestrator`, `DramaStepPlanner` and `PostEncounterState`, the `hidden` frame (no watcher POV, no `watched` fact), hidden-specific exclusive-pair clauses (the other people present do not see the act), and `SceneBrief.ActKindPhrase("facade")` no longer "whatever happens happens in front of him". The `cover`/`together` contradiction and the `displayWitness` `thrills` knowledge gap remain separate. `[code: ActFrames, ContractBuilder, DramaStepOrchestrator, DramaStepPlanner, PostEncounterState; journal: session 9f3b8f38 steps 5-7/15-17; D-534]`
+
+D-544 (2026-12-24, operator report, session `1be74b5d` step 5): the OPENING facade contact has no committed cover fact yet — `FacadeCover.Effects` writes it in the same commit — so both the contract stance and the planner read only the previous cover state and composed the watch frame in the open room. `FacadeCover.RoomCoverHidesPair` exposes the same room-graph cover the selector/brief use (`SceneBrief` overload for the orchestrator; room/beat/audience overload for the planner), and `husbandCanSeePair` in `DramaStepOrchestrator` and `DramaStepPlanner.StanceForBeat`/`Direct` therefore read it before any committed concealment. On the opening facade contact the stance is `Hidden` and `watcherId` is null (no watch frame/watcher position/`watched`); `ContractBuilder` composes `FacadeCoverClause` beside the `hidden` frame clause when the brief carries a `FacadeSightline` (the D-396 `conceal` replacement is unchanged), and the hidden exclusive-pair clauses apply. `FacadeCover.Effects` is unchanged; no content/pack change. An uncovered facade with no sightline keeps the watch frame. `[code: FacadeCover.RoomCoverHidesPair, DramaStepOrchestrator, DramaStepPlanner.StanceForBeat, ContractBuilder; journal: session 1be74b5d step 5; D-544]`
+
+D-545 (2026-12-24, session `1be74b5d` step 22): a covered facade's hidden frame named the room cover but not the act's location — the cover was the bar while the page left the pair at the card table with Ken. `ContractBuilder.FacadeCoverClause` now makes the covered beat place the pair at the authored cover: the pair are at the cover, the authored `FacadeSightline.ZoneLabel` is where the act happens, and if the last page left them elsewhere in the room the beat puts them behind it before the contact. The clause is a must-include on every rendering position of a covered facade contact (the `hidden` frame and the D-396 `conceal` replacement), so the opening and following hidden beats establish the position at `FacadeSightline.ZoneId` instead of resting the hidden frame on the room-level cover alone. Session `1be74b5d` committed no `at-table`/sub-room place fact, so no watch fallback is selected from state; an uncovered facade (no sightline) keeps the watch frame + husband `WatcherPov`. No state/content/pack change. `[code: ContractBuilder.FacadeCoverClause; test: SceneFrameContentTests.ACoveredFacadeHiddenBeat_PlacesThePairAtTheCoverZone; journal: session 1be74b5d step 22; D-545]`
+
+D-535 (2026-12-24, operator, session 9f3b8f38): the post-`e4c6bf44` fix #4 left `5a`/`5b` oral at `lap`/`lower-body` cover, so the living-room sofa legally hid the mouth acts and the facade looped (`1f -> 5b oral -> finish`, `1g -> 5a oral -> finish`). `RoomGraph.FacadeFamily`/`FacadeFamilyForCode` now map `5a`/`5b`/`6a` to `FullBodyActFamily`; `ProducerForFrame` maps `Facade -> brief.slip-away`; `ApplyLadderOwnsTheOpenAct` preserves the route when a ladder act was excluded by `facade:no-cover`, and `ApplyPrivateRouteReservation` reserves it (`routeOwesCover`). `act.manual.*` stays lap-level. `[code: RoomGraph, StoryletSelector; journal: session 9f3b8f38 steps 5-7/15-17; D-535]`
+
+D-536 (2026-12-24, operator, session 9f3b8f38): the opening encounter frame read `Open/Exposed` (`policy.public.exposed.exhibition`, `CurrentOnly`) while the plan's `brief.actKind` was `facade`, flipping to `Covered/Facade` (`RouteIfNeeded`) only on the next commit. `EncounterAxesDerivation.Derive` passed the raw agent role (`background` for guests) to `RoomGraph.ReadFacadeForAudience`; the room's guest vantages are authored under `guests`. New `EncounterLegalityEvaluator.AudienceVantageRole` is the one mapping used by both `ContactAudienceRoles` and the axes derivation. `[code: EncounterAxes, EncounterLegalityEvaluator; journal: session 9f3b8f38 steps 5/6 and 15/16; D-536]`
+
+D-537 (2026-12-24, operator, session 9f3b8f38): `policy.public.exposed.exhibition` is authored "gated by act `publicContact == Open`" (D-527 handoff 01), but no code read `EncounterExposure.Exposed` outside the axes derivation and frame resolver; the session opened Covered acts under the Exposed frame. `StoryletSelector.ApplyExposedContactGate` excludes encounter acts whose `ActExposure.Contact != PublicContact.Open` when the open frame's `Axes.Exposure == Exposed`, failure `exposure:exposed-contact`; display/approach are untouched. `[code: StoryletSelector, ActExposure; journal: session 9f3b8f38 steps 5/15; D-537]`
 
 D-524 (2026-12-21) makes the touch initiator the active hand. The other-initiated `act.touch.clothed*` variants had copied the wife's symmetric contract, including the "When her palm is on the front of his trousers" endowment clause; session `06c40672` step 5 then wrote her hand on him first, failed the hungry register ("him moving first") and withheld the rung, so the other man's grind opened the scene. The eight variants are now initiator-authoritative: other = his hands on her, no wife palm/endowment, `mustNot` her hand; wife = her hand on him; register variants remain base + suffix. `[content: act.touch.clothed*; journal: session 06c40672 step 5; D-524]`
 
@@ -925,6 +941,14 @@ Channels:
 `IncludeMustInclude` is true for Watcher/WatcherPov positions because their must-includes are their own instruction.
 `[code: `DramaStepOrchestrator` prompt construction; D-316]
 
+**Render-envelope guard (D-529, 2026-12-24).** A render's channels end on one closing tag: the scene on its public tag,
+a position on its private tag. `DramaRenderClient` appends a final `FORMAT CHECK` after any `SCENE SO FAR` block and
+sends the provider stop sequence for that closing tag; because OpenAI-compatible providers omit the matched stop text
+from the returned content, it restores the closing tag before `ChannelParser`. This is a format guard only: the prompt
+contract, sampling and reasoning tier are unchanged, and a response that never opened the expected tag still fails by
+name. `[code: `DramaRenderClient`; tests `DramaRenderClientFormatEnvelopeTests`,
+`CompletionClientThinkingSuppressionTests`]
+
 `[code]` `DramaStepOrchestrator.ResolveWatcherPositions` resolves open and concealed watcher control independently
 from `SessionSettings.AgentControl`, the source also used for bound positions. Missing cast members or missing/invalid
 controls fail `DRAMA-CFG-002`. A concealed operator-controlled watcher has no POV position (D-J); concealed POV takes
@@ -973,8 +997,11 @@ open. `[code: StoryletSelector.LadderGate, LadderPolicy.Deny; journal: 2c26209c 
 
 The verifier checks channel shape, word bands, must-includes, must-nots, boundaries, co-presence and perception.
 Style deviations may be accepted with deviation; hard failures reject. A scene that comes back as untagged prose is
-recovered only on the exact CH-001/CH-004-with-no-`<` path; malformed tags keep the empty-scene path. `[code:
-`RepairLoop.UntaggedSceneText`; D-369]
+recovered only on the exact CH-001/CH-004-with-no-`<` path; a malformed/tagged scene reply is not recovered as prose.
+It is the scene's own Format failure: the loop repairs the scene with the parser error and the raw draft, does not
+render positions blind against a missing scene, and after the budget rejects `DRAMA-FMT-001` (session 2df0e606 step
+17: a `<p>`-wrapped scene was silently `scene:null`, and the position placeholders were judged as the beat). `[code:
+`RepairLoop.SceneRender`, `SceneFormatViolation`, `UntaggedSceneText`; D-369, D-538]
 
 The location check judges the page's opening place, not the first place word: a background/modifier mention (`the deck
 light`, `the kitchen doorway`, `the party in the living room`, `the light from the deck`, `from/through/across the deck`)
@@ -1183,7 +1210,7 @@ authored catalog/payload and validate it, then have the engine read exactly that
 | husband return private sounds unaware | knowledge failed to reach actor prompt | compare plan `mustInclude` with stored `RequestJson` | `PrivateDirectives` / D-179 boundary |
 | wife return has no residue | finish memory reduced to generic phrase | `finish` and `finish-resolved` facts, `FinishMemory` | `ContractBuilder`, orchestrator facts |
 | watcher sees information outside vantage | shared scene imported sensory detail | `RequestJson` scene block and `perceivedContext` | D-375 scene-continuity instructions, vantage block, `RepairLoop` |
-| act page missing / positions replay prior beat | scene render null or malformed | raw scene response, `RendersJson.scene`, CH errors | `RepairLoop` parse/untagged recovery |
+| act page missing / positions replay prior beat | scene render null or malformed | raw scene response, `RendersJson.scene`, CH errors | `RepairLoop` parse/untagged recovery; D-538: no-usable-public is the scene's own Format violation, repaired with the raw draft, `DRAMA-FMT-001` after budget (positions never rendered blind) |
 | false `DRAMA-FMT-001` from model format claim | model called after deterministic parse and verdict not discarded | raw verifier response | `RepairLoop` format claim filtering |
 | silent act is told to speak | generic interaction rules beat the stop | scene prompt sections vs `Stop at:` | `StopClauseForbidsSpeech` |
 | return dest chosen wrongly | believed place vs hiding place | `seen` facts, `believedPlace`, plan `SceneLocationId`, `ArrivedAgentIds` | `BelievedPlace`, `ScenePlacement`, storylet relocation |

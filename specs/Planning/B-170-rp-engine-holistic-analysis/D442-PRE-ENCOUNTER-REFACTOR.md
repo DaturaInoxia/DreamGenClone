@@ -1,7 +1,9 @@
 # D-442 — pre-encounter / encounter separation refactor
 
-**Status:** OPEN — architecture/refactor proposal; no implementation.
-**Date:** 2026-12-18.
+**Status:** CLOSED — superseded by D-447 (2026-12-18) and D-542 (2026-12-24); the pre-encounter/offer-plan gate and the making-out merge / `content:pre` group are not pursued. The implemented rule is D-447's path-aware accepted advance (established pair, formal `asked` + `desire-spoken`, display answered `taken`, or a band-1 immediate touch/kiss act).
+**Date:** 2026-12-18. **Closed:** 2026-12-24 (D-542).
+
+> **Closure note (2026-12-24).** This document is historical. D-447 removed the universal gate; D-527 DQ-12 kept D-442 separate, and the operator closed it in D-542. The accepted-advance path is accepted on session `1be74b5d` steps 3-5. Do not implement the pre-encounter gate, making-out merge, or `content:pre` group from this document without a new operator ruling.
 **Operator direction:** "gaze should be like display — we need to refactor and reorg the whole thing."
 
 This supersedes the one-act patches in D-440/D-441. Gaze/hand-brush are the symptoms; the whole early-beat/encounter-start/offer/plan/route model needs one clean boundary.
@@ -300,3 +302,5 @@ selection/consent boundary only.
 ---
 
 **2026-12-18 — slice 2 content landed [code/content/test].** Gaze/hand-brush are now pre-encounter `content:flirt` beats and no longer write ladder codes (NoActCodes 1a/1b); `wife.flirt`, `wife.proposition`, `wife.follow-him`, `wife.lead` added with wife initiators; `om` mirrors tagged `content:flirt`; pack 1.9.140 (898). Limitation: D-294 act precedence and the wife's ladder-act utility still outrank the pre beats while acts are eligible; manager priority/pre-scene phase remains open. See D-443 §9 and `PreEncounterContentTests`.
+
+**Final status (2026-12-24):** CLOSED/SUPERSEDED by D-447 and D-542; this document is historical.

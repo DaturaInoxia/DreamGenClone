@@ -1,4 +1,5 @@
 using System.Globalization;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -13,6 +14,14 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// it used into the same journal: the room cover kind, the cover-change, and the pair's concealment. It runs once, only
 /// on the opening beat, only after the act landed, and only when the pair is not already under a cover. It never
 /// reclassifies the encounter: the encounter kind is still the one the frame resolved.
+/// <para>
+/// D-544: the same room cover is also the pair's visibility at CONTRACT time. The opening beat has no committed cover
+/// fact yet (the commit writes it), so the planner's stance and the orchestrator's contract would otherwise read the
+/// pair as uncovered and compose the watch frame. The two <see cref="RoomCoverHidesPair(SceneBrief)"/> and
+/// <see cref="RoomCoverHidesPair(LocationDefinition, StoryletEntry, IReadOnlyList{string}, int)"/> readers expose the
+/// room-cover reading so the stance can read the cover the act itself is legal through, not only the cover state the
+/// previous beat left behind.
+/// </para>
 /// </summary>
 public static class FacadeCover
 {
@@ -21,6 +30,9 @@ public static class FacadeCover
     public const string CoverChangeFactType = "cover-change";
 
     public const string TakenHow = "taken";
+
+    /// <summary>D-540: the cover-change word when a facade cover is left behind on the route to the brief.</summary>
+    public const string LeftHow = "left";
 
     /// <summary>
     /// D-523: a room cover used by a facade act is NOT the pair's brief cover. The normal <c>cover</c> fact is the
@@ -34,6 +46,48 @@ public static class FacadeCover
 
     /// <summary>The concealment the authored cover-taking beats set for a lap/lower-body cover.</summary>
     public const decimal ConcealmentOnTake = 50m;
+
+    /// <summary>
+    /// D-544: true when this beat's scene brief carries the authored room cover that hides its facade contact act from
+    /// the husband and the other people present. The opening beat has no committed cover fact yet, so the contract's
+    /// hidden frame and the facade clause read this room cover, not only <see cref="ConcealmentState.InForce"/>.
+    /// A brief with no resolved situation fails through <see cref="SceneBrief.ActKind"/> (D-142: never defaulted).
+    /// </summary>
+    public static bool RoomCoverHidesPair(SceneBrief brief)
+    {
+        ArgumentNullException.ThrowIfNull(brief);
+        return brief.ActKind == "facade" && brief.ContactAct && brief.FacadeSightline is not null;
+    }
+
+    /// <summary>
+    /// D-544: the same question before the scene brief exists (the agent-directed planner asks it for the beat the
+    /// selector already chose). Reads the room graph exactly as <see cref="SceneBriefBuilder"/> does: the selected
+    /// beat's facade family and one cover hiding every vantage of the given audience roles. A missing place, beat or
+    /// audience fails loudly; no audience or no room cover gives false.
+    /// </summary>
+    public static bool RoomCoverHidesPair(
+        LocationDefinition place,
+        StoryletEntry selected,
+        IReadOnlyList<string> audienceRoles,
+        int coveredParticipantCount)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        ArgumentNullException.ThrowIfNull(selected);
+        ArgumentNullException.ThrowIfNull(audienceRoles);
+
+        if (audienceRoles.Count == 0)
+        {
+            return false;
+        }
+
+        var family = RoomGraph.FacadeFamily(selected.Payload);
+        if (family is null)
+        {
+            return false;
+        }
+
+        return RoomGraph.ReadFacadeForAudience(place, audienceRoles, family, coveredParticipantCount) is not null;
+    }
 
     /// <summary>
     /// The engine effects the opening facade beat commits. Empty when this beat does not open a facade contact

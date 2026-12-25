@@ -149,7 +149,7 @@ internal static class ModelManagerTransfer
         ["SceneImageModelFamily"] = new[] { "Unknown", "Pony", "Sdxl", "Api", "Flux", "QwenImage21", "Krea2", "MiniMaxH3Ref2VA" },
         ["SceneImagePromptDialect"] = new[] { "Unknown", "PonyV6Tags", "SdxlNaturalLanguage", "NaturalLanguage", "FluxNaturalLanguage", "Krea2NaturalLanguage", "MiniMaxH3SixSection" },
         ["StructuredOutputMode"] = new[] { "None", "StrictJsonSchema", "JsonObject" },
-        ["ThinkingMode"] = new[] { "Default", "Enabled", "Disabled" },
+        ["ThinkingMode"] = new[] { "Default", "Enabled", "Disabled", "Low" },
     };
 
     // ---------------------------------------------------------------------

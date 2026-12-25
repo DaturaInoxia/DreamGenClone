@@ -277,7 +277,14 @@ public sealed record PostEncounterState(
         // "participates"; the group/stag participant configurations are out of this slice.
         var husbandInTheAct = false;
         var proximity = husbandInScene ? SituationProximity.SameRoom : SituationProximity.Gone;
-        var stance = SituationStance.Of(knowledge, husbandInScene, husbandInTheAct);
+        // D-534: the post-encounter stance reads concealment perception too; a husband behind the pair's cover is in the
+        // room and not watching (Hidden), never the watcher.
+        var concealment = ConcealmentState.InForce(facts);
+        var husbandCanSeePair = husband is not null
+            && husbandInScene
+            && concealment.Perceives(husband.AgentId, wife.AgentId)
+            && otherManIds.All(id => concealment.Perceives(husband.AgentId, id));
+        var stance = SituationStance.Of(knowledge, husbandInScene, husbandInTheAct, husbandCanSeePair);
         var terms = new SituationTerms(
             SituationType.UnderHisNose,
             proximity,

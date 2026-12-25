@@ -85,8 +85,9 @@ public sealed class ModelResolutionService : IModelResolutionService, IMultimoda
                 SupportsThinkingControl = sessionModel.SupportsThinkingControl,
                 ThinkingMode = functionDefault?.ThinkingMode ?? ThinkingMode.Default,
                 PresencePenalty = functionDefault?.PresencePenalty,
-                IsSelfHostedRuntime = IsSelfHostedRuntime(sessionProvider.BaseUrl)
+                IsSelfHostedRuntime = ProviderEndpoint.IsSelfHostedRuntime(sessionProvider.BaseUrl)
             };
+            ValidateLowReasoningEffort(function, resolved);
 
             totalStopwatch.Stop();
 
@@ -146,8 +147,9 @@ public sealed class ModelResolutionService : IModelResolutionService, IMultimoda
             SupportsThinkingControl = model.SupportsThinkingControl,
             ThinkingMode = funcDefault.ThinkingMode,
             PresencePenalty = funcDefault.PresencePenalty,
-            IsSelfHostedRuntime = IsSelfHostedRuntime(provider.BaseUrl)
+            IsSelfHostedRuntime = ProviderEndpoint.IsSelfHostedRuntime(provider.BaseUrl)
         };
+        ValidateLowReasoningEffort(function, result);
 
         totalStopwatch.Stop();
 
@@ -729,6 +731,12 @@ public sealed class ModelResolutionService : IModelResolutionService, IMultimoda
             throw new ModelResolutionException($"Function '{function}' requires a non-negative configured temperature.");
         if (functionDefault.TopP is <= 0 or > 1)
             throw new ModelResolutionException($"Function '{function}' requires configured top-p in the range (0, 1].");
+        if (functionDefault.ThinkingMode == ThinkingMode.Low
+            && (!model.SupportsThinkingControl || !ProviderEndpoint.IsSelfHostedRuntime(providerBaseUrl)))
+        {
+            throw new ModelResolutionException(
+                $"Function '{function}' configures low reasoning effort, which requires a self-hosted model that supports thinking control.");
+        }
 
         var acceptedMediaTypes = RequireMediaTypes(model.AcceptedInputMediaTypes, function);
         return new ResolvedMultimodalModel(
@@ -776,29 +784,14 @@ public sealed class ModelResolutionService : IModelResolutionService, IMultimoda
         return values;
     }
 
-    /// <summary>
-    /// True for a loopback or RFC1918 base endpoint — an inference server this app runs itself (LM Studio,
-    /// llama.cpp, Ollama). Used to decide whether llama.cpp-style reasoning suppression may be sent.
-    /// </summary>
-    private static bool IsSelfHostedRuntime(string? baseUrl)
+    private static void ValidateLowReasoningEffort(AppFunction function, ResolvedModel resolved)
     {
-        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
-            return false;
-        if (uri.IsLoopback)
-            return true;
-        if (!System.Net.IPAddress.TryParse(uri.Host, out var address))
-            return false;
-
-        var bytes = address.GetAddressBytes();
-        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        if (resolved.ThinkingMode == ThinkingMode.Low
+            && (!resolved.SupportsThinkingControl || !resolved.IsSelfHostedRuntime))
         {
-            return bytes[0] == 10
-                || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
-                || (bytes[0] == 192 && bytes[1] == 168);
+            throw new ModelResolutionException(
+                $"Function '{function}' configures low reasoning effort, which requires a self-hosted model that supports thinking control.");
         }
-
-        // IPv6: fc00::/7 unique-local, fe80::/10 link-local.
-        return (bytes[0] & 0xFE) == 0xFC || (bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80);
     }
 
     private static void ValidateSceneImagePromptMetadata(RegisteredModel model)

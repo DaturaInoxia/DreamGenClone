@@ -68,8 +68,13 @@ public static class EncounterAxesDerivation
         var concealment = ConcealmentState.InForce(state.Facts);
         var outsiders = EncounterParticipantDeriver.VisibleOutsiders(participants, state, place.Id, concealment);
         var setting = outsiders.Count == 0 ? EncounterSetting.Private : EncounterSetting.Public;
-        var audience = outsiders.Select(id => DramaRoles.IsOtherMan(state.Agents[id].Role)
-                ? DramaRoles.Other : state.Agents[id].Role).Distinct(StringComparer.Ordinal).ToList();
+        // D-536 (session 9f3b8f38): map every visible outsider through the same room-graph vantage roles the selector
+        // uses. The raw agent role for a background guest is "background", which the room graph does not author; that
+        // read no cover and opened every covered living-room encounter as Public/Exposed.
+        var audience = outsiders
+            .Select(id => EncounterLegalityEvaluator.AudienceVantageRole(place, state.Agents[id]))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
         var count = participants.ActiveOtherManIds.Union(participants.FinishedOtherManIds)
             .Except(participants.DepartedOtherManIds).Count();
         if (count < 1)

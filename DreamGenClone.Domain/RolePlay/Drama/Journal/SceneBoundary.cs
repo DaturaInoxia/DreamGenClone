@@ -770,24 +770,27 @@ public static class SceneBoundary
         //     re-resolves a policy, and the open scene carries the routed place for every later reader. The write is
         //     placed AFTER the closers so a scene this pass ends (separation, satiety, interruption) takes no route:
         //     a frame whose encounter is over has nothing left to route. ---
-        if (request.RouteApplied && request.PolicyContext is null)
+        if (request.RouteApplied)
         {
-            if (request.RouteRelocation is null
-                || !StoryletRelocations.IsPrivatePolicy(request.RouteRelocation))
+            if (request.PolicyContext is null)
             {
-                throw new DramaConfigurationException(
-                    "DRAMA-CFG-002",
-                    $"Step {request.StepIndex}: the plan declares a committed route with relocation "
-                    + $"'{request.RouteRelocation ?? "(absent)"}', which is not a private policy. A route is a "
-                    + "private-policy beat; no successor frame is invented for anything else.");
-            }
+                if (request.RouteRelocation is null
+                    || !StoryletRelocations.IsPrivatePolicy(request.RouteRelocation))
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"Step {request.StepIndex}: the plan declares a committed route with relocation "
+                        + $"'{request.RouteRelocation ?? "(absent)"}', which is not a private policy. A route is a "
+                        + "private-policy beat; no successor frame is invented for anything else.");
+                }
 
-            if (string.IsNullOrWhiteSpace(request.SceneLocationId))
-            {
-                throw new DramaConfigurationException(
-                    "DRAMA-CFG-002",
-                    $"Step {request.StepIndex}: the committed route '{request.RouteRelocation}' recorded no scene "
-                    + "location, so there is no destination to journal. No successor frame is invented.");
+                if (string.IsNullOrWhiteSpace(request.SceneLocationId))
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"Step {request.StepIndex}: the committed route '{request.RouteRelocation}' recorded no scene "
+                        + "location, so there is no destination to journal. No successor frame is invented.");
+                }
             }
 
             var routeWife = request.RoleBindings.TryGetValue(DramaRoles.Wife, out var routeWifeId) ? routeWifeId : null;
@@ -797,33 +800,48 @@ public static class SceneBoundary
                 : null;
             if (routePair is { IsOpen: true } && !openedThisStep.Contains(routePair.Key))
             {
-                var frame = routePair.EncounterId is { } routeEncounterId
-                    ? EncounterFrame.LatestFor(request.StateFacts, routeEncounterId)
-                    : EncounterFrame.LatestFor(request.StateFacts, (int)routePair.Scene);
-                if (frame is null)
-                {
-                    throw new DramaConfigurationException(
-                        "DRAMA-CFG-003",
-                        $"Scene {routePair.Scene} (pair '{routePair.Key}') is open with no 'encounter-frame' fact, so "
-                        + $"the committed route '{request.RouteRelocation}' has no policy to succeed. An open "
-                        + "encounter carries the frame its opening beat resolved; no route frame is invented.");
-                }
-                newFacts.Add(FrameFact(
+                // D-540: the facade's room cover stays behind when the pair route to the brief/private place.
+                // It must not follow them as their concealment — a concealed watcher who has followed them is
+                // otherwise treated as unable to see the pair (the step-8 WatcherPov disappears).
+                ReleaseFacadeCoverOnRoute(
                     request,
-                    frame.Routed(request.SceneLocationId!, request.StepIndex),
+                    stamped,
+                    newFacts,
+                    routeWife!,
+                    routeOther!,
                     routePair.Scene,
-                    routePair.EncounterId,
-                    routePair.EncounterId is null
-                        ? null
-                        : checked((frame.MaterialChangeSeq
-                            ?? throw new DramaConfigurationException(
-                                "DRAMA-CFG-003",
-                                $"Encounter frame for '{routePair.EncounterId.Value}' has no "
-                                + $"{EncounterFrame.Args.MaterialChangeSeq}."))
-                            + 1)));
-                events.Add(new SceneEvent(
-                    EncounterFrame.FactType,
-                    $"{routePair.Key}:{routePair.Scene}:route:{request.SceneLocationId}"));
+                    routePair.EncounterId);
+
+                if (request.PolicyContext is null)
+                {
+                    var frame = routePair.EncounterId is { } routeEncounterId
+                        ? EncounterFrame.LatestFor(request.StateFacts, routeEncounterId)
+                        : EncounterFrame.LatestFor(request.StateFacts, (int)routePair.Scene);
+                    if (frame is null)
+                    {
+                        throw new DramaConfigurationException(
+                            "DRAMA-CFG-003",
+                            $"Scene {routePair.Scene} (pair '{routePair.Key}') is open with no 'encounter-frame' fact, so "
+                            + $"the committed route '{request.RouteRelocation}' has no policy to succeed. An open "
+                            + "encounter carries the frame its opening beat resolved; no route frame is invented.");
+                    }
+                    newFacts.Add(FrameFact(
+                        request,
+                        frame.Routed(request.SceneLocationId!, request.StepIndex),
+                        routePair.Scene,
+                        routePair.EncounterId,
+                        routePair.EncounterId is null
+                            ? null
+                            : checked((frame.MaterialChangeSeq
+                                ?? throw new DramaConfigurationException(
+                                    "DRAMA-CFG-003",
+                                    $"Encounter frame for '{routePair.EncounterId.Value}' has no "
+                                    + $"{EncounterFrame.Args.MaterialChangeSeq}."))
+                                + 1)));
+                    events.Add(new SceneEvent(
+                        EncounterFrame.FactType,
+                        $"{routePair.Key}:{routePair.Scene}:route:{request.SceneLocationId}"));
+                }
             }
         }
 
@@ -1922,6 +1940,85 @@ public static class SceneBoundary
                 EvidenceSpan: null));
             releasedCoverGroups.Add(record.GroupId);
         }
+    }
+
+    /// <summary>
+    /// D-540: a facade-scoped room cover belongs to the facade, not to the pair's brief/private place. When the pair's
+    /// committed route moves them away, release that cover for the pair and record the cover-change, so a concealed
+    /// watcher who has followed them is not still hidden from them by the sofa they left behind. An ordinary pair
+    /// cover (no facade scope) is left alone.
+    /// </summary>
+    private static void ReleaseFacadeCoverOnRoute(
+        SceneBoundaryRequest request,
+        IReadOnlyList<Fact> stampedStepFacts,
+        List<Fact> newFacts,
+        string wifeId,
+        string otherId,
+        decimal scene,
+        EncounterId? encounterId)
+    {
+        var committedFactsSoFar = new List<Fact>(
+            request.StateFacts.Count + stampedStepFacts.Count + newFacts.Count);
+        committedFactsSoFar.AddRange(request.StateFacts);
+        committedFactsSoFar.AddRange(stampedStepFacts);
+        committedFactsSoFar.AddRange(newFacts);
+
+        if (!FacadeCover.IsFacadeScopedCover(committedFactsSoFar, wifeId, otherId))
+        {
+            return;
+        }
+
+        var releaseArgs = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["a"] = wifeId,
+            ["b"] = otherId,
+            ["kind"] = ConcealmentState.NoCover,
+            ["scene"] = scene,
+        };
+        if (encounterId is not null)
+        {
+            releaseArgs[EncounterFrame.Args.Encounter] = encounterId.Value;
+        }
+
+        newFacts.Add(new Fact(
+            request.NextFactId(),
+            ConcealmentState.DyadCoverFactType,
+            releaseArgs,
+            StateCommitter.Provenance,
+            FactChannels.Private,
+            Truth: true,
+            request.ClockMinute,
+            request.StepIndex,
+            IsMilestone: false,
+            PlannedCheckId: null,
+            EvidenceSpan: null));
+
+        var changeArgs = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["a"] = wifeId,
+            ["b"] = otherId,
+            ["to"] = ConcealmentState.NoCover,
+            ["how"] = FacadeCover.LeftHow,
+            ["scene"] = scene,
+            [FacadeCover.ScopeArg] = FacadeCover.FacadeScope,
+        };
+        if (encounterId is not null)
+        {
+            changeArgs[EncounterFrame.Args.Encounter] = encounterId.Value;
+        }
+
+        newFacts.Add(new Fact(
+            request.NextFactId(),
+            FacadeCover.CoverChangeFactType,
+            changeArgs,
+            StateCommitter.Provenance,
+            FactChannels.Public,
+            Truth: true,
+            request.ClockMinute,
+            request.StepIndex,
+            IsMilestone: false,
+            PlannedCheckId: null,
+            EvidenceSpan: null));
     }
 
     /// <summary>True when the two names are the pair in either order: the facts of a beat may name them the other way round.</summary>

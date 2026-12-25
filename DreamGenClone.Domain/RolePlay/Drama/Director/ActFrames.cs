@@ -29,12 +29,27 @@ public enum SceneStance
 
     /// <summary>He is in the act himself (a group beat binds him): no frame.</summary>
     Participates,
+
+    /// <summary>
+    /// He is in the room and knows, but the pair's cover hides them from him: he is in the room, not watching. The
+    /// hidden frame states that the cover hides them, that he does not watch, and that he writes nothing of his eyes on
+    /// them. Distinct from <see cref="Excluded"/> (he is not in the scene) and <see cref="Unaware"/> (he does not know).
+    /// </summary>
+    Hidden,
 }
 
 public static class SituationStance
 {
-    /// <summary>The stance for this beat, from the three facts that already exist.</summary>
-    public static SceneStance Of(KnowledgeState knowledge, bool husbandInScene, bool husbandInTheAct)
+    /// <summary>
+    /// The stance for this beat, from the facts that already exist. A husband who knows and is in the room but cannot
+    /// perceive the pair (the pair are under a cover he is not part of) is <see cref="SceneStance.Hidden"/>: he is in
+    /// the room, not watching. <paramref name="husbandCanSeePair"/> is required: no caller may default it.
+    /// </summary>
+    public static SceneStance Of(
+        KnowledgeState knowledge,
+        bool husbandInScene,
+        bool husbandInTheAct,
+        bool husbandCanSeePair)
     {
         if (husbandInTheAct)
         {
@@ -46,7 +61,12 @@ public static class SituationStance
             return SceneStance.Unaware;
         }
 
-        return husbandInScene ? SceneStance.Watches : SceneStance.Excluded;
+        if (!husbandInScene)
+        {
+            return SceneStance.Excluded;
+        }
+
+        return husbandCanSeePair ? SceneStance.Watches : SceneStance.Hidden;
     }
 }
 
@@ -78,6 +98,16 @@ public static class ActFrames
             [SceneStance.Watches],
             FramePhase.During,
             "watched"),
+        new(
+            "hidden",
+            "He is in the room but the cover hides them from him: he cannot see what they are doing, he does not watch, "
+            + "and whatever he knows is from before this beat. Write the beat from the pair's side; do not write his eyes "
+            + "on them.",
+            "her",
+            [KnowledgeState.Open, KnowledgeState.Secret],
+            [SceneStance.Hidden],
+            FramePhase.During,
+            null),
         new(
             "excluded",
             "He is outside it and kept there: he waits, what happens carries to him as sound rather than sight, and "

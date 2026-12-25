@@ -654,7 +654,7 @@
                                 <th class="col-temperature">Temperature</th>
                                 <th class="col-top-p">Top P</th>
                                 <th class="col-max-tokens">Max Tokens</th>
-                                <th class="col-thinking">Thinking</th>
+                                <th class="col-thinking">Thinking / effort</th>
                                 <th class="col-repetition" title="Sent as presence_penalty. Blank means this function declares none.">Repetition</th>
                                 <th class="col-parallel">Max Parallel</th>
                                 <th class="col-actions"></th>
@@ -737,6 +737,10 @@
                                             <option value="Default">Default (omit)</option>
                                             <option value="Enabled">Enabled</option>
                                             <option value="Disabled">Disabled</option>
+                                            @if (CanUseLowReasoningEffort(state.ModelId))
+                                            {
+                                                <option value="Low" title="Low reasoning effort for a self-hosted model with thinking control">Low</option>
+                                            }
                                         </select>
                                     </td>
                                     <td data-label="Repetition">
@@ -935,6 +939,11 @@
                     HasBeenSaved = fd is not null,
                     ExistingId = fd?.Id
                 };
+                if (_functionStates[func].ThinkingMode == ThinkingMode.Low
+                    && !CanUseLowReasoningEffort(_functionStates[func].ModelId))
+                {
+                    _functionStates[func].ThinkingMode = ThinkingMode.Default;
+                }
             }
         }
         catch (Exception ex)
@@ -1377,6 +1386,24 @@
         return _functionStates.GetValueOrDefault(func) ?? new FunctionEditState();
     }
 
+    /// <summary>
+    /// Low effort is sent as <c>reasoning_effort: "low"</c> and is supported only by a self-hosted
+    /// OpenAI-compatible runtime that declares thinking control. Keep the option off hosted models.
+    /// </summary>
+    private bool CanUseLowReasoningEffort(string? modelId)
+    {
+        if (string.IsNullOrWhiteSpace(modelId))
+            return false;
+        foreach (var (provider, models) in _modelsGrouped)
+        {
+            var model = models.FirstOrDefault(candidate => string.Equals(candidate.Id, modelId, StringComparison.Ordinal));
+            if (model is not null)
+                return model.SupportsThinkingControl && ProviderEndpoint.IsSelfHostedRuntime(provider.BaseUrl);
+        }
+
+        return false;
+    }
+
     private void ToggleModelPicker(AppFunction func)
         => _openModelPicker = _openModelPicker == func ? null : func;
 
@@ -1384,6 +1411,8 @@
     {
         var state = GetFunctionState(func);
         state.ModelId = modelId ?? "";
+        if (state.ThinkingMode == ThinkingMode.Low && !CanUseLowReasoningEffort(state.ModelId))
+            state.ThinkingMode = ThinkingMode.Default;
         state.ValidationError = null;
         _openModelPicker = null;
     }

@@ -71,6 +71,17 @@ public sealed class SceneBeatAnalyzerResolverTests
     }
 
     [Fact]
+    public async Task Resolve_LowThinkingModeFailsForHostedProvider()
+    {
+        var fixture = CreateFixture();
+        fixture.FunctionDefaults.Value!.ThinkingMode = ThinkingMode.Low;
+
+        var exception = await Assert.ThrowsAsync<ModelResolutionException>(() => fixture.Resolver.ResolveAsync());
+
+        Assert.Contains("low reasoning effort", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Resolve_DisabledThinkingModeSucceedsWithoutModelThinkingControl()
     {
         var fixture = CreateFixture();

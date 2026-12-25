@@ -110,6 +110,14 @@ public sealed class ArcSliceOneCoreTests
         Assert.Equal("him", watch.Pov);
 
         Assert.Equal("excluded", ActFrames.Select(KnowledgeState.Open, SceneStance.Excluded, "7a", FramePhase.During)!.Id);
+        // D-534: a covered pair's husband is in the room but cannot perceive them: the hidden frame, not the watch.
+        var hidden = ActFrames.Select(KnowledgeState.Open, SceneStance.Hidden, "4c", FramePhase.During);
+        Assert.NotNull(hidden);
+        Assert.Equal("hidden", hidden!.Id);
+        Assert.Null(hidden.WritesFactType);
+        Assert.Equal("her", hidden.Pov);
+        Assert.Contains("cover hides them from him", hidden.Clause, StringComparison.Ordinal);
+        Assert.Contains("does not watch", hidden.Clause, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("conceal", ActFrames.Select(KnowledgeState.Unaware, SceneStance.Unaware, "1c", FramePhase.During)!.Id);
         // Concealment is about the room, not his pose: it selects with no stance at all (the orchestrator's current wiring).
         Assert.Equal("conceal", ActFrames.Select(KnowledgeState.Secret, null, "1c", FramePhase.During)!.Id);
@@ -134,14 +142,17 @@ public sealed class ArcSliceOneCoreTests
     public void Stance_IsDerivedFromKnowledgeAndPlace()
     {
         // He is in the act itself: he participates, not watches.
-        Assert.Equal(SceneStance.Participates, SituationStance.Of(KnowledgeState.Open, husbandInScene: true, husbandInTheAct: true));
+        Assert.Equal(SceneStance.Participates, SituationStance.Of(KnowledgeState.Open, husbandInScene: true, husbandInTheAct: true, husbandCanSeePair: true));
         // Unaware: no frame, wherever he is.
-        Assert.Equal(SceneStance.Unaware, SituationStance.Of(KnowledgeState.Unaware, husbandInScene: true, husbandInTheAct: false));
-        Assert.Equal(SceneStance.Unaware, SituationStance.Of(KnowledgeState.Unaware, husbandInScene: false, husbandInTheAct: false));
-        // He knows and is in the room: he watches.
-        Assert.Equal(SceneStance.Watches, SituationStance.Of(KnowledgeState.Open, husbandInScene: true, husbandInTheAct: false));
+        Assert.Equal(SceneStance.Unaware, SituationStance.Of(KnowledgeState.Unaware, husbandInScene: true, husbandInTheAct: false, husbandCanSeePair: false));
+        Assert.Equal(SceneStance.Unaware, SituationStance.Of(KnowledgeState.Unaware, husbandInScene: false, husbandInTheAct: false, husbandCanSeePair: false));
+        // He knows and is in the room and can perceive the pair: he watches.
+        Assert.Equal(SceneStance.Watches, SituationStance.Of(KnowledgeState.Open, husbandInScene: true, husbandInTheAct: false, husbandCanSeePair: true));
+        // D-534: he knows and is in the room, but the cover hides the pair from him: he is in the room, not watching.
+        Assert.Equal(SceneStance.Hidden, SituationStance.Of(KnowledgeState.Open, husbandInScene: true, husbandInTheAct: false, husbandCanSeePair: false));
+        Assert.Equal(SceneStance.Hidden, SituationStance.Of(KnowledgeState.Secret, husbandInScene: true, husbandInTheAct: false, husbandCanSeePair: false));
         // He knows and is kept out: excluded.
-        Assert.Equal(SceneStance.Excluded, SituationStance.Of(KnowledgeState.Secret, husbandInScene: false, husbandInTheAct: false));
+        Assert.Equal(SceneStance.Excluded, SituationStance.Of(KnowledgeState.Secret, husbandInScene: false, husbandInTheAct: false, husbandCanSeePair: false));
     }
 
     [Fact]

@@ -44,10 +44,18 @@ public sealed class DramaRenderClient : IDramaRenderClient
 
         var resolved = await ResolveModelAsync(cancellationToken);
 
+        // Basalt (and every OpenAI-compatible provider) supports a per-request stop sequence. The render envelope ends
+        // on one tag: the scene render on its public tag, a position render on its private tag. The provider omits the
+        // matched stop string from the returned content, so the closing tag is restored below before ChannelParser sees
+        // it. This closes the envelope after the last tag; the model cannot append untagged scene prose after it.
+        var stopTag = request.IsScene ? request.Format.PublicTag : request.Format.PrivateTag;
+        var stopSequences = new[] { $"</{stopTag}>" };
+        var userMessage = request.UserMessage + FinalFormatReminder(request);
+
         var requestJson = JsonSerializer.Serialize(new
         {
             system = request.SystemMessage,
-            user = request.UserMessage,
+            user = userMessage,
             channelFormat = new
             {
                 publicTag = request.Format.PublicTag,
@@ -58,18 +66,21 @@ public sealed class DramaRenderClient : IDramaRenderClient
             topP = resolved.TopP,
             maxTokens = resolved.MaxTokens,
             thinking = resolved.ThinkingMode.ToString(),
+            stop = stopSequences,
         }, DramaJson.Options);
 
         var stopwatch = Stopwatch.StartNew();
         var content = await _completion.GenerateAsync(
             request.SystemMessage,
-            request.UserMessage,
+            userMessage,
             resolved,
+            stopSequences,
             cancellationToken);
         stopwatch.Stop();
 
+        var normalizedContent = RestoreStoppedClosingTag(content, stopTag);
         var callId = Guid.NewGuid().ToString("N");
-        var parse = ChannelParser.Parse(content, request.Format);
+        var parse = ChannelParser.Parse(normalizedContent, request.Format);
 
         if (parse is ChannelParseResult.Fail failure)
         {
@@ -88,13 +99,13 @@ public sealed class DramaRenderClient : IDramaRenderClient
                 resolved.ModelIdentifier,
                 resolved.ProviderName,
                 requestJson,
-                content,
+                normalizedContent,
                 errorsJson,
                 (int)stopwatch.ElapsedMilliseconds,
                 DateTime.UtcNow,
                 null);
 
-            return new RenderCallResult.ParseFailed(failure.Errors, content, failedCall);
+            return new RenderCallResult.ParseFailed(failure.Errors, normalizedContent, failedCall);
         }
 
         var channels = ((ChannelParseResult.Ok)parse).Channels;
@@ -111,13 +122,47 @@ public sealed class DramaRenderClient : IDramaRenderClient
             resolved.ModelIdentifier,
             resolved.ProviderName,
             requestJson,
-            content,
+            normalizedContent,
             parsedJson,
             (int)stopwatch.ElapsedMilliseconds,
             DateTime.UtcNow,
             null);
 
-        return new RenderCallResult.Rendered(record, content, call);
+        return new RenderCallResult.Rendered(record, normalizedContent, call);
+    }
+
+    /// <summary>
+    /// The format rule is repeated at the end of the user message, after any SCENE SO FAR block the orchestrator appended.
+    /// Local models otherwise treat the last scene text as something to continue and emit untagged prose after the
+    /// channel envelope; the earlier OUTPUT FORMAT section is a long way back in a 6k+ token prompt.
+    /// </summary>
+    private static string FinalFormatReminder(RenderRequest request)
+    {
+        var format = request.Format;
+        return request.IsScene
+            ? $"\n\nFORMAT CHECK: Return exactly one <{format.PublicTag}>...</{format.PublicTag}> segment and nothing else. "
+                + $"Do not write any text before <{format.PublicTag}> or after </{format.PublicTag}>."
+            : $"\n\nFORMAT CHECK: Return exactly the channel segments the OUTPUT FORMAT section defines - one "
+                + $"<{format.PublicTag}> segment, any allowed <{format.CovertTag}> segments, and one "
+                + $"<{format.PrivateTag}> segment, in that order - and nothing else. Do not write text before the first "
+                + $"tag, between segments, or after </{format.PrivateTag}>. Do not continue or rewrite the SCENE SO FAR "
+                + $"text; end your response with </{format.PrivateTag}>.";
+    }
+
+    /// <summary>
+    /// OpenAI-compatible providers remove the matched stop sequence from the returned content. Restore that closing
+    /// tag when the model emitted the opening tag but the provider stripped the closing one. Without the stop sequence
+    /// a compliant response already carries its closing tag and this is a no-op; a response that never opened the tag
+    /// is left untouched for ChannelParser to reject by name.
+    /// </summary>
+    private static string RestoreStoppedClosingTag(string content, string tagName)
+    {
+        var opening = $"<{tagName}>";
+        var closing = $"</{tagName}>";
+        return content.Contains(opening, StringComparison.Ordinal)
+            && !content.Contains(closing, StringComparison.Ordinal)
+                ? content + closing
+                : content;
     }
 
     private async Task<ResolvedModel> ResolveModelAsync(CancellationToken cancellationToken)

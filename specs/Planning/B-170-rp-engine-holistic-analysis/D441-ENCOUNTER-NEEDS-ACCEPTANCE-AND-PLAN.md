@@ -1,8 +1,10 @@
 
 # D-441 — an encounter cannot just open; it needs a slip/conceal or an accepted offer and a meeting plan
 
-**Status:** OPEN — operator correction; no implementation.
-**Date:** 2026-12-18.
+**Status:** CLOSED — superseded by D-447 (2026-12-18) and D-542 (2026-12-24); the universal offer/acceptance/plan gate was removed. The implemented rule is D-447's path-aware accepted advance (established pair, formal `asked` + `desire-spoken`, display answered `taken`, or a band-1 immediate touch/kiss act); a plan is required only for a deferral or a place that cannot host the act.
+**Date:** 2026-12-18. **Closed:** 2026-12-24 (D-542).
+
+> **Closure note (2026-12-24).** This document is historical. The universal A+B gate it proposed was removed by D-447; D-441's open questions are closed with the gate. The accepted-advance path is accepted on session `1be74b5d` steps 3-5 (D-542). Do not restore the universal gate without a new operator ruling.
 
 ## Operator expectation
 
@@ -110,3 +112,5 @@ That means the fix needs both layers:
 
 So it is partly the actual issue and partly not: **yes**, classification-only would make kiss the first act; **no**, that is not sufficient, because the missing offer/acceptance/plan gate is the other half. For the nympho, the acceptance and plan can be fast, but kiss/acts still cannot open the encounter before them.
 **2026-12-18 — superseded as a patch by D-442.** The acceptance/plan gate is still required but is part of the pre-encounter/encounter separation refactor. See D442-PRE-ENCOUNTER-REFACTOR.md.
+
+**Final status (2026-12-24):** CLOSED/SUPERSEDED by D-447 and D-542; this document is historical.

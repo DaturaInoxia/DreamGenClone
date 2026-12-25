@@ -51,6 +51,30 @@ public sealed class MultimodalCompletionClientTests
         Assert.Equal("edit_compilation", responseFormat.GetProperty("json_schema").GetProperty("name").GetString());
     }
 
+    [Fact]
+    public async Task GenerateAsync_LowThinkingMode_SendsLowReasoningEffort()
+    {
+        string? capturedBody = null;
+        var client = BuildClient(async request =>
+        {
+            capturedBody = await request.Content!.ReadAsStringAsync();
+            return JsonResponse(HttpStatusCode.OK, """
+                {"model":"qwen-vl","choices":[{"message":{"content":"{\"status\":\"ready\"}"}}]}
+                """);
+        });
+        var model = CreateModel() with
+        {
+            ProviderBaseUrl = "http://127.0.0.1:1234",
+            SupportsThinkingControl = true,
+            ThinkingMode = ThinkingMode.Low
+        };
+
+        await client.GenerateAsync(model, CreateRequest(CreateImage()));
+
+        var body = JsonSerializer.Deserialize<JsonElement>(capturedBody!);
+        Assert.Equal("low", body.GetProperty("reasoning_effort").GetString());
+    }
+
     [Theory]
     [InlineData(false, ThinkingMode.Default, null)]
     [InlineData(true, ThinkingMode.Enabled, null)]

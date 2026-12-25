@@ -566,7 +566,7 @@ public sealed record SceneBrief(
     /// </summary>
     private static string ActKindPhrase(string actKind) => actKind switch
     {
-        "facade" => "her husband is present, so whatever happens happens in front of him",
+        "facade" => "her husband is present in the room",
         "brief" => "the pair have slipped away, or they are under a cover with the party still going on around them",
         "private" => "a private place with nobody else in it",
         "open" => "a public place, no cover, and nobody in particular watching",

@@ -34,7 +34,10 @@ public sealed class CompletionClient : ICompletionClient
         CancellationToken cancellationToken = default)
     {
         var messages = new List<ChatMessage> { new("user", prompt) };
-        return await SendCompletionAsync(messages, resolved, cancellationToken);
+        return await WithTransportRetryAsync(
+            ct => SendCompletionAsync(messages, resolved, ct),
+            resolved,
+            cancellationToken);
     }
 
     public async Task<string> GenerateAsync(
@@ -48,7 +51,29 @@ public sealed class CompletionClient : ICompletionClient
             new("system", systemMessage),
             new("user", userMessage)
         };
-        return await SendCompletionAsync(messages, resolved, cancellationToken);
+        return await WithTransportRetryAsync(
+            ct => SendCompletionAsync(messages, resolved, ct),
+            resolved,
+            cancellationToken);
+    }
+
+    public async Task<string> GenerateAsync(
+        string systemMessage,
+        string userMessage,
+        ResolvedModel resolved,
+        IReadOnlyList<string> stopSequences,
+        CancellationToken cancellationToken = default)
+    {
+        var messages = new List<ChatMessage>
+        {
+            new("system", systemMessage),
+            new("user", userMessage)
+        };
+
+        return await WithTransportRetryAsync(
+            ct => SendCompletionAsync(messages, resolved, ct, stopSequences: stopSequences),
+            resolved,
+            cancellationToken);
     }
 
     public async Task<string> StreamGenerateAsync(
@@ -83,7 +108,10 @@ public sealed class CompletionClient : ICompletionClient
         CancellationToken cancellationToken = default)
     {
         var messages = new List<ChatMessage> { new("user", prompt) };
-        return await SendCompletionWithReasoningAsync(messages, resolved, cancellationToken);
+        return await WithTransportRetryAsync(
+            ct => SendCompletionWithReasoningAsync(messages, resolved, ct),
+            resolved,
+            cancellationToken);
     }
 
     public async Task<(string Content, string? Reasoning)> GenerateWithReasoningAsync(
@@ -97,7 +125,10 @@ public sealed class CompletionClient : ICompletionClient
             new("system", systemMessage),
             new("user", userMessage)
         };
-        return await SendCompletionWithReasoningAsync(messages, resolved, cancellationToken);
+        return await WithTransportRetryAsync(
+            ct => SendCompletionWithReasoningAsync(messages, resolved, ct),
+            resolved,
+            cancellationToken);
     }
 
     public async Task<(string Content, string? Reasoning)> StreamGenerateWithReasoningAsync(
@@ -255,11 +286,55 @@ public sealed class CompletionClient : ICompletionClient
         }
     }
 
+    /// <summary>
+    /// Retries a completion call whose HTTP transport failed before a response arrived. Basalt's local runtime
+    /// intermittently closes a reused connection at request start ("The response ended prematurely"); the POST never
+    /// reaches a handler, the server log has no request, and the next connection succeeds. The retry is deliberately
+    /// narrow: only HttpRequestException with no HTTP status and an IOException/SocketException inner cause is retried;
+    /// an HTTP 4xx/5xx response, cancellation, a provider/verifier error, or a malformed body is not.
+    /// </summary>
+    private async Task<T> WithTransportRetryAsync<T>(
+        Func<CancellationToken, Task<T>> operation,
+        ResolvedModel resolved,
+        CancellationToken cancellationToken)
+    {
+        const int maxAttempts = 3;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await operation(cancellationToken);
+            }
+            catch (HttpRequestException ex) when (
+                attempt < maxAttempts
+                && !cancellationToken.IsCancellationRequested
+                && IsTransientTransportFailure(ex))
+            {
+                var delay = TimeSpan.FromMilliseconds(250 * attempt);
+                _logger.LogWarning(
+                    ex,
+                    "Transient provider transport failure; retrying completion: Model={ModelIdentifier}, Provider={ProviderName}, NextAttempt={NextAttempt}/{MaxAttempts}, DelayMs={DelayMs}",
+                    resolved.ModelIdentifier,
+                    resolved.ProviderName,
+                    attempt + 1,
+                    maxAttempts,
+                    delay.TotalMilliseconds);
+                await Task.Delay(delay, cancellationToken);
+            }
+        }
+    }
+
+    private static bool IsTransientTransportFailure(HttpRequestException ex)
+        => ex.StatusCode is null
+           && (ex.InnerException is IOException
+               || ex.InnerException is System.Net.Sockets.SocketException);
+
     private async Task<string> SendCompletionAsync(
         List<ChatMessage> messages,
         ResolvedModel resolved,
         CancellationToken cancellationToken,
-        bool allowParameterRetry = true)
+        bool allowParameterRetry = true,
+        IReadOnlyList<string>? stopSequences = null)
     {
         var totalStopwatch = Stopwatch.StartNew();
         long setupMs = 0;
@@ -306,6 +381,7 @@ public sealed class CompletionClient : ICompletionClient
                 MaxTokens = resolved.MaxTokens,
                 PresencePenalty = resolved.PresencePenalty,
                 Seed = resolved.Seed,
+                Stop = stopSequences,
                 ReasoningEffort = ReasoningEffortFor(resolved),
                 ChatTemplateKwargs = UsesChatTemplateThinking(resolved)
                     ? new Dictionary<string, object> { ["thinking"] = resolved.ThinkingMode == ThinkingMode.Enabled }
@@ -369,7 +445,12 @@ public sealed class CompletionClient : ICompletionClient
                         adjusted.Temperature,
                         adjusted.MaxTokens,
                         resolved.ModelIdentifier);
-                    return await SendCompletionAsync(messages, adjusted, cancellationToken, allowParameterRetry: false);
+                    return await SendCompletionAsync(
+                        messages,
+                        adjusted,
+                        cancellationToken,
+                        allowParameterRetry: false,
+                        stopSequences: stopSequences);
                 }
 
                 var errorMessage = statusCode switch
@@ -1351,30 +1432,45 @@ public sealed class CompletionClient : ICompletionClient
     private static bool UsesChatTemplateThinking(ResolvedModel resolved)
         => !UsesDeepSeekThinkingApi(resolved)
            && resolved.SupportsThinkingControl
-           && resolved.ThinkingMode != ThinkingMode.Default;
+           && resolved.ThinkingMode is ThinkingMode.Enabled or ThinkingMode.Disabled;
 
     /// <summary>
-    /// <c>reasoning_effort: "none"</c> for self-hosted llama.cpp runtimes, null otherwise.
+    /// <c>reasoning_effort</c> for self-hosted llama.cpp/Basalt runtimes: <c>"none"</c> for Disabled and
+    /// <c>"low"</c> for Low, null otherwise. Low is rejected unless the local runtime declares thinking control.
     /// </summary>
     /// <remarks>
     /// LM Studio (llama.cpp) ignores both <c>chat_template_kwargs.thinking</c> and <c>enable_thinking</c> for the
     /// Qwen3.5/3.8 templates and keeps thinking on; measured 2026-11-05 on Qwen3.5-9B: every parameter shape above
     /// still spent the full max_tokens on the trace and returned empty content, while <c>reasoning_effort: "none"</c>
-    /// returned a direct answer in 0.3s. Only sent for loopback/RFC1918 providers that declare the capability, so a
-    /// hosted provider never sees a value it might reject.
+    /// returned a direct answer in 0.3s. Basalt accepts the low reasoning effort as a per-request override of its
+    /// server default. Only sent for loopback/RFC1918 providers that declare the capability, so a hosted provider
+    /// never sees a value it might reject.
     /// </remarks>
     private static string? ReasoningEffortFor(ResolvedModel resolved)
-        => resolved.IsSelfHostedRuntime
-           && resolved.SupportsThinkingControl
-           && resolved.ThinkingMode == ThinkingMode.Disabled
+    {
+        if (resolved.ThinkingMode == ThinkingMode.Low)
+        {
+            if (!resolved.IsSelfHostedRuntime || !resolved.SupportsThinkingControl)
+            {
+                throw new InvalidOperationException(
+                    "Low reasoning effort requires a self-hosted OpenAI-compatible model with thinking control enabled.");
+            }
+
+            return "low";
+        }
+
+        return resolved.IsSelfHostedRuntime
+               && resolved.SupportsThinkingControl
+               && resolved.ThinkingMode == ThinkingMode.Disabled
             ? "none"
             : null;
+    }
 
     /// <summary><c>thinking: {type}</c> for DeepSeek, null when the model has no thinking control.</summary>
     private static Dictionary<string, string>? DeepSeekThinking(ResolvedModel resolved)
         => UsesDeepSeekThinkingApi(resolved)
            && resolved.SupportsThinkingControl
-           && resolved.ThinkingMode != ThinkingMode.Default
+           && resolved.ThinkingMode is ThinkingMode.Enabled or ThinkingMode.Disabled
             ? new Dictionary<string, string>
             {
                 ["type"] = resolved.ThinkingMode == ThinkingMode.Enabled ? "enabled" : "disabled"
@@ -1561,6 +1657,12 @@ public sealed class CompletionClient : ICompletionClient
         [JsonPropertyName("seed")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public long? Seed { get; init; }
+
+        // Render-envelope stop sequences (for example "</private>"). OpenAI-compatible providers remove the matched
+        // stop text from the returned content; the render client restores the closing channel tag before parsing.
+        [JsonPropertyName("stop")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<string>? Stop { get; init; }
 
         [JsonPropertyName("chat_template_kwargs")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

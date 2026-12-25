@@ -53,6 +53,36 @@ public sealed class StructuredTextCompletionClientTests
     }
 
     [Fact]
+    public async Task GenerateAsync_LowThinkingModeSendsLowReasoningEffort()
+    {
+        string? capturedBody = null;
+        var client = BuildClient(async request =>
+        {
+            capturedBody = await request.Content!.ReadAsStringAsync();
+            return JsonResponse(HttpStatusCode.OK, """
+                {"model":"structured-model","choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}
+                """);
+        });
+        var analyzer = CreateAnalyzer();
+        analyzer = analyzer with
+        {
+            Model = analyzer.Model with
+            {
+                ProviderBaseUrl = "http://127.0.0.1:1234",
+                IsSelfHostedRuntime = true,
+                SupportsThinkingControl = true,
+                ThinkingMode = ThinkingMode.Low
+            }
+        };
+
+        await client.GenerateAsync(analyzer, CreateRequest());
+
+        var body = JsonSerializer.Deserialize<JsonElement>(capturedBody!);
+        Assert.Equal("low", body.GetProperty("reasoning_effort").GetString());
+        Assert.False(body.TryGetProperty("chat_template_kwargs", out _));
+    }
+
+    [Fact]
     public async Task GenerateAsync_EnabledThinkingSendsChatTemplateKwargsAndNoReasoning()
     {
         string? capturedBody = null;

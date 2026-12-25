@@ -848,6 +848,15 @@
             await LoadAsync();
             SetFailure(ex.Code, ex.Message);
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The provider can drop a request mid-step (Basalt "response ended prematurely"), the database can time out,
+            // or another infrastructure call can throw. That must stay on the page as a failure message, never kill the
+            // Blazor circuit ("An unhandled error has occurred. Reload"). The session remains at its last committed step,
+            // so the operator can retry once the provider is reachable.
+            await LoadAsync();
+            SetFailure("DRAMA-APP-001", ex.Message);
+        }
         finally
         {
             EndBusy();
@@ -948,6 +957,13 @@
         {
             await LoadAsync();
             SetFailure(ex.Code, ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Same circuit-survival rule as PlayStepAsync: an infrastructure/provider failure on the closing step is
+            // shown as a failure message and leaves the session at its last committed step.
+            await LoadAsync();
+            SetFailure("DRAMA-APP-001", ex.Message);
         }
         finally
         {

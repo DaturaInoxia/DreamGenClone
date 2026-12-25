@@ -389,12 +389,18 @@ public static class ContractBuilder
         // too. The watch frame already says the husband is in the room; replacing it dropped the watcher position and
         // the "he is in the room" anchor, and the writer left the room. Only the CONCEAL frame (the D-316 "husband
         // somewhere else" falsehood) is replaced; the watch frame and its watcher position stay.
-        if (frame is { Id: "conceal" }
-            && request.Brief is { ActKind: "facade", ContactAct: true, FacadeSightline: { } facadeSightline })
+        // D-544: the opening facade contact has no committed cover fact yet; the authored sightline is the room cover
+        // the act itself is legal through. Both the conceal-frame facade replacement (D-396) and a covered facade's
+        // hidden frame (D-534) state that sightline, so the writer stages the act behind the cover and not in the open.
+        var facadeCoverClause = frame is { Id: "conceal" or "hidden" }
+            && request.Brief is { ActKind: "facade", ContactAct: true, FacadeSightline: { } facadeSightline }
+            ? FacadeCoverClause(facadeSightline)
+            : null;
+        if (frame is { Id: "conceal" } && facadeCoverClause is not null)
         {
             frame = new ActFrame(
                 "facade",
-                FacadeCoverClause(facadeSightline),
+                facadeCoverClause,
                 "her",
                 frame.Knowledge,
                 frame.Stances,
@@ -1022,6 +1028,12 @@ public static class ContractBuilder
                 if (frame is not null)
                 {
                     AddDistinct(mustInclude, frame.Clause);
+                    if (frame.Id == "hidden" && facadeCoverClause is not null)
+                    {
+                        // D-544: the hidden frame says the cover hides them and he does not watch; the authored
+                        // sightline names the room cover that does the hiding (the opening beat has no cover fact yet).
+                        AddDistinct(mustInclude, facadeCoverClause);
+                    }
                 }
             }
 
@@ -1056,8 +1068,18 @@ public static class ContractBuilder
             // other character present takes either part" and every real party has bystanders.
             if (storylet.ExclusivePair is true)
             {
-                AddDistinct(mustInclude, ExclusivePairClause(request, role, roles));
-                AddDistinct(mustNot, ExclusivePairProhibition);
+                if (request.Stance == SceneStance.Hidden)
+                {
+                    // D-534: a covered pair's witness is in the room but the cover hides the act from them; the generic
+                    // "a witness may be present and may watch" would contradict the hidden frame.
+                    AddDistinct(mustInclude, HiddenExclusivePairClause(request, role, roles));
+                    AddDistinct(mustNot, HiddenExclusivePairProhibition);
+                }
+                else
+                {
+                    AddDistinct(mustInclude, ExclusivePairClause(request, role, roles));
+                    AddDistinct(mustNot, ExclusivePairProhibition);
+                }
             }
 
             // B13 ROOT CAUSE (2026-11-26, session f04216cc): THE OTHER MAN WAS ONLY NAMED WHEN THERE WERE TWO SUITORS. In a
@@ -3420,6 +3442,15 @@ public static class ContractBuilder
         + "or look away.";
 
     /// <summary>
+    /// D-534 (operator, session 9f3b8f38): the hidden-frame half of an exclusivePair beat. The others present are in
+    /// the room, but the pair's cover hides the act from them; the generic "may watch or look away" clause would
+    /// contradict the hidden frame's "he is in the room, not watching".
+    /// </summary>
+    public const string HiddenExclusivePairProhibition =
+        "No other character touches either of them, joins in, or takes either part; the other people present are in the "
+        + "room but do not see the act.";
+
+    /// <summary>
     /// 2026-12-08 (operator): a SCENE-FRAME beat (a phone, the noise, the last guest) is WORLD TEXTURE â€” it changes the
     /// scene's pressure, noise or visibility, never where the cast is. The measured night teleported the husband onto the
     /// road and emptied the house in the frame's prose while the state kept him in it, and the next beat contradicted
@@ -3447,11 +3478,18 @@ public static class ContractBuilder
     /// D-396: the pair's facade clause. The husband is in the same shared room; the authored facade sightline names the
     /// cover and what he would see if he turned. It replaces the D-316 conceal frame's "husband elsewhere" claim, which
     /// is false in a facade, while still writing from the pair's side.
+    /// D-545 (session 1be74b5d step 22): the cover is the act's location, not just a label. The room graph can name a
+    /// cover across the room from the page's staging (the bar while the pair sit at the card table), which made the
+    /// hidden frame false. The beat therefore places the pair at the authored cover: if the last page left them
+    /// elsewhere in the room, this beat shows them getting behind it before the contact. The hidden frame then rests on
+    /// a covered position, not on the room-level cover alone.
     /// </summary>
     private static string FacadeCoverClause(RoomSightline sightline)
         => $"They are in the same shared space as the other people and her husband: {sightline.ZoneLabel} is the cover "
-           + $"between them and him \u2014 {sightline.Reveals}. Write that cover and the risk that he turns; do not move "
-           + "them to a private room and do not write that he is somewhere else.";
+           + $"between them and him \u2014 {sightline.Reveals}. The pair are at the cover: {sightline.ZoneLabel} is "
+           + "where the act happens; if the last page left them elsewhere in the room, this beat puts them behind it "
+           + "before the contact. Write that cover and the risk that he turns; do not move them to a private room and "
+           + "do not write that he is somewhere else.";
 
     /// <summary>
     /// MULTIPLE OTHER MEN (2026-11-23): the forbidden half of the other-man binding. Two suitors in one night are two
@@ -3811,6 +3849,23 @@ public static class ContractBuilder
 
         return $"In this beat the intimacy is between {NameOf(request, role.Name)} and {NameOf(request, partner.Name)}: "
             + "they are the pair the charged moment happens between, and a witness may be present and may watch.";
+    }
+
+    /// <summary>D-534: the hidden-frame positive half of an exclusivePair beat; the others present do not see the act.</summary>
+    private static string HiddenExclusivePairClause(
+        ContractRequest request,
+        StoryletRole role,
+        IReadOnlyList<StoryletRole> roles)
+    {
+        var partner = roles.FirstOrDefault(other => !string.Equals(other.Name, role.Name, StringComparison.Ordinal));
+        if (partner is null)
+        {
+            return "In this beat the intimacy belongs to the two characters it stages: the charged moment happens "
+                + "between them, and the others present do not see it.";
+        }
+
+        return $"In this beat the intimacy is between {NameOf(request, role.Name)} and {NameOf(request, partner.Name)}: "
+            + "they are the pair the charged moment happens between, and the others present do not see it.";
     }
 
     /// <summary>The tag that marks the humiliation family (one place, read by the selector and the contract builder).</summary>

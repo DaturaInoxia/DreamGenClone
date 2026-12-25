@@ -487,7 +487,7 @@ public sealed class RepairLoopTests
     }
 
     [Fact]
-    public async Task Run_SceneRenderDoesNotParse_LeavesThePositionPublicAlone()
+    public async Task Run_SceneRenderDoesNotParse_RejectsWithDramaFmt001AndNeverJudgesThePositions()
     {
         var contract = DramaVerifyFixtures.Contract(
             "becky",
@@ -503,17 +503,25 @@ public sealed class RepairLoopTests
 
         var outcome = await loop.RunAsync(Request(
             contract,
-            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Policy(maxRepairs: 1),
             new RepairPosition.Engine(
                 DramaVerifyFixtures.Position("becky", contract),
                 Prompt())));
 
-        // There is no shared scene public to store when the scene render does not parse, so the position record keeps
-        // its own public.
-        Assert.Equal(
-            DramaVerifyFixtures.PublicText,
-            Assert.Single(Assert.IsType<RepairOutcome.Passed>(outcome).Renders).Public);
-        Assert.Single(render.ScenePrompts);
+        // Session 2df0e606 step 17: the scene wrapped its beat in <p>, the old loop kept scene=null, rendered the
+        // positions blind, and let the verifier judge each interiority placeholder as the beat. A scene that produced
+        // no public is the scene's own Format failure: repaired as a scene violation, then DRAMA-FMT-001 by name.
+        var rejected = Assert.IsType<RepairOutcome.Rejected>(outcome);
+        Assert.Equal("DRAMA-FMT-001", rejected.Code);
+        Assert.Single(rejected.Violations, violation =>
+            violation.AgentId == RepairLoop.SceneAgentId
+            && violation.Class == VerificationClass.Format
+            && violation.Evidence.StartsWith("format: ", StringComparison.Ordinal)
+            && violation.Evidence.Contains("CH-003", StringComparison.Ordinal));
+        Assert.Equal(2, rejected.Attempts.Count);
+        Assert.Equal(2, render.ScenePrompts.Count);
+        Assert.Empty(render.Prompts);
+        Assert.Equal(0, verifier.Calls);
     }
 
     [Fact]
@@ -544,7 +552,7 @@ public sealed class RepairLoopTests
     }
 
     [Fact]
-    public async Task Run_SceneWithMalformedTags_StaysEmpty()
+    public async Task Run_SceneWithMalformedTags_RejectsWithDramaFmt001()
     {
         var contract = DramaVerifyFixtures.Contract(
             "becky",
@@ -560,16 +568,68 @@ public sealed class RepairLoopTests
 
         var outcome = await loop.RunAsync(Request(
             contract,
-            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Policy(maxRepairs: 0),
             new RepairPosition.Engine(
                 DramaVerifyFixtures.Position("becky", contract),
                 Prompt())));
 
-        // D-369: a reply with BOTH a valid public segment and stray text is not the untagged scene case; keep the
-        // existing empty-scene behavior so malformed structure is never silently rewritten into clean prose.
-        Assert.Equal(
-            DramaVerifyFixtures.PublicText,
-            Assert.Single(Assert.IsType<RepairOutcome.Passed>(outcome).Renders).Public);
+        // D-369: a reply with BOTH a valid public segment and stray text is not the untagged scene case; it is never
+        // silently rewritten into clean prose. The scene's Format failure is now named and the step rejects with
+        // DRAMA-FMT-001 instead of judging the position placeholders as the beat.
+        var rejected = Assert.IsType<RepairOutcome.Rejected>(outcome);
+        Assert.Equal("DRAMA-FMT-001", rejected.Code);
+        Assert.Single(rejected.Violations, violation =>
+            violation.AgentId == RepairLoop.SceneAgentId
+            && violation.Class == VerificationClass.Format
+            && violation.Evidence.Contains("CH-004", StringComparison.Ordinal));
+        Assert.Empty(render.Prompts);
+        Assert.Equal(0, verifier.Calls);
+    }
+
+    [Fact]
+    public async Task Run_SceneWithUnknownTag_RepairsTheFormatAndPositionsAnswerTheRecoveredScene()
+    {
+        var contract = DramaVerifyFixtures.Contract(
+            "becky",
+            mustInclude: ["her hand"],
+            covertActionIds: ["touch"]);
+        const string scene =
+            "The room settles into the moment before anyone speaks, and her hand rests on the green felt while nobody moves.";
+        var render = new ScriptedRenderClient(DramaVerifyFixtures.ValidRender)
+        {
+            // The exact live failure shape (session 2df0e606 step 17): the scene writer wrapped the beat in <p>.
+            SceneRaws = new Queue<string>(["<p>" + scene + "</p>", "<public>" + scene + "</public>"]),
+        };
+        var verifier = new ScriptedVerifierClient(NoViolations);
+        var sink = new RecordingDebugSink();
+        var loop = new RepairLoop(render, verifier, sink);
+
+        var outcome = await loop.RunAsync(Request(
+            contract,
+            DramaVerifyFixtures.Policy(maxRepairs: 2),
+            new RepairPosition.Engine(
+                DramaVerifyFixtures.Position("becky", contract),
+                Prompt())));
+
+        var passed = Assert.IsType<RepairOutcome.Passed>(outcome);
+        Assert.Equal(2, passed.Attempts.Count);
+        Assert.Single(passed.Attempts[0].Violations, violation =>
+            violation.AgentId == RepairLoop.SceneAgentId
+            && violation.Class == VerificationClass.Format
+            && violation.Evidence.Contains("CH-002", StringComparison.Ordinal));
+        Assert.Equal(scene, passed.Scene);
+
+        // The malformed pass rendered NO position; the pass the scene parsed rendered it once with the scene in its
+        // prompt. The scene repair carries the parser's format error and the raw draft being fixed.
+        Assert.Equal(2, render.ScenePrompts.Count);
+        Assert.Single(render.Prompts);
+        Assert.Contains(scene, render.Prompts[0].UserMessage, StringComparison.Ordinal);
+        Assert.Contains("format:", render.ScenePrompts[1].UserMessage, StringComparison.Ordinal);
+        Assert.Contains("CH-002", render.ScenePrompts[1].UserMessage, StringComparison.Ordinal);
+        Assert.Contains("<p>" + scene + "</p>", render.ScenePrompts[1].UserMessage, StringComparison.Ordinal);
+
+        // The model verifier ran only on the pass that had a scene.
+        Assert.Equal(1, verifier.Calls);
     }
 
     [Fact]
@@ -723,6 +783,9 @@ public sealed class RepairLoopTests
         /// </summary>
         internal string? SceneRaw { get; init; }
 
+        /// <summary>Per-scene-call replies, consumed in order; empty falls back to <see cref="SceneRaw"/>.</summary>
+        internal Queue<string>? SceneRaws { get; init; }
+
         /// <summary>When true, the scene render exercises the existing malformed-call branch verbatim.</summary>
         internal bool FailScene { get; init; }
 
@@ -741,7 +804,9 @@ public sealed class RepairLoopTests
                 // These tests script the position renders; the scene render (which now runs first) is answered here
                 // so it neither consumes a position answer nor shifts the position addresses the assertions read.
                 ScenePrompts.Add(prompt);
-                var sceneRaw = SceneRaw ?? (FailScene ? "not a scene answer" : SceneText);
+                var sceneRaw = SceneRaws is { Count: > 0 }
+                    ? SceneRaws.Dequeue()
+                    : SceneRaw ?? (FailScene ? "not a scene answer" : SceneText);
                 var sceneCallId = "scene-call-" + ScenePrompts.Count;
                 var sceneCall = new DramaLlmCallRecord(
                     sceneCallId,

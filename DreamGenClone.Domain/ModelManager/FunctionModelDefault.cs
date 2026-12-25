@@ -6,7 +6,14 @@ public enum ThinkingMode
 {
     Default,
     Enabled,
-    Disabled
+    Disabled,
+
+    /// <summary>
+    /// Low reasoning effort for a self-hosted OpenAI-compatible runtime. The request carries
+    /// <c>reasoning_effort: "low"</c>; hosted providers do not receive this value because their
+    /// thinking controls differ, so model resolution rejects this mode unless the endpoint is local.
+    /// </summary>
+    Low
 }
 
 public sealed class FunctionModelDefault

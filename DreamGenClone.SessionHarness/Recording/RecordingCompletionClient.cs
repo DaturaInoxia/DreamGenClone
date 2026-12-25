@@ -27,6 +27,9 @@ internal sealed class RecordingCompletionClient : ICompletionClient
     public Task<string> GenerateAsync(string systemMessage, string userMessage, ResolvedModel resolved, CancellationToken cancellationToken = default)
         => RecordStringAsync(systemMessage.Length + userMessage.Length, resolved, streamed: false, () => _inner.GenerateAsync(systemMessage, userMessage, resolved, cancellationToken));
 
+    public Task<string> GenerateAsync(string systemMessage, string userMessage, ResolvedModel resolved, IReadOnlyList<string> stopSequences, CancellationToken cancellationToken = default)
+        => RecordStringAsync(systemMessage.Length + userMessage.Length, resolved, streamed: false, () => _inner.GenerateAsync(systemMessage, userMessage, resolved, stopSequences, cancellationToken));
+
     public Task<string> StreamGenerateAsync(string prompt, ResolvedModel resolved, Func<string, Task> onChunk, CancellationToken cancellationToken = default)
         => RecordStringAsync(prompt.Length, resolved, streamed: true, () => _inner.StreamGenerateAsync(prompt, resolved, onChunk, cancellationToken));
 

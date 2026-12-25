@@ -45,8 +45,13 @@ public sealed class OpenAiMultimodalCompletionClient : IMultimodalCompletionClie
         // contentLen=0. LM Studio ignores chat_template_kwargs.thinking and enable_thinking; the one
         // parameter it honours is reasoning_effort="none". Only sent when the model row declares the
         // capability, so providers that would reject the value never see it.
-        var reasoningEffort = model.SupportsThinkingControl && model.ThinkingMode == ThinkingMode.Disabled
-            ? "none"
+        var reasoningEffort = model.SupportsThinkingControl
+            ? model.ThinkingMode switch
+            {
+                ThinkingMode.Disabled => "none",
+                ThinkingMode.Low => ProviderEndpoint.IsSelfHostedRuntime(model.ProviderBaseUrl) ? "low" : null,
+                _ => null
+            }
             : null;
 
         var payload = new ChatCompletionRequest(

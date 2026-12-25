@@ -44,8 +44,9 @@ public static class RoomGraph
 
     /// <summary>
     /// Full-body acts (standing, bent-over, hands-and-knees, wall, missionary, prone, riding, spoon, legs-up, pounding
-    /// penetrative sex and 69 mutual oral) cannot hide behind a waist- or chest-height sofa/table/bar cover; they
-    /// require a <c>whole-body</c> cover zone or a private room.
+    /// penetrative sex and oral — 5a/5b/6a) cannot hide behind a waist- or chest-height sofa/table/bar cover; they
+    /// require a <c>whole-body</c> cover zone or a private room. D-535 adds 5a/5b to the 6a family: a mouth act is not
+    /// hidden by a sofa back that leaves the heads above it.
     /// </summary>
     public const string FullBodyActFamily = "full-body-act";
 
@@ -439,11 +440,12 @@ public static class RoomGraph
 
     /// <summary>
     /// D-460 (2026-12-18): the one facade-family reader shared by the selector, the brief and the verifier. A kiss/neck
-    /// or hold (1c/1d/1e) is a face-level contact; mutual 69 oral (6a) and non-seated penetrative acts (standing,
+    /// or hold (1c/1d/1e) is a face-level contact; the oral acts (5a/5b/6a) and non-seated penetrative acts (standing,
     /// bent-over, hands-and-knees, prone, missionary, wall, riding, spoon, legs-up, pounding) require whole-body cover
     /// (<see cref="FullBodyActFamily"/>); seated lap penetrative acts keep <c>penetrative</c> (<c>seated-act</c> or
     /// <c>whole-body</c> cover); remaining warm-up rungs are the lap/standing family; other higher acts keep their
-    /// finish family (manual/oral/grinding). A display, an approach or a finish has no family here.
+    /// finish family (manual/grinding). A display, an approach or a finish has no family here. D-535: 5a/5b oral are
+    /// whole-body like 6a; a chest-high sofa back leaves the heads/mouths above it.
     /// </summary>
     public static string? FacadeFamily(Storylet storylet)
     {
@@ -454,7 +456,7 @@ public static class RoomGraph
             return FaceLevelWarmUpFamily;
         }
 
-        if (string.Equals(code, "6a", StringComparison.Ordinal))
+        if (code is "5a" or "5b" or "6a")
         {
             return FullBodyActFamily;
         }
@@ -489,7 +491,7 @@ public static class RoomGraph
             return FaceLevelWarmUpFamily;
         }
 
-        if (string.Equals(code, "6a", StringComparison.Ordinal))
+        if (code is "5a" or "5b" or "6a")
         {
             return FullBodyActFamily;
         }

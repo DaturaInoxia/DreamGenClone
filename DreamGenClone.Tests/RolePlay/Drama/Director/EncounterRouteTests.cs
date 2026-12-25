@@ -2,6 +2,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.World;
@@ -87,6 +88,75 @@ public sealed class EncounterRouteTests
         Assert.Contains(
             StoryletSelector.SceneExitFailure,
             outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.grind.through-cloth").Failed);
+    }
+
+    [Fact]
+    public void AFacadeCoverBlockedEscalation_ReservesTheSlipRoute()
+    {
+        // D-535 (session 9f3b8f38): the sofa hides the lap, not the oral; when the pair are eligible for an oral act the
+        // cover cannot host, the facade frame's own route producer (brief.slip-away) takes the beat instead of a lower
+        // lap act (D-242: when the cover cannot support the next escalation, the pair slip).
+        var grind = Beat("act.grind.through-cloth", "1g", interest: 40m);
+        grind = grind with { Payload = grind.Payload with { PublicContact = PublicContact.Covered } };
+        var oral = Beat("act.oral.her", "5a", interest: 80m);
+        oral = oral with { Payload = oral.Payload with { PublicContact = PublicContact.Covered } };
+        var route = Route();
+        var encounterId = EncounterId.ForOpening(16, 1);
+        var frame = new EncounterFrame(
+            EncounterNumber: 1,
+            SceneNumber: 1,
+            SituationKind: ActSituationKind.Facade,
+            DurationIntent: DurationIntentKind.Urgent,
+            PolicyId: "policy.public.covered.brief",
+            ActBudget: 2,
+            FinishAllowed: true,
+            BudgetReason: "test",
+            StartRungMode: StartRungMode.Any,
+            LocationPolicy: EncounterLocationPolicy.RouteIfNeeded,
+            RouteRequired: false,
+            MayRouteToPrivate: true,
+            PrivacyFloor: 0m,
+            OpenSceneLocationId: "living-room",
+            CurrentLocationId: "living-room",
+            RouteDestinationId: null,
+            RouteCompletedAtStep: null,
+            EncounterId: encounterId,
+            MaterialChangeSeq: 0,
+            Axes: new EncounterAxes(
+                EncounterSetting.Public,
+                EncounterExposure.Covered,
+                EncounterHusbandRole.Outsider,
+                EncounterTime.Brief,
+                EncounterOrigin.Spontaneous,
+                EncounterOtherManBand.One),
+            MaterialContext: "living-room|Public/Covered/Outsider/Brief/Spontaneous/One|ken|becky;dean||bar",
+            FinishPolicy: EncounterFinishPolicy.AllActiveMenMustFinish,
+            AllowPartialDepartureContinuation: true,
+            Disposition: EncounterDisposition.Active);
+        var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+        {
+            Phase = EncounterPhase.Act,
+            ActKind = "facade",
+            Frame = frame,
+            EncounterId = encounterId,
+            ActBudget = 2,
+            ActsLanded = 1,
+            ActFinishAllowed = true,
+            OpenActCode = "1g",
+            BeatsInScene = 2,
+        };
+
+        var outcome = Select(
+            [grind, oral, route],
+            scene,
+            ManualMoves(),
+            facts: [OpenFact(encounterId)],
+            agents: AcceptingCast(),
+            locations: CoveredLivingRoomLocations());
+
+        Assert.Equal("brief.slip-away", outcome.Result?.Storylet.Id);
+        var oralRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.oral.her");
+        Assert.Contains("facade:no-cover", oralRow.Failed);
     }
 
     [Fact]
@@ -371,7 +441,8 @@ public sealed class EncounterRouteTests
         SceneThreadState? threads = null,
         IReadOnlyList<Fact>? facts = null,
         IReadOnlyList<AgentRuntime>? agents = null,
-        IReadOnlyList<DyadRuntime>? dyads = null)
+        IReadOnlyList<DyadRuntime>? dyads = null,
+        IReadOnlyList<LocationDefinition>? locations = null)
     {
         var cast = agents ?? DramaFixtures.DefaultAgents();
         var state = DramaFixtures.State(agents: cast, dyads: dyads, facts: facts);
@@ -395,14 +466,83 @@ public sealed class EncounterRouteTests
             SessionSeed: 42UL,
             SelectDrawIndex: 0,
             TiebreakDrawIndex: 0,
-            Locations: DramaFixtures.Locations(),
+            Locations: locations ?? DramaFixtures.Locations(),
             Scene: scene,
             Affair: AffairPlacement.Ambient(cast, null, null, placement: DramaFixtures.PlacementPolicy()),
             Threads: threads,
             FinishMoves: moves,
+            Setup: DramaFixtures.Setup() with { MaxOtherMen = 2 },
             AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
 
         return StoryletSelector.TrySelect(request);
+    }
+
+    private static IReadOnlyList<AgentRuntime> AcceptingCast()
+    {
+        var other = DramaFixtures.Agent("dean", "other");
+        other = other with
+        {
+            Dims = new SortedDictionary<string, decimal>(other.Dims, StringComparer.Ordinal)
+            {
+                ["sex.libido"] = 100m,
+                ["affect.arousal"] = 100m,
+                ["disposition.conscience"] = 0m,
+                ["disposition.boundaryFirmness"] = 0m,
+                ["affect.guilt"] = 0m,
+            },
+        };
+        return
+        [
+            DramaFixtures.Agent("becky", "wife"),
+            other,
+            DramaFixtures.Agent("ken", "husband", control: AgentControl.Operator),
+        ];
+    }
+
+    private static Fact OpenFact(EncounterId id)
+        => DramaFixtures.MakeFact(
+            "open-1", SceneBoundary.OpenFactType, 100,
+            ("a", "becky"), ("b", "dean"), ("participants", "becky;dean"),
+            ("scene", 1m), (EncounterFrame.Args.Encounter, id.Value)) with { StepIndex = 5 };
+
+    /// <summary>D-535: the fixture living room with a lap-level bar cover, the husband and guest vantages both partial.</summary>
+    private static IReadOnlyList<LocationDefinition> CoveredLivingRoomLocations()
+    {
+        var zone = new CoverZone(
+            "bar", "The bar", "bar", "waist", "opaque", "fixed",
+            ["standing-grope", "lap", "lower-body"], "behind the bar", MaxCoveredParticipants: 2);
+        var vantages = new List<Vantage>
+        {
+            new("husband-chair", "The chair", "chair", "seated", ["husband"], "the bar", "by the fire"),
+            new("guests-table", "The table", "table", "standing", ["guests"], "the room", "by the door"),
+        };
+        var sightlines = new List<Sightline>
+        {
+            new("chair-bar", "husband-chair", "bar", [], "partial", "the bar hides her hands"),
+            new("guests-bar", "guests-table", "bar", [], "partial", "the guests see the bar"),
+        };
+        var living = new LocationDefinition(
+            "living-room",
+            "Living room",
+            null,
+            40m,
+            [DramaFixtures.Kitchen, DramaFixtures.Garden],
+            "A long low room with the good sofa at one end.",
+            UndressLimit: "none",
+            Facilities: [],
+            Sound: "muffled",
+            WalkIn: true,
+            Opportunity: "some",
+            OwnerRole: "shared",
+            Surfaces: ["floor", "seat", "wall"],
+            EncounterRisk: 20m,
+            RiskNote: "Fixture public room.",
+            CoverZones: [zone],
+            Vantages: vantages,
+            Sightlines: sightlines);
+        return DramaFixtures.Locations()
+            .Select(location => location.Id == DramaFixtures.LivingRoom ? living : location)
+            .ToList();
     }
 
     private static Storylet Load(string id)

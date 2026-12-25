@@ -402,6 +402,286 @@ public sealed class SceneFrameContentTests
             clause => clause.Contains("the long couch's back is the cover", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void AFacadeHiddenBeat_HidesTheHusbandFromThePair_NoWatchFrameAndNoWitnessMayWatch()
+    {
+        // D-534 (operator, session 9f3b8f38): the husband is in the room, but the pair's cover hides them from him. The
+        // contract states the hidden frame, not the watch frame, and the exclusive-pair clauses say the others present
+        // do not see the act; the generic "a witness may be present and may watch" would contradict the cover.
+        var sightline = new RoomSightline(
+            "living-room.dining-end",
+            "the end of the dining table",
+            "living-room.couch-back-hearth",
+            "the long couch's back",
+            "sofa",
+            "partial",
+            "heads above the back; the hands and lap behind it hidden");
+        var brief = BuildBrief() with
+        {
+            EncounterSituation = new ActSituation(ActSituationKind.Facade, 2, true, 0),
+            FacadeSightline = sightline,
+            ContactAct = true,
+        };
+        var storylet = LoadStorylet("act.grind.through-cloth");
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+                ["husband"] = "ken",
+            },
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            1,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+                ["ken"] = AgentControl.Engine,
+            },
+            Brief: brief,
+            Knowledge: KnowledgeState.Open,
+            Stance: SceneStance.Hidden));
+
+        Assert.Equal("hidden", contracts.Frame?.Id);
+        Assert.Equal(2, contracts.Positions.Count);
+        Assert.DoesNotContain(contracts.Positions, position => position.AgentId == "ken");
+        foreach (var position in contracts.Positions)
+        {
+            Assert.Contains(
+                position.Contract.MustInclude,
+                clause => clause.Contains("cover hides them from him", StringComparison.Ordinal));
+            Assert.DoesNotContain(
+                position.Contract.MustInclude,
+                clause => clause.Contains("He is in the room and excluded from it", StringComparison.Ordinal));
+            Assert.DoesNotContain(
+                position.Contract.MustInclude,
+                clause => clause.Contains("a witness may be present and may watch", StringComparison.Ordinal));
+            Assert.Contains(
+                position.Contract.MustNot,
+                clause => clause.Contains("do not see the act", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void AnOpeningCoveredFacadeContact_UsesTheHiddenFrameAndTheRoomsCoverClause()
+    {
+        // D-544 (session 1be74b5d step 5): the opening facade contact has no committed cover fact yet — the commit
+        // writes it — so the contract must read the room cover the act itself is legal through. The stance is Hidden
+        // (the orchestrator/planner read the same sightline) and the contract states the cover, not a watch frame.
+        var sightline = new RoomSightline(
+            "living-room.dining-end",
+            "the end of the dining table",
+            "living-room.couch-back-hearth",
+            "the long couch's back",
+            "sofa",
+            "partial",
+            "heads above the back; the hands and lap behind it hidden");
+        var brief = BuildBrief() with
+        {
+            EncounterSituation = new ActSituation(ActSituationKind.Facade, 2, true, 0),
+            FacadeSightline = sightline,
+            ContactAct = true,
+        };
+        var storylet = LoadStorylet("act.grind.through-cloth");
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+                ["husband"] = "ken",
+            },
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            1,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+                ["ken"] = AgentControl.Engine,
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["becky"] = "Becky",
+                ["dean"] = "Dean",
+                ["ken"] = "Ken",
+            },
+            Brief: brief,
+            Knowledge: KnowledgeState.Open,
+            Stance: SceneStance.Hidden));
+
+        Assert.True(FacadeCover.RoomCoverHidesPair(brief));
+        Assert.Equal("hidden", contracts.Frame?.Id);
+        Assert.Null(contracts.Frame?.WritesFactType);
+        Assert.Equal(2, contracts.Positions.Count);
+        Assert.DoesNotContain(contracts.Positions, position => position.AgentId == "ken");
+        foreach (var position in contracts.Positions)
+        {
+            Assert.Contains(
+                position.Contract.MustInclude,
+                clause => clause.Contains("cover hides them from him", StringComparison.Ordinal));
+            Assert.Contains(
+                position.Contract.MustInclude,
+                clause => clause.Contains("the long couch's back is the cover between them and him", StringComparison.Ordinal));
+            Assert.Contains(
+                position.Contract.MustInclude,
+                clause => clause.Contains("heads above the back; the hands and lap behind it hidden", StringComparison.Ordinal));
+            Assert.Contains(
+                position.Contract.MustInclude,
+                clause => clause.Contains(
+                    "The pair are at the cover: the long couch's back is where the act happens",
+                    StringComparison.Ordinal));
+            Assert.DoesNotContain(
+                position.Contract.MustInclude,
+                clause => clause.Contains("He is in the room and excluded from it", StringComparison.Ordinal));
+            Assert.DoesNotContain(
+                position.Contract.MustInclude,
+                clause => clause.Contains("a witness may be present and may watch", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void ACoveredFacadeHiddenBeat_PlacesThePairAtTheCoverZone()
+    {
+        // D-545 (session 1be74b5d step 22): the room cover was the bar while the page left the pair at the card table,
+        // so the hidden frame named a cover that was not the act's location. The covered beat must place them at the
+        // authored cover before the contact; if the last page left them elsewhere in the room, the beat shows the move.
+        var sightline = new RoomSightline(
+            "game-room.card-chair",
+            "the chair at the card table",
+            "game-room.bar",
+            "the bar",
+            "bar",
+            "partial",
+            "heads and torsos above the bar top; hands and hips behind the bar hidden");
+        var brief = BuildBrief() with
+        {
+            EncounterSituation = new ActSituation(ActSituationKind.Facade, 3, true, 0),
+            FacadeSightline = sightline,
+            ContactAct = true,
+        };
+        var storylet = LoadStorylet("act.touch.clothed");
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+                ["husband"] = "ken",
+            },
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            1,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+                ["ken"] = AgentControl.Engine,
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["becky"] = "Becky",
+                ["dean"] = "Dean",
+                ["ken"] = "Ken",
+            },
+            Brief: brief,
+            Knowledge: KnowledgeState.Open,
+            Stance: SceneStance.Hidden));
+
+        Assert.Equal("hidden", contracts.Frame?.Id);
+        Assert.Equal(2, contracts.Positions.Count);
+        Assert.DoesNotContain(contracts.Positions, position => position.AgentId == "ken");
+        foreach (var position in contracts.Positions)
+        {
+            Assert.Contains(
+                position.Contract.MustInclude,
+                clause => clause.Contains("the bar is the cover between them and him", StringComparison.Ordinal));
+            Assert.Contains(
+                position.Contract.MustInclude,
+                clause => clause.Contains(
+                    "The pair are at the cover: the bar is where the act happens",
+                    StringComparison.Ordinal));
+            Assert.Contains(
+                position.Contract.MustInclude,
+                clause => clause.Contains(
+                    "if the last page left them elsewhere in the room, this beat puts them behind it before the contact",
+                    StringComparison.Ordinal));
+            Assert.DoesNotContain(
+                position.Contract.MustInclude,
+                clause => clause.Contains("He is in the room and excluded from it", StringComparison.Ordinal));
+            Assert.DoesNotContain(
+                position.Contract.MustInclude,
+                clause => clause.Contains("a witness may be present and may watch", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void AnUncoveredFacadeContact_StillUsesTheWatchFrame()
+    {
+        // D-534/D-544: an ordinary facade with no authored cover has no sightline hiding the pair; the watch frame and
+        // its watcher position remain the rule. Only the covered facade (the brief carries the sightline) is Hidden.
+        var brief = BuildBrief() with
+        {
+            EncounterSituation = new ActSituation(ActSituationKind.Facade, 2, true, 0),
+            FacadeSightline = null,
+            ContactAct = true,
+        };
+        var storylet = LoadStorylet("act.kiss");
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+                ["husband"] = "ken",
+            },
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            1,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+                ["ken"] = AgentControl.Engine,
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["becky"] = "Becky",
+                ["dean"] = "Dean",
+                ["ken"] = "Ken",
+            },
+            Brief: brief,
+            Knowledge: KnowledgeState.Open,
+            Stance: SceneStance.Watches,
+            WatcherAgentId: "ken",
+            WatcherControl: AgentControl.Engine));
+
+        Assert.False(FacadeCover.RoomCoverHidesPair(brief));
+        Assert.Equal("watch", contracts.Frame?.Id);
+        Assert.Equal("watched", contracts.Frame?.WritesFactType);
+        Assert.Contains(contracts.Positions, position => position.AgentId == "ken");
+        Assert.Contains(
+            contracts.Positions[0].Contract.MustInclude,
+            clause => clause.Contains("He is in the room and excluded from it", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            contracts.Positions[0].Contract.MustInclude,
+            clause => clause.Contains("is the cover between them and him", StringComparison.Ordinal));
+    }
+
     /// <summary>
     /// D-293 (2026-12-10, session `b7ed8b7b` step 18): the beat was set in the walled garden and the relocation clause
     /// named it, while the conceal frame said "the room she is in has a door between them" - a clause that was false in

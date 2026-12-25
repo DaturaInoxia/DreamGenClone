@@ -1686,8 +1686,23 @@ public sealed partial class DramaStepOrchestrator
             && string.Equals(husbandAgent.LocationId, sceneLocation, StringComparison.Ordinal);
         var husbandInTheAct = storylet.Payload.Roles.Any(role =>
             string.Equals(role.Name, DramaRoles.Husband, StringComparison.Ordinal));
+        // D-534 (operator, session 9f3b8f38): a covered pair is hidden from the husband. He is in the room and knowing,
+        // but the cover hides the pair from him: the stance is Hidden (in the room, not watching), not Watches. The
+        // perception gate is the D-525 shape; D-526 reverted it because it was not requested.
+        var situationConcealment = ConcealmentState.InForce(driftState);
+        // D-544: the opening facade contact has no committed cover fact yet (FacadeCover.Effects writes it at commit).
+        // Its own authored facade sightline is the room cover the act is legal through and already hides the pair from
+        // every husband vantage, so the opening contract/stance reads that cover instead of the watch frame.
+        var roomCoverHidesPair = FacadeCover.RoomCoverHidesPair(sceneBrief);
+        var husbandCanSeePair = !roomCoverHidesPair
+            && husbandInScene
+            && situationHusbandId is not null
+            && situationWifeId is not null
+            && situationConcealment.Perceives(situationHusbandId, situationWifeId)
+            && DramaRoles.OtherBindings(bindings)
+                .All(pair => situationConcealment.Perceives(situationHusbandId, pair.Value));
         SceneStance? sceneStance = situationKnowledge is { } known
-            ? SituationStance.Of(known, husbandInScene, husbandInTheAct)
+            ? SituationStance.Of(known, husbandInScene, husbandInTheAct, husbandCanSeePair)
             : null;
         var watcherId = sceneStance == SceneStance.Watches ? situationHusbandId : null;
         // D-316 (operator 2026-12-11): the concealed watcher's POV. The predicate is computed ONCE here and decides only
@@ -3247,7 +3262,8 @@ public sealed partial class DramaStepOrchestrator
                     prompt.SystemText,
                     prompt.Text,
                     prompt.ViewReference,
-                    format)));
+                    format,
+                    IsScene: false)));
         }
 
         foreach (var pair in request.OperatorPositions)

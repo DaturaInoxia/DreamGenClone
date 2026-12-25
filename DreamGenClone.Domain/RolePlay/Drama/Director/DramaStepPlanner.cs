@@ -560,6 +560,34 @@ public static class DramaStepPlanner
         return baseSetup with { Cast = cast, Pairs = pairs };
     }
 
+    /// <summary>
+    /// D-544: the couple's scene stance for this beat. <paramref name="roomCoverHidesPair"/> is the room cover the
+    /// beat's own facade contact act is legal through (<see cref="FacadeCover.RoomCoverHidesPair(LocationDefinition,
+    /// StoryletEntry, IReadOnlyList{string}, int)"/>); the opening beat has no committed cover fact yet, and the
+    /// commit writes it only after this stance and the contract are built. A committed concealment that hides the
+    /// pair is read the same way (D-534). The two are ORed: either one keeps the husband in the room, not watching.
+    /// </summary>
+    public static SceneStance StanceForBeat(
+        ConcealmentState concealment,
+        KnowledgeState knowledge,
+        string husbandId,
+        string wifeId,
+        string? otherInSceneId,
+        bool husbandInScene,
+        bool husbandInTheAct,
+        bool roomCoverHidesPair)
+    {
+        ArgumentNullException.ThrowIfNull(concealment);
+        ArgumentException.ThrowIfNullOrWhiteSpace(husbandId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(wifeId);
+
+        var husbandCanSeePair = !roomCoverHidesPair
+            && husbandInScene
+            && concealment.Perceives(husbandId, wifeId)
+            && (otherInSceneId is null || concealment.Perceives(husbandId, otherInSceneId));
+        return SituationStance.Of(knowledge, husbandInScene, husbandInTheAct, husbandCanSeePair);
+    }
+
     private static AgentTurn Direct(
         DramaStepPlanningInput input,
         SelectionRequest request,
@@ -595,11 +623,48 @@ public static class DramaStepPlanner
         var knowledge = request.Scene is { PostEncounter.Knowledge: { } postKnowledge }
             ? postKnowledge
             : SituationKnowledge.Of(view.State.Facts, husband.AgentId, wife.AgentId);
+        // D-534 (operator, session 9f3b8f38): a covered pair is hidden from the husband. The stance must read the
+        // concealment perception, not co-location alone (D-525's shape; D-526 reverted it as unrequested).
+        // D-544: the opening facade contact has no committed cover fact yet (FacadeCover.Effects writes it at commit);
+        // the room cover the selected act is legal through is already in the room graph, so the stance reads it too.
+        var concealment = ConcealmentState.InForce(view.State);
+        var roomCoverHidesPair = false;
+        if (outcome.Result is { } selectedBeat
+            && request.Scene is { ActKind: "facade" or "open" })
+        {
+            // The audience is the visible people outside this beat's bound participants; the inner circle is built
+            // from the beat's own bindings, not the open-scene frame (a fixture may carry no open scene frame).
+            var innerCircle = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var participant in AdvanceMatrix.ActParticipantsFor(selectedBeat.Storylet, selectedBeat.Bindings))
+            {
+                innerCircle.Add(participant.AgentId);
+            }
+
+            var audienceRoles = EncounterLegalityEvaluator.ContactAudienceRoles(
+                place,
+                request,
+                concealment,
+                innerCircle);
+            roomCoverHidesPair = FacadeCover.RoomCoverHidesPair(
+                place,
+                selectedBeat.Storylet,
+                audienceRoles,
+                innerCircle.Count);
+        }
+
         var terms = new SituationTerms(
             SituationType.UnderHisNose,
             husbandInScene ? SituationProximity.SameRoom : SituationProximity.Gone,
             knowledge,
-            SituationStance.Of(knowledge, husbandInScene, husbandInScene && otherInScene),
+            StanceForBeat(
+                concealment,
+                knowledge,
+                husband.AgentId,
+                wife.AgentId,
+                otherInScene ? other.AgentId : null,
+                husbandInScene,
+                husbandInScene && otherInScene,
+                roomCoverHidesPair),
             SituationDuration.Brief,
             SituationVisibility.Covert);
         terms = terms with { Situation = SituationResolver.Of(terms) };

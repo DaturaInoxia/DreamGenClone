@@ -65,6 +65,13 @@ public sealed class SceneBeatAnalyzerResolver : ISceneBeatAnalyzerResolver
             throw new ModelResolutionException($"Function '{function}' provider chat completions path is invalid.");
         if (provider.TimeoutSeconds < 1)
             throw new ModelResolutionException($"Function '{function}' provider timeout must be positive.");
+        var selfHostedRuntime = ProviderEndpoint.IsSelfHostedRuntime(provider.BaseUrl);
+        if (functionDefault.ThinkingMode == ThinkingMode.Low
+            && (!model.SupportsThinkingControl || !selfHostedRuntime))
+        {
+            throw new ModelResolutionException(
+                $"Function '{function}' configures low reasoning effort, which requires a self-hosted model that supports thinking control.");
+        }
 
         var resolvedModel = new ResolvedModel(
             provider.BaseUrl,
@@ -79,7 +86,8 @@ public sealed class SceneBeatAnalyzerResolver : ISceneBeatAnalyzerResolver
             IsSessionOverride: false)
         {
             SupportsThinkingControl = model.SupportsThinkingControl,
-            ThinkingMode = functionDefault.ThinkingMode
+            ThinkingMode = functionDefault.ThinkingMode,
+            IsSelfHostedRuntime = selfHostedRuntime
         };
 
         return new ResolvedSceneBeatAnalyzer(

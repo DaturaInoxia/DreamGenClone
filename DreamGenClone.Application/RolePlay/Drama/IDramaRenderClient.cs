@@ -17,7 +17,12 @@ public sealed record RenderRequest(
     string SystemMessage,
     string UserMessage,
     string ViewSummary,
-    ChannelFormat Format);
+    ChannelFormat Format,
+    /// <summary>
+    /// True for the shared scene render, false for a position render. The two output shapes end on different channel
+    /// tags (the scene on its public tag, a position on its private tag), so the render client closes the right one.
+    /// </summary>
+    bool IsScene = false);
 
 /// <summary>
 /// B-170 SLICE-S2 section 3: one <c>DramaRender</c> call's outcome. The raw text is always the journaled response; a

@@ -539,6 +539,63 @@ public sealed class DramaStepPlannerTests
         Assert.Equal("re-selected the director's pick", direction.Note);
     }
 
+    [Fact]
+    public void OpeningCoveredFacade_StanceReadsTheRoomCover_NotOnlyACommittedCoverFact()
+    {
+        // D-544 (session 1be74b5d step 5): the opening facade contact has no committed cover fact yet; the room cover
+        // the act is legal through already hides the pair from the husband. The stance is Hidden before the commit
+        // writes the cover, so the contract does not fall back to the watch frame. Without that cover the same beat is
+        // the ordinary table-watches case (D-534 leaves the uncovered facade on the watch frame).
+        var none = ConcealmentState.None();
+
+        var hidden = DramaStepPlanner.StanceForBeat(
+            none,
+            KnowledgeState.Open,
+            husbandId: "ken",
+            wifeId: "becky",
+            otherInSceneId: "dean",
+            husbandInScene: true,
+            husbandInTheAct: false,
+            roomCoverHidesPair: true);
+        Assert.Equal(SceneStance.Hidden, hidden);
+
+        var watches = DramaStepPlanner.StanceForBeat(
+            none,
+            KnowledgeState.Open,
+            husbandId: "ken",
+            wifeId: "becky",
+            otherInSceneId: "dean",
+            husbandInScene: true,
+            husbandInTheAct: false,
+            roomCoverHidesPair: false);
+        Assert.Equal(SceneStance.Watches, watches);
+
+        // After the commit the facade cover fact hides the pair the same way (D-534); the room-cover flag is no longer
+        // needed for that beat's stance.
+        var cover = ConcealmentState.InForce(
+        [
+            DramaFixtures.MakeFact(
+                "facade-cover",
+                "cover",
+                5,
+                ("a", "becky"),
+                ("b", "dean"),
+                ("kind", "sofa"),
+                ("scope", "facade")),
+        ]);
+        Assert.Equal(
+            SceneStance.Hidden,
+            DramaStepPlanner.StanceForBeat(
+                cover,
+                KnowledgeState.Open,
+                husbandId: "ken",
+                wifeId: "becky",
+                otherInSceneId: "dean",
+                husbandInScene: true,
+                husbandInTheAct: false,
+                roomCoverHidesPair: false));
+    }
+
     private static ScenarioSetup SetupWithCast(IReadOnlyList<AgentRuntime> agents)
         => DramaFixtures.Setup() with
         {

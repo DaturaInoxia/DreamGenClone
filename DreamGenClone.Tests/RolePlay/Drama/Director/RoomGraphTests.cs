@@ -231,6 +231,7 @@ public sealed class RoomGraphTests
     [Fact]
     public void FullBodyActs_BentOverAndMutualOral_MapToFullBodyFamily_AndFailLivingRoomCouchCover()
     {
+        // D-535: the one-sided oral acts (5a/5b) join the full-body family, not the lap/lower-body cover family.
         var livingRoom = LoadPartyLocation("living-room");
         var bentOver = LoadPackStorylet("act.penetrative.bent-over");
         var mutualOral = LoadPackStorylet("act.oral.mutual");
@@ -245,7 +246,7 @@ public sealed class RoomGraphTests
         Assert.Null(RoomGraph.ReadFacadeForAudience(livingRoom, ["husband", "guests"], bentOverFamily, 2));
         Assert.Null(RoomGraph.ReadFacadeForAudience(livingRoom, ["husband", "guests"], mutualOralFamily, 2));
 
-        // Other standing/prone/full-body penetrative acts also require whole-body cover, while non-6a oral stays oral.
+        // Other standing/prone/full-body penetrative acts also require whole-body cover.
         foreach (var entryId in new[]
         {
             "act.penetrative.behind",
@@ -262,8 +263,13 @@ public sealed class RoomGraphTests
             Assert.Equal(RoomGraph.FullBodyActFamily, RoomGraph.FacadeFamily(LoadPackStorylet(entryId)));
         }
 
-        Assert.Equal("oral", RoomGraph.FacadeFamily(LoadPackStorylet("act.oral.him")));
-        Assert.Equal("oral", RoomGraph.FacadeFamily(LoadPackStorylet("act.oral.her")));
+        // D-535 (session 9f3b8f38): one-sided oral is a mouth/head act; a chest-high sofa back leaves the heads above it.
+        foreach (var entryId in new[] { "act.oral.him", "act.oral.her" })
+        {
+            Assert.Equal(RoomGraph.FullBodyActFamily, RoomGraph.FacadeFamily(LoadPackStorylet(entryId)));
+            Assert.Null(RoomGraph.ReadFacadeForAudience(
+                livingRoom, ["husband", "guests"], RoomGraph.FullBodyActFamily, 2));
+        }
     }
 
     [Fact]

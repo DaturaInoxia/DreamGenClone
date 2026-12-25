@@ -94,6 +94,21 @@ to adopt the updated snapshot: that replaces local sessions, host settings, and 
 idempotent import/seeding commands for changed content. Recreate `dev.db` from the snapshot only when intentionally
 resetting the working database, after backing up anything you need.
 
+**Operator-edited Drama rows are not migrated by seeding.** Startup seeding (and `drama-seed`) intentionally skips any
+catalog entry whose current version has `Origin = Operator` (the R-5 rule), including operator-edited `ScenarioSetup`
+and `CharacterDefinition` rows. A pack change or a newly required payload field therefore reaches the tracked
+snapshot and fresh hosts, but not an existing `dev.db`; the skipped row can remain stale until a session starts and
+fails with `DRAMA-CFG-002`. When a pulled pack adds or changes a required field, back up `dev.db` and migrate the
+active operator row explicitly (copy the repaired row from the snapshot only after confirming it differs by exactly
+that field, keep one active version, and record the payload, hash, and recovery SQL). The known D-527 case is Party
+`ScenarioSetup` v25 → v26 adding `maxOtherMen`; see the Drama backlog and handoff 07.
+
+**Drama room graphs are also not applied by seeding.** A location asset's cover zones/vantages/sightlines live on
+`SceneAssets` and are written by the `drama-room-graph` importer, not by `drama-seed`. After pulling a room-graph
+change, an existing `dev.db` keeps its older graph (a missing `maxCoveredParticipants` then fails the Drama place
+projection with `DRAMA-CFG-002` at session create). Run `helpers/dbq.ps1 drama-room-graph` once on that working DB
+(or `--force` after reviewing a reported difference); fresh hosts inherit the graph from the snapshot.
+
 ## What is intentionally not portable in the DB
 
 - API keys (`Providers.ApiKeyEncrypted` cleared; `ModelManagerSecrets` lives in git-ignored `appsettings.Local.json`).

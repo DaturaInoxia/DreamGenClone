@@ -10,7 +10,10 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 /// </summary>
 public enum ActSituationKind
 {
-    /// <summary>The husband is present in the scene: display and contact only, no act record, no finish (spec §9).</summary>
+    /// <summary>
+    /// The husband is present in the room (D-142). The encounter's exposure frame and the room's cover decide whether
+    /// he can see the contact; D-534: a covered pair is hidden from him (in the room, not watching).
+    /// </summary>
     Facade,
 
     /// <summary>The pair have slipped away or are under a cover: a short window, one or two acts, then the return.</summary>

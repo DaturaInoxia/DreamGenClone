@@ -1,9 +1,12 @@
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 
@@ -491,6 +494,209 @@ public sealed class FacadeCoverTests
         Assert.False(FacadeCover.IsFacadeScopedCover(afterClose, Wife, Other));
     }
 
+    /// <summary>
+    /// D-540 (session 1be74b5d step 8): the sofa cover belongs to the facade, not to the pair's garden brief. When the
+    /// pair's committed route leaves the facade, the cover is released for the pair and the cover-change records the
+    /// leave, so the concealed husband who followed them is not still treated as unable to see them (and the
+    /// WatcherPov position is bound on the brief acts again).
+    /// </summary>
+    [Fact]
+    public void FacadeCover_IsReleasedWhenThePairRouteToTheBrief()
+    {
+        var (routed, afterRoute) = FacadeOpenThenBriefRoute();
+
+        var release = Assert.Single(routed.NewFacts, fact => fact.FactTypeId == ConcealmentState.DyadCoverFactType);
+        Assert.Equal(ConcealmentState.NoCover, release.Args["kind"]);
+        var change = Assert.Single(routed.NewFacts, fact => fact.FactTypeId == FacadeCover.CoverChangeFactType);
+        Assert.Equal(ConcealmentState.NoCover, change.Args["to"]);
+        Assert.Equal(FacadeCover.LeftHow, change.Args["how"]);
+        var successor = Assert.Single(routed.NewFacts, fact => fact.FactTypeId == EncounterFrame.FactType);
+        Assert.Equal(DramaFixtures.Garden, EncounterFrame.FromFact(successor)!.RouteDestinationId);
+
+        Assert.False(ConcealmentState.InForce(afterRoute).IsConcealed(Wife));
+        Assert.False(ConcealmentState.InForce(afterRoute).IsConcealed(Other));
+        Assert.False(FacadeCover.IsFacadeScopedCover(afterRoute, Wife, Other));
+        Assert.False(FacadeCover.HasCoverInForce(afterRoute, Wife, Other));
+    }
+
+    /// <summary>
+    /// D-543 (session 1be74b5d steps 5-13): the whole path the operator reported. The opening facade contact writes the
+    /// sofa cover, the pair's committed route to the garden leaves it behind, the concealed husband trails them, and the
+    /// next brief act must come out with his POV position and the pair's conceal frame rather than the hidden frame.
+    /// This is the integration proof over SceneBoundary's commit, the concealment read, WatcherPov and ContractBuilder;
+    /// it is not a harness night.
+    /// </summary>
+    [Fact]
+    public void ReleasedFacadeCover_BindsTheConcealedWatcherOnTheNextBriefAct()
+    {
+        var (_, afterRoute) = FacadeOpenThenBriefRoute();
+
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent(Wife, DramaRoles.Wife, location: DramaFixtures.Garden),
+                DramaFixtures.Agent(Other, DramaRoles.Other, location: DramaFixtures.Garden),
+                DramaFixtures.Agent(Husband, DramaRoles.Husband, location: DramaFixtures.Garden),
+            ],
+            facts:
+            [
+                .. afterRoute,
+                DramaFixtures.MakeFact("knows", "hides-knows", 1200, ("a", Husband), ("b", Wife)),
+                DramaFixtures.MakeFact("trail-concealed", "concealed", 1205, ("agent", Husband), ("cover", "dark")),
+                DramaFixtures.MakeFact(
+                    "trail-vantage",
+                    "vantage",
+                    1205,
+                    ("agent", Husband),
+                    ("detail", "the place he has found hides him from them: the dark and the room cover break their view of him")),
+            ],
+            stepIndex: 8);
+
+        var concealment = ConcealmentState.InForce(state);
+        Assert.True(concealment.Perceives(Husband, Wife));
+        Assert.True(concealment.Perceives(Husband, Other));
+
+        // The planner/orchestrator stance read (D-534): with the pair no longer under the stale cover the concealed
+        // husband sees them, so the pair's beat is not the hidden frame. The watcher POV then wins the frame via W4b.
+        var knowledge = SituationKnowledge.Of(state.Facts, Husband, Wife);
+        Assert.Equal(KnowledgeState.Secret, knowledge);
+        var stance = SituationStance.Of(
+            knowledge,
+            husbandInScene: true,
+            husbandInTheAct: false,
+            husbandCanSeePair: concealment.Perceives(Husband, Wife) && concealment.Perceives(Husband, Other));
+        Assert.Equal(SceneStance.Watches, stance);
+
+        var storylet = LoadStorylet("act.grind.through-cloth.other.hungry");
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Wife] = Wife,
+            [DramaRoles.Other] = Other,
+        };
+        var watcherPov = WatcherPov.AgentId(state, DramaFixtures.Garden, storylet, bindings, concealment);
+        Assert.Equal(Husband, watcherPov);
+
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            bindings,
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            1,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                [Wife] = AgentControl.Engine,
+                [Other] = AgentControl.Engine,
+                [Husband] = AgentControl.Engine,
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [Wife] = "Becky",
+                [Other] = "Dean",
+                [Husband] = "Ken",
+            },
+            Knowledge: knowledge,
+            Stance: stance,
+            WatcherPovAgentId: watcherPov,
+            WatcherPovControl: AgentControl.Engine));
+
+        Assert.Equal("conceal", contracts.Frame?.Id);
+        Assert.Equal(
+            [PositionKind.Scene, PositionKind.Scene, PositionKind.WatcherPov],
+            contracts.Positions.Select(position => position.Kind));
+        var watcher = contracts.Positions[^1];
+        Assert.Equal(Husband, watcher.AgentId);
+        Assert.Equal([ContractBuilder.WatcherPovCovertId], watcher.Contract.CovertActionIds);
+        var pair = contracts.Positions[0].Contract;
+        Assert.DoesNotContain(pair.MustInclude, clause => clause.Contains("cover hides them", StringComparison.Ordinal));
+        Assert.DoesNotContain(pair.MustInclude, clause => clause.Contains("he does not watch", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// D-540 only releases the facade's room cover. An ordinary pair cover (the Brief-scene marker, no scope) is the
+    /// pair's own cover and survives a route exactly as before.
+    /// </summary>
+    [Fact]
+    public void OrdinaryPairCover_IsNotReleasedWhenThePairRoute()
+    {
+        var locations = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [Wife] = DramaFixtures.LivingRoom,
+            [Other] = DramaFixtures.LivingRoom,
+            [Husband] = DramaFixtures.LivingRoom,
+        };
+        var nextId = 0;
+        var openStepFacts = new List<Fact>
+        {
+            new(
+                "act-open",
+                SceneBoundary.IntimacyStepFactType,
+                new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["a"] = Wife,
+                    ["b"] = Other,
+                    ["code"] = "1f",
+                },
+                StateCommitter.Provenance,
+                FactChannels.Private,
+                Truth: true,
+                ClockMinute: 1200,
+                StepIndex: 1,
+                IsMilestone: false,
+                PlannedCheckId: null,
+                EvidenceSpan: null),
+            DramaFixtures.MakeFrameFact("frame-open", sceneNumber: 1, locationId: DramaFixtures.LivingRoom),
+            CoverFact(scope: null),
+        };
+
+        var opened = SceneBoundary.Apply(new SceneBoundaryRequest(
+            [],
+            openStepFacts,
+            locations,
+            [],
+            Bindings,
+            SatietyExpression: null,
+            SatietyView: null,
+            EndsEncounter: false,
+            StepIndex: 1,
+            ClockMinute: 1200,
+            NextFactId: () => $"fco-{++nextId}",
+            SceneLocationId: DramaFixtures.LivingRoom));
+        var afterOpen = opened.StepFacts.Concat(opened.NewFacts).ToList();
+        Assert.True(FacadeCover.HasCoverInForce(afterOpen, Wife, Other));
+
+        var routeLocations = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [Wife] = DramaFixtures.Garden,
+            [Other] = DramaFixtures.Garden,
+            [Husband] = DramaFixtures.Garden,
+        };
+        var routed = SceneBoundary.Apply(new SceneBoundaryRequest(
+            afterOpen,
+            [],
+            routeLocations,
+            [],
+            Bindings,
+            SatietyExpression: null,
+            SatietyView: null,
+            EndsEncounter: false,
+            StepIndex: 2,
+            ClockMinute: 1205,
+            NextFactId: () => $"fco-{++nextId}",
+            SceneLocationId: DramaFixtures.Garden,
+            RouteRelocation: StoryletRelocations.PrivateRoom,
+            RouteApplied: true));
+
+        Assert.DoesNotContain(routed.NewFacts, fact => fact.FactTypeId == ConcealmentState.DyadCoverFactType);
+        Assert.DoesNotContain(routed.NewFacts, fact => fact.FactTypeId == FacadeCover.CoverChangeFactType);
+        var afterRoute = afterOpen.Concat(routed.StepFacts).Concat(routed.NewFacts).ToList();
+        Assert.True(ConcealmentState.InForce(afterRoute).IsConcealed(Wife));
+        Assert.True(FacadeCover.HasCoverInForce(afterRoute, Wife, Other));
+        Assert.False(FacadeCover.IsFacadeScopedCover(afterRoute, Wife, Other));
+    }
+
     [Fact]
     public void ThreePersonFacadeCover_IsReleasedForAllThreeParticipants_WhenSceneCloses()
     {
@@ -630,5 +836,128 @@ public sealed class FacadeCoverTests
         Assert.False(FacadeCover.HasCoverInForce(afterClose, Wife, Other2));
         Assert.False(FacadeCover.IsFacadeScopedCover(afterClose, Wife, Other));
         Assert.False(FacadeCover.IsFacadeScopedCover(afterClose, Wife, Other2));
+    }
+
+    /// <summary>
+    /// The D-540 route path used by the release and integration tests: the opening facade contact writes the sofa
+    /// cover, then the pair's committed private route leaves it behind in the garden.
+    /// </summary>
+    private static (SceneBoundaryResult Routed, List<Fact> AfterRoute) FacadeOpenThenBriefRoute()
+    {
+        var effects = FacadeCover.Effects(
+            Bindings,
+            Sightline,
+            sceneNumber: 1,
+            opensScene: true,
+            actLanded: true,
+            facadeContactAct: true,
+            facts: []);
+
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent(Wife, DramaRoles.Wife, location: DramaFixtures.LivingRoom),
+                DramaFixtures.Agent(Other, DramaRoles.Other, location: DramaFixtures.LivingRoom),
+                DramaFixtures.Agent(Husband, DramaRoles.Husband, location: DramaFixtures.LivingRoom),
+            ],
+            dyads:
+            [
+                new DyadRuntime(Wife, Other, null, new SortedDictionary<string, decimal>(StringComparer.Ordinal) { ["concealment"] = 0m }),
+            ]);
+        var celBindings = new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Wife] = Wife,
+            [DramaRoles.Other] = Other,
+        };
+        var delta = CelEffects.Apply(
+            effects.Select(CelParser.Parse).ToList(),
+            DramaFixtures.View(state),
+            celBindings,
+            new EffectContext(StepIndex: 1, ClockMinute: 1200, Provenance: StateCommitter.Provenance, NextFactId: DramaFixtures.FactIds()),
+            DimensionRegistry.ResolveNumericSpec);
+
+        var locations = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [Wife] = DramaFixtures.LivingRoom,
+            [Other] = DramaFixtures.LivingRoom,
+            [Husband] = DramaFixtures.LivingRoom,
+        };
+        var nextId = 0;
+        var openStepFacts = new List<Fact>
+        {
+            new(
+                "act-open",
+                SceneBoundary.IntimacyStepFactType,
+                new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["a"] = Wife,
+                    ["b"] = Other,
+                    ["code"] = "1f",
+                },
+                StateCommitter.Provenance,
+                FactChannels.Private,
+                Truth: true,
+                ClockMinute: 1200,
+                StepIndex: 1,
+                IsMilestone: false,
+                PlannedCheckId: null,
+                EvidenceSpan: null),
+            DramaFixtures.MakeFrameFact("frame-open", sceneNumber: 1, locationId: DramaFixtures.LivingRoom),
+        };
+        openStepFacts.AddRange(delta.NewFacts);
+
+        var opened = SceneBoundary.Apply(new SceneBoundaryRequest(
+            [],
+            openStepFacts,
+            locations,
+            [],
+            Bindings,
+            SatietyExpression: null,
+            SatietyView: null,
+            EndsEncounter: false,
+            StepIndex: 1,
+            ClockMinute: 1200,
+            NextFactId: () => $"fcr-{++nextId}",
+            SceneLocationId: DramaFixtures.LivingRoom));
+
+        var afterOpen = opened.StepFacts.Concat(opened.NewFacts).ToList();
+        Assert.True(FacadeCover.IsFacadeScopedCover(afterOpen, Wife, Other));
+
+        var routeLocations = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [Wife] = DramaFixtures.Garden,
+            [Other] = DramaFixtures.Garden,
+            [Husband] = DramaFixtures.Garden,
+        };
+        var routed = SceneBoundary.Apply(new SceneBoundaryRequest(
+            afterOpen,
+            [],
+            routeLocations,
+            [],
+            Bindings,
+            SatietyExpression: null,
+            SatietyView: null,
+            EndsEncounter: false,
+            StepIndex: 2,
+            ClockMinute: 1205,
+            NextFactId: () => $"fcr-{++nextId}",
+            SceneLocationId: DramaFixtures.Garden,
+            RouteRelocation: StoryletRelocations.PrivateRoom,
+            RouteApplied: true));
+
+        var afterRoute = afterOpen.Concat(routed.StepFacts).Concat(routed.NewFacts).ToList();
+        return (routed, afterRoute);
+    }
+
+    private static StoryletEntry LoadStorylet(string id)
+    {
+        var path = RetiredStorylets.PathFor(
+            id,
+            Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet"));
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        return new StoryletEntry(
+            entry.EntryId,
+            1,
+            (Storylet)PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
     }
 }

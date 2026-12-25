@@ -324,4 +324,24 @@ public sealed class DramaWorkspaceContractTests
         Assert.Contains("rw-info-grid drama-info-grid", markup, StringComparison.Ordinal);
         Assert.Contains(".drama-info-grid .rw-info-row", css, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void DramaWorkspace_PlayStepAndEndStory_ShowInfrastructureErrorsInsteadOfKillingTheCircuit()
+    {
+        var source = ReadPage();
+        foreach (var signature in new[] { "private async Task PlayStepAsync()", "private async Task EndStoryAsync()" })
+        {
+            var start = source.IndexOf(signature, StringComparison.Ordinal);
+            Assert.True(start >= 0, $"DramaWorkspace must keep {signature}.");
+            var end = source.IndexOf("\n    private ", start + signature.Length, StringComparison.Ordinal);
+            Assert.True(end > start, $"Could not find the end of {signature}.");
+            var body = source[start..end];
+
+            // Session 9f3b8f38: a Basalt transport failure during PlayStep escaped the component and killed the Blazor
+            // circuit. Both step-playing actions keep an infrastructure failure on the page with the same DRAMA-APP-001
+            // surface AutoPlay already uses; the session stays at its last committed step for a retry.
+            Assert.Contains("catch (Exception ex) when (ex is not OperationCanceledException)", body, StringComparison.Ordinal);
+            Assert.Contains("SetFailure(\"DRAMA-APP-001\", ex.Message)", body, StringComparison.Ordinal);
+        }
+    }
 }

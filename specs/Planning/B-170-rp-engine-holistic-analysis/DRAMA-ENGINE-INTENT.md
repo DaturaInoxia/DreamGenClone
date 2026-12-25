@@ -127,6 +127,15 @@ person present, not only the husband. The cover's capacity decides what it hides
 over-the-clothes grope, while the kiss, neck and hold are face-level and need a face/whole-body cover or the private brief.
 A kiss or hold in plain sight of the husband and the other people is not a facade act. (D-460, corrected by D-462 for the
 hold.)
+In a covered facade the husband is **in the room and not watching**: the cover hides the pair from him, the situation
+stance is `Hidden` (not `Watches`/`Excluded`/`Unaware`), and the pair's contract must say the cover hides the act from
+him (D-534; supersedes D-461/D-404). A mouth act (5a/5b/6a oral) is a face/whole-body act, not a lap-cover act: when no
+face/whole-body cover fits the room the pair slip to the brief/private place (D-535). The facade's room cover is left
+behind on that slip: it does not follow the pair to the brief and does not hide them from a concealed watcher who has
+followed them (D-540); the watcher's own POV is bound on the brief acts as D-316 describes, while the pair's page
+stays from their own belief. The encounter-axes exposure and
+the selector's cover reading use the same room-graph audience roles (D-536), and a Public+Exposed frame admits only
+`publicContact == Open` contact acts (D-537).
 
 Exposure legality and any route decision are resolved before the director's pick. An unsafe act is not selected and
 then replaced by a route; the director chooses among legal acts and route beats, and the chosen beat is committed.

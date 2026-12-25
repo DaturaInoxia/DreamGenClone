@@ -1156,6 +1156,14 @@ public static class StoryletSelector
     /// <summary>D-460: the same cover failure for a contact act in an open scene with a visible guest audience.</summary>
     private const string ContactNoCoverFailure = "contact:no-cover";
 
+    /// <summary>
+    /// D-535 (session 9f3b8f38): a Public + Exposed encounter frame admits only contact acts authored
+    /// <c>publicContact == Open</c> (D-527 handoff 01 policy row 10). A Covered contract under an Exposed frame is
+    /// excluded by name; before this gate the engine opened the covered living-room acts as Exposed because the
+    /// frame's policy gate was never implemented.
+    /// </summary>
+    public const string ExposedContactFailure = "exposure:exposed-contact";
+
     /// <summary>The tag that marks the single ending beat (2026-11-30): the move catalog stages it, not a per-act variant.</summary>
     private const string FinishRendererTag = "finish-renderer";
 
@@ -1598,6 +1606,7 @@ public static class StoryletSelector
         // whatever remains. It is an eligibility failure (`facade:no-cover` / `contact:no-cover`), the same shape as the
         // other pass failures, and it runs before the theme pass so a theme's family capability sees the truth.
         ApplyFacadeCover(evaluations, request);
+        ApplyExposedContactGate(evaluations, request);
 
         // THE SITUATION MODEL (D-271): the SHAPE of the encounter is the scene's, not a theme's. A shape-exclusive act whose
         // shape is not this beat's shape is not a candidate - a brief's quickie does not play in a long night's room, and the
@@ -2100,6 +2109,10 @@ public static class StoryletSelector
         // `encounter:the-open-act-owns-the-beat` and the scene loops on the one low act the place admits (session
         // 64fcc280 evidence: act.gaze/act.grind.through-cloth only, brief.slip-away excluded).
         var sceneExitNeeded = SceneExitRouteNeeded(evaluations, request);
+        // D-535: the facade cover could not host an escalation the pair are eligible for. Preserve the frame's route
+        // producer (the slip) for the private-route reservation; otherwise this pass marks it
+        // `encounter:the-open-act-owns-the-beat` and the pair settle for a lower lap act instead of slipping.
+        var coverBlockedEscalation = CoverBlockedEscalationNeeded(evaluations, request);
         for (var index = 0; index < evaluations.Count; index++)
         {
             var evaluation = evaluations[index];
@@ -2140,9 +2153,10 @@ public static class StoryletSelector
                 continue;
             }
 
-            if (sceneExitNeeded && IsEncounterRelocation(evaluation.Storylet))
+            if ((sceneExitNeeded || coverBlockedEscalation) && IsEncounterRelocation(evaluation.Storylet))
             {
-                // The D-284 cannot-finish route out is the designed continuation; it is not the open act's rival.
+                // The D-284 cannot-finish route out, or D-535's cover-blocked escalation route, is the designed
+                // continuation; it is not the open act's rival.
                 continue;
             }
 
@@ -3421,6 +3435,35 @@ public static class StoryletSelector
         }
     }
 
+    /// <summary>
+    /// D-537: the authored gate of `policy.public.exposed.exhibition`: under a Public + Exposed frame only a contact
+    /// act authored `publicContact == Open` is legal (display/approach carry no exposure reading and are untouched).
+    /// The D-527 handoff 01 row 10 said this policy is "gated by act publicContact == Open"; no code read it, so the
+    /// session opened covered living-room acts under the Exposed frame. A missing exposure metadata pair on an
+    /// encounter act still fails loudly through <see cref="ActExposure.For"/>.
+    /// </summary>
+    private static void ApplyExposedContactGate(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (request.Scene?.Frame?.Axes?.Exposure != EncounterExposure.Exposed)
+        {
+            return;
+        }
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible)
+            {
+                continue;
+            }
+
+            if (ActExposure.For(evaluation.Storylet) is { Contact: not PublicContact.Open })
+            {
+                Exclude(evaluations, index, ExposedContactFailure);
+            }
+        }
+    }
+
     private static List<ExposureLegalityCandidate> ToLegalityCandidates(List<Evaluation> evaluations)
     {
         var candidates = new List<ExposureLegalityCandidate>(evaluations.Count);
@@ -4364,7 +4407,26 @@ public static class StoryletSelector
                     && IsLadderActReady(evaluation.Storylet));
         }
 
-        if (!routeOwesPolicy && !routeOwesStuck)
+        // D-535 (session 9f3b8f38): the facade's cover cannot host an escalation the pair is eligible for (a ladder act
+        // excluded by `facade:no-cover`). D-242: when the cover cannot support the next escalation, the pair slip. The
+        // old route only fired when the ladder was totally stuck, so a legal lower act kept the pair in the living-room
+        // forever. The frame's own named producer (the slip) owns the beat.
+        var routeOwesCover = !routeOwesPolicy
+            && !routeOwesStuck
+            && frame.SituationKind == ActSituationKind.Facade
+            && request.Scene is
+                {
+                    IsOpen: true,
+                    FinishPending: false,
+                    FinishUnresolved: false,
+                    FinishReturnPending: false,
+                    WatcherReturnPending: false,
+                }
+            && evaluations.Any(evaluation =>
+                evaluation.Report.Failed.Contains(FacadeNoCoverFailure, StringComparer.Ordinal)
+                && IsLadderActReady(evaluation.Storylet));
+
+        if (!routeOwesPolicy && !routeOwesStuck && !routeOwesCover)
         {
             return;
         }
@@ -4392,7 +4454,7 @@ public static class StoryletSelector
         var reserved = RouteIndexViaPlanner(
             evaluations,
             routeIndices,
-            framePolicyNeedsPrivate: routeOwesPolicy,
+            framePolicyNeedsPrivate: routeOwesPolicy || routeOwesCover,
             stuckNeed: routeOwesStuck);
         if (reserved < 0)
         {
@@ -4480,6 +4542,9 @@ public static class StoryletSelector
     private static string? ProducerForFrame(EncounterFrame frame)
         => frame.SituationKind switch
         {
+            // D-535: a covered public (facade) frame's continuation is the actor's slip away; a route beat is not a
+            // competitor of the acts (the D-242 facade -> brief continuation).
+            ActSituationKind.Facade => "brief.slip-away",
             ActSituationKind.Brief => "brief.slip-away",
             ActSituationKind.Private => "world.commit.a-private-room",
             _ => null,
@@ -4502,6 +4567,35 @@ public static class StoryletSelector
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// D-535 (session 9f3b8f38): true when the open covered public (facade) frame cannot host an escalation the pair
+    /// are eligible for — a ladder act was excluded by `facade:no-cover` — and the frame's own route producer is
+    /// available. D-242: when the cover cannot support the next escalation, the pair slip.
+    /// </summary>
+    private static bool CoverBlockedEscalationNeeded(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        var scene = request.Scene;
+        if (scene is not { IsOpen: true, Frame: { } frame }
+            || frame.SituationKind != ActSituationKind.Facade
+            || frame.LocationPolicy == EncounterLocationPolicy.CurrentOnly
+            || ProducerForFrame(frame) is null)
+        {
+            return false;
+        }
+
+        if (scene.FinishPending
+            || scene.FinishUnresolved
+            || scene.FinishReturnPending
+            || scene.WatcherReturnPending)
+        {
+            return false;
+        }
+
+        return evaluations.Any(evaluation =>
+            evaluation.Report.Failed.Contains(FacadeNoCoverFailure, StringComparer.Ordinal)
+            && IsLadderActReady(evaluation.Storylet));
     }
 
     /// <summary>

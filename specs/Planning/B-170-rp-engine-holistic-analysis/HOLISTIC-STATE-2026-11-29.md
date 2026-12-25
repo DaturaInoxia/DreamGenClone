@@ -37,6 +37,7 @@ state ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â is downstream of that chain and is 
 
 | change | what it does | where | status |
 |---|---|---|---|
+| **D-545 covered-facade hidden frame location (2026-12-24)** | The covered facade beat now places the pair at the authored room cover before the contact (`FacadeCoverClause`): the pair are at the cover, the act happens there, and if the last page left them elsewhere the beat shows them moving behind it. The hidden frame no longer rests on the room-level cover alone. Uncovered facades keep the watch frame + `WatcherPov`. | `ContractBuilder.FacadeCoverClause`, `SceneFrameContentTests.ACoveredFacadeHiddenBeat_PlacesThePairAtTheCoverZone` | new test **1/1**; targeted union **146 passed / 4 pre-existing skipped / 0 failed**; build **0 errors**; acceptance pending on a new session (not exercised by `21984a4b`) |
 | **D-527 Phases 0C-8 + post-`e4c6bf44` 4-fix pass (2026-12-24)** | Completed Phases 0C-7 (**0/0** no-fallback guard, `ReplayRegressionTests` **2/2**, `ProfileDrivenDivergenceTests` **3/3**), 20-beat live 2-man fresh-genesis validation (`e4c6bf44`, **21/21** replay hash parity), and 4 operator-requested post-20-beat fixes (multi-man finish-resolve/return/refractory, cover release on `scene-close`, wife per-partner emission + partner-arousal weighting, whole-body cover for standing penetrative & `6a` mutual oral) plus 7 code-review fixes. | `StoryletSelector`, `DramaStepPlanner`, `AgentDirector`, `AgentPolicy`, `SceneBoundary`, `RoomGraph`, `SceneBriefBuilder` | **390/390** targeted unit tests (guard **0/0**), `E4_OneOtherManVsTwo_PlayDifferentNights` **1/1**; next live night / operator acceptance open |
 | **D-527 Phase 0C must-not attribution** | Preserves unmatched model quotes without naming an unrelated clause; hard findings remain binding for repair. | `MustNotDeviations`, repair-loop tests | 159/159 combined; guard 105 findings; live session `dcb606d3` reached two beats and matched replay; deviations and acceptance open |
 | **D-527 Phase 0C participant identity** | Rejects a blank present binding and requires the boundary's extra-participant list. | `SceneBoundary.OpeningThirdParticipants`, `BoundaryFact`, boundary/registry/orchestrator/binder tests | 110/110 targeted; guard, participant completeness and live acceptance open |
@@ -238,7 +239,7 @@ inside an open encounter is an operator decision.
 ## 4. The backlog, organised
 
 **D-527:** Phases 0C–8 implementation & 20-beat 2-man fresh-genesis live harness validation are COMPLETE (2026-12-24: DramaFolders_HaveNoFallbacks 0/0 GREEN, ReplayRegressionTests 2/2 GREEN, ProfileDrivenDivergenceTests 3/3 GREEN, I-64/I-66/I-67/I-68 landed, session e4c6bf44 verified 21/21 replay hash match); ready for operator app publish/acceptance, and phase 8
-acceptance has not run. The phase-by-phase tracker and next actions are in `DRAMA-BACKLOG.md`.
+acceptance is **partial**: the accepted-advance/encounter-start path is accepted on session `1be74b5d` steps 3-5 (D-447/D-542); the 18-row matrix remains and phase 8 acceptance is not complete. The phase-by-phase tracker and next actions are in `DRAMA-BACKLOG.md`.
 
 **I-527-C / I-60:** selector bindings now reach the director unchanged. The operator requires the live harness to run
 normal web-app initialization and has superseded the earlier no-seeding restriction. Profile and live acceptance remain open.
@@ -2045,7 +2046,7 @@ acceptance; continue those only under the existing handoff and operator approval
 
 ## §2/§4 re-stamp (2026-12-22) — portable Party room-graph capacity migration
 
-**Local data migration `[journal]`.** `drama-room-graph --force` applied the authored
+**Source-host data migration `[journal]`.** `drama-room-graph --force` applied the authored
 `content/drama/room-graph/party.json` to all 13 Party location assets. DbQuery then reported 43 cover zones, 0 missing
 capacities, 43 capacities equal to 3, and 0 non-positive values. The command's pre-write backup SHA-256 is
 `D2A7DFD018CE22973946CC57DEFAA7E57C5AC7A1090D72075F4A3FDB5E6F9D11`; the local verification record is
@@ -2243,3 +2244,363 @@ with 119 findings. Next: continue Phase 0C; no harness or running-app acceptance
   strict gate remains first**; operator rulings on **`DQ-14..DQ-18`** are required before implementing the expansion
   slices in Phases 5–7.
 
+
+
+## Section 2/4 re-stamp (2026-12-24) - operator-host Party ScenarioSetup repair after drama-core@2.0.0 pull
+
+**Evidence [journal].** After pulling the D-527 pack, session start failed
+DRAMA-CFG-002 for Kind='ScenarioSetup', EntryId='a3f6e87d-a6b0-4161-9888-efec7db35039', Field='maxOtherMen'.
+The live DreamGenClone.Web/data/dreamgenclone.dev.db (git-ignored) still had Origin='Operator' ScenarioSetup
+v25 active with no maxOtherMen; the 2026-12-24 startup seed report lists
+skippedOperatorEdited=["char.becky","a3f6e87d-..."]. The git-tracked
+DreamGenClone.Web/data/dreamgenclone.snapshot.db already carried the repaired Operator v26
+(maxOtherMen=2), so the repair existed only in the portable snapshot, not in this host's working DB.
+
+**Fix [journal; code; test].** Backed up the live DB to
+artifacts/tmp/db-backup-d527-20261224-081519/ (SHA-256
+CFE4B1165CA9E1B55805610B15AE06D0D9EECBE9C396197DF9743EBE6BED995C), retired v25 and inserted the snapshot's
+canonical Operator v26 payload. Verified one active version, payload hash equals SHA-256, removing maxOtherMen
+reproduces v25, and PayloadSchemaValidator.Validate accepts both active Operator rows (char.becky, ScenarioSetup
+v26). Evidence: Party-ScenarioSetup-v26-verification.json, recovery.sql, and raw v25/v26 payloads in that directory.
+
+**Gap and next action [inference].** Seeding intentionally skips Operator-origin rows (R-5) and does not
+schema-validate them, so required fields added to a schema can surface only at session start; operator-row migration
+is still not part of the seed/startup path and remains the open Phase 6 work. Existing sessions' pinned
+ResolvedSetupJson still lack maxOtherMen and fail by name; start a new session for acceptance. No app
+publish/restart, session mutation, harness run, or pack change was performed.
+
+
+## Section 2/4 re-stamp (2026-12-24) - operator-host Party room-graph repair
+
+**Evidence [journal].** Session create failed DRAMA-CFG-002 for location asset
+d4e5f6a7b8c94abb22aabbccddeeff04 (Bunkie One, Drama place bunkie-one):
+coverZones[0].maxCoveredParticipants is required and must be greater than zero. The operator-host git-ignored
+DreamGenClone.Web/data/dreamgenclone.dev.db still had the older Party room graph on all 13 SceneAssets rows: its
+DramaCoverJson lacked maxCoveredParticipants on 43 cover zones, and three rooms also had older vantages/sightlines.
+The git-tracked snapshot already carried the migrated graph; the 2026-12-22 migration had been applied to the source
+host, not to this working DB.
+
+**Fix [journal; test].** Ran
+dotnet run --project DreamGenClone.DbQuery -- drama-room-graph --force on the live DB. Backup:
+artifacts/tmp/db-backup-room-graph-20261224-132234.db. Result: 13 written, 0 unchanged, 0 conflicts. Verification:
+43/43 cover zones carry a positive maxCoveredParticipants (Bunkie One door/dresser/bed = 3), and the live graph
+matches the current authored content/drama/room-graph/party.json. The snapshot remains behind that authored file on
+two sightline sets (Living Room 9 vs 10, Game Room); refresh it with content-export on the source host when convenient.
+
+**Gap and next action [inference].** This is the documented one-time importer for existing working DBs, not part of
+the pack/seed path; a git pull still cannot migrate a host's local SceneAssets. Acceptance is the operator's next
+session create. No app publish/restart, session mutation, pack change, or harness run was performed.
+
+
+## Section 2/4 re-stamp (2026-12-24) - D-528 writer memory history budget raised to 24000
+
+**Evidence [journal].** The first Moment after the Opening failed DRAMA-BUD-001: prompt section memory was 12,153
+chars over EngineSettings.sectionBudgets.history = 12000. Session 9f3b8f38 Step 1 committed a prologue scene of
+11,835 chars (2,249 words) plus wife private 258 and husband private 325; Step 2 failed before any LLM call. Previous
+sessions used the same 12,000-history engine v12 and had Step-2 memory bodies of about 6,100-6,600 chars. The
+DramaRender model changed: earlier sessions used deepseek-flash, this session uses qwen4 (FunctionModelDefaults
+updated 2026-12-23), which wrote the full 2,202-word prompt target. The first prompt (Opening) had no MEMORY body.
+
+**Fix [content; journal].** Raised sectionBudgets.history in content/drama/EngineSettings/engine.md to 24000;
+regenerated pack.json as drama-core@2.0.1 (979 entries, hash
+ea8c5cfcda281aa6974fcb5f5328eb58a614b8fa778e902cd66e8820d13e0eec); drama-seed reported inserted=0 upgraded=1
+skippedOperatorEdited=2 unchanged=976, upgrading EngineSettings engine v13 to v14. Re-pinned session 9f3b8f38 from
+engine v13 to v14 (the only active-version delta); backup and evidence in
+artifacts/tmp/db-backup-d528-history-budget-20261224/.
+
+**Next action [inference].** No code change, app publish/restart, or harness run. The operator can continue the
+current session or create a new one and play Step 2; this is the acceptance.
+
+
+## Section 2/4 re-stamp (2026-12-24) - D-529 local qwen4 render envelope
+
+**Evidence [journal;code].** After D-528 the first Moment committed, then step 3 (display.reach-up) failed
+DRAMA-FMT-001 CH-004 after 4 attempts. The failing Dean render was qwen4 and wrote 2,397 characters of untagged scene
+prose after a short public/private envelope. Basalt 0.10.0 research: qwen4 context 262,144 and reasoning efforts
+xhigh/high/low/none (default high); structured_output json_object/json_schema via grammar; per-request stop supported,
+and stop text is stripped from returned content. The app row still has SupportsThinkingControl=0 and
+StructuredOutputMode=0, so no reasoning_effort is sent and the server default high applies.
+
+**Fix [code;test].** CompletionClient now sends stop sequences; RenderRequest carries IsScene; DramaRenderClient
+appends a final FORMAT CHECK after any SCENE SO FAR block, sends stop </private> for a position and </public> for the
+scene, and restores the stripped closing tag before ChannelParser. Prompt content, sampling and reasoning tier are
+unchanged; no untagged-content stripping. Targeted tests: DramaRenderClientFormatEnvelopeTests and
+CompletionClientThinkingSuppressionTests 7/7; related prompt/orchestrator classes 146/146. Evidence:
+artifacts/tmp/d529-basalt-qwen4-20261224/. No app publish/restart or live session; rebuild/restart and the next step
+are the acceptance.
+
+
+**Post-rebuild acceptance (2026-12-24, journal).** After the operator rebuilt the app, session 9f3b8f38's step 3
+attempt 2 committed at 16:04:47Z; the requests carried FORMAT CHECK and stop sequences, verification attempt 2 passed,
+and the head advanced to 3. The pasted CH-004 message names the old step:3:1 failed attempt (13:53:10Z); refresh the
+session page to clear that stale failure panel.
+
+
+## Section 2/4 re-stamp (2026-12-24) - D-530 PlayStep infrastructure failure must not kill the circuit
+
+**Evidence [journal/log].** Session 9f3b8f38 was at head 15; the next Play step crashed the Blazor circuit because a
+`DramaExtraction` call to local Basalt returned `HttpRequestException` (`HttpIOException: The response ended
+prematurely`) and escaped `DramaWorkspace.PlayStepAsync`, which caught only `DramaConfigurationException`; the log shows
+`Unhandled exception in circuit`. AutoPlayAsync already had the `DRAMA-APP-001` catch; PlayStepAsync and EndStoryAsync
+did not. The failed attempt was not journaled; no step 16 row exists and the session remains at head 15.
+
+**Fix [code;test].** PlayStepAsync and EndStoryAsync catch non-cancellation infrastructure exceptions, reload the
+session and show `DRAMA-APP-001`; the session remains at its last committed step for retry. `DramaWorkspaceContractTests`
+pins the catch in both actions; targeted filter 18/18. The Basalt server was healthy after the drop (same uptime),
+so the provider transport failure was transient; no provider retry policy is added by this change.
+
+
+## Section 2/4 re-stamp (2026-12-24) - D-531 qwen4 provider logs and reasoning control
+
+**Basalt host logs [journal; host log].** Read-only SSH access to WOOD-GAME-MAIN showed the launch command
+(`--reasoning-effort high --min-free-vram-mib 12000 --lazy --idle-unload 600`) and the engine load: 28.6-29.5 GiB total,
+11.2-12.1 GiB on cuda0, 17.4 GiB in RAM (`ram-experts=17.2GB`) - the RAM spill is working by design. The 12:33
+`ResponseEnded` request has no completed/error entry in the Basalt server log, the engine log has no crash/OOM, and
+the model had been loaded since 12:31:52. This is a transport/connection drop, not model/context/VRAM/RAM spill.
+A separate server error at line 11710 shows a 263,227-token prompt exceeding the 262,144 context (`end=error`); it
+precedes the 12:31 reload and is not the app's small 12:33 request (the app's largest prompt is 148,758 chars). Check
+for another qwen4 client.
+
+**Settings [code; DB; probe; journal].** qwen4 `SupportsThinkingControl` 0 -> 1; `DramaRender` ThinkingMode
+Disabled -> Default (keeps Basalt's high thinking for prose); `DramaExtraction`/`DramaVerifier` remain Disabled, so they
+now send `reasoning_effort: none`. Direct Basalt probe: `OK`, reasoning_tokens 0. The running app's step 19 server log
+shows extraction/verifier/adjudication without the `thinking budget 11984` line but the render calls still with it.
+No provider retry was added. D-530 code still requires a rebuild. Evidence:
+`artifacts/tmp/d531-basalt-provider-20261224/` and `artifacts/tmp/d531-qwen4-thinking-control-20261224/`.
+
+
+## Section 2/4 re-stamp (2026-12-24) - D-532 qwen4 prose/context audit (open, no change)
+
+**Context:** qwen4 has 262,144 context; the app's qwen4 render prompts in session 9f3b8f38 steps 16-19 are
+59,845-65,440 chars, the verifier prompts 97,066-148,758 chars, and the largest logged app prompt is 148,758 chars
+(~44,422 tokens in Basalt metrics). The 263,227-token overflow in the Basalt log is not the app's request (D-531).
+Context capacity is not the prose problem. DS Flash render prompts on the same storylets were 47,880-54,729 chars.
+
+**Prose:** qwen4 render is more literal than DS Flash: it recites must-includes as dialogue and narrates the
+residue/choice ("That's the residue. I dealt with it. I made the choice."). DS Flash session 1077f996 steps 8-9
+handles the same storylets naturally and keeps the private thought in the private, including under the same
+private-thought scene-contract defect. A direct A/B on the exact step-18 scene prompt: high 2,334 chars/5,530
+reasoning tokens; low 2,143/1,712; none 3,537/0; high/low still contract-echo, none becomes natural but violates
+the contract (no cleanup/choice, Becky asks for a new penetration). Render reasoning is not the fix; extraction/
+verifier reasoning-none from D-531 remains. Verdict: the model is the primary cause, with prompt/contract defects
+compounding it.
+
+**Concrete prompt defects:** (1) finishresolve.return and brief.return-composed put "Her private thought names..."
+into the scene and husband must-includes; the scene has no private channel, and Ken's position carries the wife's
+clause. (2) finish.him on act.oral.her + In Mouth Swallow creates simultaneous "his mouth on her" and "his cock
+in her mouth" with no cross-family staging; qwen4 writes an unstaged 69. D-221 parity is intentional; the contract
+needs the transition. (3) finish/resolve steps drop Ken's Watcher position while he remains in the room, so qwen4
+gives him dialogue. The Commitment policy AcceptWithDeviation commits both DS Flash and qwen4 with verifier pass
+false; the same private-thought scene failure was stored false for DS Flash step 9 too.
+
+**No change made:** no model swap, no content/prompt edit, no new session. Options are in the backlog D-532 and
+`artifacts/analysis/9f3b8f38-beat-by-beat-notes.md`: A hybrid DS Flash render / qwen4 extraction+verifier; B fix
+the prompt/contract defects and keep qwen4; C both, A/B on new sessions. Evidence:
+`artifacts/tmp/d532-qwen4-prose-ab-20261224/` and the analysis note.
+
+
+## Section 2/4 re-stamp (2026-12-24) - D-533 transient transport retry (fixed; rebuild needed)
+
+**Evidence [journal/log].** The 14:11:28 DRAMA-APP-001 on session 9f3b8f38 is the recurring qwen4/Basalt
+`HttpRequestException`/`HttpIOException ResponseEnded` at `HttpMs=0` on a small extraction call. The D-530 catch held
+the circuit; the same signature occurred six times today. Basalt logs show no corresponding completed request (D-531).
+
+**Fix [code;test].** `CompletionClient` retries transient status-less `HttpRequestException` (IOException/
+SocketException inner) up to 3 attempts with 250/500 ms backoff on the two `GenerateAsync` and two
+`GenerateWithReasoningAsync` public paths; HTTP errors/cancellation/provider/verifier failures are not retried.
+`CompletionClientTransportRetryTests` 3 + `CompletionClientThinkingSuppressionTests` 5 = **8/8**. The running 14:06 app
+has D-530 only; rebuild/restart is required. Session 9f3b8f38 is at head 19 (step 20 attempt 1 failed verification at
+13:27; 14:11 transport failure did not journal). Evidence: `artifacts/tmp/d533-transport-retry-20261224/`.
+
+
+## Section 2/4 re-stamp (2026-12-24) - D-534..D-537 covered facade, oral cover, axes mapping, exposed gate (code + tests; rebuild + new session owed)
+
+**Context.** Operator analysis of session `9f3b8f38` (head 19, pack 2.0.1): the two encounters both stayed in the
+living-room facade (`1f touch -> 5b oral -> finish`, `1g grind -> 5a oral -> finish`), with Ken written watching and
+facts `watched` at 5/6/15/16. The post-`e4c6bf44` fix #4 had left 5a/5b oral on lap/lower-body cover; the opening
+encounter frame was wrongly `Open/Exposed` (`policy.public.exposed.exhibition`, `CurrentOnly`) at steps 5/15 and flipped
+to `Covered/Facade` at 6/16; the `publicContact == Open` gate of the Exposed policy was not implemented.
+
+**Landed [code; test].** D-534: `SceneStance.Hidden` + `hidden` frame + perception-based `SituationStance.Of` in the
+orchestrator, planner and post-encounter state; hidden-specific exclusive-pair clauses; facade kind phrase neutral.
+D-535: 5a/5b oral -> `FullBodyActFamily`; `ProducerForFrame(Facade) -> brief.slip-away`; cover-blocked escalation
+reserves the slip. D-536: `EncounterLegalityEvaluator.AudienceVantageRole` shared by `ContactAudienceRoles` and
+`EncounterAxesDerivation`. D-537: `ApplyExposedContactGate` excludes Covered acts under an Exposed frame by
+`exposure:exposed-contact`. **No content/pack change.**
+
+**Tests.** Targeted filters: 152 passed / 4 pre-existing skipped (RoomGraph, FacadeCoverCapacity, EncounterRoute,
+ArcSliceOneCore, SceneFrameContent, PostEncounter, EncounterPolicyResolver, SituationResolver,
+EncounterLegalityEvaluator, ExclusivePairContract); 246/246 (StoryletSelector, PrivateRoute, FinishReservation,
+FinishableLastAct, EscalationIsNeverExcluded, DramaStepPlanner, WatcherPovContract, SceneBriefBuilder,
+DramaScenePromptBuilder, PartyRoomGraphContent, ReplayRegression, RolePlayNoFallbackGuard, DirectedSelectionIgnition,
+WatcherVisibility); 255/255 (DramaStepOrchestrator, FacadeCover, FinishStagingInheritance, SceneFrameState,
+ContractBuilder, DramaPromptBuilder, SituationShape, ActStaging, HeadlessSimulator). **Pre-existing red (reported
+separately):** `ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene` fails
+`DRAMA-SEL-001: no eligible storylet` on this tree; the same failure reproduces with D-534..D-537's production edits
+temporarily disabled. Not caused by this pass.
+
+**Status.** Source + targeted tests only. The app must be rebuilt/restarted and the pack reseeded (no pack change was
+needed) before a new operator session. Acceptance: a covered living-room facade has no watch frame/watcher POV/watched
+fact; 5a/5b oral is not drawable with the party present and the pair slips to a brief/private place; the opening frame
+is `Facade/Covered` + `RouteIfNeeded`; an Exposed frame offers no Covered contact act. Session `9f3b8f38` remains head
+19 (step 20 failed DRAMA-VER-001 at 13:27) and is evidence, not a test bed. Analysis and fix set:
+`artifacts/analysis/9f3b8f38-beat-by-beat-notes.md`; decision entries D-534..D-537 in `DECISIONS.md`.
+
+
+## Section 2/4 re-stamp (2026-12-24) - D-538 scene-render Format failure (code + tests; rebuild + retry owed)
+
+**Context.** Operator failure report, session `2df0e606-5f08-48a6-a70e-af7fc0192ab0` step 17
+(`finish.him`, head 16, pack `drama-core@2.0.1`). The scene call `76f1373696614342ae18e87c29dc1078`
+returned the complete finish scene inside `<p>...</p>`; `ChannelParser` reported `CH-002` (unknown tag
+`<p>`) + `CH-001` (no public), the untagged recovery refused the `<` reply, and pre-fix
+`RenderSceneAsync` returned an empty scene with no violation. All three verifier requests carried
+`"scene":null`, so the verifier prompt's null-scene exception judged each position's `<public>`
+placeholder as the beat; attempts 2-3 re-rendered the positions blind; attempt 3's open-act miss was
+promoted `ActDefining` and rejected with 6 remaining violations. The discarded scene satisfied the
+finish contract; the watcher's facial/water-cloud finish was written without the scene to answer. `[journal; code]`
+
+**Landed [code; test].** `RepairLoop.SceneRender` + `SceneFormatViolation`: a scene render with no
+usable public is the scene's own `Format` violation; positions are not rendered blind; the scene is
+repaired with the parser error and the raw draft; after the repair budget the step rejects
+`DRAMA-FMT-001` (never positional `DRAMA-VER-001`). `SceneRepairInstructions` admits a scene-agent
+Format violation (position Format failures still repair the position). D-369's no-recovery rule is
+unchanged. No content/pack change.
+
+**Tests.** `RepairLoopTests` **21/21**
+(`Run_SceneRenderDoesNotParse_RejectsWithDramaFmt001AndNeverJudgesThePositions`,
+`Run_SceneWithMalformedTags_RejectsWithDramaFmt001`,
+`Run_SceneWithUnknownTag_RepairsTheFormatAndPositionsAnswerTheRecoveredScene`), `DramaCreateRunnerTests`
+**10/10**, union RepairLoop + DramaStepOrchestrator + S4FailedActConsistency + SceneVerification
+**90/90**; Web build 0 errors.
+
+**Status.** Source + targeted tests only; the running app predates the fix. Acceptance: rebuild/restart
+and retry (or a new session): a `<p>`-wrapped scene is repaired into one `<public>` segment, the watcher
+answers the repaired scene, and the finish commits with the handjob and its release on the page; a
+scene format that still fails after the budget rejects `DRAMA-FMT-001`. Notes:
+`artifacts/analysis/2df0e606-beat-by-beat-notes.md`; decision D-538 in `DECISIONS.md`.
+
+
+## Section 2/4 re-stamp (2026-12-24) - D-541 Model Manager per-function low reasoning effort
+
+**Context [DB; code].** After the operator reported the CH-004 repair-loop bloat fixed, they asked for low-effort support in Model Manager (app code/UI/DB change) so Basalt's server default high remains for coding clients and the prose function can set its own lower effort. The Basalt row `5486a9f0-8d6b-4844-9dda-4eaaca1eb9b0` has `SupportsThinkingControl=1`; its provider `ebfd7c84-c692-4b6c-93a6-0e15ea3e1703` is self-hosted (`http://192.168.0.10:18730`). The live function rows still point `DramaRender` at DeepSeek (mode 0), `DramaExtraction` at Basalt (mode 2) and `DramaVerifier` at DeepSeek (mode 2).
+
+**Landed [code; test].** `ThinkingMode` gained `Low` (stored as 3 in the existing integer column; no schema migration), the Model Manager export enum and UI select accept it, and the Low option appears only when the selected model is self-hosted with thinking control. `ModelResolutionService`, `SceneBeatAnalyzerResolver` and `CharacterBodyCardDraftModelResolver` reject Low unless that condition holds. `CompletionClient` sends `reasoning_effort: "low"` (and no `chat_template_kwargs`) for self-hosted models with thinking control and throws if hosted/uncontrolled Low reaches it. Structured and multimodal clients map Low to low for self-hosted endpoints; the structured client derives the endpoint check from `ProviderBaseUrl`, so analyzer execution snapshots do not lose it. Default/Enabled/Disabled behavior is unchanged. No function assignment or server default was changed.
+
+**Tests [test].** Targeted filter (CompletionClientThinkingSuppression, MultimodalCompletionClient, StructuredTextCompletionClient, SceneBeatAnalyzerResolver, SceneBeatAnalyzerFunctionDefault) **48/48**; Web build 0 errors; DbQuery build 0 errors. **Status.** Source + tests only. The running app predates this change; rebuild/restart is required. Acceptance: assign `DramaRender` to Basalt, set Thinking / effort = Low and save, then a prose render request carries `reasoning_effort: "low"` while DSH/VS Code keep the server high default. This pass did not touch CH-004. Decision D-541 in `DECISIONS.md`.
+
+## Section 2/4 re-stamp (2026-12-24) - D-540 the facade cover is released on the route; the concealed watcher owns the brief (code + tests; rebuild + new session owed)
+
+**Context.** Operator report, session `1be74b5d` step 8: "Missing Husband Concealed watcher prose and private". The
+watcher was already established at step 7 (`conceal.watcher.trail`: `concealed {agent: husband, cover: dark}`,
+`moved {husband, garden}`, `vantage`; the state has all three in the garden). The pair were still under the step-5
+facade cover `cover {a: wife, b: other, kind: sofa, scope: facade}`; its concealment is locationless, so
+`ConcealmentState.Perceives(husband, wife/other)` was false, `WatcherPov.AgentId` returned null, and the step-8
+contract used the `hidden` frame ("the cover hides them from him ... he does not watch") with no husband position.
+The same session's step 13 got the `WatcherPov` position + `watched` only after step 12 released the cover.
+
+**Landed [code; test].** `SceneBoundary` Stage 3b `ReleaseFacadeCoverOnRoute`: when the pair's active cover is
+facade-scoped (`FacadeCover.IsFacadeScopedCover`), a committed route appends a `cover` release for the pair
+(`kind: none`, with the encounter id) and a `cover-change` (`to: none`, `how: left`, `scope: facade`, with the
+scene/encounter); ordinary pair covers are untouched and the route successor frame is still written. With the pair
+no longer concealed, the existing D-316 predicate returns the concealed husband, `ContractBuilder` uses the
+`conceal` frame (W4b) and appends the `WatcherPov` position last with the `watch` covert and his private. No
+content/pack change. `FacadeCover.LeftHow` is the new cover-change word.
+
+**Tests.** `FacadeCoverTests.FacadeCover_IsReleasedWhenThePairRouteToTheBrief`;
+`WatcherPovTests.AReleasedFacadeCover_DoesNotHideThePairFromTheConcealedWatcher`;
+`FacadeCoverTests` + `WatcherPovTests` + `WatcherPovContractTests` + `PrivateRouteFrameTests` **64/64**; adding
+`SceneBoundaryTests` + `ConcealmentMultiParticipantTests` + `PrivateRouteTests` + `FacadeCoverCapacityTests`
+**147/147**; build **0 errors**.
+
+**Status.** Source + targeted tests only. Rebuild/restart is required (the running app at 15:55 local predates the
+fix). Acceptance: a new session must show the facade cover released on the slip to the brief, the husband's trail,
+and then the brief acts (including step 8) carrying the third `WatcherPov` position with his `<covert id="watch">`
+and `<private>`, the pair's contract on the conceal frame, and the old sofa cover not in force in the garden.
+Session `1be74b5d` is evidence, not a test bed. Notes: `artifacts/analysis/1be74b5d-beat-by-beat-notes.md`;
+decision D-540 in `DECISIONS.md`; backlog D-540. The separate step-8 content items (the missing HJ and the slip-away
+page) remain open and are not changed by D-540. Numbering: the Model Manager low-reasoning item is D-541 in
+`DECISIONS.md`/backlog; this watcher decision is D-540.
+## Section 2/4 re-stamp (2026-12-24) - D-441/D-442 closed; D-447 accepted-advance model accepted; Phase 8 partial
+
+**Operator ruling (D-542).** D-441 (universal offer/acceptance + plan gate) and D-442 (pre-encounter/encounter separation, making-out merge, `content:pre`) are **CLOSED/SUPERSEDED**. D-447 (2026-12-18) had already removed the universal A+B gate; the implemented rule is the path-aware accepted advance: established pair (`crossed`/`lovers-before`), formal `asked` + `desire-spoken`, `display-answered {how: taken}`, or a band-1 immediate touch/kiss act (the act is the advance). A plan is required only for a deferral or a place that cannot host the act. No universal pre-encounter gate is restored.
+
+**Session evidence [journal].** Session `1be74b5d` is not a previous affair: step 0 has `wife-desire-other`, `otherman-charmer`, `otherman-confidante`, `husband-neglect-felt` and `cheating-line {what: manual}`; no `lovers-before` or `crossed`; the first `crossed` is at step 9 (penetration, Engine Backstory). The accepted-advance path is observed at steps 3-5: display `display-answered {how: taken}` and `advance-answered {kind: display, verdict: accept}`; step 4 other-man `advance-started` overture (`om.leading-question`) and `desire-spoken`; step 5 band-1 `act.grind.through-cloth.other` `advance-answered {kind: act, verdict: accept}` opens `enc:5:1`. No formal `om.proposition`/`asked`; the route is step 6 after the open. Under D-447 that is a valid accepted advance; under the closed D-441/D-442 it would not pass.
+
+**Phase 8 acceptance.** The Phase 8 acceptance list is the 18-row matrix in `DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md` §7. The **accepted-advance / encounter-start path** is **ACCEPTED** (session `1be74b5d` steps 3-5; D-447/D-542). The full row 1 cycle and rows 2-18 remain open; Phase 8 acceptance is not complete. The same session's step-8 watcher miss and the D-521/D-534/D-540 facade-cover issues are separate open acceptance items.
+
+**Docs/status.** D-441/D-442 statuses closed in their design docs and backlog; master plan §7 carries the 18-row acceptance list and the partial acceptance status; D-447 remains the implemented rule; D-542 is the closure/acceptance decision. No code/content/pack change in this pass.
+## Section 2/4 re-stamp (2026-12-24) - D-543 first-encounter concealed-watcher defect (handoff; D-540 fix in tree; acceptance pending)
+
+**Defect [journal].** Session `1be74b5d`, first encounter `enc:5:1`: step 7 `conceal.watcher.trail` established the husband as `concealed {cover: dark}` + `moved {husband, garden}` + `vantage`; step 8 (`act.grind.through-cloth.other.hungry`, a brief in the garden, `policy.private.long.one`) has only wife/other positions, no husband `WatcherPov`, no covert and no private. The stale step-5 facade `cover {kind: sofa, scope: facade}` stayed in force; `ConcealmentState` is locationless, `Perceives(husband, wife/other)` false, `WatcherPov.AgentId` null, and the pair contract used the `hidden` frame. Step 12 released the cover; step 13 recovered the `WatcherPov` + `watched`.
+
+**Status.** D-540 (the route release `SceneBoundary.ReleaseFacadeCoverOnRoute`) is implemented and targeted-tested (64/64, 147/147, build 0 errors); the running app at 15:55 local predates it. Session `1be74b5d` is committed evidence. Backlog item **D-543**; fix handoff [D543-FIRST-ENCOUNTER-WATCHER-HANDOFF.md](D543-FIRST-ENCOUNTER-WATCHER-HANDOFF.md). Acceptance: rebuild/restart; a new first encounter after the watcher trail must carry the third `WatcherPov` position, the husband's `<covert id="watch">`/`<private>`, the pair contract on the `conceal` frame, and no stale sofa cover in the garden. If it still misses, follow the handoff's check order and add the integration test; do not add a new preference rule or restore D-441/D-442 (closed D-542; D-447 remains the rule).
+## Section 2/4 re-stamp (2026-12-24) - D-544 opening facade contact staged in public view (open defect; handoff)
+
+**Defect [journal; code].** Session `1be74b5d` step 5: the opening facade `act.grind.through-cloth.other` was staged at the dining table in the open, with the room full and Ken watching. The plan carried the sofa `FacadeSightline` (hands/lap behind the couch hidden) and the commit wrote `cover {kind: sofa, scope: facade}` afterwards, but the step-5 contract used the `watch` frame (no facade cover clause) and the page shows Ken watching; `watched`/`husband-stance watches` were committed. Cause: `DramaStepPlanner.Direct` reads the committed concealment before the step's own `FacadeCover.Effects` writes the cover; `ContractBuilder` applies `FacadeCoverClause` only when the frame is `conceal`; the authored Take Cover beats are post-open and D-521 pre-empts them.
+
+**Status.** Superseded by the 2026-12-24 fix re-stamp below: fixed in code + targeted tests; rebuild + new session acceptance owed. Handoff: [D544-FACADE-PUBLIC-VIEW-HANDOFF.md](D544-FACADE-PUBLIC-VIEW-HANDOFF.md). D-540 (route release) does not fix the opening beat; D-543 is the separate brief-watcher POV. Acceptance: new session with the opening facade act behind the room cover, the cover clause in the contract, no watch frame/`watched`/`husband-stance watches` from the frame, and the page matching the cover. D-447's accepted-advance rule is separate: a band-1 immediate act may be the advance, but its visibility must satisfy D-534. D-441/D-442 remain closed (D-542).
+
+## Section 2/4 re-stamp (2026-12-24) - D-543 exact-path integration regression test (D-540 fix; rebuild + new session still owed)
+
+**Landed [test].** `FacadeCoverTests.ReleasedFacadeCover_BindsTheConcealedWatcherOnTheNextBriefAct`: opening facade cover -> committed private route -> trail `concealed`/`vantage` -> `ConcealmentState.Perceives` true -> `WatcherPov.AgentId` is the husband -> `ContractBuilder` frame is `conceal` -> positions are wife/other/husband `WatcherPov` with the `watch` covert and no hidden clause. `FacadeCoverTests` **17/17**; union of `FacadeCoverTests` + `WatcherPovTests` + `WatcherPovContractTests` + `PrivateRouteFrameTests` + `SceneBoundaryTests` + `ConcealmentMultiParticipantTests` + `PrivateRouteTests` + `FacadeCoverCapacityTests` **149/149**; build **0 errors**. No content/pack change. It is a targeted xUnit test, not a SessionHarness night.
+
+**Status.** D-543 backlog and handoff updated. Rebuild/restart + new session acceptance remains open; session `1be74b5d` is committed evidence. D-544 (opening facade public view) is fixed separately below (acceptance owed).
+
+## Section 2/4 re-stamp (2026-12-24) - D-544 opening facade contact now reads the room cover at contract time (code + targeted tests; rebuild + new session owed)
+
+**Fix [code].** The opening contract/stance route was chosen (not a content Take Cover phase). `FacadeCover.RoomCoverHidesPair` exposes the same room-graph cover the selector/brief read, as a `SceneBrief` overload for the orchestrator and a room/beat/audience overload for the planner. `DramaStepOrchestrator` computes `husbandCanSeePair` with `!FacadeCover.RoomCoverHidesPair(sceneBrief)`, so the opening facade contact's stance is `Hidden` while no cover fact exists yet; `watcherId` is null (no watch frame, no watcher position, no `watched`). `DramaStepPlanner.StanceForBeat`/`Direct` reads the same room cover before the committed concealment. `ContractBuilder` composes `FacadeCoverClause` beside the `hidden` frame clause for a facade contact act with an authored `FacadeSightline` (the D-396 conceal replacement is unchanged), and the hidden exclusive-pair clauses apply; no content/pack change, no new preference rule. `FacadeCover.Effects` still writes cover/cover-change/concealment in the opening commit.
+
+**Tests [test].** `SceneFrameContentTests.AnOpeningCoveredFacadeContact_UsesTheHiddenFrameAndTheRoomsCoverClause` / `AnUncoveredFacadeContact_StillUsesTheWatchFrame`; `DramaStepPlannerTests.OpeningCoveredFacade_StanceReadsTheRoomCover_NotOnlyACommittedCoverFact`; `FacadeCoverCapacityTests.RoomCoverHidesTheOpeningFacadeAct_FromTheVisibleAudience`. Final targeted union (the five classes plus `ContractBuilderTests`, `ExclusivePairContractTests`, `SceneBriefBuilderTests`, `DramaStepOrchestratorTests`, `RolePlayNoFallbackGuardTests`) **252 passed / 4 pre-existing skipped / 0 failed**; build 0 errors. No full suite/harness.
+
+**Status.** Source + targeted tests only; **rebuild/restart + a new operator session is the acceptance**. Handoff and backlog D-544 updated (FIXED, acceptance owed); decision D-544 appended in `DECISIONS.md`. Acceptance: the opening facade act is staged behind the room cover (hidden frame + facade clause, page matches the cover), no watch frame/`watched`/`husband-stance watches` from the frame. Session `1be74b5d` is evidence, not a test bed; do not mutate it. D-543/D-540 remain separate; D-447 accepted-advance and D-441/D-442 closure (D-542) unchanged.
+## Section 2/4 re-stamp (2026-12-24) - Phase 8 acceptance tracker for session `1be74b5d`; D-545 covered-facade location defect
+
+**Phase 8 acceptance tracker.** Session `1be74b5d` (head 32, Running; pack 2.0.1; running app 15:55 predates the D-540/D-543/D-544 fixes) is now tracked in [PHASE8-ACCEPTANCE-1be74b5d.md](PHASE8-ACCEPTANCE-1be74b5d.md). Current status against the 18-row matrix: **2 pass (rows 3, 4), 3 fail/unproven (rows 1, 6, 10), 2 partial (rows 13, 15), 11 not exercised**. The accepted-advance/encounter-start sub-part is accepted (D-542); the full row 1 cycle is not. No full Phase 8 acceptance.
+
+**Defects from the pass.** D-543 (first brief watcher POV, step 8) and D-544 (opening facade public view, steps 5/21) are fixed at source + targeted tests, acceptance pending; session evidence is the old build. **D-545** is the new defect (later fixed at source + targeted tests below): the second encounter's step-22 hidden frame is false — the cover is the bar but the pair are at the card table with Ken at the table; D-544's room-cover fix reads the room cover, not the pair's actual place, so it does not resolve D-545. Handoff [D545-COVERED-FACADE-LOCATION-HANDOFF.md](D545-COVERED-FACADE-LOCATION-HANDOFF.md); backlog D-545. D-540 remains the D-543 fix. The step-6 route state/fact/page gap is recorded in the tracker as an observation, not yet a numbered defect. No code/content change in this pass.
+## Section 2/4 re-stamp (2026-12-24) - D-546 watcher keep-hiding design issue (not a defect)
+
+**Operator statement.** "Here is a good one, not a bug but a desing isuse husband hide closet to watch, he does not need to return he needs to keep hiding, session `1be74b5d` step 32."
+
+**Evidence [journal; code; content].** Step 32 `conceal.watcher.take.predatory` (guest-room): Ken hides in the louvered closet and watches Becky/Dean; page ends "He did not move again." Facts `concealed {dark}`, `secret-voyeur-watch`, `thread-start {kind: watch}`, `seen` guest-room, `husband-stance watches`; state step 32 has him guest-room; facts also carry `moved {loc: bunkie-one}` (design question). The current design requires the watcher return after the encounter ends: D-322/D-356/D-378; `WatcherReturn.AwaitingReturn`, `StoryletSelector.WatcherReturnPending`, `finishresolve.return` held until `watcher-returned`; `conceal.watcher.return` is the rendered bridge. The operator's intent is that the watcher keeps hiding; the return should not be mandatory.
+
+**Status.** OPEN DESIGN ISSUE, backlog **D-546**, not a defect. Handoff [D546-WATCHER-KEEP-HIDING-DESIGN-ISSUE.md](D546-WATCHER-KEEP-HIDING-DESIGN-ISSUE.md). Design questions pending: wife return/post-encounter with him still hidden; when he may emerge; whether `conceal.watcher.return` remains optional or is replaced; the `moved {bunkie-one}` fact; persistence across beats/encounters; scope; acceptance. D-322/D-356/D-378 remain current until the operator rules. No code/content/pack change in this pass.
+## Section 2/4 re-stamp (2026-12-24) - D-543/D-544/D-540 accepted on session `21984a4b`; D-545 fixed at source/tests (acceptance pending); D-546 design issue
+
+**Session.** `21984a4b-eaa6-42d6-8e58-824f09414942` (acceptance session), Running, head 8, pack `drama-core@2.0.1`, scenario `a3f6e87d-a6b0-4161-9888-efec7db35039`, created 2026-12-24T23:12:10Z. Fixed build is live.
+
+**Accepted [journal].** **D-544** at step 5: opening `act.touch.clothed.other` has the hidden frame + long-couch `FacadeCoverClause`, page behind the long couch, Ken in the couch not watching, 2 positions, no `watched`/`husband-stance`. **D-540** at step 6: route writes `cover {kind: none}` + `cover-change {to: none, how: left, scope: facade}` and moves the pair to the hot-tub. **D-543** at step 8: `act.penetrative.missionary` has 3 positions with the husband `WatcherPov` (covert `watch` + private), pair contract on the conceal frame, no stale cover, state all three hot-tub. Decision D-547 records the acceptance; acceptance notes `artifacts/analysis/21984a4b-acceptance-notes.md`; backlog D-540/D-543/D-544 statuses accepted.
+
+**Status after the D-545 fix.** **D-545** (covered facade hidden frame not at the act's location) was not exercised by this session and is fixed at source + targeted tests (acceptance pending); **D-546** (watcher should be allowed to keep hiding) remains an open design issue; no watcher take/return occurred. The full Phase 8 18-row matrix is not accepted by this targeted defect session. No code/content/pack change in this pass.
+
+## Section 2/4 re-stamp (2026-12-24) - D-545 covered-facade hidden frame now places the pair at the cover
+
+**Defect [journal; code].** Session `1be74b5d` second encounter `enc:21:2`: step 21's opening `act.touch.clothed` writes `cover {kind: bar, scope: facade}` while the page stages the pair at the card table with Ken; step 22 uses the `hidden` frame with two positions while the pair remain at the card table. The cover is the bar, not the act's location. The session committed no `at-table` fact, so there is no sub-room place state to compare against the sightline.
+
+**Fix [code].** The covered facade beat now places the pair at the authored cover before the contact (`ContractBuilder.FacadeCoverClause`): the clause keeps the authored sightline/reveal and adds that the pair are at the cover, that the authored `FacadeSightline.ZoneLabel` is where the act happens, and that if the last page left them elsewhere the beat puts them behind it before the contact. It is a must-include on every rendering position of a covered facade contact (hidden and D-396 conceal frames). The opening and following hidden beats therefore establish the act's location at `FacadeSightline.ZoneId`; the hidden frame no longer rests on the room-level cover alone. Uncovered facades keep the watch frame + husband `WatcherPov`; no state/fact/content/pack change.
+
+**Tests [test].** New `SceneFrameContentTests.ACoveredFacadeHiddenBeat_PlacesThePairAtTheCoverZone` (game-room card-table chair -> bar, `act.touch.clothed`, hidden, two positions, no husband, cover + placement must-includes, no watch clause). Targeted: new test **1/1**; `SceneFrameContentTests` + `FacadeCoverCapacityTests` + `DramaStepPlannerTests` + `DramaStepOrchestratorTests` **104/104**; adding `ContractBuilderTests` + `ExclusivePairContractTests` + `SceneBriefBuilderTests` + `FacadeCoverTests` + `WatcherPovTests` + `RolePlayNoFallbackGuardTests` **146 passed / 4 pre-existing skipped / 0 failed**; build **0 errors**. No full suite/harness.
+
+**Status.** FIXED at source + targeted tests; **rebuild/restart + a new operator session is the acceptance**. Session `1be74b5d` is evidence; session `21984a4b` accepted D-544/D-540/D-543 but did not exercise D-545. Handoff/backlog/D-544/D-543 cross-references updated; decision D-545 appended in `DECISIONS.md`; D-546 remains an open design issue.
+## Section 2/4 re-stamp (2026-12-24) - acceptance session `21984a4b` continued to head 17; D-545 not exercised; D-546 forced return observed
+
+**Continued session [journal].** `21984a4b` continued to head 17: watcher POV at steps 9-11 (D-543 accepted through the finish/resolve); step 10 finish + scene-close; step 11 resolve; **step 12 `conceal.watcher.return`** (Ken leaves the bamboo, returns through the kitchen to the long couch, `watcher-returned`, `concealed {cover: none}`) — the current mandatory return and evidence for the D-546 keep-hiding design issue; step 13 wife return; steps 14-17 post-encounter.
+
+**D-545.** Not exercised by this session (steps 1-17): its only covered facade is step 5, played before the D-545 fix (the plan lacks the "The pair are at the cover..." clause) and is the sofa Brief; no card-table/bar case. D-545's fix remains source + targeted tests, acceptance owed from a new covered-facade session. D-544/D-543/D-540 remain accepted on this session (steps 5/8/6); D-546 remains an open design issue. No code/content/pack change. Acceptance notes `artifacts/analysis/21984a4b-acceptance-notes.md`; backlog D-545/D-546 updated.
+## Section 2/4 re-stamp (2026-12-24) - D-546 parked for dedicated design (D-548); special situation
+
+**Operator direction.** "Do not look at this one, it needs to be designed, D-546 this is special situation." D-546 is **not a defect**, **not a Phase 8 acceptance row**, and **not to be judged or implemented from session `21984a4b`** (including the step-12 `conceal.watcher.return`). It is PARKED for a dedicated design of the special situation (husband hides in a closet to watch; he does not need to return; keep hiding). Decision **D-548** records it; D-546 handoff/backlog and the Phase 8 tracker are marked PARKED / DESIGN REQUIRED. The D-543/D-544/D-540 acceptance on `21984a4b` is unaffected; D-545 remains acceptance-owed. No code/content/pack change.
+## Section 2/4 re-stamp (2026-12-24) - acceptance session `21984a4b` second arc to head 26; D-549 old Open/0 vs Public+Covered frame
+
+**Second encounter [journal].** The session continued to head 26. Steps 18-21: post-encounter cards; `wife.catches-him` catch falls flat (no `mutual-pretense`); step 20 Ken notices the swimsuit strap/lace; steps 22-23 display.pretends / om.leading-question; step 24 `conceal.watcher.take.predatory` is the parked D-546 special situation (not judged). **Steps 25-26 `enc:25:2`:** the page is public view at the long dining table with the party at the cards/hearth, but the plan is old **`Open/0`** (`actKind: open`, no finish, no facade sightline/cover) and the frame is **`policy.public.covered.brief`** (`Public/Covered/Absent/Brief/Spontaneous`, budget 2, finish allowed, room-cover context). The old Open kind bypasses D-544/D-545; the Exhibitionism policy `policy.public.exposed.exhibition` is not selected. New open defect **D-549**; handoff [D549-OPEN-PUBLIC-EXHIBITIONISM-FRAME-HANDOFF.md](D549-OPEN-PUBLIC-EXHIBITIONISM-FRAME-HANDOFF.md); backlog D-549. D-545 remains acceptance-owed (not exercised; the second encounter is `actKind open`, not a covered facade). D-543/D-544/D-540 remain accepted. D-546 remains parked for design (D-548). No code/content/pack change.
+## Section 2/4 re-stamp (2026-12-24) - acceptance session `21984a4b` head 38; second encounter finished private-long; D-549 outcome
+
+**Outcome [journal].** Session `21984a4b` continued to head 38, Running. Step 27 routes the second encounter to `bunkie-one`; successor frame `policy.private.long.one` (Private/None/Absent/Long, budget 5, finish allowed, routeCompletedAtStep 27); steps 28-31 private kisses/oral/finish; step 31 finishes In Mouth Swallow + scene-close; step 32 `conceal.watcher.follow` (parked D-546 special); step 33 finish-resolved; step 34 `conceal.watcher.return` (parked D-546 special); step 35 wife return; 36-38 post. The second encounter's finish used private-long, not the old Open/0; the old Open/0 did not block the finish after the route. **D-549 remains open** for the public opening beats 25-26 (plan `Open/0` vs `policy.public.covered.brief` vs public page) and the old `actKind open` label on the route (27) while the frame is private. D-545 is still not exercised. D-546 is parked (D-548). D-543/D-544/D-540 remain accepted. No code/content/pack change.
+## Section 2/4 re-stamp (2026-12-24) - D-550 catch precondition fix; D-551 facade take-cover design direction
+
+**D-550 [content/test/pack].** Operator correction of session `21984a4b` step 19: `wife.catches-him` must not fire in a post-encounter card game; the wife must be in an active encounter and the husband must be secretly watching/behind cover; the catch then leads to the she-knows-he-knows/both-pretend path. `wife.catches-him` preconditions now require `count(scene-open,{a:wife}) > count(scene-close,{a:wife})` and `hidden(husband)`. The catch check remains (lands writes `mutual-pretense`). New test `CrossingContentTests.TheCatch_RequiresAnActiveEncounterAndAHiddenWatcher`; `CrossingContentTests` 8/8; pack `drama-core@2.0.2` (979 entries, hash `62c13265...`); seed upgraded 1; no code change, no publish/restart. Session `21984a4b` is pinned 2.0.1; a new session is the acceptance.
+
+**D-551 [design direction].** D-545's contract-placement fix did not block facade starts; the second encounter at 25-26 was old Open/0 (D-549), not a covered facade. The missing piece is a pre-encounter take-cover opening: `frame.cover.take` requires an open scene, `cover.pair.take` requires an intimacy-step. The operator wants a move by the wife or other man, like the flirt, as the opening, with the other actor able to follow. D-551 records the direction and open flow questions; no implementation yet. D-545 acceptance remains owed; D-549 remains open. D-546 parked (D-548).
+## Section 2/4 re-stamp (2026-12-24) - D-552 operator observations notes only: pre-encounter pacing, post-first displays/offer, beat budget
+
+**Recorded only; no implementation.** Operator observations on session `21984a4b`: (1) the first encounter starts too quickly (display 3, formal proposition 4, act 5) and should have more flirt/word events/low-rung facade covers before the encounter; (2) after the first encounter flirts should be less likely, higher displays/flashes are the woman's offer, and the man's proposition or move to the facade area tests whether she follows; (3) the beat budget should be shorter when risk is high and higher when discovery is lower, whereas current `actBudget` is keyed to Time/one-shared count (private brief 2/some 3/long 5; public covered brief 2/extended 3; exhibition 2). D-552 notes-only; no code/content/pack change or design resolution. D-551 (facade take-cover), D-549 (old Open), D-545 (acceptance owed) remain open; D-546 parked (D-548).

@@ -281,6 +281,15 @@ public sealed class RepairLoop
     /// </summary>
     public const string SceneAgentId = "scene";
 
+    /// <summary>
+    /// One scene render: the parsed public prose (empty when no usable public was produced), the raw reply (the draft
+    /// a scene repair fixes), and the channel-parse errors (empty when the reply parsed or was recovered as untagged
+    /// prose). A reply with no usable public is the scene's own Format failure: session 2df0e606 step 17 had the scene
+    /// writer wrap the beat in &lt;p&gt;, the old loop kept the empty-scene path, and the verifier then judged each
+    /// position's interiority placeholder as the beat (word-band/tempo/Style misses that the discarded scene had met).
+    /// </summary>
+    private sealed record SceneRender(string Text, string Raw, IReadOnlyList<ChannelParseError> ParseErrors);
+
     private readonly IDramaRenderClient _render;
     private readonly IDramaVerifierClient _verifier;
     private readonly IRolePlayDebugEventSink _debugEvents;
@@ -320,13 +329,14 @@ public sealed class RepairLoop
         var sceneSoFar = new List<string>();
         var records = new SortedDictionary<string, RenderRecord>(StringComparer.Ordinal);
 
-        var (positions, sceneText) = await RenderAllAsync(
+        var (positions, scene) = await RenderAllAsync(
             request,
             texts,
             records,
             calls,
             sceneSoFar,
             cancellationToken);
+        var sceneText = scene.Text;
 
         // Only the positions whose character is at the scene location were rendered. Every remaining pass (verify,
         // repair, ordered renders, extraction input) sees exactly those positions, so a skipped plan position is never
@@ -343,7 +353,22 @@ public sealed class RepairLoop
         var attempt = 1;
         while (true)
         {
-            var violations = new List<VerificationViolation>(DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            var violations = new List<VerificationViolation>();
+            if (sceneText.Length == 0)
+            {
+                // The scene render produced no usable public (a channel-format reply the untagged recovery did not
+                // rescue, or an empty render). The scene is the beat's only public writer (ARCHITECTURE-V2 12.1a), so
+                // there is no beat prose to judge: the scene's own Format violation is the pass's one actionable fault.
+                // It is repaired as a scene violation, and if it survives the budget the outcome is DRAMA-FMT-001 -
+                // never a set of position violations manufactured from the interiority placeholders (session 2df0e606
+                // step 17: the scene wrapped its prose in <p>, the loop kept scene=null, and the verifier judged the
+                // wife/other/watcher position publics as the beat, producing Style/Tempo/ActDefining/Commitment misses
+                // that the discarded scene had actually satisfied).
+                violations.Add(SceneFormatViolation(scene, request.Format));
+            }
+            else
+            {
+                violations.AddRange(DeterministicVerifier.Verify(new DeterministicVerifyRequest(
                 Plans(request),
                 Renders(texts, request),
                 request.Presence,
@@ -390,6 +415,7 @@ public sealed class RepairLoop
                 request.ScenePlace,
                 // D-315: the movement beat's departure places, so the page may open at its origin.
                 request.DepartureLocationIds)));
+            }
 
             // The model's must-not verdicts that are rejected as uncorroborated are still journaled on this attempt.
             // They are not committed deviations or facts: the prose stands and the verdict is kept as evidence of what
@@ -583,16 +609,17 @@ public sealed class RepairLoop
             {
                 attempts.Add(VerificationRecord.From(attempt, recorded, discardedMustNots));
                 await EmitVerifierResultAsync(request, attempts[^1], cancellationToken);
-                (request, sceneText) = await RepairSceneAsync(
+                (request, scene) = await RepairSceneAsync(
                     request,
                     contradictions,
                     texts,
                     records,
                     calls,
                     sceneSoFar,
-                    sceneText,
+                    scene,
                     attempt + 1,
                     cancellationToken);
+                sceneText = scene.Text;
                 attempt++;
                 continue;
             }
@@ -613,16 +640,17 @@ public sealed class RepairLoop
 
             if (canRepairScene)
             {
-                (request, sceneText) = await RepairSceneAsync(
+                (request, scene) = await RepairSceneAsync(
                     request,
                     sceneRepairs,
                     texts,
                     records,
                     calls,
                     sceneSoFar,
-                    sceneText,
+                    scene,
                     attempt + 1,
                     cancellationToken);
+                sceneText = scene.Text;
                 attempt++;
                 continue;
             }
@@ -643,7 +671,7 @@ public sealed class RepairLoop
     private static string SceneText(string raw) =>
         System.Text.RegularExpressions.Regex.Replace(raw, "</?[a-zA-Z]+>", string.Empty).Trim();
 
-    private async Task<(IReadOnlyList<RepairPosition> Positions, string SceneText)> RenderAllAsync(
+    private async Task<(IReadOnlyList<RepairPosition> Positions, SceneRender Scene)> RenderAllAsync(
         RepairRequest request,
         SortedDictionary<string, string> texts,
         SortedDictionary<string, RenderRecord> records,
@@ -660,7 +688,17 @@ public sealed class RepairLoop
         // ARCHITECTURE-V2 12.1a: one shared scene render is the step's only writer of the public channel. It runs
         // BEFORE the per-character renders and its public text seeds the scene every position answers; without it each
         // position invented its own account of the same beat.
-        var sceneText = await RenderSceneAsync(request, calls, sceneSoFar, cancellationToken);
+        var scene = await RenderSceneAsync(request, calls, sceneSoFar, cancellationToken);
+        var sceneText = scene.Text;
+
+        // A position can only answer the shared scene. With no usable scene public there is nothing for it to answer,
+        // and rendering it blind is what let the verifier judge the interiority placeholder as the beat (session
+        // 2df0e606 step 17). The scene's Format failure is repaired first; the positions render on the pass the scene
+        // parses. Actor views/operator text are not lost: they are recomputed per pass by the caller.
+        if (sceneText.Length == 0)
+        {
+            return (positions, scene);
+        }
 
         foreach (var position in positions)
         {
@@ -696,7 +734,7 @@ public sealed class RepairLoop
             await EmitRenderCompletedAsync(request, engine.Plan.AgentId, result, sceneText, cancellationToken);
         }
 
-        return (positions, sceneText);
+        return (positions, scene);
     }
 
     /// <summary>
@@ -766,11 +804,11 @@ public sealed class RepairLoop
     /// <summary>
     /// ARCHITECTURE-V2 12.1a: the one shared scene render of the step. It returns its parsed public text ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â what every
     /// position render that follows answers (through <see cref="DramaPromptBuilder.SceneSoFarSection"/>) and what the
-    /// position render records carry as their public channel. A render that does not parse is journaled and returns the
-    /// empty string rather than failing the step, because the position renders still run and the verifier owns the
-    /// quality decision.
+    /// position render records carry as their public channel. A render that does not parse is journaled and returns an
+    /// empty <see cref="SceneRender.Text"/> with its parse errors; the loop turns that into the scene's own Format
+    /// violation and repairs the scene, rather than judging the position placeholders as the beat.
     /// </summary>
-    private async Task<string> RenderSceneAsync(
+    private async Task<SceneRender> RenderSceneAsync(
         RepairRequest request,
         List<DramaLlmCallRecord> calls,
         List<string> sceneSoFar,
@@ -784,7 +822,8 @@ public sealed class RepairLoop
                 SceneSystemText(request.Scene),
                 request.Scene.Text,
                 request.Scene.Text,
-                request.Format),
+                request.Format,
+                IsScene: true),
             cancellationToken);
 
         calls.Add(result.Call);
@@ -813,10 +852,15 @@ public sealed class RepairLoop
         if (!string.IsNullOrWhiteSpace(sceneText))
         {
             sceneSoFar.Insert(0, sceneText);
-            return sceneText;
+            return new SceneRender(sceneText, result.RawText, []);
         }
 
-        return string.Empty;
+        // No usable public: the channel-parse failure (or a blank render) is the scene's Format failure, carried to
+        // the loop on the SceneRender. The raw reply travels with it as the draft a scene repair fixes.
+        IReadOnlyList<ChannelParseError> errors = result is RenderCallResult.ParseFailed parseFailed
+            ? parseFailed.Errors
+            : [];
+        return new SceneRender(string.Empty, result.RawText, errors);
     }
 
     /// <summary>
@@ -854,6 +898,26 @@ public sealed class RepairLoop
             "DRAMA-CFG-002",
             $"The scene prompt has no '{DramaPromptBuilder.Name(DramaPromptSection.System)}' section; the scene render "
             + "sends the scene template as its system message.");
+    }
+
+    /// <summary>
+    /// The scene's Format violation when its render produced no usable public prose. A real parse failure fails the
+    /// step by name (DRAMA-FMT-001 after the repair budget), never as a set of position violations manufactured from
+    /// the interiority placeholders: the scene is the beat's one public writer (ARCHITECTURE-V2 12.1a; see D-529's
+    /// "a response that never opened the expected tag still fails by name").
+    /// </summary>
+    private static VerificationViolation SceneFormatViolation(SceneRender scene, ChannelFormat format)
+    {
+        var detail = scene.ParseErrors.Count > 0
+            ? string.Join("; ", scene.ParseErrors.Select(error => $"{error.Code} {error.Message}"))
+            : "the scene render carried no public prose.";
+        return new VerificationViolation(
+            SceneAgentId,
+            VerificationClass.Format,
+            VerificationKinds.Evidence(
+                VerificationKinds.Format,
+                $"{detail} The scene must answer with exactly one <{format.PublicTag}> segment and nothing else: "
+                + $"no other tag around it and no text outside <{format.PublicTag}>.</{format.PublicTag}>."));
     }
 
     private async Task RepairAsync(
@@ -940,14 +1004,14 @@ public sealed class RepairLoop
     /// required and the scene did not deliver.
     /// </para>
     /// </summary>
-    private async Task<(RepairRequest Request, string Scene)> RepairSceneAsync(
+    private async Task<(RepairRequest Request, SceneRender Scene)> RepairSceneAsync(
         RepairRequest request,
         IReadOnlyList<ProseRepairInstruction> contradictions,
         SortedDictionary<string, string> texts,
         SortedDictionary<string, RenderRecord> records,
         List<DramaLlmCallRecord> calls,
         List<string> sceneSoFar,
-        string previousScene,
+        SceneRender previousScene,
         int attempt,
         CancellationToken cancellationToken)
     {
@@ -962,7 +1026,9 @@ public sealed class RepairLoop
         // corrections appended, so the writer re-planned from the contract text alone and the place, the people and the
         // premise were free to change - three attempts produced three different scenes, the last of them not the storylet.
         // The previous draft now travels with the prompt as the thing being fixed, and the corrections are the only thing
-        // the writer may change.
+        // the writer may change. When the scene did not parse, the RAW reply is the draft (the prose is intact under the
+        // wrong wrapper; the writer only has to fix the wrapper), not the empty parsed text.
+        var previousDraft = previousScene.Text.Length > 0 ? previousScene.Text : previousScene.Raw;
         var revised = request with
         {
             Scene = WithProseRepair(
@@ -970,7 +1036,7 @@ public sealed class RepairLoop
                 contradictions,
                 request.Format,
                 SceneRepairHeading(contradictions),
-                previousScene),
+                previousDraft),
         };
 
         // B12's second half: A REPAIR MAY NOT SHRINK. The measured degenerate attempt was 50 words against a band floor of
@@ -980,15 +1046,15 @@ public sealed class RepairLoop
         var previousTexts = new SortedDictionary<string, string>(texts, StringComparer.Ordinal);
         var previousRecords = new SortedDictionary<string, RenderRecord>(records, StringComparer.Ordinal);
         var previousSceneSoFar = new List<string>(sceneSoFar);
-        var previousWords = WordCount(previousScene);
+        var previousWords = WordCount(previousScene.Text);
 
         texts.Clear();
         records.Clear();
         sceneSoFar.Clear();
 
-        var (positions, sceneText) = await RenderAllAsync(revised, texts, records, calls, sceneSoFar, cancellationToken);
+        var (positions, scene) = await RenderAllAsync(revised, texts, records, calls, sceneSoFar, cancellationToken);
 
-        if (previousWords > 0 && WordCount(sceneText) < previousWords * ShrinkFloor)
+        if (previousWords > 0 && WordCount(scene.Text) < previousWords * ShrinkFloor)
         {
             texts.Clear();
             records.Clear();
@@ -1007,7 +1073,7 @@ public sealed class RepairLoop
             return (request, previousScene);
         }
 
-        return (revised with { Positions = positions }, sceneText);
+        return (revised with { Positions = positions }, scene);
     }
 
     /// <summary>
@@ -1208,9 +1274,23 @@ private const decimal ShrinkFloor = 0.5m;
     /// words, because "more" is what the model already thought it was doing.
     /// </para>
     /// </summary>
-    private static string SceneCorrection(VerificationViolation violation, int attempt)
+    private static string SceneCorrection(VerificationViolation violation, int attempt, ChannelFormat format)
     {
         var name = VerificationClasses.Name(violation.Class);
+        if (VerificationKinds.TrySplit(violation.Evidence, out var formatKind, out _)
+            && string.Equals(formatKind, VerificationKinds.Format, StringComparison.Ordinal))
+        {
+            // A scene render that never opened the public tag (session 2df0e606 step 17: the beat was wrapped in <p>):
+            // the prose is the draft; only the envelope is wrong. The correction names the one allowed segment and
+            // forbids the wrapper, so the repair does not re-plan the beat to fix a tag.
+            return attempt >= 2
+                ? $"[Format] " + violation.Evidence + " THIS ATTEMPT MUST DIFFER: return the whole scene inside one "
+                  + $"<{format.PublicTag}>...</{format.PublicTag}> segment and nothing else. Remove every other tag and any "
+                  + "text outside the tags."
+                : $"[Format] " + violation.Evidence + $" Re-emit the scene inside one <{format.PublicTag}>..."
+                  + $"</{format.PublicTag}> segment and nothing else; do not wrap it in another tag.";
+        }
+
         if (VerificationKinds.TrySplit(violation.Evidence, out var substitutionKind, out _)
             && string.Equals(substitutionKind, VerificationKinds.RoleSubstitution, StringComparison.Ordinal))
         {
@@ -1290,8 +1370,12 @@ private const decimal ShrinkFloor = 0.5m;
             // reason, so the loop re-rendered the character instead (which cannot shorten the scene) and the beat published
             // with the overrun. A shape violation always gets a scene repair.
             var shapeOfTheScene = IsSceneOwnedViolation(violation);
-            if ((!string.Equals(violation.AgentId, SceneAgentId, StringComparison.Ordinal) && !shapeOfTheScene)
-                || violation.Class == VerificationClass.Format
+            var isSceneAgent = string.Equals(violation.AgentId, SceneAgentId, StringComparison.Ordinal);
+            if ((!isSceneAgent && !shapeOfTheScene)
+                // A position's channel-format failure is repaired by the position repair, not by re-rendering the scene.
+                // The scene's own Format failure (its reply never opened the public tag, or carried no public prose) IS
+                // repaired here: the raw reply is the draft and only its envelope is wrong (session 2df0e606 step 17).
+                || (violation.Class == VerificationClass.Format && !isSceneAgent)
                 || !Repairable(request, violation))
             {
                 continue;
@@ -1307,7 +1391,7 @@ private const decimal ShrinkFloor = 0.5m;
                 violation,
                 isMustNot
                     ? MustNotDeviations.RepairInstruction(violation, request.Plan, sceneText)
-                    : SceneCorrection(violation, attempt))
+                    : SceneCorrection(violation, attempt, request.Format))
             {
                 IsVerifierViolation = true,
                 IsMustNotPresent = isMustNot,

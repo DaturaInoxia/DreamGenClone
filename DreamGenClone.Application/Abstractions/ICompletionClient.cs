@@ -35,6 +35,20 @@ public interface ICompletionClient
         ResolvedModel resolved,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// System/user generation with explicit provider stop sequences. The Drama renderer uses this to close the channel
+    /// envelope at the last tag: an OpenAI-compatible provider removes the matched stop text from the returned content,
+    /// so the renderer restores that closing tag before parsing. Implementations that do not support stop sequences
+    /// keep the base overload and ignore this one; only the real OpenAI-compatible client sends the parameter.
+    /// </summary>
+    Task<string> GenerateAsync(
+        string systemMessage,
+        string userMessage,
+        ResolvedModel resolved,
+        IReadOnlyList<string> stopSequences,
+        CancellationToken cancellationToken = default)
+        => GenerateAsync(systemMessage, userMessage, resolved, cancellationToken);
+
     Task<string> StreamGenerateAsync(
         string prompt,
         ResolvedModel resolved,

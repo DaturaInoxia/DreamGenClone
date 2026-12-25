@@ -19,10 +19,11 @@ public sealed class CompletionClientThinkingSuppressionTests
 {
     [Theory]
     [InlineData(true, ThinkingMode.Disabled, true, "none")]
+    [InlineData(true, ThinkingMode.Low, true, "low")]
     [InlineData(true, ThinkingMode.Enabled, true, null)]
     [InlineData(false, ThinkingMode.Disabled, true, null)]
     [InlineData(true, ThinkingMode.Disabled, false, null)]
-    public async Task GenerateWithReasoningAsync_SendsReasoningEffortOnlyForDisabledSelfHostedModels(
+    public async Task GenerateWithReasoningAsync_SendsReasoningEffortForSelfHostedModes(
         bool supportsThinkingControl,
         ThinkingMode thinkingMode,
         bool isSelfHostedRuntime,
@@ -52,6 +53,42 @@ public sealed class CompletionClientThinkingSuppressionTests
         {
             Assert.Equal(expectedReasoningEffort, body.GetProperty("reasoning_effort").GetString());
         }
+
+        if (thinkingMode == ThinkingMode.Low)
+            Assert.False(body.TryGetProperty("chat_template_kwargs", out _));
+    }
+
+    [Fact]
+    public async Task GenerateWithReasoningAsync_LowEffortOnHostedModel_Throws()
+    {
+        var client = BuildClient(_ => Task.FromResult(Response()));
+        var resolved = Resolve() with
+        {
+            SupportsThinkingControl = true,
+            ThinkingMode = ThinkingMode.Low,
+            IsSelfHostedRuntime = false
+        };
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => client.GenerateWithReasoningAsync("system", "user", resolved, CancellationToken.None));
+
+        Assert.Contains("Low reasoning effort", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_WithStopSequences_SendsTheStopArray()
+    {
+        string? capturedBody = null;
+        var client = BuildClient(async request =>
+        {
+            capturedBody = await request.Content!.ReadAsStringAsync();
+            return Response();
+        });
+
+        await client.GenerateAsync("system", "user", Resolve(), ["</private>"], CancellationToken.None);
+
+        var body = JsonSerializer.Deserialize<JsonElement>(capturedBody!);
+        Assert.Equal("</private>", Assert.Single(body.GetProperty("stop").EnumerateArray()).GetString());
     }
 
     private static CompletionClient BuildClient(Func<HttpRequestMessage, Task<HttpResponseMessage>> responder) => new(

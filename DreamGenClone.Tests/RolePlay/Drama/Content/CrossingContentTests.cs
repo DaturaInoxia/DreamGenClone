@@ -130,6 +130,28 @@ public sealed class CrossingContentTests
     }
 
     [Fact]
+    public void TheCatch_RequiresAnActiveEncounterAndAHiddenWatcher()
+    {
+        var hiddenDuringEncounter = View(crossed: true);
+        hiddenDuringEncounter.AddFact("hides-knows", Args(("a", Husband), ("b", Wife)), 1200);
+        hiddenDuringEncounter.AddFact("concealed", Args(("agent", Husband), ("cover", "dark")), 1200);
+        hiddenDuringEncounter.AddFact("scene-open", Args(("a", Wife), ("b", Other)), 1200);
+        Assert.True(
+            Eligible(Load("wife.catches-him"), hiddenDuringEncounter),
+            "the catch fires during an active encounter with the husband hidden");
+
+        var noEncounter = View(crossed: true);
+        noEncounter.AddFact("hides-knows", Args(("a", Husband), ("b", Wife)), 1200);
+        noEncounter.AddFact("concealed", Args(("agent", Husband), ("cover", "dark")), 1200);
+        Assert.False(Eligible(Load("wife.catches-him"), noEncounter), "no active scene: the catch must not fire");
+
+        var notHidden = View(crossed: true);
+        notHidden.AddFact("hides-knows", Args(("a", Husband), ("b", Wife)), 1200);
+        notHidden.AddFact("scene-open", Args(("a", Wife), ("b", Other)), 1200);
+        Assert.False(Eligible(Load("wife.catches-him"), notHidden), "the husband must be hidden/watching");
+    }
+
+    [Fact]
     public void TheCatch_IsTheKnowledgeRegister_AndOpensThePretence()
     {
         var catches = Load("wife.catches-him");
