@@ -22,8 +22,9 @@ public static class CelTypeChecker
         "together", "colocated", "alone", "visible_alone", "no_visible_outsiders",
         "encounter_participants_count", "in_encounter", "participant_finished",
         "display_safe_audience", "unobservable", "finish_unobservable", "sees", "present", "spouse", "married", "hidden",
+        "camera_here",
         "overlap", "has",
-        "set", "add", "believe", "fact", "milestone", "cooldown", "move", "move_to",
+        "set", "add", "believe", "fact", "milestone", "cooldown", "move", "move_to", "camera_plant",
     };
 
     /// <summary>Type-checks an expression, throwing <see cref="DramaConfigurationException"/> on any violation.</summary>
@@ -229,6 +230,11 @@ public static class CelTypeChecker
                 Infer(ArgValue(arguments, 0, name), context);
                 return CelType.Bool;
 
+            case "camera_here":
+                RequireArity(arguments, 1, name);
+                Infer(ArgValue(arguments, 0, name), context);
+                return CelType.Bool;
+
             case "spouse":
                 Infer(ArgValue(arguments, 0, name), context);
                 return CelType.Object;
@@ -247,7 +253,7 @@ public static class CelTypeChecker
                 CheckWrite(arguments, context, name);
                 return CelType.Object;
 
-            case "believe" or "fact" or "milestone" or "cooldown" or "move" or "move_to":
+            case "believe" or "fact" or "milestone" or "cooldown" or "move" or "move_to" or "camera_plant":
                 foreach (var argument in arguments)
                 {
                     Infer(argument.Value, context);

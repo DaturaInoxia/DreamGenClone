@@ -102,9 +102,11 @@ public sealed record ThreadChange(string StartKind, string? ResolveKind);
 /// <item><c>humiliation</c> — <c>content:humiliate</c>.</item>
 /// <item><c>conceal</c> — <c>content:concealment</c>, <c>agenda:conceal</c> (wife.conceal), <c>cover.pair.*</c>,
 /// <c>frame.cover.*</c>, <c>frame.near.miss</c>.</item>
-/// <item><c>watch</c> — the husband's voyeur path: <c>content:watch</c>, <c>frame.camera.*</c>, and an
-/// <c>agenda:watchful</c> beat that is not a concealment/humiliation/facilitation act (husband.watchful). A scene-frame
-/// event (a phone, the noise, the last guest) is world texture, not the watch; it has no thread.</item>
+/// <item><c>watch</c> — the husband's live voyeur path: <c>content:watch</c> and an
+/// <c>agenda:watchful</c> beat that is not a concealment/humiliation/facilitation act (husband.watchful). D-565: the
+/// camera beats carry <c>content:camera</c> and are excluded by <c>IsCameraBeat</c> before this table, so a camera is
+/// never the watch thread. A scene-frame event (a phone, the noise, the last guest) is world texture, not the watch;
+/// it has no thread.</item>
 /// <item><c>conflict</c> — <c>agenda:confront</c> (husband.confront, watch.confront).</item>
 /// <item><c>facilitate</c> — <c>content:facilitate</c>.</item>
 /// <item><c>exposure</c> — <c>content:display</c>.</item>
@@ -146,6 +148,9 @@ public static class SceneThread
 
     /// <summary>The watcher has returned to his believed place (conceal.watcher.return); the watch is over.</summary>
     public const string WatcherReturnedFactType = "watcher-returned";
+
+    /// <summary>D-565: the marker that makes a beat a camera OBJECT action, never a watch-thread beat.</summary>
+    public const string CameraTag = "content:camera";
 
     /// <summary>
     /// How many beats a thread may run before it expires and the next beat starts a new one. Measured against the live
@@ -239,7 +244,7 @@ public static class SceneThread
         (Conceal, "content:concealment", "the cover/concealment family"),
         (Conceal, "agenda:conceal", "wife.conceal, the frame near miss and the brief-disappearance acts"),
         (Watch, "content:watch", "the four watch responses"),
-        (Watch, "agenda:watchful", "husband.watchful, the camera beats and the public-discovery acts"),
+        (Watch, "agenda:watchful", "husband.watchful and the public-discovery acts (camera beats are excluded by IsCameraBeat)"),
         (Conflict, "agenda:confront", "husband.confront / watch.confront"),
         (Social, "agenda:attention-seeking", "the wife-reawakening focus acts (being looked at is the social thread)"),
         (Social, "agenda:couple-time", "the couple beats"),
@@ -289,6 +294,13 @@ public static class SceneThread
     {
         ArgumentNullException.ThrowIfNull(storylet);
 
+        // D-565: a camera action is a standing OBJECT action, not a scene thread. It never starts, continues or resolves
+        // the watch thread (or any other); the camera's own device/footage facts carry its continuity.
+        if (IsCameraBeat(storylet))
+        {
+            return null;
+        }
+
         var tags = storylet.Tags;
         foreach (var (kind, tag, _) in TagRules)
         {
@@ -320,9 +332,13 @@ public static class SceneThread
             return Conceal;
         }
 
-        if (entryId.StartsWith("frame.camera.", StringComparison.Ordinal))
+        // D-565: the camera family used to be mapped to Watch. It is not the live watcher path: planting a camera writes
+        // a device, the engine captures footage later, and the separate view beat reads it. Camera actions never open a
+        // watch thread (IsCameraBeat also guards the tag-only overload).
+        if (entryId.StartsWith("frame.camera.", StringComparison.Ordinal)
+            || IsCameraBeat(storylet))
         {
-            return Watch;
+            return null;
         }
 
         // 2026-12-08 (operator): the watcher's own response beats are the husband's VOYEUR path, not the cover family.
@@ -341,13 +357,32 @@ public static class SceneThread
     /// <summary>
     /// The husband's own watcher lane: the concealed watcher's take/follow and the four watch responses. D-241: the watch
     /// is concurrent with the pair's encounter, in BOTH directions — a live watch never excludes the ladder, and the
-    /// pair's live escalation/conflict never excludes the watcher's own move or response.
+    /// pair's live escalation/conflict never excludes the watcher's own move or response. D-563 (2026-12-25): the watch
+    /// also no longer excludes the pair's own lead-up (their approach/display/invitation/direct beats) — the second
+    /// encounter gets the same lead-up as the first; only the watcher's lane and multi-other/group beats stay out.
     /// </summary>
     public static bool IsWatcherLane(StoryletEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
         return entry.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal)
             || entry.Id.StartsWith("watch.", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-565: a camera beat is a standing object action. It is deliberately not a watcher lane and not a scene thread:
+    /// the device and its footage carry the continuity, and the camera does not start/continue/resolve a thread.
+    /// </summary>
+    public static bool IsCameraBeat(Storylet storylet)
+    {
+        ArgumentNullException.ThrowIfNull(storylet);
+        return storylet.Tags.Contains(CameraTag, StringComparer.Ordinal);
+    }
+
+    /// <summary>The entry-level camera marker: the family id or the tag, so the old id-only fixtures are still cameras.</summary>
+    public static bool IsCameraBeat(StoryletEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.Id.StartsWith("frame.camera.", StringComparison.Ordinal) || IsCameraBeat(entry.Payload);
     }
 
     /// <summary>The generic household watch beat. It is a Watch-kind beat but not the concealed watcher's own lane.</summary>

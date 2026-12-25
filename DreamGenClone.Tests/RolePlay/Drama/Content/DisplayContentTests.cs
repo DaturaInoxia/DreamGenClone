@@ -370,13 +370,42 @@ public sealed class DisplayContentTests
         Assert.Contains("knows it is on purpose", clause, StringComparison.Ordinal);
         Assert.Contains("no accident", clause, StringComparison.Ordinal);
 
-        // DISPLAY-ONLY audience safety: the explicit row is refused in front of any visible third party other than the
-        // husband, and it never enters the encounter exposure policy.
+        // Operator ruling 2026-12-25: the bare flash is the offer, allowed in front of the party. The four explicit rows
+        // lost the display_safe_audience gate; the explicit-nudity tag and the display-only exposure separation stay.
         var payload = Storylets()["display.upskirt.showpussy"];
         Assert.Contains("display:explicit-nudity", payload.Tags);
-        Assert.Contains("display_safe_audience(wife, other)", payload.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("display_safe_audience", payload.Preconditions, StringComparison.Ordinal);
         Assert.DoesNotContain("exposureTier", payload.Preconditions, StringComparison.Ordinal);
         Assert.DoesNotContain("publicContact", payload.Preconditions, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Operator ruling 2026-12-25: "Do Flash = the bare offer, allowed in front of the party. Remove display_safe_audience."
+    /// The four explicit rows (the three bare flashes and the bare-pussy upskirt rung) no longer carry the audience
+    /// gate, so the visible party guests do not block them; the explicit tag and the pair/place clauses stay.
+    /// </summary>
+    [Fact]
+    public void ExplicitDisplays_AreAllowedInFrontOfTheParty_AndCarryNoAudienceGate()
+    {
+        var storylets = Storylets();
+        foreach (var id in new[]
+                 {
+                     "display.flash.ass", "display.flash.pussy", "display.flash.tits", "display.upskirt.showpussy",
+                 })
+        {
+            var payload = storylets[id];
+            Assert.Contains("display:explicit-nudity", payload.Tags);
+            Assert.DoesNotContain("display_safe_audience", payload.Preconditions, StringComparison.Ordinal);
+            Assert.Contains("together(wife, other)", payload.Preconditions, StringComparison.Ordinal);
+            Assert.Contains("present(wife)", payload.Preconditions, StringComparison.Ordinal);
+            Assert.Contains("present(other)", payload.Preconditions, StringComparison.Ordinal);
+        }
+
+        // The non-explicit rows never carried it and still do not.
+        foreach (var id in new[] { "display.bend", "display.bend.daring", "display.kneel", "display.upskirt" })
+        {
+            Assert.DoesNotContain("display_safe_audience", storylets[id].Preconditions, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>

@@ -1,5 +1,10 @@
 # D-546 — the watcher should be allowed to keep hiding (design issue, not a bug)
 
+**D-565 update (2026-12-25):** the camera-plant family was re-enabled with its own device -> engine capture -> separate
+view flow ([CAMERA-BEATS-DESIGN.md](CAMERA-BEATS-DESIGN.md)). The camera is **not** the live watcher: it does not start
+a watch thread, use `WatcherPov`, or depend on `conceal.watcher.return`. **This D-546 keep-hiding design remains open**
+for the live concealed watcher; the camera change does not settle it.
+
 **Status:** **PARKED — DESIGN REQUIRED** (operator, D-548, 2026-12-24). This is **not a defect**, **not a Phase 8
 acceptance row**, and **not to be judged or implemented from session `21984a4b`** (including the step-12
 `conceal.watcher.return`). It needs a **dedicated design** for the special situation: the husband hides in a closet to

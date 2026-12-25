@@ -508,6 +508,41 @@ public sealed class PostEncounterTests
     }
 
     [Fact]
+    public void ACameraView_IsNotExcludedAsTheAwayOtherMan_AndNeedsNoComposeBeat()
+    {
+        // D-569: the camera view binds the wife/other as footage references, not as people who must be physically
+        // present. While the other man is away (post-encounter), the view must still be selectable; otherwise the camera
+        // is forgotten as soon as the encounter ends.
+        var cameraView = DramaFixtures.MakeStorylet(
+            "frame.camera.found",
+            initiatorRole: "husband",
+            intentionPredicate: "agent(husband).affect.tension >= 0",
+            intentionStrength: "agent(husband).affect.tension",
+            tags: ["content:frame", "agenda:watchful", "content:camera"],
+            preconditions: "true",
+            roles:
+            [
+                DramaFixtures.Role("husband"),
+                DramaFixtures.Role("wife", renders: false, order: 1),
+                DramaFixtures.Role("other", renders: false, order: 2),
+            ]);
+        var facts = new List<Fact>
+        {
+            F("c-1", "crossed", 900, 9, ("a", Wife), ("b", Other)),
+            F("c-2", "hides-knows", 1100, 10, ("a", Husband), ("b", Wife)),
+            F("c-3", "aftermath", 1200, 13, ("a", Wife), ("kind", "return")),
+        };
+        var scene = Scene(facts, stepIndex: 14);
+        Assert.True(scene.PostEncounter!.OtherManAway);
+
+        var outcome = Select([cameraView], facts, stepIndex: 14, scene: scene);
+
+        var candidate = outcome.Report.Candidates.Single(row => row.StoryletId == "frame.camera.found");
+        Assert.True(candidate.Eligible, string.Join(",", candidate.Failed));
+        Assert.DoesNotContain("post-encounter:other-man-away", candidate.Failed);
+    }
+
+    [Fact]
     public void InThePostEncounterWindow_TheSoloWifeWorldMovementIsExcluded_ButTheRegularLifeBeatServes()
     {
         // D-517: the wife's solo air/escape movement is not a post-encounter regular-life beat. The world window keeps

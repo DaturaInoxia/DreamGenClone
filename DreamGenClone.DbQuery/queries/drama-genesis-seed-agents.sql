@@ -1,0 +1,2 @@
+﻿-- Genesis seed agents' preset refs (personality/sexual-self) for a session.
+SELECT json_extract(a.value,'$.role') AS role, json_extract(a.value,'$.agentId') AS agentId, json_extract(a.value,'$.presetRefs.personalityPresetId') AS personality, json_extract(a.value,'$.presetRefs.sexualSelfPresetId') AS sexualSelf FROM DramaGenesisSeeds g, json_each(json_extract(g.SeedJson,'$.agents')) a WHERE g.SessionId='{{id}}';

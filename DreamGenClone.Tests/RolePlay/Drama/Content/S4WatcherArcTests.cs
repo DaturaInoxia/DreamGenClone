@@ -459,11 +459,31 @@ public sealed class S4WatcherArcTests
     }
 
     [Fact]
+    public void TheCameraDeviceFactType_IsThePlantedObject_NotTheRecording()
+    {
+        var payload = ReadFactType("camera-planted");
+        Assert.Equal(FactCategory.Texture, payload.Category);
+        Assert.Equal(["holder", "loc"], payload.Args.Select(arg => arg.Name));
+        Assert.Contains("Never extracted", payload.ExtractionHint, StringComparison.Ordinal);
+        Assert.Contains("camera_plant", payload.ExtractionHint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheCameraViewedMarker_IsTheCameraSpecificOnceGate()
+    {
+        var payload = ReadFactType("camera-viewed");
+        Assert.Equal(FactCategory.Texture, payload.Category);
+        Assert.Equal(["holder"], payload.Args.Select(arg => arg.Name));
+        Assert.Contains("Never extracted", payload.ExtractionHint, StringComparison.Ordinal);
+        Assert.Contains("camera-specific viewed marker", payload.ExtractionHint, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheRecordedFactType_IsTheFourthAxis_AndNeverExtracted()
     {
         var payload = ReadFactType("recorded");
         Assert.Equal(FactCategory.Texture, payload.Category);
-        Assert.Equal(["a", "b", "how", "holder"], payload.Args.Select(arg => arg.Name));
+        Assert.Equal(["a", "b", "how", "holder", "loc", "source"], payload.Args.Select(arg => arg.Name));
         Assert.Contains("Never extracted", payload.ExtractionHint, StringComparison.Ordinal);
         Assert.Contains("standing", payload.ExtractionHint, StringComparison.OrdinalIgnoreCase);
     }
@@ -521,18 +541,32 @@ public sealed class S4WatcherArcTests
     }
 
     [Fact]
-    public void TheCameraBeats_CreateTheStandingProposition_AndThenSurfaceItsConsequence()
+    public void TheCameraBeats_PlantAnArmedDevice_AndTheViewRequiresActualCapture()
     {
+        // D-565: the plant is an armed device, not footage. It must be available before the encounter (no existing
+        // intimacy step, no co-location requirement) and must not write the recorded fact.
         var plant = ReadStorylet("frame.camera.plant");
-        Assert.Contains(
-            plant.Effects,
-            effect => effect.Contains("fact('recorded'", StringComparison.Ordinal)
-                && effect.Contains("how: 'camera'", StringComparison.Ordinal)
-                && effect.Contains("holder: husband", StringComparison.Ordinal));
+        Assert.Contains(plant.Effects, effect => effect.Contains("camera_plant(husband)", StringComparison.Ordinal));
+        Assert.DoesNotContain(plant.Effects, effect => effect.Contains("fact('recorded'", StringComparison.Ordinal));
+        Assert.DoesNotContain(plant.Effects, effect => effect.Contains("intimacy-step", StringComparison.Ordinal));
+        Assert.DoesNotContain(plant.Effects, effect => effect.Contains("scene-open", StringComparison.Ordinal));
+        Assert.DoesNotContain("intimacy-step", plant.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("fact('recorded'", plant.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("content:camera", plant.Tags);
+        Assert.Contains("not exists(fact('camera-planted'", plant.Preconditions, StringComparison.Ordinal);
 
+        // The view is the separate beat: it needs the holder at his own camera and actual captured footage before it
+        // can write evidence-found. D-569: the once-gate is the camera's own viewed marker, not a generic evidence-found
+        // (a prior note already in the state must not make the footage unwatchable). The camera is not discovered by
+        // the pair in this beat.
         var found = ReadStorylet("frame.camera.found");
+        Assert.Contains("camera_here(husband)", found.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("fact('recorded'", found.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("not exists(fact('evidence-found'", found.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("not exists(fact('camera-viewed'", found.Preconditions, StringComparison.Ordinal);
+        Assert.Contains(found.Effects, effect => effect.Contains("fact('camera-viewed'", StringComparison.Ordinal));
         Assert.Contains(found.Effects, effect => effect.Contains("fact('evidence-found'", StringComparison.Ordinal));
-        Assert.Contains("not exists(fact('evidence-found'", found.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("content:camera", found.Tags);
     }
 
     // ── fixtures ─────────────────────────────────────────────────────────────────────────────────────────────────────

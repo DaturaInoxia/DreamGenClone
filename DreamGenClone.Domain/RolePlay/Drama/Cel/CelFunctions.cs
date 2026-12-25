@@ -150,6 +150,50 @@ public static class CelFunctions
         var locationB = state.LocationOf(b);
         return locationA is not null && string.Equals(locationA, locationB, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// D-565: true when the agent has a camera of theirs planted in the place they are currently standing. A device is
+    /// the <c>camera-planted {holder, loc}</c> fact written by <c>camera_plant</c>; the view beat requires this so the
+    /// holder has to go back to the camera to retrieve what it caught. An unknown agent is a runtime error; an off-stage
+    /// agent is false.
+    /// </summary>
+    public static bool CameraHere(ICelState state, string agentId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
+
+        if (!state.HasAgent(agentId))
+        {
+            throw RuntimeError($"camera_here: agent '{agentId}' does not exist.");
+        }
+
+        var location = state.LocationOf(agentId);
+        if (location is null)
+        {
+            return false;
+        }
+
+        foreach (var fact in state.AllFacts())
+        {
+            if (!string.Equals(fact.FactTypeId, CameraRecordingFacts.DeviceFactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (fact.Args.TryGetValue(CameraRecordingFacts.HolderArg, out var holder)
+                && holder is string holderId
+                && string.Equals(holderId, agentId, StringComparison.Ordinal)
+                && fact.Args.TryGetValue(CameraRecordingFacts.LocationArg, out var place)
+                && place is string placeId
+                && string.Equals(placeId, location, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static bool Together(ICelState state, string a, string b)
     {
         ArgumentNullException.ThrowIfNull(state);

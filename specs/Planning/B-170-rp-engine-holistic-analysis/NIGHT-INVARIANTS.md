@@ -649,8 +649,10 @@ The display is the wife's seduction of the OTHER MAN, not an encounter act. Sixt
 husband absent and carry no husband role; only `display.unaware`, `display.pretends`, `display.knows-she-does-not` keep
 him (`DisplayWitness` then resolves an openly nearby husband's perception, knowledge and response; no `WatcherPov`).
 `EncounterIntentBuilder.SoftAlone` and `EncounterManager.Alone` are removed, so a legal public gaze/approach has no
-`alone` unmet and no privacy route pre-empts it. The display's explicit-nudity audience bound is its own
-(`display_safe_audience`), not the encounter exposure policy; no display row carries exposure metadata and
+`alone` unmet and no privacy route pre-empts it. The display's explicit-nudity audience bound was its own
+(`display_safe_audience`), not the encounter exposure policy — operator ruling 2026-12-25 removed the bound from the four
+explicit rows (bare flash allowed in front of the party), so the helper now has no content caller; the display-only
+separation from the exposure policy is unchanged; no display row carries exposure metadata and
 `ExposurePolicy.RequiredCap` is null for every display row. Targeted display tests: 99 passed / 2 pre-existing reds;
 affected manager/pack/panel set: 38 passed / 6 pre-existing reds. **No publish/reseed/night; the fresh non-harness night
 remains owed.**

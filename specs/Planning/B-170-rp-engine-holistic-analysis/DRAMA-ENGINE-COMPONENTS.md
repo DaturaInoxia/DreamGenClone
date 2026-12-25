@@ -140,7 +140,10 @@ knowledge is derived from the facts.
 
 **How:** `Fact` + `DramaJournalDelta` + `StateCommitter.ApplyDelta` + `JournalReplay`; the state hash pins the step.
 
-**State:** the replay works; the `Arcs` removal touched the delta/replay and is being settled.
+**State:** the replay works; the `Arcs` removal touched the delta/replay and is being settled. D-565 adds the camera's
+own engine pass: `CameraRecordingPass` runs in `StateCommitter` after the step/watcher pass and writes the footage
+(`recorded`) from a planted `camera-planted` device; the plant's `camera_plant` effect never writes footage. Design:
+[CAMERA-BEATS-DESIGN.md](CAMERA-BEATS-DESIGN.md).
 
 ### 2.4 The CEL (the condition language)
 
@@ -150,7 +153,8 @@ engine evaluates them without code.
 **How:** `CelEvaluator`/`CelFunctions` — `present`, `together`, `alone`, `unobservable`, `location(x).privacy`, `has`,
 `count(fact(...))`, `beats_since(...)`.
 
-**State:** correct; the `unobservable`/`privacy` clauses are the ones the acts use.
+**State:** correct; the `unobservable`/`privacy` clauses are the ones the acts use. D-565 adds `camera_here(agent)`,
+the holder-at-their-own-camera access predicate the separate camera view beat reads.
 
 ### 2.5 The situations / the terms (`SituationTerms`/`SituationResolver`)
 
@@ -244,7 +248,7 @@ pick is unconditional and the exposure route is the one named route path.
 
 **Display seam:** `DisplayWitness` is the display's own optional openly-nearby-husband reader/response (perception from
 his awareness pair, knowledge and response from his state, a `display-response` fact). `DisplayRisk` reads her believed
-proximity and known husband personality; `DisplayAudience` is the explicit-nudity audience rule. None of the three reads
+proximity and known husband personality; `DisplayAudience` is the explicit-nudity audience rule (kept in code; since the 2026-12-25 operator ruling the four explicit rows no longer call `display_safe_audience` — the bare flash is allowed in front of the party). None of the three reads
 the encounter exposure policy or route, and the display is not an encounter act. `DisplayStoryletConverter` generates 16
 husband-optional rows and 3 knowledge rows that require him.
 

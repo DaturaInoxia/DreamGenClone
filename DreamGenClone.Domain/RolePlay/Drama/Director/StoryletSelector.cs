@@ -197,8 +197,10 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
 
     /// <summary>
     /// D-508: whether the pair's advance state lets the other man prefer an act over a second approach. It is true
-    /// after his own display-clearing overture or another accepted advance. Before that, his phase menu must keep the
-    /// non-contact overture available rather than turning "an act exists" into a global act preference.
+    /// after his own display-clearing overture or another accepted advance, <b>within the scene</b>: D-560 (2026-12-25)
+    /// scene-scopes the display-clearing preference exactly like the accepted advance, so a close resets it and the next
+    /// encounter opens on the pair's lead-up again. Before that, his phase menu must keep the non-contact overture
+    /// available rather than turning "an act exists" into a global act preference.
     /// </summary>
     public bool MayPreferAct { get; init; }
 
@@ -492,7 +494,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
             wife.AgentId,
             others.Select(candidate => candidate.AgentId));
                 var mayPreferAct = AcceptedAdvanceGate.HasAccepted(facts, wife.AgentId, other.AgentId)
-                    || (displayResponse.AnswerStep is not null && displayResponse.OvertureStep is not null);
+                    || AcceptedAdvanceGate.HasDisplayClearingOvertureSinceClose(facts, wife.AgentId, other.AgentId);
 
                 return new SceneSelectionContext(pair.IsOpen, together, gap)
         {
@@ -3565,6 +3567,17 @@ public static class StoryletSelector
                 continue;
             }
 
+            // D-565: a camera action is a standing object action. It is not the live watcher's lane and it does not
+            // open/continue/resolve a scene thread; a live escalation, watch or conceal thread must not suppress the
+            // plant or the later view. The device and footage facts decide its stage.
+            if (SceneThread.IsCameraBeat(evaluation.Storylet))
+            {
+                row.Decision = "camera-lane";
+                row.Reason = "camera actions are a standing object lane; no scene thread";
+                survivors++;
+                continue;
+            }
+
             // D-466: the post-encounter realization is the phase's exit. A live watch/conceal/social thread is the
             // night's own past; it may not lock the wife out of taking in that she got away with it. The phase pass then
             // reserves this beat and the next approach starts from a fresh pre-scene.
@@ -3622,16 +3635,23 @@ public static class StoryletSelector
             // A WATCH IS A CONCURRENT LANE (2026-12-08, operator): the husband secretly watching the encounter is not the
             // scene's subject and must not stop the wife/other encounter. A live watch thread therefore never excludes an
             // eligible escalation beat; the watch keeps its own beats and the ladder survives at its authored weight.
-            // (The frame family is no longer mapped to watch at all; this covers the real camera/watch beats.)
+            // (The camera is its own object lane under D-565 and is handled above; this exemption covers the live watch.)
+            // D-563 (2026-12-25, operator: the second encounter needs the same lead-up as the first): the lane exemption
+            // widened from the ladder to the pair's WHOLE lead-up. The pair's own approach/display/invitation/direct
+            // beats are the encounter's entry, not a competing household thread; the watch must not suppress them (session
+            // 5e1e9345 had the watch thread exclude every display/flirt/direct beat and the act jump in). The exemption is
+            // pair-only (wife + the primary other, initiated by one of them): multi-other/group/watcher beats stay out, so
+            // another viewer's overture is still not the watched pair's lead-up.
             // D-284 (2026-12-09): the pair's own relocation is the escalation continuing elsewhere, so the same concurrent
             // lane rule keeps it legal under a live watch.
             if (string.Equals(live.Kind, SceneThread.Watch, StringComparison.Ordinal)
                             && (IsEscalation(evaluation.Storylet)
+                                || IsPairLeadUpBeat(evaluation.Storylet, evaluation.Bindings, request)
                                 || IsDisplayResponseOverture(evaluation.Storylet, evaluation.Bindings, request)
                                 || IsEncounterRelocation(evaluation.Storylet)))
             {
                 row.Decision = "watch-lane";
-                            row.Reason = "escalation/display-response overture/relocation is independent of the husband's watch";
+                            row.Reason = "escalation / the pair's own lead-up / display-response overture / relocation is independent of the husband's watch";
                 survivors++;
                 continue;
             }
@@ -4111,6 +4131,7 @@ public static class StoryletSelector
             // D-517 / D-527 DQ-7b: only other men who actually participated in the closed encounter are in
             // post.OtherMenAway; uninvolved cast other men remain free for ordinary party/world beats.
             if (post is { OtherManAway: true }
+                && !SceneThread.IsCameraBeat(evaluation.Storylet)
                 && (BindsAwayOtherMan(evaluation, post)
                     || (EncounterPhasePolicy.IsWorldMovement(evaluation.Storylet)
                         && IsAtAwayOtherManLocation(evaluation.SceneLocationId, request.Agents, post))))
@@ -6631,6 +6652,16 @@ public static class StoryletSelector
                                                 continue;
                                             }
 
+                        // D-569: the camera's plant/view binds the wife/other as REFERENCE roles (the recorded footage's
+                        // pair, the precondition's subjects), never as people who must be in the room. The holder is the
+                        // only required presence: requiring the pair made the view impossible once they had left (and the
+                        // plant only possible while they were already in the room).
+                        if (SceneThread.IsCameraBeat(storylet)
+                            && !string.Equals(role.Name, DramaRoles.Husband, StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
                         if (!offScene.Contains(role.Name))
                         {
                             required.Add(role.Name);
@@ -7362,6 +7393,41 @@ public static class StoryletSelector
 
             return false;
         }
+
+    /// <summary>
+    /// D-563 (2026-12-25, operator: the second encounter needs the same lead-up as the first): the pair's OWN lead-up
+    /// beats are the encounter's entry and are independent of the husband's watch. A pair beat is one bound to exactly
+    /// the wife and the primary other man and initiated by one of them (his courtship/direct moves, her displays and
+    /// invitations, the touches between them); multi-other, group and watcher beats stay out of the exemption, and the
+    /// ladder/finish acts keep their own D-241 exemption. Under a live watch this keeps the same lead-up the first
+    /// encounter had: display / word beats / proposition / direct move before the act.
+    /// </summary>
+    private static bool IsPairLeadUpBeat(
+        StoryletEntry entry,
+        IReadOnlyDictionary<string, string> bindings,
+        SelectionRequest request)
+    {
+        var wifeId = WifeIdOf(request);
+        if (wifeId is null
+            || bindings.Count != 2
+            || !bindings.TryGetValue(DramaRoles.Wife, out var boundWife)
+            || !string.Equals(boundWife, wifeId, StringComparison.Ordinal)
+            || !bindings.TryGetValue(DramaRoles.Other, out var boundOther))
+        {
+            return false;
+        }
+
+        var initiatorRole = entry.Payload.Initiator?.Role;
+        if (!string.Equals(initiatorRole, DramaRoles.Wife, StringComparison.Ordinal)
+            && !string.Equals(initiatorRole, DramaRoles.Other, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return request.Agents.Any(agent =>
+            string.Equals(agent.AgentId, boundOther, StringComparison.Ordinal)
+            && string.Equals(agent.Role, DramaRoles.Other, StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// D-284 (2026-12-09): the pair's own route out of the place the scene is in — the slip-away and the private-room

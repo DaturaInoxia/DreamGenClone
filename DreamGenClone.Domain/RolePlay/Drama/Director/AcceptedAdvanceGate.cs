@@ -108,6 +108,31 @@ public static class AcceptedAdvanceGate
         return HasFormalAcceptanceSince(facts, wifeId, otherId, lastCloseStep);
     }
 
+    /// <summary>
+    /// D-560 (2026-12-25, session 5e1e9345): the display-clearing overture's act preference is SCENE-SCOPED exactly
+    /// like the accepted advance above. It holds only while the overture that cleared the display debt is after the
+    /// last scene close; once the scene has closed, the next encounter's opening is led by the pair's lead-up again (a
+    /// stale pre-encounter display must not keep the man's ladder act at 1.10 for the rest of the night). The scope is
+    /// the OVERTURE step, not the answer: a display answered in an earlier scene and cleared by a new overture in this
+    /// scene still grants the preference.
+    /// </summary>
+    public static bool HasDisplayClearingOvertureSinceClose(
+        IReadOnlyList<Fact> facts,
+        string? wifeId,
+        string? otherId)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        if (string.IsNullOrWhiteSpace(wifeId) || string.IsNullOrWhiteSpace(otherId))
+        {
+            return false;
+        }
+
+        var response = DisplayResponseState.Read(facts, wifeId, otherId);
+        return response.AnswerStep is not null
+            && response.OvertureStep is { } overtureStep
+            && overtureStep > LastCloseStep(facts);
+    }
+
     private static int LastCloseStep(IReadOnlyList<Fact> facts)
     {
         var lastClose = 0;

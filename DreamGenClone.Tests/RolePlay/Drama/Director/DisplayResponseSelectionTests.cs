@@ -186,8 +186,34 @@ public sealed class DisplayResponseSelectionTests
 
             Assert.False(DisplayResponseState.Read(facts, "becky", "dean").Owed);
             Assert.True(act.Eligible, $"[{string.Join(", ", act.Failed)}]");
-                        Assert.False(flirt.Eligible);
-                        Assert.Contains(SceneThread.MismatchFailurePrefix + SceneThread.Watch, flirt.Failed);
+            // D-563 (2026-12-25): the pair's own lead-up survives a live watch, so the display-clearing overture stays
+            // eligible after the debt is cleared (it used to be thread-excluded); the act is legal too.
+            Assert.True(flirt.Eligible, $"[{string.Join(", ", flirt.Failed)}]");
+            Assert.DoesNotContain(SceneThread.MismatchFailurePrefix + SceneThread.Watch, flirt.Failed);
+        }
+
+        /// <summary>
+        /// D-563 (2026-12-25, session 5e1e9345): under a live watch the pair's own lead-up — his overture and direct
+        /// move, her display — stays eligible, the same lead-up the first encounter has. (The other-viewer scope is
+        /// pinned by StoryletSelectorTests.LiveWatch_AnotherViewersOvertureIsNotTheInitiatorsWatchLane.)
+        /// </summary>
+        [Fact]
+        public void LiveWatch_KeepsThePairsLeadUpBeats()
+        {
+            var storylets = new[]
+            {
+                Act("act.kiss.other"),
+                Overture("om.flirt"),
+                Direct("om.assumes"),
+                WifeOverture("display.bend.daring"),
+            };
+            var result = SelectUnderWatch(storylets, []);
+            foreach (var id in new[] { "act.kiss.other", "om.flirt", "om.assumes", "display.bend.daring" })
+            {
+                var row = result.Report.Candidates.Single(candidate => candidate.StoryletId == id);
+                Assert.True(row.Eligible, $"{id}: [{string.Join(", ", row.Failed)}]");
+                Assert.DoesNotContain(SceneThread.MismatchFailurePrefix + SceneThread.Watch, row.Failed);
+            }
         }
 
         [Fact]
@@ -199,6 +225,51 @@ public sealed class DisplayResponseSelectionTests
 
         var act = result.Report.Candidates.Single(candidate => candidate.StoryletId == "act.kiss.other");
         Assert.True(act.Eligible, $"[{string.Join(", ", act.Failed)}]");
+    }
+
+    /// <summary>
+    /// D-560 (2026-12-25, session 5e1e9345): the display-clearing overture's act preference is scene-scoped like the
+    /// accepted advance — it holds inside the scene and ends at the scene close, so the next encounter's opening is led
+    /// by the pair's lead-up again. The scope is the overture step: an answer from an earlier scene cleared by a new
+    /// overture in this scene still grants it.
+    /// </summary>
+    [Fact]
+    public void DisplayClearingOverture_WithinTheScene_KeepsTheActPreference()
+    {
+        var facts = new[] { Displayed(step: 2), Answer("taken", step: 2), Started(step: 3) };
+        var scene = SceneSelectionContext.For(
+            facts, DramaFixtures.DefaultAgents(), stepIndex: 4, DramaFixtures.PostEncounterPolicy());
+
+        Assert.NotNull(scene);
+        Assert.True(scene!.MayPreferAct);
+    }
+
+    [Fact]
+    public void SceneClose_ResetsTheDisplayClearingActPreference()
+    {
+        var facts = new[]
+        {
+            Open(step: 1), Displayed(step: 2), Answer("taken", step: 2), Started(step: 3), Close(step: 5),
+        };
+        var scene = SceneSelectionContext.For(
+            facts, DramaFixtures.DefaultAgents(), stepIndex: 6, DramaFixtures.PostEncounterPolicy());
+
+        Assert.NotNull(scene);
+        Assert.False(scene!.MayPreferAct);
+    }
+
+    [Fact]
+    public void OvertureAfterAClose_StillGrantsTheActPreference()
+    {
+        var facts = new[]
+        {
+            Open(step: 1), Displayed(step: 2), Answer("taken", step: 2), Close(step: 4), Started(step: 6),
+        };
+        var scene = SceneSelectionContext.For(
+            facts, DramaFixtures.DefaultAgents(), stepIndex: 7, DramaFixtures.PostEncounterPolicy());
+
+        Assert.NotNull(scene);
+        Assert.True(scene!.MayPreferAct);
     }
 
     [Fact]
@@ -465,4 +536,61 @@ public sealed class DisplayResponseSelectionTests
             "f-started", DisplayResponseState.AdvanceStartedFactType, step,
             ("a", "dean"), ("b", "becky"),
             ("kind", DisplayResponseState.Overture), ("beat", "om.flirt")) with { StepIndex = step };
+
+    private static Fact Open(int step)
+        => DramaFixtures.MakeFact(
+            "f-open", "scene-open", step,
+            ("a", "becky"), ("b", "dean"), ("encounter", "enc:1:1"), ("loc", "living-room"), ("scene", 1m)) with { StepIndex = step };
+
+    private static Fact Close(int step)
+        => DramaFixtures.MakeFact(
+            "f-close", "scene-close", step,
+            ("a", "becky"), ("b", "dean"), ("encounter", "enc:1:1"), ("reason", "satiety"), ("scene", 1m)) with { StepIndex = step };
+
+    /// <summary>D-563: a direct move (om.assumes / om.asks-again / om.hovers): the man's own move to the pair.</summary>
+    private static StoryletEntry Direct(string id)
+        => DramaFixtures.MakeStorylet(
+            id,
+            initiatorRole: "other",
+            intentionPredicate: "agent(other).need.attention > 0",
+            intentionStrength: "agent(other).need.attention",
+            preconditions: "true",
+            interest: "10",
+            tags: ["agenda:pursue", "content:om"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+
+    private static SelectionOutcome SelectUnderWatch(IReadOnlyList<StoryletEntry> storylets, IReadOnlyList<Fact> facts)
+    {
+        var cast = DramaFixtures.DefaultAgents();
+        var state = DramaFixtures.State(agents: cast, facts: facts, clockMinute: 300, stepIndex: 3);
+        var watch = new SceneThreadState(
+            new LiveSceneThread(SceneThread.Watch, 1, "ken", "becky", "dean", StartedAtStep: 2, BeatsInThread: 1),
+            null);
+        var request = new SelectionRequest(
+            storylets,
+            cast,
+            IntentionCalculator.Compute(cast, storylets, DramaFixtures.View(state)),
+            DramaFixtures.View(state),
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            [],
+            [],
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            DramaFixtures.ScenarioId,
+            null,
+            3,
+            42UL,
+            0,
+            0,
+            DramaFixtures.Locations(),
+            Scene: new SceneSelectionContext(false, true, false)
+            {
+                Phase = EncounterPhase.None,
+                ActKind = "private",
+            },
+            Threads: watch,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
+        return StoryletSelector.TrySelect(request);
+    }
 }

@@ -1,5 +1,12 @@
 # S4 acceptance — the watcher's arc, the suspicion/discovery split, the covert presence, the recording, and paths (vi)/(vii)
 
+**D-565 supersession (2026-12-25):** the historical camera proof in §(e) below was the old flow, where
+`frame.camera.plant` wrote `recorded` immediately and `frame.camera.found` could follow with no intervening act. That
+flow was wrong and is replaced: **D-565** makes the plant an armed device with no recording, the engine's commit-time
+camera pass writes footage only after an actual intimate act at the device's place, and the view is a separate beat that
+requires the holder at the camera and real footage. See [CAMERA-BEATS-DESIGN.md](CAMERA-BEATS-DESIGN.md). The old
+recording acceptance evidence remains as history, not as the current design.
+
 **Pack:** `drama-core@1.5.1`, 510 entries, hash `e4fc7e338f2e58cc88d54daaa3f791a89e47cb5172bb227c1fb600680a028268`.
 **Previous pack:** `drama-core@1.5.0`, 509 entries, hash `9aa5d5a586dddd97cacd8b41b23926a352845d5e82867aa0647001080d934942` (the
 S4 sessions below ran on it; the 1.5.1 sessions supersede their evidence).

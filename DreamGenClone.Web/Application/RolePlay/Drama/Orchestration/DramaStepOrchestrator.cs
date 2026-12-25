@@ -8081,7 +8081,13 @@ public sealed partial class DramaStepOrchestrator
         var reconciliation = FactReconciler.Reconcile(new ReconciliationRequest(
             plan,
             facts,
-            catalog.LoadBearingFactTypes,
+            // D-565 (2026-12-25, session f476c460): the FULL pinned fact types, not only the load-bearing list. The
+            // engine-folded facts in `facts` include two Texture types - `time-jump` (TimeJump.Fold, D-302) and
+            // `advance-refused` (Rebuff.Fold, D-299). With the load-bearing-only list the reconciler could not even
+            // look them up and threw DRAMA-CFG-001 ("not in the pinned catalog") on every beat with a time jump or an
+            // engine refusal, so the next beat could not run. RequireFactType still rejects PROSE Texture facts with
+            // DRAMA-CFG-002; only engine-provenance facts are allowed outside LoadBearing.
+            catalog.FactTypes,
             // The pass's verifier-only record: the extraction-vs-verifier contradiction check reads it (a confirmed
             // outcome plus a mustIncludeMissing for the same class is DRAMA-EXT-001, thrown from the reconciler).
             pass.Verification,

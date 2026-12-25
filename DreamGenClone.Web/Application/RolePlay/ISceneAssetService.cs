@@ -383,6 +383,34 @@ public interface ISceneAssetService
         => throw new NotSupportedException(
             $"'{nameof(SetDramaLocationMetadataAsync)}' is not implemented by {GetType().Name}, so this asset's Drama metadata cannot be saved.");
 
+    /// <summary>
+    /// D-239 (B-200): writes one place's authored room graph — the cover zones, vantages and sightlines as typed
+    /// lists. The service owns validation (the shared <c>PayloadSchemaValidator.ValidateRoomGraph</c> rule set) and
+    /// canonical serialization, so an invalid graph cannot be written through a different caller. All three parts are
+    /// written together or not at all (null clears them); an empty list is a real authored value (<c>[]</c>).
+    /// </summary>
+    Task<SceneAsset> SetDramaRoomGraphAsync(
+        string assetId,
+        IReadOnlyList<DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.CoverZone>? coverZones,
+        IReadOnlyList<DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Vantage>? vantages,
+        IReadOnlyList<DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Sightline>? sightlines,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetDramaRoomGraphAsync)}' is not implemented by {GetType().Name}, so this asset's room graph cannot be saved.");
+
+    /// <summary>
+    /// D-263 (B-200): writes one place's encounter risk (0..100; null clears it) and its authored reason. A blank
+    /// note is stored as null; a null risk clears the note too (the note is the risk's reason, not a standalone
+    /// field). Out-of-range values are refused by name, never coerced or defaulted.
+    /// </summary>
+    Task<SceneAsset> SetEncounterRiskAsync(
+        string assetId,
+        int? encounterRisk,
+        string? riskNote,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetEncounterRiskAsync)}' is not implemented by {GetType().Name}, so this asset's encounter risk cannot be saved.");
+
     /// <summary>Moves every image of one asset to another, keeping the images' identity and approval (B-168 merge).</summary>
     Task<int> ReassignImagesAsync(
         string fromAssetId,

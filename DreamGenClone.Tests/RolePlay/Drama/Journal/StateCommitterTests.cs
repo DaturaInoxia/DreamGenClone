@@ -44,6 +44,31 @@ public sealed class StateCommitterTests
     }
 
     [Fact]
+    public void Commit_CapturesAnActIntoThePlantedCamera()
+    {
+        var camera = DramaFixtures.MakeFact(
+            "camera-1",
+            "camera-planted",
+            1200,
+            ("holder", "ken"),
+            ("loc", DramaFixtures.LivingRoom)) with { Channel = "Backstory" };
+
+        var result = Commit(state: DramaFixtures.State(facts: [camera]));
+
+        var footage = Assert.Single(result.NewFacts, fact => fact.FactTypeId == "recorded");
+        Assert.Equal("becky", footage.Args["a"]);
+        Assert.Equal("dean", footage.Args["b"]);
+        Assert.Equal("camera", footage.Args["how"]);
+        Assert.Equal("ken", footage.Args["holder"]);
+        Assert.Equal(DramaFixtures.LivingRoom, footage.Args["loc"]);
+        Assert.Equal("camera-1", footage.Args["source"]);
+        Assert.Equal("Backstory", footage.Channel);
+        Assert.Contains(
+            result.Steps,
+            step => step.Stage == "camera" && step.Detail.StartsWith(footage.FactId + ":camera-1:", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Commit_UpdatesPerceiverBeliefsBeforeInfluence()
     {
         var result = Commit();

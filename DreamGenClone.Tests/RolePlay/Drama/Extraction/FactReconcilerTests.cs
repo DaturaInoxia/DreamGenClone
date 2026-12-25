@@ -528,6 +528,28 @@ public sealed class FactReconcilerTests
         Assert.Equal("DRAMA-CFG-002", ex.Code);
     }
 
+    /// <summary>
+    /// D-565 (2026-12-25, session f476c460): the engine's own folded facts (time-jump from TimeJump.Fold/D-302,
+    /// advance-refused from Rebuff.Fold/D-299) are Texture by design and still travel through this reconciler. The
+    /// load-bearing-only rule is for prose/extracted facts; an engine-provenance Texture fact must resolve and be
+    /// accepted, or every beat with a time jump or an engine refusal fails and the next beat cannot run.
+    /// </summary>
+    [Fact]
+    public void EngineTextureFact_IsResolvedAndAccepted_NotRejectedAsAnExtractedFact()
+    {
+        var result = FactReconciler.Reconcile(
+            new ReconciliationRequest(
+                Plan(),
+                [DramaVerifyFixtures.Fact("becky", "fact.texture", provenance: FactProvenance.Engine)],
+                [DramaVerifyFixtures.FactType("fact.texture", OutcomeClass.Crossing, FactCategory.Texture)],
+                DramaVerifyFixtures.Verified(),
+                DramaVerifyFixtures.Policy()));
+
+        var accepted = Assert.Single(result.Accepted.Where(fact => fact.FactTypeId == "fact.texture"));
+        Assert.Equal(FactProvenance.Engine, accepted.Provenance);
+        Assert.Empty(result.Violations);
+    }
+
     [Fact]
     public void FactTypeOutsideThePinnedCatalog_ThrowsDramaCfg001()
     {

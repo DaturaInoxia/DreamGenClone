@@ -1,0 +1,2 @@
+﻿-- Step clocks and played storylet for a session from step 20 on.
+SELECT StepIndex, json_extract(PlanJson,'$.clockStart') AS clockStart, json_extract(PlanJson,'$.clockEnd') AS clockEnd, json_extract(PlanJson,'$.storyletId') AS storyletId, json_extract(PlanJson,'$.time.source') AS source, json_extract(PlanJson,'$.encounter.isOpen') AS isOpen FROM DramaSteps WHERE SessionId='{{id}}' AND Attempt=1 AND StepIndex BETWEEN 20 AND 30 ORDER BY StepIndex;

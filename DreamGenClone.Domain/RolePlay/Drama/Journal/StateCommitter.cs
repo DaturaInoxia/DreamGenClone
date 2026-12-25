@@ -744,6 +744,24 @@ public static class StateCommitter
                         : " wrote=" + string.Join(",", ladder.Reading.FactsWritten))));
             }
         }
+
+        // D-565: the camera's footage is an engine fact, never a storylet effect. A planted camera catches the intimate
+        // acts performed at its recorded place; the view beat is a later, separate decision.
+        foreach (var footage in CameraRecordingPass.Capture(
+                     input.State.Facts,
+                     ctx.NewFacts,
+                     input.SceneLocationId,
+                     input.Plan.StepIndex,
+                     input.Plan.ClockEnd,
+                     input.NextFactId))
+        {
+            ctx.NewFacts.Add(footage);
+            var source = (string)footage.Args[CameraRecordingFacts.SourceArg];
+            var pair = (string)footage.Args[CameraRecordingFacts.PairFirstArg]
+                + "|"
+                + (string)footage.Args[CameraRecordingFacts.PairSecondArg];
+            ctx.Steps.Add(new CommitStep("camera", $"{footage.FactId}:{source}:{pair}"));
+        }
     }
 
     // --- Pass 6: arenas, group scene, milestones, beat bookkeeping & anticipation, DQ-11 ArcRecognizer, and cooldowns. ---

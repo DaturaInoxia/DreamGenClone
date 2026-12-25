@@ -297,6 +297,9 @@ public sealed class WatcherTrailTests
             DramaFixtures.MakeFact("slip", "slipped-away", 1200, ("a", Wife), ("b", Dean), ("how", "unnoticed")),
             // Step 8: he heard them.
             DramaFixtures.MakeFact("heard", "overheard", 1200, ("a", Wife), ("by", Husband), ("what", "her laugh")),
+            // D-554: the pair have crossed, so the ladder act's pre-encounter gate is satisfied and the D-463
+            // watch-yields-to-act fixture measures the watch lane, not the pre-encounter gate.
+            DramaFixtures.MakeFact("crossed", "crossed", 1200, ("a", Wife), ("b", Dean)),
         };
         if (concealed)
         {
@@ -348,7 +351,8 @@ public sealed class WatcherTrailTests
                 OpenActCode = openAct ? "1g" : null,
             },
             Threads: threads,
-            WatcherTrailPending: trailPending));
+            WatcherTrailPending: trailPending,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
 
 

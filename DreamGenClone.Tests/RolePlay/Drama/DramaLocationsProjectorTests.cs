@@ -1,6 +1,9 @@
-﻿using DreamGenClone.Domain.RolePlay;
+﻿using System.Text.Json;
+using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Tests.Architecture;
 using DreamGenClone.Web.Application.RolePlay;
 using DreamGenClone.Web.Application.RolePlay.Drama;
 using DreamGenClone.Web.Application.RolePlay.Editing;
@@ -344,7 +347,7 @@ public sealed class DramaLocationsProjectorTests
         var assets = new[]
         {
             Node("node-game", "Game Room", dramaId: "game-room", sort: 0, scenarioLocationId: "loc-game",
-                coverJson: """[{"id":"game-room.card-table","label":"the card table","kind":"table","height":"waist","opacity":"opaque","fixed":"fixed","covers":["lap","seated-act"],"position":"by the window","note":"Thirty inches"}]""",
+                coverJson: """[{"id":"game-room.card-table","label":"the card table","kind":"table","height":"waist","opacity":"opaque","fixed":"fixed","covers":["lap","seated-act"],"position":"by the window","note":"Thirty inches","maxCoveredParticipants":3}]""",
                 vantagesJson: """[{"id":"game-room.card-chair","label":"the chair at the card table","kind":"chair","height":"seated","occupiedBy":["husband"],"facing":"the table","position":"the east wall"}]""",
                 sightlinesJson: """[{"id":"game-room.card-chair->card-table","from":"game-room.card-chair","to":"game-room.card-table","blockedBy":["game-room.card-table"],"state":"partial","reveals":"faces and hands above the table; the lap hidden","note":"Seated eye at three feet"}]"""),
         };
@@ -396,6 +399,65 @@ public sealed class DramaLocationsProjectorTests
 
         Assert.Equal(20m, place.EncounterRisk);
         Assert.Equal("his own room; she could be talking to him", place.RiskNote);
+    }
+
+    /// <summary>
+    /// B-200: a graph serialized by the editor helper from the content rows, stored on the asset as the three columns,
+    /// projects to the SAME LocationDefinition fields as the file-authored raw strings — the UI-authored row and the
+    /// DbQuery-applier row are equivalent for the same data.
+    /// </summary>
+    [Fact]
+    public void Project_AHelperSerializedGraph_ProjectsTheSamePlaceAsTheFileAuthoredStrings()
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "room-graph", "party.json");
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        var room = document.RootElement.GetProperty("rooms").EnumerateArray()
+            .Single(candidate => candidate.GetProperty("dramaId").GetString() == "living-room");
+        var coverText = room.GetProperty("cover").GetRawText();
+        var vantagesText = room.GetProperty("vantages").GetRawText();
+        var sightlinesText = room.GetProperty("sightlines").GetRawText();
+
+        var readOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        var cover = JsonSerializer.Deserialize<List<CoverZone>>(coverText, readOptions)!;
+        var vantages = JsonSerializer.Deserialize<List<Vantage>>(vantagesText, readOptions)!;
+        var sightlines = JsonSerializer.Deserialize<List<Sightline>>(sightlinesText, readOptions)!;
+
+        Scenario BuildScenario() => Scenario(Location("loc-living", "Living and Dining Room", "node-living"));
+        SceneAsset[] FileAuthored() =>
+        [
+            Node("node-living", "Living and Dining Room", dramaId: "living-room", sort: 0,
+                scenarioLocationId: "loc-living", privacy: 90, encounterRisk: 30,
+                riskNote: "the party is in the front room",
+                coverJson: coverText, vantagesJson: vantagesText, sightlinesJson: sightlinesText),
+        ];
+        SceneAsset[] HelperAuthored() =>
+        [
+            Node("node-living", "Living and Dining Room", dramaId: "living-room", sort: 0,
+                scenarioLocationId: "loc-living", privacy: 90, encounterRisk: 30,
+                riskNote: "the party is in the front room",
+                coverJson: DramaRoomGraphEditing.Serialize(cover),
+                vantagesJson: DramaRoomGraphEditing.Serialize(vantages),
+                sightlinesJson: DramaRoomGraphEditing.Serialize(sightlines)),
+        ];
+
+        var fromFile = DramaLocationsProjector.Project(
+            BuildScenario(), DramaFixtures.Setup(), FileAuthored()).Locations.Single(p => p.Id == "living-room");
+        var fromHelper = DramaLocationsProjector.Project(
+            BuildScenario(), DramaFixtures.Setup(), HelperAuthored()).Locations.Single(p => p.Id == "living-room");
+
+        // Compare the projected parts by their canonical serialization: record equality would compare the parsed
+        // lists by reference, and the equivalence that matters is the stored data, field for field.
+        Assert.Equal(
+            JsonSerializer.Serialize(fromFile.CoverZones, DramaJson.Options),
+            JsonSerializer.Serialize(fromHelper.CoverZones, DramaJson.Options));
+        Assert.Equal(
+            JsonSerializer.Serialize(fromFile.Vantages, DramaJson.Options),
+            JsonSerializer.Serialize(fromHelper.Vantages, DramaJson.Options));
+        Assert.Equal(
+            JsonSerializer.Serialize(fromFile.Sightlines, DramaJson.Options),
+            JsonSerializer.Serialize(fromHelper.Sightlines, DramaJson.Options));
+        Assert.Equal(fromFile.EncounterRisk, fromHelper.EncounterRisk);
+        Assert.Equal(fromFile.RiskNote, fromHelper.RiskNote);
     }
 
     /// <summary>A private place that authors no risk is a named projection failure â€” never ranked as harmless.</summary>

@@ -1153,7 +1153,13 @@ public static class FactReconciler
                 continue;
             }
 
-            if (entry.Payload.Category != FactCategory.LoadBearing)
+            // D-565 (2026-12-25, session f476c460): the load-bearing-only rule is for PROSE/extracted facts. The engine's
+            // own folded facts are committed through this reconciler too, and two of them are Texture by design:
+            // `time-jump` (D-302/TimeJump.Fold) and `advance-refused` (D-299/Rebuff.Fold). Rejecting the engine's own
+            // Texture facts made every beat with a time jump or an engine refusal fail DRAMA-CFG-001/002 ("next beat
+            // cannot run"). Engine-provenance facts are trusted plan facts, not prose claims, so they resolve here.
+            if (entry.Payload.Category != FactCategory.LoadBearing
+                && !string.Equals(fact.Provenance, FactProvenance.Engine, StringComparison.Ordinal))
             {
                 throw new DramaConfigurationException(
                     "DRAMA-CFG-002",

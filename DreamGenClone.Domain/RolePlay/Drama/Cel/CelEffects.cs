@@ -95,6 +95,10 @@ public static class CelEffects
                 ApplyMoveTo(call.Arguments, state, bindings, moves);
                 break;
 
+            case "camera_plant":
+                ApplyCameraPlant(call.Arguments, state, bindings, context, newFacts);
+                break;
+
             default:
                 throw EffectError($"unknown effect '{id.Name}'.");
         }
@@ -301,6 +305,55 @@ public static class CelEffects
         }
 
         moves.Add(new MoveUpdate(agentId, locationId));
+    }
+
+    /// <summary>
+    /// D-565: <c>camera_plant(holder)</c> places a camera at the holder's CURRENT location. The effect writes the DEVICE
+    /// (<c>camera-planted {holder, loc}</c>) and nothing else: it does not create footage, does not start a watch thread,
+    /// and does not require or cause an encounter. The holder must be on stage; a missing location is a
+    /// <c>DRAMA-CEL-003</c> error, never a guessed default.
+    /// </summary>
+    private static void ApplyCameraPlant(
+        IReadOnlyList<CelArgument> arguments,
+        ICelState state,
+        IReadOnlyDictionary<string, object> bindings,
+        EffectContext context,
+        List<Fact> newFacts)
+    {
+        if (arguments.Count != 1)
+        {
+            throw EffectError("camera_plant requires exactly one agent argument (the holder).");
+        }
+
+        var holderId = ResolveAgentReference(EvalArg(arguments, 0, "camera_plant", state, bindings), bindings, "camera_plant");
+        if (!state.HasAgent(holderId))
+        {
+            throw EffectError($"camera_plant: agent '{holderId}' does not exist.");
+        }
+
+        var locationId = state.LocationOf(holderId);
+        if (locationId is null)
+        {
+            throw EffectError(
+                $"camera_plant: agent '{holderId}' has no location (off stage), so the camera has no place to be planted.");
+        }
+
+        newFacts.Add(new Fact(
+            context.NextFactId(),
+            CameraRecordingFacts.DeviceFactType,
+            new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                [CameraRecordingFacts.HolderArg] = holderId,
+                [CameraRecordingFacts.LocationArg] = locationId,
+            },
+            context.Provenance,
+            CameraRecordingFacts.BackstoryChannel,
+            true,
+            context.ClockMinute,
+            context.StepIndex,
+            false,
+            null,
+            null));
     }
 
     /// <summary>

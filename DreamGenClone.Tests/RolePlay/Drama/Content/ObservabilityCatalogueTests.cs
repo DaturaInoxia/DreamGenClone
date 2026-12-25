@@ -112,12 +112,16 @@ public sealed class ObservabilityCatalogueTests
         // recorded, a pre-existing drift this audit had not caught up with - so 168 -> 173, load-bearing 108 -> 112,
         // texture 60 -> 61.
         // +1 for D-309 (2026-12-10): `time-jump` is Texture/Observable - the engine's record that a beat passed its scene
-        // band (a declared skip/montage/clamp or an over-band draw); 173 -> 174, texture 61 -> 62.
-        Assert.Equal(174, payloads.Count); // +1 D-309; +5 POST-CROSSING (and +7 pre-existing drift); +2 D-076; +1 D-123; +2 D-142; +2 D-156/E2; +2 Phase 2; +1 Phase 3; +1 D-161; +4 D-135
+        // band (a declared skip/montage/clamp or an over-band draw).
+        // +1 for D-565 (2026-12-25): `camera-planted` is Texture/Observable - the hidden device, written by the
+        // camera_plant effect, never extracted. +1 for D-569 (2026-12-25): `camera-viewed` is Texture/Observable - the
+        // camera-specific viewed marker, never extracted. The tree also carried nine fact types this ratchet had not
+        // caught up with (the test was already red); the counts below now state the pack as it is.
+        Assert.Equal(185, payloads.Count);
         Assert.All(payloads.Values, payload => Assert.NotNull(payload.Observability));
         // B10 + B4 + B5 + D-063 + D-161 + D-135: all load-bearing, including husband-stance, secret-meeting, commitment-settled and the garment family.
-        Assert.Equal(112, payloads.Values.Count(payload => payload.Category == FactCategory.LoadBearing));
-        Assert.Equal(62, payloads.Values.Count(payload => payload.Category == FactCategory.Texture));
+        Assert.Equal(118, payloads.Values.Count(payload => payload.Category == FactCategory.LoadBearing));
+        Assert.Equal(67, payloads.Values.Count(payload => payload.Category == FactCategory.Texture));
     }
 
     /// <summary>

@@ -1,6 +1,6 @@
 # B-200 — Location Studio: room graph + encounter risk editing
 
-**State:** `planned` — reviewed 2026-12-25 against the working tree; ready for implementation after the operator go-ahead.
+**State:** `implemented` — implemented 2026-12-25 (same day as the review); see §10 for the implementation record.
 **Added:** 2026-12-25 (filed as B-199). **Renumbered 2026-12-25:** B-200 — B-199 is already the Composition seed item
 ([backlog](../backlog.md), the completed row), and the repository rule is that new items take the next free number.
 **Surface:** `/locations/{assetId}` — `DreamGenClone.Web/Components/Pages/LocationStudio.razor`
@@ -410,3 +410,38 @@ and state any pre-existing reds separately. The read-only DB state query used in
 **Acceptance is not a unit test alone:** the page's manual check is the operator opening `/locations/{assetId}` in
 the running app after a rebuild, editing a real Party room (living-room or garden) and a risk-only Campground row,
 and seeing the values survive a reload; the next session projection is the second half.
+
+---
+
+## 10. Implementation record (2026-12-25)
+
+**Status:** implemented. All tasks T1–T8 complete; targeted tests green; Web and Tests build with 0 errors.
+
+### What was built
+
+| Task | File(s) | Outcome |
+|------|---------|---------|
+| T1 | DreamGenClone.Application/RolePlay/ISceneAssetRepository.cs | Two default-throw stubs added after SetDramaLocationMetadataAsync: SetDramaRoomGraphAsync and SetEncounterRiskAsync. |
+| T2 | DreamGenClone.Web/Application/RolePlay/Drama/DramaRoomGraphEditing.cs (new) | Pure helper: Parse<T>, Serialize<T>, Validate. Canonical shape pinned against party.json raw arrays. |
+| T3 | ISceneAssetService.cs, SceneAssetService.cs | Two service methods: typed-list signatures, validates via DramaRoomGraphEditing.Validate, serialises via DramaRoomGraphEditing.Serialize, delegates narrow UPDATE, reloads and returns asset. |
+| T4 | LocationStudio.razor (inline @code) | Room-graph card under the Drama card: authored toggle, three repeaters (cover zones, vantages, sightlines), inline editors, vocabulary selects from RoomGraph.*, checkbox lists, sightline pickers, validate-then-save, malformed/partial load behaviour. |
+| T5 | LocationStudio.razor | Encounter-risk card: effective-privacy display (explicit else derived), ≥ 67 hint, nullable 0..100 input, risk note via CommittedTextInput, blank clears both. |
+| T6 | DramaRoomGraphEditingTests.cs (new), SceneAssetServiceDramaAuthoringTests.cs (new), LocationStudioRoomGraphContractTests.cs (new), DramaLocationsProjectorTests.cs (extended) | 61 targeted tests; all green. |
+| T7 | — | Web and Tests build 0 errors; 61 targeted tests pass. |
+| T8 | This README, specs/Planning/backlog.md | Status updated; backlog row updated. |
+
+### Pre-existing red found and fixed
+
+Project_CarriesTheAuthoredRoomGraph_OntoThePlace in DramaLocationsProjectorTests.cs had a cover-zone fixture
+without maxCoveredParticipants, which the committed D-527 capacity rule requires. The fixture was updated to carry
+"maxCoveredParticipants":3 — the same value the party.json content uses.
+
+### Verification
+
+`
+dotnet test DreamGenClone.Tests --no-build --nologo --filter "FullyQualifiedName~DramaRoomGraphEditing|FullyQualifiedName~SceneAssetServiceDramaAuthoring|FullyQualifiedName~LocationStudioRoomGraph|FullyQualifiedName~DramaLocationsProjector|FullyQualifiedName~B168LocationNodePersistence"
+Passed!  - Failed: 0, Passed: 61, Skipped: 0, Total: 61
+`
+
+No schema, migration, content, projector or DbQuery change. No second validation implementation. No fallback/default
+path. The DbQuery appliers are unchanged; the UI is the per-place correction surface.

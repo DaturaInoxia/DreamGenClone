@@ -60,6 +60,27 @@ public sealed class CelEvaluatorTests
     }
 
     [Fact]
+    public void CameraHere_RequiresTheHoldersOwnCameraAtTheirPlace()
+    {
+        var state = new FakeCelState();
+        state.AddAgent("ken");
+        state.SetPresence("ken", "garden");
+        state.AddFact(
+            "camera-planted",
+            new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["holder"] = "ken",
+                ["loc"] = "garden",
+            },
+            1000);
+
+        Assert.True(EvalBool("camera_here('ken')", state));
+
+        state.RemovePresence("ken");
+        Assert.False(EvalBool("camera_here('ken')", state));
+    }
+
+    [Fact]
     public void AndOrNot_ShortCircuitAndEvaluate()
     {
         Assert.True(EvalBool("true and true", new FakeCelState()));

@@ -90,7 +90,8 @@ public sealed record AgentPolicyInput(
     /// <summary>
     /// D-508: whether the pair's advance state lets this agent prefer an act over another approach. False is the
     /// pre-advance default; the opening gate, not hidden utility defaults, is what keeps contact from skipping the
-    /// other man's own overture.
+    /// other man's own overture. D-560: the display-clearing branch is scene-scoped (it ends at the scene close), so
+    /// after a close the next encounter opens on the pair's lead-up, not on a stale act preference.
     /// </summary>
     bool MayPreferAct = false,
     /// <summary>
@@ -389,8 +390,10 @@ public static class AgentPolicy
         return input.Goal.Kind switch
         {
             // D-443/D-467/D-508: either side pursues. An available act is preferred over a SECOND approach only after an
-            // accepted advance or the display-clearing overture; before that, the non-contact overture keeps its own
-            // utility and the opening gate withholds contact. The act is never a universal pre-scene preference.
+            // accepted advance or the display-clearing overture, and both preferences are scene-scoped (D-560: a close
+            // resets them, so the next encounter opens on the pair's lead-up); before that, the non-contact overture
+            // keeps its own utility and the opening gate withholds contact. The act is never a universal pre-scene
+            // preference.
             AgentGoals.PursueSex => isFinish ? 1.0m
                 : isAct && input.MayPreferAct ? 1.10m
                 : isAct && !string.IsNullOrWhiteSpace(input.OpenActCode) ? 1.10m

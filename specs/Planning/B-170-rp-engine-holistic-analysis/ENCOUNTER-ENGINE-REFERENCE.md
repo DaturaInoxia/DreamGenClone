@@ -325,7 +325,9 @@ the established-pair, formal, act-response, or band-1 immediate shortcut; `HasAc
 round exclusions plus `TurnScheduler` are the only cross-agent scheduling path. There is no replacement "act beats
 non-act" override. `om.touch` requires `advance-started` and no longer writes `display-answered`; the display-response
 exchange owns that fact. `AgentPolicy.MayPreferAct` is the one act-over-second-approach switch: it is true only after
-the display-clearing overture or another accepted advance; open-act continuation remains its own preference.
+the display-clearing overture or another accepted advance, **within the scene** (D-560, 2026-12-25: the display-clearing
+branch is scene-scoped exactly like the accepted advance, so a close resets it); open-act continuation remains its own
+preference.
 `[code: DisplayResponseState.cs, PhysicalContact.cs, AcceptedAdvanceGate.cs, AgentDirector.cs,
 StoryletSelector.cs, AgentPolicy.cs, AdvanceResponse.cs]`
 
@@ -1469,9 +1471,11 @@ or legacy formal-acceptance shortcuts, even if an older accept exists. `SceneSel
 `StoryletSelector.ApplyPlanNeededReservation` both consume that one predicate: the other man does not prefer an act
 over his own approach, and the pair's route is not reserved while his overture is owed. Consequently session
 `9d5555aa` step 9 must keep `brief.slip-away` out of `plan:needed` and leave `om.flirt`/leading-question/proposition
-drawable. `ApplyThread`'s watch concurrent lane protects only the exact storylet whose top-level or outcome effects
-write `advance-started {a: other, b: wife}` while that debt is owed; after the overture the normal watch/thread rules
-apply. The trail reservation is unchanged, and the removed premature slip prevents its cue. Content/SceneThread
+drawable. `ApplyThread`'s watch concurrent lane protects the exact storylet whose top-level or outcome effects
+write `advance-started {a: other, b: wife}` while that debt is owed; **D-563 (2026-12-25) widens the lane to the pair's
+own lead-up beats** (pair-only: wife + the primary other, initiated by one of them) — the watch no longer excludes the
+pair's approach/display/invitation/direct beats, and multi-other/group/watcher beats stay out. The trail reservation is
+unchanged, and the removed premature slip prevents its cue. Content/SceneThread
 mapping are unchanged; pack remains the shared-tree version (1.9.175 at this pass). `[code: AcceptedAdvanceGate.cs,
 StoryletSelector.cs]`
 
@@ -1482,3 +1486,22 @@ StoryletSelector.cs]`
 `TakenDisplay_UnderALiveWatch_TheOvertureClearsTheDebtForContact`; final targeted union **269/269**;
 `drama-seed --check` 960. Rebuild + reseed current pack + one new operator session is the acceptance; no
 publish/restart, harness, full suite, or dev-DB mutation. `[journal: 9d5555aa steps 6-10; test]`
+
+### 3.2D D-563/D-560 - the watch thread keeps the pair's lead-up; the display-clearing act preference is scene-scoped (2026-12-25, session `5e1e9345`)
+
+**D-563 (watch lane; operator: "the second encounter needs to be just like the first ones except they have a different lead-up").**
+Session `5e1e9345` steps 19-21: the husband's watcher trail started the `watch` thread (`conceal.watcher.trail` -> `thread-start watch` 19; `frame.camera.plant` -> `thread-continue watch` 20), and at step 21 `ApplyThread` excluded every pair lead-up beat with `thread:watch` (`om.flirt`, `om.leading-question`, `om.proposition`, `om.assumes`, `om.asks-again`, `wife.flirt`, `wife.invites`, `wife.meet-me`, `display.bend/kneel/upskirt`), leaving only the ladder acts (the man's `act.touch.clothed.other` 0.905575 opened `enc:21:2`; the wife's `act.touch.clothed` 0.767115 was the alternative). The watch-lane exemption covered only `IsEscalation` (the `ladder`/`finish` tags), a display-response overture while its debt was owed, and relocations. **D-563** adds `IsPairLeadUpBeat`: a beat bound to exactly the wife and the primary other man and initiated by one of them is independent of the husband's watch and stays watch-lane eligible. Multi-other/group/watcher beats stay out (an `other2` overture is still excluded: `StoryletSelectorTests.LiveWatch_AnotherViewersOvertureIsNotTheInitiatorsWatchLane`); the ladder keeps its D-241 exemption; the watcher's own take/follow/response survives via `SceneThread.IsWatcherLane`; `watch-yields-to-act` (D-463) and relocation (D-284) are unchanged. A pair lead-up beat that plays starts its own escalation/exposure thread and resolves the watch (as the act did), so the watch is a true concurrent lane. **The flash (operator ruling 2026-12-25):** the bare flash is the offer and is allowed in front of the party; `display_safe_audience(wife, other)` was removed from the four explicit rows (`display.flash.ass`, `display.flash.pussy`, `display.flash.tits`, `display.upskirt.showpussy`), so the visible living-room guests/host no longer block them (pack `drama-core@2.0.5`). The `DisplayAudience`/`display_safe_audience` helper and its unit tests remain in code but no storylet calls it; the `display:explicit-nudity` tag and the display-only vs encounter-exposure separation stay. `[code: StoryletSelector.ApplyThread/IsPairLeadUpBeat; SceneThread.IsWatcherLane; content: 4 explicit rows; journal: 5e1e9345 steps 19-21, 31-32]`
+
+**D-560 (scene-scoped `MayPreferAct`).** `AcceptedAdvanceGate.HasDisplayClearingOvertureSinceClose` scopes the display-clearing act preference on the overture step (`OvertureStep > LastCloseStep`), like `HasAccepted` scopes the accepted advance. Within a scene the display-clearing and accepted-advance preferences still hold; inside an open encounter the open-act continuation (`OpenActCode`) keeps 1.10; after a close the man's act returns to 0.15 until a new accepted advance, so the next encounter opens on the pair's lead-up. A display answered in an earlier scene and cleared by an overture in this scene still grants the preference (scope on the overture, not the answer). `[code: AcceptedAdvanceGate.cs; StoryletSelector.cs 494-495; AgentPolicy.cs Alignment]`
+
+**Evidence [test].** `DisplayResponseSelectionTests.LiveWatch_KeepsThePairsLeadUpBeats`, `TakenDisplay_UnderALiveWatch_TheOvertureClearsTheDebtForContact` (updated: the pair's overture survives the watch after the debt clears), `DisplayClearingOverture_WithinTheScene_KeepsTheActPreference`, `SceneClose_ResetsTheDisplayClearingActPreference`, `OvertureAfterAClose_StillGrantsTheActPreference`; `StoryletSelectorTests.LiveWatch_AnotherViewersOvertureIsNotTheInitiatorsWatchLane`; `WatcherTrailTests` (the two D-463 watch-lane tests now pass with the fixture repairs: `advanceResponse` policy + `crossed`). Targeted watch/selector/planner run: **309 passed / 5 failed** - the 5 are the pre-existing `SceneThreadTests` D-513 fixture reds (four synthetic-ladder band gaps; `ALiveWatchThread_DoesNotExcludeTheLadder` now has its band but its manual open scene has no durable encounter/frame). `DramaStepOrchestratorTests` 55/55; content/encounter regression batch 186/189 with the 2 pre-existing `PrivateRouteContentTests` + 1 pre-existing `SceneLoopTests` (placement fixture). No new reds. Pack `drama-core@2.0.4` unchanged by D-560/D-563 (code only). Rebuild + one operator session is the acceptance. `[test; code]`
+### 3.2E D-565 - camera beats are their own object lane, not the watch thread (2026-12-25)
+
+The `frame.camera.*` family no longer maps to `watch` and is not a scene thread. `content:camera` makes it kindless
+(`SceneThread.KindOf` returns null), `ApplyThread` keeps it eligible under a live watch/escalation/conceal thread, and it
+never writes `thread-start`/`continue`/`resolve`, `secret-voyeur-watch`, `watch-response` or a watcher return. The plant
+(`camera_plant(holder)`) writes only an armed `camera-planted {holder, loc}` device; `CameraRecordingPass` writes
+`recorded` at commit only after an actual `intimacy-step`/`finish` at that place; the separate `frame.camera.found*`
+view beat requires `camera_here(husband)` and real footage. D-565 design/scope: [CAMERA-BEATS-DESIGN.md](CAMERA-BEATS-DESIGN.md).
+D-546 (live watcher keep-hiding) and D-564 (watcher-interference review) are separate. The historical session note above
+shows the old watch mapping at `5e1e9345`; that mapping is gone. `[code; test]`

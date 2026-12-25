@@ -184,6 +184,35 @@ public interface ISceneAssetRepository
         => throw new NotSupportedException(
             $"'{nameof(SetDramaLocationMetadataAsync)}' is not implemented by {GetType().Name}, so this asset's Drama metadata cannot be saved.");
 
+    /// <summary>
+    /// D-239 (2026-12-08): writes one place's authored room graph — the cover zones, vantages and sightlines as JSON.
+    /// A narrow UPDATE, for the same reason as <see cref="SetDramaLocationMetadataAsync"/>: the room graph is the
+    /// operator's authored geometry and an unrelated asset save must not erase it. All three parts are written together
+    /// or not at all (null clears them); half a graph is refused by name here as it is by the projection and the pack
+    /// validator.
+    /// </summary>
+    Task SetDramaRoomGraphAsync(
+        string assetId,
+        string? dramaCoverJson,
+        string? dramaVantagesJson,
+        string? dramaSightlinesJson,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetDramaRoomGraphAsync)}' is not implemented by {GetType().Name}, so this asset's room graph cannot be saved.");
+
+    /// <summary>
+    /// D-263 (2026-12-08): writes one place's encounter risk and its authored reason. A narrow UPDATE for the same
+    /// reason as the room graph: the risk is an authored gameplay value and an unrelated asset save must not erase it.
+    /// The value is 0..100 (0 = explainable, 100 = unexplainable); null clears it.
+    /// </summary>
+    Task SetEncounterRiskAsync(
+        string assetId,
+        int? encounterRisk,
+        string? riskNote,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetEncounterRiskAsync)}' is not implemented by {GetType().Name}, so this asset's encounter risk cannot be saved.");
+
     /// <summary>Moves every image of one asset to another, keeping the images' identity, approval and version (B-168
     /// merge). Returns how many images moved.</summary>
     Task<int> ReassignImagesAsync(

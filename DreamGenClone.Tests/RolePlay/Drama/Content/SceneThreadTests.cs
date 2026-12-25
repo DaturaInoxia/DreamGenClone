@@ -33,7 +33,6 @@ public sealed class SceneThreadTests
     [InlineData("om.opportunity", SceneThread.Escalation)]
     [InlineData("om.claim", SceneThread.Escalation)]
     [InlineData("om.more-time", SceneThread.Escalation)]
-    [InlineData("frame.camera.plant", SceneThread.Watch)]
     [InlineData("frame.cover.take", SceneThread.Conceal)]
     [InlineData("frame.near.miss", SceneThread.Conceal)]
     [InlineData("conceal.watcher.take", SceneThread.Watch)]
@@ -59,6 +58,8 @@ public sealed class SceneThreadTests
     [InlineData("om.back-off")]
     [InlineData("ambient.time-pass")]
     [InlineData("world.activity-moves")]
+    [InlineData("frame.camera.plant")]
+    [InlineData("frame.camera.found")]
     public void UnthreadedBeats_HaveNoKind(string entryId)
         => Assert.Null(SceneThread.KindOf(LoadStorylet(entryId)));
 
@@ -112,7 +113,12 @@ public sealed class SceneThreadTests
     [Fact]
     public void ALiveWatchThread_DoesNotExcludeTheLadder()
     {
-        var ladder = Synthetic("ladder.1b", ["ladder", "agenda:intimacy"], ["wife", "other"], interest: "10");
+        var ladder = Synthetic(
+            "ladder.1b",
+            ["ladder", "agenda:intimacy"],
+            ["wife", "other"],
+            interest: "10",
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '1b', scene: world.scene.number}, channel: 'Private')"]);
         // The actual watcher family, not a generic watch beat: session 1d0db7c5's `conceal.watcher.take` carried the
         // concealment tags and was mapped to Conceal, so its live thread excluded the ladder. The id rule makes it the
         // husband's watch lane; the D-241 exemption then lets the ladder survive.
@@ -135,6 +141,27 @@ public sealed class SceneThreadTests
         Assert.True(rung.Eligible, string.Join(",", rung.Failed));
         Assert.DoesNotContain(SceneThread.MismatchFailurePrefix + SceneThread.Watch, rung.Failed);
         Assert.True(rung.Salience > 0m, "the ladder must stay drawable while the watch is live");
+    }
+
+    [Fact]
+    public void ALiveWatchThread_DoesNotExcludeTheCameraLane()
+    {
+        var camera = Synthetic(
+            "frame.camera.plant",
+            ["content:frame", "agenda:watchful", "content:camera"],
+            ["wife", "other"],
+            interest: "100");
+        var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+        {
+            BeatsInScene = 2,
+        };
+
+        var outcome = Select([camera], scene, stateForThread: StateFor(SceneThread.Watch, beat: 2));
+
+        var row = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "frame.camera.plant");
+        Assert.True(row.Eligible, string.Join(",", row.Failed));
+        Assert.DoesNotContain(SceneThread.MismatchFailurePrefix + SceneThread.Watch, row.Failed);
+        Assert.Equal(100m, row.Interest);
     }
 
     [Fact]

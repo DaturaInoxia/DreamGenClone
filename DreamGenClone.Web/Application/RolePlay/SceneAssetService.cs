@@ -4,7 +4,10 @@ using DreamGenClone.Application.Processing;
 using DreamGenClone.Application.RolePlay;
 using DreamGenClone.Domain.Processing;
 using DreamGenClone.Domain.RolePlay;
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Web.Application.BackgroundJobs;
+using DreamGenClone.Web.Application.RolePlay.Drama;
 using DreamGenClone.Web.Application.RolePlay.Editing;
 using Microsoft.Extensions.Logging;
 
@@ -767,6 +770,76 @@ public sealed class SceneAssetService : ISceneAssetService
         return await _repository.GetAsync(assetId, cancellationToken)
             ?? throw new InvalidOperationException(
                 $"Scene asset '{assetId}' was not found after its Drama metadata was saved.");
+    }
+
+    /// <summary>
+    /// D-239 (B-200): writes one place's authored room graph from typed lists. The service owns validation and
+    /// serialization: the shared <c>PayloadSchemaValidator.ValidateRoomGraph</c> rule set refuses a partial graph, an
+    /// unknown vocabulary value, a dangling reference, a duplicate id or sightline pair, an empty <c>Covers</c> or a
+    /// missing/non-positive capacity by name, and nothing is written on refusal. The narrow repository UPDATE keeps an
+    /// unrelated asset save from erasing the graph; the reloaded asset is returned.
+    /// </summary>
+    public async Task<SceneAsset> SetDramaRoomGraphAsync(
+        string assetId,
+        IReadOnlyList<CoverZone>? coverZones,
+        IReadOnlyList<Vantage>? vantages,
+        IReadOnlyList<Sightline>? sightlines,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(assetId))
+            throw new InvalidOperationException("A location node id is required.");
+
+        var asset = await _repository.GetAsync(assetId, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found, so its room graph cannot be saved.");
+
+        DramaRoomGraphEditing.Validate(
+            $"Drama room graph of scene asset '{asset.Id}' ('{asset.Name.Trim()}')",
+            coverZones,
+            vantages,
+            sightlines,
+            (field, reason) => new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Scene asset '{asset.Id}' ('{asset.Name.Trim()}') room graph: {field} {reason}"));
+
+        await _repository.SetDramaRoomGraphAsync(
+            assetId,
+            DramaRoomGraphEditing.Serialize(coverZones),
+            DramaRoomGraphEditing.Serialize(vantages),
+            DramaRoomGraphEditing.Serialize(sightlines),
+            cancellationToken);
+
+        return await _repository.GetAsync(assetId, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found after its room graph was saved.");
+    }
+
+    /// <summary>
+    /// D-263 (B-200): writes one place's encounter risk and its authored reason. A risk outside 0..100 is refused by
+    /// name; the note is trimmed and a blank note becomes null; a null risk clears the note too (the note is the
+    /// risk's reason). The narrow repository UPDATE keeps an unrelated asset save from erasing the risk.
+    /// </summary>
+    public async Task<SceneAsset> SetEncounterRiskAsync(
+        string assetId,
+        int? encounterRisk,
+        string? riskNote,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(assetId))
+            throw new InvalidOperationException("A location node id is required.");
+        if (encounterRisk is < 0 or > 100)
+            throw new InvalidOperationException(
+                $"Scene asset '{assetId}': the encounter risk must be between 0 and 100, not '{encounterRisk}'.");
+
+        var note = encounterRisk is null
+            ? null
+            : string.IsNullOrWhiteSpace(riskNote) ? null : riskNote.Trim();
+
+        await _repository.SetEncounterRiskAsync(assetId, encounterRisk, note, cancellationToken);
+
+        return await _repository.GetAsync(assetId, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found after its encounter risk was saved.");
     }
 
     /// <summary>Moves every image of one asset to another, keeping the images' identity and approval (B-168 merge).</summary>

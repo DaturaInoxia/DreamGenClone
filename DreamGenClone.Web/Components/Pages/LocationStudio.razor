@@ -3,9 +3,12 @@
 @using DreamGenClone.Domain.RolePlay
 @using DreamGenClone.Domain.RolePlay.Spatial
 @using DreamGenClone.Domain.RolePlay.Drama.Director
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads
+@using DreamGenClone.Domain.RolePlay.Drama.World
 @using DreamGenClone.Domain.ModelManager
 @using DreamGenClone.Infrastructure.Configuration
 @using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.RolePlay.Drama
 @using DreamGenClone.Web.Application.RolePlay.Spatial
 @inject ISceneAssetService Assets
 @inject ISpatialLayoutService SpatialLayout
@@ -401,6 +404,434 @@
                         }
                     </div>
                 </div>
+
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h6 class="mb-1">Room graph <span class="badge bg-secondary">D-239</span></h6>
+                        <p class="small text-muted mb-2">
+                            What the furniture hides, who sees from where, and what sits between — authored on this row
+                            and projected into the next Drama session. Author all three parts or none; a part with zero
+                            rows is a real authored empty list. Uncheck and save to clear all three columns.
+                        </p>
+
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="room-graph-authored" @bind="_roomGraphAuthored"
+                                   disabled="@(_roomGraphLoadError is not null)" />
+                            <label class="form-check-label small" for="room-graph-authored">
+                                Author a room graph (cover zones, vantages, sightlines)
+                            </label>
+                        </div>
+
+                        @if (_roomGraphLoadError is not null)
+                        {
+                            <div class="alert alert-warning small py-2">@_roomGraphLoadError</div>
+                        }
+                        @if (_roomGraphPartialWarning is not null)
+                        {
+                            <div class="alert alert-warning small py-2">@_roomGraphPartialWarning</div>
+                        }
+
+                        @if (_roomGraphAuthored)
+                        {
+                            <div class="small fw-semibold mb-1">Cover zones (@_coverZones.Count)</div>
+                            @if (_coverZones.Count == 0)
+                            {
+                                <p class="small text-muted">No cover zones — this part saves as an empty list.</p>
+                            }
+                            else
+                            {
+                                <ul class="list-unstyled small mb-1">
+                                    @for (var i = 0; i < _coverZones.Count; i++)
+                                    {
+                                        var index = i;
+                                        var zone = _coverZones[index];
+                                        <li class="mb-1">
+                                            <button type="button" class="btn btn-sm btn-link p-0 text-start"
+                                                    @onclick="() => EditCoverZone(index)">@zone.Label</button>
+                                            <span class="text-muted">· @zone.Id · @zone.Kind · @zone.Height · covers @string.Join(", ", zone.Covers)</span>
+                                            <button type="button" class="btn btn-sm btn-outline-danger ms-1"
+                                                    @onclick="() => RemoveCoverZone(index)">Remove</button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            <div class="mb-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="NewCoverZone">New cover zone</button>
+                            </div>
+
+                            @if (_coverEditorOpen)
+                            {
+                                <div class="border rounded p-2 mb-2">
+                                    <div class="row g-2">
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="cover-id">Id</label>
+                                            <CommittedTextInput id="cover-id" class="form-control form-control-sm"
+                                                                Live="@_coverId" LiveChanged="args => _coverId = args"
+                                                                placeholder="living-room.dining-table" />
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="cover-label">Label</label>
+                                            <CommittedTextInput id="cover-label" class="form-control form-control-sm"
+                                                                Live="@_coverLabel" LiveChanged="args => _coverLabel = args" />
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="cover-kind">Kind</label>
+                                            <CommittedTextInput id="cover-kind" class="form-control form-control-sm"
+                                                                Live="@_coverKind" LiveChanged="args => _coverKind = args"
+                                                                placeholder="table, sofa, counter…" />
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="cover-height">Height</label>
+                                            <select id="cover-height" class="form-select form-select-sm" @bind="_coverHeight">
+                                                <option value="">Not chosen</option>
+                                                @foreach (var value in RoomGraph.CoverHeights)
+                                                {
+                                                    <option value="@value">@value</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="cover-opacity">Opacity</label>
+                                            <select id="cover-opacity" class="form-select form-select-sm" @bind="_coverOpacity">
+                                                <option value="">Not chosen</option>
+                                                @foreach (var value in RoomGraph.Opacities)
+                                                {
+                                                    <option value="@value">@value</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="cover-fixed">Fixed</label>
+                                            <select id="cover-fixed" class="form-select form-select-sm" @bind="_coverFixed">
+                                                <option value="">Not chosen</option>
+                                                @foreach (var value in RoomGraph.Fixities)
+                                                {
+                                                    <option value="@value">@value</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label small fw-semibold">Covers (at least one)</label>
+                                            <div class="d-flex flex-wrap gap-2">
+                                                @foreach (var value in RoomGraph.CoveredParts)
+                                                {
+                                                    <div class="form-check form-check-inline m-0">
+                                                        <input class="form-check-input" type="checkbox" id="cover-part-@value"
+                                                               checked="@_coverCovers.Contains(value)"
+                                                               @onclick="() => ToggleMembership(_coverCovers, value)" />
+                                                        <label class="form-check-label small" for="cover-part-@value">@value</label>
+                                                    </div>
+                                                }
+                                            </div>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="cover-position">Position</label>
+                                            <CommittedTextInput id="cover-position" class="form-control form-control-sm"
+                                                                Live="@_coverPosition" LiveChanged="args => _coverPosition = args" />
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="cover-capacity">Max covered participants</label>
+                                            <input id="cover-capacity" type="number" min="1" class="form-control form-control-sm" @bind="_coverCapacity" />
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label small fw-semibold" for="cover-note">Note (optional)</label>
+                                            <CommittedTextInput id="cover-note" class="form-control form-control-sm" Multiline="true" rows="2"
+                                                                Live="@_coverNote" LiveChanged="args => _coverNote = args" />
+                                        </div>
+                                    </div>
+                                    <div class="d-flex gap-2 mt-2">
+                                        <button type="button" class="btn btn-sm btn-primary" @onclick="UpsertCoverZone">Add/Update row</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CloseCoverEditor">Cancel</button>
+                                    </div>
+                                </div>
+                            }
+
+                            <hr class="my-2" />
+                            <div class="small fw-semibold mb-1">Vantages (@_graphVantages.Count)</div>
+                            @if (_graphVantages.Count == 0)
+                            {
+                                <p class="small text-muted">No vantages — this part saves as an empty list.</p>
+                            }
+                            else
+                            {
+                                <ul class="list-unstyled small mb-1">
+                                    @for (var i = 0; i < _graphVantages.Count; i++)
+                                    {
+                                        var index = i;
+                                        var vantage = _graphVantages[index];
+                                        <li class="mb-1">
+                                            <button type="button" class="btn btn-sm btn-link p-0 text-start"
+                                                    @onclick="() => EditGraphVantage(index)">@vantage.Label</button>
+                                            <span class="text-muted">· @vantage.Id · @vantage.Kind · @vantage.Height@(vantage.OccupiedBy.Count == 0 ? string.Empty : " · " + string.Join(", ", vantage.OccupiedBy))</span>
+                                            <button type="button" class="btn btn-sm btn-outline-danger ms-1"
+                                                    @onclick="() => RemoveGraphVantage(index)">Remove</button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            <div class="mb-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="NewGraphVantage">New vantage</button>
+                            </div>
+
+                            @if (_vantageEditorOpen)
+                            {
+                                <div class="border rounded p-2 mb-2">
+                                    <div class="row g-2">
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="gv-id">Id</label>
+                                            <CommittedTextInput id="gv-id" class="form-control form-control-sm"
+                                                                Live="@_graphVantageId" LiveChanged="args => _graphVantageId = args"
+                                                                placeholder="living-room.dining-chair" />
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="gv-label">Label</label>
+                                            <CommittedTextInput id="gv-label" class="form-control form-control-sm"
+                                                                Live="@_graphVantageLabel" LiveChanged="args => _graphVantageLabel = args" />
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="gv-kind">Kind</label>
+                                            <CommittedTextInput id="gv-kind" class="form-control form-control-sm"
+                                                                Live="@_graphVantageKind" LiveChanged="args => _graphVantageKind = args"
+                                                                placeholder="chair, stool, door, window…" />
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="gv-height">Height</label>
+                                            <select id="gv-height" class="form-select form-select-sm" @bind="_graphVantageHeight">
+                                                <option value="">Not chosen</option>
+                                                @foreach (var value in RoomGraph.VantageHeights)
+                                                {
+                                                    <option value="@value">@value</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label small fw-semibold">Occupied by (may be empty)</label>
+                                            <div class="d-flex flex-wrap gap-2">
+                                                @foreach (var value in RoomGraph.VantageRoles)
+                                                {
+                                                    <div class="form-check form-check-inline m-0">
+                                                        <input class="form-check-input" type="checkbox" id="gv-role-@value"
+                                                               checked="@_graphVantageOccupiedBy.Contains(value)"
+                                                               @onclick="() => ToggleMembership(_graphVantageOccupiedBy, value)" />
+                                                        <label class="form-check-label small" for="gv-role-@value">@value</label>
+                                                    </div>
+                                                }
+                                            </div>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="gv-facing">Facing</label>
+                                            <CommittedTextInput id="gv-facing" class="form-control form-control-sm"
+                                                                Live="@_graphVantageFacing" LiveChanged="args => _graphVantageFacing = args" />
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="gv-position">Position</label>
+                                            <CommittedTextInput id="gv-position" class="form-control form-control-sm"
+                                                                Live="@_graphVantagePosition" LiveChanged="args => _graphVantagePosition = args" />
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label small fw-semibold" for="gv-note">Note (optional)</label>
+                                            <CommittedTextInput id="gv-note" class="form-control form-control-sm" Multiline="true" rows="2"
+                                                                Live="@_graphVantageNote" LiveChanged="args => _graphVantageNote = args" />
+                                        </div>
+                                    </div>
+                                    <div class="d-flex gap-2 mt-2">
+                                        <button type="button" class="btn btn-sm btn-primary" @onclick="UpsertGraphVantage">Add/Update row</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CloseGraphVantageEditor">Cancel</button>
+                                    </div>
+                                </div>
+                            }
+
+                            <hr class="my-2" />
+                            <div class="small fw-semibold mb-1">Sightlines (@_sightlines.Count)</div>
+                            @if (_sightlines.Count == 0)
+                            {
+                                <p class="small text-muted">No sightlines — this part saves as an empty list.</p>
+                            }
+                            else
+                            {
+                                <ul class="list-unstyled small mb-1">
+                                    @for (var i = 0; i < _sightlines.Count; i++)
+                                    {
+                                        var index = i;
+                                        var sightline = _sightlines[index];
+                                        <li class="mb-1">
+                                            <button type="button" class="btn btn-sm btn-link p-0 text-start"
+                                                    @onclick="() => EditSightline(index)">@sightline.Id</button>
+                                            <span class="text-muted">· @sightline.From → @sightline.To · @sightline.State@(sightline.BlockedBy.Count == 0 ? string.Empty : " · blocked by " + string.Join(", ", sightline.BlockedBy))</span>
+                                            <button type="button" class="btn btn-sm btn-outline-danger ms-1"
+                                                    @onclick="() => RemoveSightline(index)">Remove</button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            <div class="mb-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="NewSightline">New sightline</button>
+                            </div>
+
+                            @if (_sightlineEditorOpen)
+                            {
+                                <div class="border rounded p-2 mb-2">
+                                    <div class="row g-2">
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="sl-id">Id</label>
+                                            <CommittedTextInput id="sl-id" class="form-control form-control-sm"
+                                                                Live="@_sightlineId" LiveChanged="args => _sightlineId = args"
+                                                                placeholder="living-room.dining-chair->dining-table" />
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="sl-state">State</label>
+                                            <select id="sl-state" class="form-select form-select-sm" @bind="_sightlineState">
+                                                <option value="">Not chosen</option>
+                                                @foreach (var value in RoomGraph.SightlineStates)
+                                                {
+                                                    <option value="@value">@value</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="sl-from">From (a vantage)</label>
+                                            <select id="sl-from" class="form-select form-select-sm" value="@_sightlineFrom"
+                                                    @onchange="e => _sightlineFrom = (string?)e.Value ?? string.Empty">
+                                                <option value="">Not chosen</option>
+                                                @foreach (var vantage in _graphVantages)
+                                                {
+                                                    <option value="@vantage.Id">@vantage.Label (@vantage.Id)</option>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(_sightlineFrom) && !_graphVantages.Any(vantage => string.Equals(vantage.Id, _sightlineFrom, StringComparison.Ordinal)))
+                                                {
+                                                    <option value="@_sightlineFrom">@_sightlineFrom (not a vantage of this room)</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="sl-to">To (a vantage or a cover zone)</label>
+                                            <select id="sl-to" class="form-select form-select-sm" value="@_sightlineTo"
+                                                    @onchange="e => _sightlineTo = (string?)e.Value ?? string.Empty">
+                                                <option value="">Not chosen</option>
+                                                <optgroup label="Vantages">
+                                                    @foreach (var vantage in _graphVantages)
+                                                    {
+                                                        <option value="@vantage.Id">@vantage.Label (@vantage.Id)</option>
+                                                    }
+                                                </optgroup>
+                                                <optgroup label="Cover zones">
+                                                    @foreach (var zone in _coverZones)
+                                                    {
+                                                        <option value="@zone.Id">@zone.Label (@zone.Id)</option>
+                                                    }
+                                                </optgroup>
+                                                @if (!string.IsNullOrWhiteSpace(_sightlineTo)
+                                                    && !_graphVantages.Any(vantage => string.Equals(vantage.Id, _sightlineTo, StringComparison.Ordinal))
+                                                    && !_coverZones.Any(zone => string.Equals(zone.Id, _sightlineTo, StringComparison.Ordinal)))
+                                                {
+                                                    <option value="@_sightlineTo">@_sightlineTo (not in this room)</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label small fw-semibold">Blocked by (cover zones; may be empty)</label>
+                                            @if (_coverZones.Count == 0)
+                                            {
+                                                <div class="small text-muted">No cover zones in this room to block with.</div>
+                                            }
+                                            else
+                                            {
+                                                <div class="d-flex flex-wrap gap-2">
+                                                    @foreach (var zone in _coverZones)
+                                                    {
+                                                        <div class="form-check form-check-inline m-0">
+                                                            <input class="form-check-input" type="checkbox" id="sl-blocked-@zone.Id"
+                                                                   checked="@_sightlineBlockedBy.Contains(zone.Id)"
+                                                                   @onclick="() => ToggleMembership(_sightlineBlockedBy, zone.Id)" />
+                                                            <label class="form-check-label small" for="sl-blocked-@zone.Id">@zone.Id</label>
+                                                        </div>
+                                                    }
+                                                    @foreach (var unresolved in _sightlineBlockedBy.Where(id => !_coverZones.Any(zone => string.Equals(zone.Id, id, StringComparison.Ordinal))))
+                                                    {
+                                                        <div class="form-check form-check-inline m-0">
+                                                            <input class="form-check-input" type="checkbox" id="sl-blocked-missing-@unresolved"
+                                                                   checked="true"
+                                                                   @onclick="() => ToggleMembership(_sightlineBlockedBy, unresolved)" />
+                                                            <label class="form-check-label small" for="sl-blocked-missing-@unresolved">@unresolved (not a cover zone of this room)</label>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label small fw-semibold" for="sl-reveals">Reveals</label>
+                                            <CommittedTextInput id="sl-reveals" class="form-control form-control-sm"
+                                                                Live="@_sightlineReveals" LiveChanged="args => _sightlineReveals = args"
+                                                                placeholder="faces and hands above the table" />
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label small fw-semibold" for="sl-note">Note (optional)</label>
+                                            <CommittedTextInput id="sl-note" class="form-control form-control-sm" Multiline="true" rows="2"
+                                                                Live="@_sightlineNote" LiveChanged="args => _sightlineNote = args" />
+                                        </div>
+                                    </div>
+                                    <div class="d-flex gap-2 mt-2">
+                                        <button type="button" class="btn btn-sm btn-primary" @onclick="UpsertSightline">Add/Update row</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CloseSightlineEditor">Cancel</button>
+                                    </div>
+                                </div>
+                            }
+                        }
+
+                        <button class="btn btn-sm btn-outline-primary" @onclick="SaveRoomGraphAsync"
+                                disabled="@(_busy || _roomGraphLoadError is not null)">
+                            Save room graph
+                        </button>
+                        @if (_roomGraphStatus is not null)
+                        {
+                            <div class="small mt-2">@_roomGraphStatus</div>
+                        }
+                    </div>
+                </div>
+
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h6 class="mb-1">Encounter risk <span class="badge bg-secondary">D-263</span></h6>
+                        <p class="small text-muted mb-2">
+                            The cost of the pair being found here: 0 = completely explainable, 100 = unexplainable.
+                            Blank is not authored (0 is a real value). The note is the authored real-world reason and
+                            is printed in the relocation's journal reasons.
+                        </p>
+                        <div class="small mb-2">
+                            Effective privacy: <strong>@_effectivePrivacy</strong>
+                            @if (_privacyDerived)
+                            {
+                                <span class="text-muted">(derived from the path hints; the explicit privacy field is blank)</span>
+                            }
+                        </div>
+                        @if (_effectivePrivacy >= LocationMap.PrivateEnoughPrivacy)
+                        {
+                            <div class="alert alert-warning small py-2 mb-2">
+                                Encounter risk is required for a private place (privacy ≥ 67); the next Drama session
+                                refuses the place by name if it is missing.
+                            </div>
+                        }
+                        <div class="row g-2">
+                            <div class="col-sm-4">
+                                <label class="form-label small fw-semibold" for="encounter-risk">Risk (0–100)</label>
+                                <input id="encounter-risk" type="number" min="0" max="100" class="form-control form-control-sm" @bind="_riskValue" />
+                            </div>
+                            <div class="col-sm-8">
+                                <label class="form-label small fw-semibold" for="risk-note">Risk note</label>
+                                <CommittedTextInput id="risk-note" class="form-control form-control-sm"
+                                                    Live="@_riskNote" LiveChanged="args => _riskNote = args"
+                                                    placeholder="his own room; she could be talking to him" />
+                            </div>
+                        </div>
+                        <button class="btn btn-sm btn-outline-primary mt-2" @onclick="SaveRiskAsync" disabled="@_busy">
+                            Save encounter risk
+                        </button>
+                        @if (_riskStatus is not null)
+                        {
+                            <div class="small mt-2">@_riskStatus</div>
+                        }
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -446,6 +877,57 @@
     private string? _dramaOpportunity;
     private string? _dramaOwnerRole;
     private string? _dramaGarmentHints;
+
+    // B-200: the room graph (D-239) and the encounter risk (D-263), authored on this row. ONE graph-level authored
+    // toggle distinguishes NULL from []; zero rows in an authored part saves as []. The three columns are one UPDATE,
+    // so rows are edited in memory and only "Save room graph" writes. The editor holds a draft row per part; nothing
+    // is defaulted — blank fields are refused by name at save (the shared validator).
+    private bool _roomGraphAuthored;
+    private string? _roomGraphLoadError;
+    private string? _roomGraphPartialWarning;
+    private List<CoverZone> _coverZones = [];
+    private List<Vantage> _graphVantages = [];
+    private List<Sightline> _sightlines = [];
+    private string? _roomGraphStatus;
+    private bool _coverEditorOpen;
+    private int? _editingCoverIndex;
+    private string _coverId = string.Empty;
+    private string _coverLabel = string.Empty;
+    private string _coverKind = string.Empty;
+    private string _coverHeight = string.Empty;
+    private string _coverOpacity = string.Empty;
+    private string _coverFixed = string.Empty;
+    private List<string> _coverCovers = [];
+    private string _coverPosition = string.Empty;
+    private string _coverNote = string.Empty;
+    private int? _coverCapacity;
+    private bool _vantageEditorOpen;
+    private int? _editingVantageIndex;
+    private string _graphVantageId = string.Empty;
+    private string _graphVantageLabel = string.Empty;
+    private string _graphVantageKind = string.Empty;
+    private string _graphVantageHeight = string.Empty;
+    private List<string> _graphVantageOccupiedBy = [];
+    private string _graphVantageFacing = string.Empty;
+    private string _graphVantagePosition = string.Empty;
+    private string _graphVantageNote = string.Empty;
+    private bool _sightlineEditorOpen;
+    private int? _editingSightlineIndex;
+    private string _sightlineId = string.Empty;
+    private string _sightlineFrom = string.Empty;
+    private string _sightlineTo = string.Empty;
+    private List<string> _sightlineBlockedBy = [];
+    private string _sightlineState = string.Empty;
+    private string _sightlineReveals = string.Empty;
+    private string _sightlineNote = string.Empty;
+
+    // B-200: the encounter risk pair. The hint uses the EFFECTIVE privacy (the explicit column else the path-hint
+    // derivation the projection uses), never the explicit field alone.
+    private int? _riskValue;
+    private string? _riskNote;
+    private string? _riskStatus;
+    private decimal _effectivePrivacy;
+    private bool _privacyDerived;
 
     // The picker vocabularies come from the Domain enums the projection validates against (FrameBands' bands are
     // case-insensitive enum names, lowercase in the payload); the owner vocabulary is AffairPlacement's.
@@ -528,6 +1010,9 @@
             _dramaOwnerRole = _asset.DramaOwnerRole;
             _dramaGarmentHints = _asset.DramaGarmentHints;
 
+            LoadRoomGraph(_asset);
+            LoadRisk(_asset);
+
             _parent = string.IsNullOrWhiteSpace(_asset.ParentAssetId)
                 ? null
                 : await Assets.GetAssetAsync(_asset.ParentAssetId);
@@ -563,6 +1048,62 @@
         {
             _loadError = exception.Message;
         }
+    }
+
+    /// <summary>
+    /// B-200: parses the three room-graph columns into the editor lists. A malformed stored column is a named load
+    /// error that disables the graph save (the authored toggle and "Clear" stay available); a partial stored graph —
+    /// a corrupt state no supported writer creates — loads with the toggle on, its present rows shown, and a warning
+    /// naming the missing part(s).
+    /// </summary>
+    private void LoadRoomGraph(SceneAsset asset)
+    {
+        _coverZones = [];
+        _graphVantages = [];
+        _sightlines = [];
+        CloseCoverEditor();
+        CloseGraphVantageEditor();
+        CloseSightlineEditor();
+        _roomGraphStatus = null;
+
+        var coverOk = DramaRoomGraphEditing.Parse<CoverZone>(
+            asset.DramaCoverJson, "cover zones column", out var cover, out var coverError);
+        var vantagesOk = DramaRoomGraphEditing.Parse<Vantage>(
+            asset.DramaVantagesJson, "vantages column", out var vantages, out var vantagesError);
+        var sightlinesOk = DramaRoomGraphEditing.Parse<Sightline>(
+            asset.DramaSightlinesJson, "sightlines column", out var sightlines, out var sightlinesError);
+
+        var errors = new List<string>();
+        if (!coverOk) errors.Add(coverError!);
+        if (!vantagesOk) errors.Add(vantagesError!);
+        if (!sightlinesOk) errors.Add(sightlinesError!);
+        _roomGraphLoadError = errors.Count == 0 ? null : string.Join(" ", errors);
+
+        _coverZones = cover is null ? [] : cover.ToList();
+        _graphVantages = vantages is null ? [] : vantages.ToList();
+        _sightlines = sightlines is null ? [] : sightlines.ToList();
+
+        var authoredParts = new List<string>();
+        if (cover is not null) authoredParts.Add("cover zones");
+        if (vantages is not null) authoredParts.Add("vantages");
+        if (sightlines is not null) authoredParts.Add("sightlines");
+        _roomGraphAuthored = authoredParts.Count > 0;
+        _roomGraphPartialWarning = _roomGraphAuthored && authoredParts.Count < 3
+            ? $"The stored room graph is partial: it authors {string.Join(" and ", authoredParts)} but not the rest. "
+              + "Saving authors the missing part(s) as empty lists; uncheck and save to clear all three."
+            : null;
+    }
+
+    /// <summary>B-200: loads the risk pair and the effective privacy the projection uses (explicit else derived).</summary>
+    private void LoadRisk(SceneAsset asset)
+    {
+        _riskValue = asset.DramaEncounterRisk;
+        _riskNote = asset.DramaRiskNote;
+        _riskStatus = null;
+        _effectivePrivacy = asset.DramaPrivacy is int explicitPrivacy
+            ? explicitPrivacy
+            : DramaLocationsProjector.PrivacyFromPathHints(asset.PathHints);
+        _privacyDerived = asset.DramaPrivacy is null;
     }
 
     private bool IsHintSelected(LocationPathHint hint) => _hints.HasFlag(hint);
@@ -666,6 +1207,297 @@
         catch (Exception exception)
         {
             _dramaStatus = "Save failed: " + exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    // ── B-200 room graph ────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Saves the room graph: with the authored toggle off all three columns are cleared (null); with it on the three
+    /// in-memory lists are the whole graph — a part with zero rows saves as [] and a corrupt partial stored graph is
+    /// never re-saved as partial. The service validates with the shared rule set and refuses by name; nothing is
+    /// written on refusal.
+    /// </summary>
+    private async Task SaveRoomGraphAsync()
+    {
+        if (_asset is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _roomGraphStatus = null;
+        try
+        {
+            if (_roomGraphAuthored)
+            {
+                await Assets.SetDramaRoomGraphAsync(_asset.Id, _coverZones, _graphVantages, _sightlines);
+                _roomGraphStatus = "Room graph saved. The next Drama session will project it.";
+            }
+            else
+            {
+                await Assets.SetDramaRoomGraphAsync(_asset.Id, null, null, null);
+                _roomGraphStatus = "Room graph cleared (not authored).";
+            }
+
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            _roomGraphStatus = "Save failed: " + exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static void ToggleMembership(List<string> list, string value)
+    {
+        if (list.Contains(value, StringComparer.Ordinal))
+        {
+            list.Remove(value);
+        }
+        else
+        {
+            list.Add(value);
+        }
+    }
+
+    private void NewCoverZone()
+    {
+        _editingCoverIndex = null;
+        _coverId = string.Empty;
+        _coverLabel = string.Empty;
+        _coverKind = string.Empty;
+        _coverHeight = string.Empty;
+        _coverOpacity = string.Empty;
+        _coverFixed = string.Empty;
+        _coverCovers = [];
+        _coverPosition = string.Empty;
+        _coverNote = string.Empty;
+        _coverCapacity = null;
+        _coverEditorOpen = true;
+    }
+
+    private void EditCoverZone(int index)
+    {
+        var zone = _coverZones[index];
+        _editingCoverIndex = index;
+        _coverId = zone.Id;
+        _coverLabel = zone.Label;
+        _coverKind = zone.Kind;
+        _coverHeight = zone.Height;
+        _coverOpacity = zone.Opacity;
+        _coverFixed = zone.Fixed;
+        _coverCovers = zone.Covers.ToList();
+        _coverPosition = zone.Position;
+        _coverNote = zone.Note ?? string.Empty;
+        _coverCapacity = zone.MaxCoveredParticipants;
+        _coverEditorOpen = true;
+    }
+
+    private void UpsertCoverZone()
+    {
+        var zone = new CoverZone(
+            _coverId.Trim(),
+            _coverLabel.Trim(),
+            _coverKind.Trim(),
+            _coverHeight.Trim(),
+            _coverOpacity.Trim(),
+            _coverFixed.Trim(),
+            _coverCovers.ToList(),
+            _coverPosition.Trim(),
+            string.IsNullOrWhiteSpace(_coverNote) ? null : _coverNote.Trim(),
+            _coverCapacity);
+        if (_editingCoverIndex is int index)
+        {
+            _coverZones[index] = zone;
+        }
+        else
+        {
+            _coverZones.Add(zone);
+        }
+
+        CloseCoverEditor();
+    }
+
+    private void RemoveCoverZone(int index)
+    {
+        _coverZones.RemoveAt(index);
+        if (_editingCoverIndex == index)
+        {
+            CloseCoverEditor();
+        }
+    }
+
+    private void CloseCoverEditor()
+    {
+        _coverEditorOpen = false;
+        _editingCoverIndex = null;
+    }
+
+    private void NewGraphVantage()
+    {
+        _editingVantageIndex = null;
+        _graphVantageId = string.Empty;
+        _graphVantageLabel = string.Empty;
+        _graphVantageKind = string.Empty;
+        _graphVantageHeight = string.Empty;
+        _graphVantageOccupiedBy = [];
+        _graphVantageFacing = string.Empty;
+        _graphVantagePosition = string.Empty;
+        _graphVantageNote = string.Empty;
+        _vantageEditorOpen = true;
+    }
+
+    private void EditGraphVantage(int index)
+    {
+        var vantage = _graphVantages[index];
+        _editingVantageIndex = index;
+        _graphVantageId = vantage.Id;
+        _graphVantageLabel = vantage.Label;
+        _graphVantageKind = vantage.Kind;
+        _graphVantageHeight = vantage.Height;
+        _graphVantageOccupiedBy = vantage.OccupiedBy.ToList();
+        _graphVantageFacing = vantage.Facing;
+        _graphVantagePosition = vantage.Position;
+        _graphVantageNote = vantage.Note ?? string.Empty;
+        _vantageEditorOpen = true;
+    }
+
+    private void UpsertGraphVantage()
+    {
+        var vantage = new Vantage(
+            _graphVantageId.Trim(),
+            _graphVantageLabel.Trim(),
+            _graphVantageKind.Trim(),
+            _graphVantageHeight.Trim(),
+            _graphVantageOccupiedBy.ToList(),
+            _graphVantageFacing.Trim(),
+            _graphVantagePosition.Trim(),
+            string.IsNullOrWhiteSpace(_graphVantageNote) ? null : _graphVantageNote.Trim());
+        if (_editingVantageIndex is int index)
+        {
+            _graphVantages[index] = vantage;
+        }
+        else
+        {
+            _graphVantages.Add(vantage);
+        }
+
+        CloseGraphVantageEditor();
+    }
+
+    private void RemoveGraphVantage(int index)
+    {
+        _graphVantages.RemoveAt(index);
+        if (_editingVantageIndex == index)
+        {
+            CloseGraphVantageEditor();
+        }
+    }
+
+    private void CloseGraphVantageEditor()
+    {
+        _vantageEditorOpen = false;
+        _editingVantageIndex = null;
+    }
+
+    private void NewSightline()
+    {
+        _editingSightlineIndex = null;
+        _sightlineId = string.Empty;
+        _sightlineFrom = string.Empty;
+        _sightlineTo = string.Empty;
+        _sightlineBlockedBy = [];
+        _sightlineState = string.Empty;
+        _sightlineReveals = string.Empty;
+        _sightlineNote = string.Empty;
+        _sightlineEditorOpen = true;
+    }
+
+    private void EditSightline(int index)
+    {
+        var sightline = _sightlines[index];
+        _editingSightlineIndex = index;
+        _sightlineId = sightline.Id;
+        _sightlineFrom = sightline.From;
+        _sightlineTo = sightline.To;
+        _sightlineBlockedBy = sightline.BlockedBy.ToList();
+        _sightlineState = sightline.State;
+        _sightlineReveals = sightline.Reveals;
+        _sightlineNote = sightline.Note ?? string.Empty;
+        _sightlineEditorOpen = true;
+    }
+
+    private void UpsertSightline()
+    {
+        var sightline = new Sightline(
+            _sightlineId.Trim(),
+            _sightlineFrom.Trim(),
+            _sightlineTo.Trim(),
+            _sightlineBlockedBy.ToList(),
+            _sightlineState.Trim(),
+            _sightlineReveals.Trim(),
+            string.IsNullOrWhiteSpace(_sightlineNote) ? null : _sightlineNote.Trim());
+        if (_editingSightlineIndex is int index)
+        {
+            _sightlines[index] = sightline;
+        }
+        else
+        {
+            _sightlines.Add(sightline);
+        }
+
+        CloseSightlineEditor();
+    }
+
+    private void RemoveSightline(int index)
+    {
+        _sightlines.RemoveAt(index);
+        if (_editingSightlineIndex == index)
+        {
+            CloseSightlineEditor();
+        }
+    }
+
+    private void CloseSightlineEditor()
+    {
+        _sightlineEditorOpen = false;
+        _editingSightlineIndex = null;
+    }
+
+    // ── B-200 encounter risk ────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Saves the encounter risk pair. Blank risk clears both columns (the note is the risk's reason); a blank note
+    /// with a risk writes only the risk. The service refuses an out-of-range value by name, never coerces it.
+    /// </summary>
+    private async Task SaveRiskAsync()
+    {
+        if (_asset is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _riskStatus = null;
+        try
+        {
+            await Assets.SetEncounterRiskAsync(_asset.Id, _riskValue, _riskNote);
+            _riskStatus = _riskValue is null
+                ? "Encounter risk cleared (both columns)."
+                : $"Encounter risk {_riskValue} saved. The next Drama session will project it.";
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            _riskStatus = "Save failed: " + exception.Message;
         }
         finally
         {

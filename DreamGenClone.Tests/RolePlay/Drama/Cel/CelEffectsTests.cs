@@ -76,6 +76,37 @@ public sealed class CelEffectsTests
     }
 
     [Fact]
+    public void CameraPlant_WritesTheDeviceAtTheHoldersLocation_NotARecording()
+    {
+        var state = new FakeCelState();
+        state.AddAgent("becky");
+        state.SetPresence("becky", "guest-room");
+
+        var delta = ApplyClamp("camera_plant(x)", state, 7, 120);
+
+        var fact = Assert.Single(delta.NewFacts);
+        Assert.Equal("camera-planted", fact.FactTypeId);
+        Assert.Equal("becky", fact.Args["holder"]);
+        Assert.Equal("guest-room", fact.Args["loc"]);
+        Assert.Equal("Backstory", fact.Channel);
+        Assert.Equal(7, fact.StepIndex);
+        Assert.Equal(120, fact.ClockMinute);
+        Assert.DoesNotContain(delta.NewFacts, written => written.FactTypeId == "recorded");
+    }
+
+    [Fact]
+    public void CameraPlant_FailsLoudlyForAnOffStageHolder()
+    {
+        var state = new FakeCelState();
+        state.AddAgent("becky");
+
+        var ex = Assert.Throws<DramaConfigurationException>(() => ApplyClamp("camera_plant(x)", state, 7, 120));
+
+        Assert.Equal("DRAMA-CEL-003", ex.Code);
+        Assert.Contains("has no location", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Set_DyadDimension()
     {
         var state = new FakeCelState();

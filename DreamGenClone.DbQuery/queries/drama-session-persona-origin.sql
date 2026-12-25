@@ -1,0 +1,4 @@
+﻿-- Other-man preset refs and dyad origins in ResolvedSetupJson.
+SELECT json_extract(c.value,'$.role') AS role, json_extract(c.value,'$.displayName') AS name, json_extract(c.value,'$.personality') AS personality, json_extract(c.value,'$.personalityPreset') AS personalityPreset, json_extract(c.value,'$.presetRefs') AS presetRefs, json_extract(c.value,'$.origin') AS origin, json_extract(c.value,'$.history') AS history, json_extract(c.value,'$.relationship') AS relationship FROM DramaSessions, json_each(json_extract(ResolvedSetupJson,'$.cast')) c WHERE SessionId='{{id}}';
+SELECT 'pairs' AS which, p.value AS pair FROM DramaSessions, json_each(json_extract(ResolvedSetupJson,'$.pairs')) p WHERE SessionId='{{id}}';
+SELECT 'couples' AS which, p.value AS pair FROM DramaSessions, json_each(json_extract(ResolvedSetupJson,'$.couples')) p WHERE SessionId='{{id}}';

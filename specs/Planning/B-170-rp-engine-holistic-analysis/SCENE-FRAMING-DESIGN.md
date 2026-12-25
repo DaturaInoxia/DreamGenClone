@@ -791,3 +791,13 @@ frame's own effects may move a character; its prose may not (the no-teleport cla
 played at 20:06 with only the opportunity gate, so the prose ended the party while it was starting. The frame now
 requires `world.clock.hour >= 22` and weights its interest by the hour; the interruption frames (`shrinks.phone`,
 `shrinks.approach`, `ends.lock`) remain opportunity-only - they are not the party's end and may happen at any hour.
+
+## 2026-12-25 (D-565) - camera beats are a device -> engine capture -> separate view flow
+
+D.6/F.4 described the recording as a fourth axis and S4 shipped a direct `recorded` fact on the plant. D-565 replaces
+that end-to-end: `frame.camera.plant*` writes only an armed `camera-planted {holder, loc}` device (no encounter
+required, no recording, no watch thread); a commit-time `CameraRecordingPass` writes `recorded` only after an
+`intimacy-step`/`finish` actually happens at the device's place; and `frame.camera.found*` is a separate view beat
+requiring the holder at their camera (`camera_here`) and real footage. The camera records any pair at its place,
+regardless of cover, and never starts/continues/resolves a scene thread. The full design, scope and deferred items are
+in [CAMERA-BEATS-DESIGN.md](CAMERA-BEATS-DESIGN.md); the historical S4 acceptance is superseded by that note.

@@ -439,6 +439,9 @@ public static class CelEvaluator
             case "present":
                 return CelFunctions.Present(state, AsString(EvalArg(arguments, 0, name, state, bindings), name));
 
+            case "camera_here":
+                return CelFunctions.CameraHere(state, AsString(EvalArg(arguments, 0, name, state, bindings), name));
+
             case "spouse":
                 return CelFunctions.Spouse(state, AsString(EvalArg(arguments, 0, name, state, bindings), name));
 
