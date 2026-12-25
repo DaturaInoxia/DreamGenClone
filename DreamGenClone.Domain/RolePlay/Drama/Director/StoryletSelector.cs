@@ -3372,6 +3372,12 @@ public static class StoryletSelector
             if (bindsCrossedMan)
             {
                 ScaleInterest(evaluations, index, multiplier);
+                // D-555: carry the same multiplier on the report candidate so the live agent utility (which does not
+                // read non-act interest) applies the crossing shift too. Journaled on EligibilityCandidate.CrossingBias.
+                evaluations[index] = evaluations[index] with
+                {
+                    Report = evaluations[index].Report with { CrossingBias = multiplier },
+                };
             }
         }
     }

@@ -58,6 +58,10 @@ public sealed class RefusalEndsTheEncounterTests
         var state = new FakeCelState { ClockMinute = 300 };
         state.SetPresence(Wife, "den");
         state.SetPresence(Other, "den");
+        // D-554: the pre-first-encounter pacing precondition on the ladder acts is satisfied here; this fixture is about
+        // the boundary refusal guard, not the pacing.
+        state.AddFact("courted", new SortedDictionary<string, object>(StringComparer.Ordinal) { ["a"] = Other, ["b"] = Wife }, 200);
+        state.AddFact("desire-spoken", new SortedDictionary<string, object>(StringComparer.Ordinal) { ["a"] = Wife, ["b"] = Other }, 200);
         state.SetLocationPrivacy(Wife, 90m);
         state.SetLocationPrivacy(Other, 90m);
         // world.scene.number is the count of scene OPENS: the closed encounter still carries number 1.

@@ -579,6 +579,10 @@ public sealed class ExposureStateTests
     {
         var candidates = actIds.Select(LoadStorylet).ToList();
         var committedFacts = facts.ToList();
+        // D-554: the pre-first-encounter pacing precondition on the ladder acts is satisfied in these exposure fixtures
+        // (a landed flirt and a landed desire-spoken beat); these tests exercise the exposure window, not the pacing.
+        committedFacts.Add(DramaFixtures.MakeFact("pacing-courted", "courted", 3, ("a", Other), ("b", Wife)));
+        committedFacts.Add(DramaFixtures.MakeFact("pacing-desire", "desire-spoken", 3, ("a", Wife), ("b", Other)));
         if (frame is not null)
         {
             var encounterId = frame.EncounterId ?? EncounterId.ForOpening(5, 1);

@@ -90,10 +90,16 @@ public sealed class DisplayAnswerTests
         var facts = new List<Fact>
         {
             DramaFixtures.MakeFact("seen", "seen", clockMinute: 95, args: [("observer", (object)Wife), ("target", (object)Husband), ("loc", (object)DramaFixtures.Kitchen)]),
-            DramaFixtures.MakeFact("open", "scene-open", clockMinute: 100, args: [("a", (object)Wife), ("b", (object)Dean), ("scene", (object)1m)]),
+            DramaFixtures.MakeFact("open", "scene-open", clockMinute: 100, args: [("a", (object)Wife), ("b", (object)Dean), ("scene", (object)1m), ("encounter", (object)EncounterId.ForOpening(1, 1).Value)]),
             DramaFixtures.MakeFact("neck", "intimacy-step", clockMinute: 105, args: [("a", (object)Wife), ("b", (object)Dean), ("code", (object)"1e"), ("scene", (object)1m)]),
             DramaFixtures.MakeFact("advance-accept", "advance-answered", clockMinute: 106,
                 args: [("a", (object)Wife), ("b", (object)Dean), ("verdict", (object)AdvanceResponse.Accept), ("kind", (object)AdvanceResponse.Formal)]),
+            // D-554: the act's pre-first-encounter pacing precondition is satisfied here (a landed flirt and a landed
+            // desire-spoken beat); this fixture exercises the display-answer rule.
+            DramaFixtures.MakeFact("pacing-courted", "courted", clockMinute: 107,
+                args: [("a", (object)Dean), ("b", (object)Wife)]),
+            DramaFixtures.MakeFact("pacing-desire", "desire-spoken", clockMinute: 107,
+                args: [("a", (object)Wife), ("b", (object)Dean)]),
         };
         if (flash)
         {
@@ -113,6 +119,8 @@ public sealed class DisplayAnswerTests
 
         var state = DramaFixtures.State(agents: agents, facts: facts);
         var view = DramaFixtures.View(state);
+        // The open encounter projects its inner circle against the scenario's configured other-man capacity.
+        var setup = DramaFixtures.ExposureSetup() with { MaxOtherMen = 2 };
 
         return StoryletSelector.TrySelect(new SelectionRequest(
             storylets,
@@ -137,8 +145,29 @@ public sealed class DisplayAnswerTests
                 Encounter = new EncounterIdentity(1, true, 1),
                 BeatsInScene = 2,
                 LadderDepth = 1,
+                // An open scene with an exposure-window act requires the frozen frame (D-527/D-142); the fixture is the
+                // private garden with the pair alone.
+                Frame = EncounterFrameResolver.Resolve(
+                    DramaFixtures.BudgetPolicyTable(),
+                    ActSituationKind.Brief,
+                    encounterNumber: 1,
+                    sceneNumber: 1,
+                    openSceneLocationId: DramaFixtures.Garden,
+                    currentLocationId: DramaFixtures.Garden) with
+                {
+                    EncounterId = EncounterId.ForOpening(1, 1),
+                    MaterialChangeSeq = 0,
+                    Axes = new EncounterAxes(
+                        EncounterSetting.Public,
+                        EncounterExposure.Covered,
+                        EncounterHusbandRole.Absent,
+                        EncounterTime.Brief,
+                        EncounterOrigin.Planned,
+                        EncounterOtherManBand.One),
+                    Disposition = EncounterDisposition.Active,
+                },
             },
-            Setup: DramaFixtures.ExposureSetup(),
+            Setup: setup,
             ExposureRisk: DramaFixtures.ExposureRisk(),
             AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }

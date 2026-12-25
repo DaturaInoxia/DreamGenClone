@@ -87,6 +87,10 @@ public sealed class DisplayAnswerChainTests
         view.SetAgentDimension("ken", "disposition.attentiveness", 20m);
         view.SetDyadDimension("becky", "dean", "concealment", 40m);
         view.SetDyadDimension("becky", "dean", "attraction", 60m);
+        // D-554: the touch's pre-first-encounter pacing precondition is satisfied here (a landed flirt and a landed
+        // desire-spoken beat); this fixture exercises D-508's display-answer gate, not the pacing.
+        view.AddFact("courted", Args(("a", "dean"), ("b", "becky")), 290);
+        view.AddFact("desire-spoken", Args(("a", "becky"), ("b", "dean")), 290);
         foreach (var (type, args) in facts)
         {
             view.AddFact(type, args, 300);

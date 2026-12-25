@@ -51,7 +51,12 @@ public sealed record AgentCandidate(
     decimal Salience,
     bool ServesIntent = false,
     bool ServesRouteForBlockedAct = false,
-    decimal? PartnerArousal = null);
+    decimal? PartnerArousal = null,
+    /// <summary>
+    /// D-555: the crossing utility multiplier for this candidate's crossed pair (1 when uncrossed, not in a named set,
+    /// or an act). It scales the live utility so the D-283 crossing shift reaches the agent pick.
+    /// </summary>
+    decimal CrossingBias = 1m);
 
 /// <summary>
 /// One agent's turn: who it is, its goal, the candidate storylets it could take, and its own dimensions (the caller
@@ -112,7 +117,8 @@ public sealed record AgentProposal(
 /// THE AGENT POLICY (D-168). Pure: the agent's own goal and dimensions, the candidates it can take, and the manager's
 /// bias. It returns one proposal or null (the agent chooses to do nothing). It never sees the whole story.
 /// <para>
-/// utility = goal-alignment × urgency × feasibility × manager bias × continuation preference. Feasibility is a risk
+/// utility = goal-alignment × urgency × feasibility × manager bias × continuation preference × crossing bias (D-555:
+/// the D-283 multiplier for the named court/direct/invitation sets, 1 otherwise). Feasibility is a risk
 /// reading against the agent's risk tolerance for acts (a public act is harder for a cautious agent); the world's
 /// eligibility has already removed the illegal actions, so this is preference, not law. The continuation preference
 /// keeps the open act from being re-drawn every beat; it does not rank rungs, force an act, or exclude the legal menu.
@@ -333,7 +339,7 @@ public static class AgentPolicy
                 }
             }
 
-            var utility = item.BaseUtility * continuation * registerContinuation * interestFactor * partnerArousalFactor;
+            var utility = item.BaseUtility * continuation * registerContinuation * interestFactor * partnerArousalFactor * candidate.CrossingBias;
             if (tied.Count == 0 || utility > tied[0].Utility)
             {
                 tied.Clear();

@@ -251,7 +251,8 @@ public static class AgentDirector
                 candidate.IntentionStrength,
                 candidate.Salience,
                 ServesRouteForBlockedAct: candidate.ServesRouteForBlockedAct,
-                PartnerArousal: partnerArousal);
+                PartnerArousal: partnerArousal,
+                CrossingBias: candidate.CrossingBias);
 
             // D-177 / D-527 Phase 3: phase intent matching lives behind EncounterLegalityEvaluator before the policy proposes.
             var verdict = EncounterLegalityEvaluator.EvaluateIntentMatch(agentCandidate, state);

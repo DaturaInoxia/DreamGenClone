@@ -10,6 +10,14 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// existing interest — and never a gate, a removal, a phase or a new pipeline.
 /// </para>
 /// <para>
+/// D-555 (2026-12-25): the sets are extended to both sides of the courtship and to the deliberate display family — her
+/// mirror flirts (wife.flirt / wife.leading-question / wife.lead / wife.pursue.patient / wife.proposition) and the
+/// non-ladder pre-encounter flirts (act.gaze* / act.hand-brush*) fade with his, and the deliberate display family
+/// (display.* except the three wife-unaware variants, plus wife.performs-for-him) is an invitation, not a question.
+/// The shift is carried on <c>EligibilityCandidate.CrossingBias</c> so the live agent utility (AgentPolicy.Propose)
+/// applies the same multiplier the selector applies to interest; acts stay in no set (multiplier 1).
+/// </para>
+/// <para>
 /// The court and the direct moves are named here by entry id rather than by a tag, because they are the plan's own
 /// named entries and the pack's tag vocabulary has no "courtship" class; an unknown id simply never matches, and the
 /// shift does nothing. The multipliers are the documented starting values from the plan's §3 ("lose their pull" /
@@ -18,7 +26,7 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// </summary>
 public static class CrossingUtility
 {
-    /// <summary>The other man's courtship moves: real beats, with less pull after the pair has crossed.</summary>
+    /// <summary>The courtship moves: real beats, with less pull after the pair has crossed (both sides; D-555).</summary>
     public static readonly IReadOnlyList<string> CourtshipIds =
     [
         "om.flirt",
@@ -26,6 +34,27 @@ public static class CrossingUtility
         "om.pursue.patient",
         "om.leading-question",
         "om.proposition",
+        "wife.flirt",
+        "wife.leading-question",
+        "wife.lead",
+        "wife.pursue.patient",
+        "wife.proposition",
+        "act.gaze",
+        "act.gaze.hesitant",
+        "act.gaze.hungry",
+        "act.gaze.performative",
+        "act.gaze.other",
+        "act.gaze.other.hesitant",
+        "act.gaze.other.hungry",
+        "act.gaze.other.performative",
+        "act.hand-brush",
+        "act.hand-brush.hesitant",
+        "act.hand-brush.hungry",
+        "act.hand-brush.performative",
+        "act.hand-brush.other",
+        "act.hand-brush.other.hesitant",
+        "act.hand-brush.other.hungry",
+        "act.hand-brush.other.performative",
     ];
 
     /// <summary>The other man's direct moves: he no longer has to test her, so these gain.</summary>
@@ -36,12 +65,30 @@ public static class CrossingUtility
         "om.hovers",
     ];
 
-    /// <summary>Her invitation beats: the display as invitation, the whisper, already waiting.</summary>
+    /// <summary>Her invitation beats: the deliberate display family, the whisper, already waiting (D-555).</summary>
     public static readonly IReadOnlyList<string> InvitationIds =
     [
         "wife.invites",
         "wife.meet-me",
         "wife.waiting",
+        "wife.performs-for-him",
+        "display.bend",
+        "display.bend.daring",
+        "display.down-blouse",
+        "display.flash.ass",
+        "display.flash.pussy",
+        "display.flash.tits",
+        "display.kneel",
+        "display.kneel.daring",
+        "display.knows-she-does-not",
+        "display.multi-viewer",
+        "display.pretends",
+        "display.reach-up",
+        "display.self-touch",
+        "display.unaware",
+        "display.upskirt",
+        "display.upskirt.daring",
+        "display.upskirt.showpussy",
     ];
 
     /// <summary>How much of its interest a courtship move keeps for a crossed pair.</summary>

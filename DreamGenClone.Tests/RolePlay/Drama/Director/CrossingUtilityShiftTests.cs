@@ -79,6 +79,50 @@ public sealed class CrossingUtilityShiftTests
         Assert.Equal(1m, CrossingUtility.MultiplierFor("world.arrival"));
     }
 
+    [Fact]
+    public void TheD555Sets_CoverTheWifeMirror_DisplayFamily_AndNonLadderFlirts()
+    {
+        foreach (var id in new[] { "wife.flirt", "wife.leading-question", "wife.lead", "wife.pursue.patient", "wife.proposition" })
+        {
+            Assert.Equal(CrossingUtility.CourtshipMultiplier, CrossingUtility.MultiplierFor(id));
+        }
+
+        foreach (var id in new[] { "act.gaze", "act.gaze.other", "act.hand-brush", "act.hand-brush.other.hungry" })
+        {
+            Assert.Equal(CrossingUtility.CourtshipMultiplier, CrossingUtility.MultiplierFor(id));
+        }
+
+        foreach (var id in new[]
+                 {
+                     "display.flash.ass", "display.flash.pussy", "display.kneel", "display.unaware", "wife.invites",
+                     "wife.performs-for-him",
+                 })
+        {
+            Assert.Equal(CrossingUtility.DirectMultiplier, CrossingUtility.MultiplierFor(id));
+        }
+
+        // Not invitations: the wife-unaware register, the facade display beats, and the ladder acts.
+        foreach (var id in new[]
+                 {
+                     "display.kneel.unaware", "display.bend.unaware", "display.upskirt.unaware",
+                     "facade.facade-display", "publicfacade.display-unseen", "act.kiss", "act.touch.clothed.other",
+                 })
+        {
+            Assert.Equal(1m, CrossingUtility.MultiplierFor(id));
+        }
+    }
+
+    [Fact]
+    public void TheCrossingMultiplier_IsCarriedOnTheReportCandidate_ForTheLiveAgentUtility()
+    {
+        var candidates = new[] { Beat("om.flirt", "agenda:pursue", "content:om", initiator: "other") };
+        var before = Select(candidates, crossed: false);
+        var after = Select(candidates, crossed: true);
+
+        Assert.Equal(1m, Assert.Single(before.Candidates).CrossingBias);
+        Assert.Equal(CrossingUtility.CourtshipMultiplier, Assert.Single(after.Candidates).CrossingBias);
+    }
+
     // ── fixtures ───────────────────────────────────────────────────────────────────────────────────────────────────
 
     private static StoryletEntry Beat(string id, params string[] tags)

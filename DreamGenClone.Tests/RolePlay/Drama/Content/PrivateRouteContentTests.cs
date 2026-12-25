@@ -139,7 +139,16 @@ public sealed class PrivateRouteContentTests
                     acceptingOther,
             DramaFixtures.Agent("ken", DramaRoles.Husband, location: DramaFixtures.Kitchen),
         };
-        var state = DramaFixtures.State(agents: agents, stepIndex: 10);
+        var state = DramaFixtures.State(
+            agents: agents,
+            facts:
+            [
+                // D-554: the pre-first-encounter pacing precondition on the ladder acts is satisfied here; the test
+                // exercises the routed location.
+                DramaFixtures.MakeFact("pacing-courted", "courted", 50, ("a", Other), ("b", Wife)),
+                DramaFixtures.MakeFact("pacing-desire", "desire-spoken", 50, ("a", Wife), ("b", Other)),
+            ],
+            stepIndex: 10);
         var candidates = new List<StoryletEntry> { LoadStorylet("act.manual.him") };
         var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
         {
@@ -184,7 +193,13 @@ public sealed class PrivateRouteContentTests
 
     private static bool UndressEligible(decimal privacy, bool slippedAway, bool covered, bool alone)
     {
-        var facts = new List<Fact>();
+        var facts = new List<Fact>
+        {
+            // D-554: the pre-first-encounter pacing precondition on the ladder acts is satisfied here; the test
+            // exercises the place gate, not the pacing.
+            DramaFixtures.MakeFact("pacing-courted", "courted", 50, ("a", Other), ("b", Wife)),
+            DramaFixtures.MakeFact("pacing-desire", "desire-spoken", 50, ("a", Wife), ("b", Other)),
+        };
         if (slippedAway)
         {
             facts.Add(DramaFixtures.MakeFact("slip", "slipped-away", 55, ("a", Wife), ("b", Other), ("how", "unnoticed")));
@@ -235,7 +250,13 @@ public sealed class PrivateRouteContentTests
 
     private static SelectionOutcome SelectInPublicPlace(bool window, bool slippedAway = false)
     {
-        var facts = new List<Fact>();
+        var facts = new List<Fact>
+        {
+            // D-554: the pre-first-encounter pacing precondition on the ladder acts is satisfied here; the test
+            // exercises the exposure window / private route.
+            DramaFixtures.MakeFact("pacing-courted", "courted", 50, ("a", Other), ("b", Wife)),
+            DramaFixtures.MakeFact("pacing-desire", "desire-spoken", 50, ("a", Wife), ("b", Other)),
+        };
         if (slippedAway)
         {
             facts.Add(DramaFixtures.MakeFact("slip", "slipped-away", 55, ("a", Wife), ("b", Other), ("how", "unnoticed")));

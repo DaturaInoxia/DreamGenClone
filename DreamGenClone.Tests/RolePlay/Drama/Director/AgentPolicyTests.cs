@@ -757,6 +757,43 @@ public sealed class AgentPolicyTests
         Assert.Equal("DRAMA-CFG-002", ex.Code);
     }
 
+    [Fact]
+    public void TheCrossingBias_ScalesTheLiveUtility_SoTheCrossedCourtMovesLoseTheirPull()
+    {
+        var court = Candidate("om.flirt") with { CrossingBias = CrossingUtility.CourtshipMultiplier };
+        var direct = Candidate("om.assumes") with { CrossingBias = CrossingUtility.DirectMultiplier };
+        var dimensions = Dimensions(("drive.pursuit", 80m), ("need.sexual", 70m), ("disposition.riskTolerance", 70m));
+
+        var proposal = AgentPolicy.Propose(new AgentPolicyInput(
+            Other,
+            DramaRoleNames.Other,
+            AgentGoals.ForRole(DramaRoleNames.Other),
+            [court, direct],
+            dimensions,
+            Policy));
+
+        Assert.NotNull(proposal);
+        Assert.Equal("om.assumes", proposal.Candidate.Entry.Id);
+
+        var courtOnly = AgentPolicy.Propose(new AgentPolicyInput(
+            Other,
+            DramaRoleNames.Other,
+            AgentGoals.ForRole(DramaRoleNames.Other),
+            [court],
+            dimensions,
+            Policy));
+        var uncrossed = AgentPolicy.Propose(new AgentPolicyInput(
+            Other,
+            DramaRoleNames.Other,
+            AgentGoals.ForRole(DramaRoleNames.Other),
+            [Candidate("om.flirt")],
+            dimensions,
+            Policy));
+        Assert.NotNull(courtOnly);
+        Assert.NotNull(uncrossed);
+        Assert.Equal(uncrossed.Utility * CrossingUtility.CourtshipMultiplier, courtOnly.Utility);
+    }
+
     private static AgentCandidate Candidate(string entryId)
     {
         var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", entryId + ".md");

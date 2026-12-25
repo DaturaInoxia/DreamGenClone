@@ -459,6 +459,16 @@ public sealed record EligibilityCandidate(
     /// separately so a sweep can tell "the pool was flat" from "the schedule promoted this place".
     /// </summary>
     public decimal ArenaBias { get; init; } = 1m;
+
+    /// <summary>
+    /// D-555 (2026-12-25): the crossing utility multiplier <see cref="CrossingUtility.MultiplierFor"/> applied to this
+    /// candidate's interest for a crossed pair (1 for everything not in the named sets and for an uncrossed pair). It is
+    /// journaled separately, like <see cref="ArenaBias"/>, so a sweep can tell the flat pool from the crossing shift.
+    /// <see cref="StoryletSelector"/> scales the interest/salience with it; the live agent utility
+    /// (<see cref="AgentPolicy.Propose"/>) multiplies the same value onto the candidate so the D-283 shift reaches the
+    /// agent pick (D-555). Acts stay in no set, so the multiplier is 1 for them.
+    /// </summary>
+    public decimal CrossingBias { get; init; } = 1m;
 }
 
 /// <summary>
