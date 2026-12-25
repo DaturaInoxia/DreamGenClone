@@ -1,167 +1,50 @@
 # RP Session Debug — Pre-Baked Query Library
 
-All queries in `artifacts/tmp/dbquery/queries/`. Run via:
+The authoritative index is the tool itself: `helpers/dbq.ps1 queries [filter]` lists every checked-in
+`DreamGenClone.DbQuery/queries/*.sql` file with the leading `--` line that describes its purpose. Run a query via:
 
 ```powershell
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/<file>.sql <sessionId>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/<file>.sql <sessionId>
 ```
 
-## Session Overview
+`{{id}}` in the `.sql` file is replaced by the optional argument (quote it in SQL for a text id such as a session GUID).
+The complete schema is `docs/db-schema.md`; use `helpers/dbq.ps1 schema <TableName>` for one table. Do not introspect
+the DB with a throwaway Python/sqlite3 script, and do not rely on files under `artifacts/tmp/` (git-ignored, not
+portable).
+
+## Core session queries (tracked)
 
 | Query | Description |
 |-------|-------------|
-| `session-overview.sql` | Name, type, schema version, last updated |
-| `session_payload_start.sql` | Session payload JSON (interactions, settings, scenario) |
-| `session_payload_all.sql` | Full payload |
-| `session_payload_raw.sql` | Raw payload text |
-| `session_payload_check.sql` | Payload integrity check |
-| `session_profile_check.sql` | Profile bindings on session |
-
-## Adaptive State
-
-| Query | Description |
-|-------|-------------|
+| `session-overview.sql` | Session name, type, schema, last updated |
+| `session-phase.sql` | Current phase and phase counters |
+| `turns.sql` | Turns ordered by index |
+| `turn-interaction-counts.sql` | Turn vs interaction counts |
 | `adaptive-state.sql` | Full adaptive state row |
-| `adaptive_state.sql` | Alternative adaptive state view |
-| `check_session_adaptive.sql` | Adaptive state existence check |
-| `recent_adaptive.sql` | Recent adaptive state changes |
-
-## Turns
-
-| Query | Description |
-|-------|-------------|
-| `turns.sql` | All turns ordered by index |
-| `session_turns_v2.sql` | V2 turns with details |
-| `schema_v2turns.sql` | V2 turns schema |
-
-## Character Snapshots & Stat Deltas
-
-| Query | Description |
-|-------|-------------|
-| `char-snapshots.sql` | Full CharacterSnapshotsJson |
-| `stat-deltas.sql` | SemanticStatDeltaBreakdownsJson |
-
-## Theme Scores
-
-| Query | Description |
-|-------|-------------|
+| `char-snapshots.sql` | Full `CharacterSnapshotsJson` (stat values, `LastStatDeltas`, timestamps) |
+| `stat-deltas.sql` | `SemanticStatDeltaBreakdownsJson` |
+| `intensity-profile.sql` | Intensity profile ladder |
+| `party-profiles.sql` | Party profiles |
 | `theme-scores.sql` | All themes ordered by score DESC |
-| `theme-tracker.sql` | PrimaryTheme, SecondaryTheme, selection rule, turn counts |
-| `theme_affinities.sql` | Theme stat affinities |
-| `theme_assignments.sql` | Theme profile assignments |
-| `theme_fit_rules.sql` | Theme fit rules |
-| `theme_phase_guidance.sql` | Theme phase guidance text with markers |
-| `debug_theme_guidance.sql` | Debug theme guidance |
-
-## Candidate Evaluations
-
-| Query | Description |
-|-------|-------------|
-| `evals.sql` | All candidate evaluations with full score breakdown |
-| `session_candidate_evals.sql` | Candidate evaluations summary |
-
-## Gate Evaluations
-
-| Query | Description |
-|-------|-------------|
+| `theme-tracker.sql` | Primary/secondary theme, selection rule, turn counts |
+| `theme-observer.sql` | Theme observer state |
+| `theme-guidance.sql` | Theme guidance text with markers |
+| `evals.sql` | Candidate evaluations with score breakdown |
 | `gates.sql` | Gate evaluation debug events |
-| `gates_6.sql` | Gates for session 6 |
-| `fast_gates.sql` | Fast gate check |
-| `phase_blockers.sql` | What's blocking phase transitions |
-
-## Phase Transitions
-
-| Query | Description |
-|-------|-------------|
 | `phase-transitions.sql` | Phase transition history |
-| `phase-detail.sql` | Detailed phase info |
 | `phase-summary.sql` | Phase summary |
-
-## Semantic Analysis
-
-| Query | Description |
-|-------|-------------|
+| `phase-blockers.sql` | What is blocking phase transitions |
 | `semantic-analysis.sql` | Per-interaction per-character semantic analysis results |
-| `semantic-applied.sql` | SemanticInferredEvidenceApplied — signals, theme deltas, stat deltas |
-| `semantic-check.sql` | Semantic state check |
+| `semantic-applied.sql` | Semantic evidence applied (signals, theme/stat deltas) |
+| `debug-events.sql` | Debug event timeline |
+| `prompt-hard-constraints.sql` | Prompts containing the HARD CONSTRAINT stat text |
+| `rp-session-prompts.sql` | Per-interaction prompt/reasoning sizes from `Sessions.PayloadJson` |
+| `rp-session-interaction-prompt.sql` | One interaction's full `promptText` + `reasoningContent` |
+| `rp-prompt-built-events.sql` | `PromptBuilt` events for a session (metadata + prompt size) |
+| `rp-prompt-built-prompt.sql` | One full stored `PromptBuilt` prompt |
+| `rp-theme-semantic-event-mappings-count.sql` | Semantic event mapping count |
+| `rp-theme-semantic-event-mappings-census.sql` | Semantic event mapping census |
 
-## Debug Events
-
-| Query | Description |
-|-------|-------------|
-| `debug-events.sql` | All debug events timeline |
-| `debug_event_counts.sql` | Event counts by kind |
-| `debug_find_log_tables.sql` | Find log tables |
-| `debug_prompts.sql` | Prompt debug events |
-| `debug_prompt_extract.sql` | Extract prompt text |
-| `prompt_sizes.sql` | Prompt sizes overview |
-| `debug_session_state_snapshot.sql` | Session state snapshot |
-
-## Prompt HARD Constraints
-
-| Query | Description |
-|-------|-------------|
-| `prompt-hard-constraints.sql` | Which prompts contain HARD CONSTRAINT stat text |
-
-## Intensity
-
-| Query | Description |
-|-------|-------------|
-| `find_session_intensity.sql` | Session intensity state |
-| `session_intensity_detail.sql` | Intensity detail |
-| `session_intensity_detail_cc.sql` | Intensity detail by character |
-| `intensity-profile.sql` | Intensity profile config |
-| `intensity-state.sql` | Intensity runtime state |
-
-## Profiles
-
-| Query | Description |
-|-------|-------------|
-| `list_tone_profiles.sql` | All tone profiles |
-| `list_tone_scene_directives.sql` | Tone scene directives |
-| `list_profiles.sql` | All profiles |
-| `all_profiles.sql` | All profiles (alt) |
-| `all_scenarios.sql` | All scenarios |
-| `all_scenario_defs.sql` | All scenario definitions |
-| `scenario_catalog_all.sql` | Full scenario catalog |
-| `scenario_default_profile.sql` | Default scenario profile |
-
-## Concept Injections
-
-| Query | Description |
-|-------|-------------|
-| `concept_injections.sql` | Concept injection state |
-
-## Theme Machine Diagnostics
-
-| Query | Description |
-|-------|-------------|
-| (via `RolePlayV2ThemeMachineDiagnostics` table) | Theme machine state transitions |
-
-## Completion History
-
-| Query | Description |
-|-------|-------------|
-| (via `dbq completions <id>`) | Scenario completion history |
-
-## Formula Versions
-
-| Query | Description |
-|-------|-------------|
-| (via `dbq formula <id>`) | Formula version refs |
-
-## Ad-hoc Session Queries (Existing)
-
-These were created for specific debugging sessions — may still be useful:
-
-| Query | Original Session |
-|-------|-----------------|
-| `session_36b3_*.sql` | Session 36b3 |
-| `session_448_detail.sql` | Session 448a49e1 |
-| `session_8419_*.sql` | Session 8419 |
-| `session_b368_detail.sql` | Session b368 |
-| `session_b368_profiles.sql` | Session b368 profiles |
-| `session_b368_scenario_default.sql` | Session b368 scenario |
-| `session_d594_*.sql` | Session d594 |
-| `profile_516919.sql` | Profile 516919 |
-| `q41.sql` | Query 41 |
+For Drama sessions, use the journal commands/query files in `DreamGenClone.DbQuery/queries/` (filter with
+`helpers/dbq.ps1 queries drama`) and `.agents/skills/drama-night-analysis/queries/` — see `AGENTS.md` §"The database
+(SQLite)".

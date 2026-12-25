@@ -1340,9 +1340,42 @@ public sealed partial class DramaStepOrchestrator
         // D-142 (spec v2 Ã‚Â§1/Ã‚Â§2): THE SCENE KIND, re-derived EVERY BEAT from journal facts Ã¢â‚¬â€ never cached, never once per
         // scene. The four readings are the spec's own table: the pair's cover, the recorded slip-away the return has not
         // superseded, the authored place's privacy, who else is in the room.
+        // D-379/D-379B: resolve the opening frame before the brief. The frame's axes (D-549: Public+Covered is a facade
+        // even when the husband is concealed) feed the live scene kind the brief carries; the commit's boundary still
+        // writes the encounter-frame when the scene actually opens.
+        var briefPrincipals = EncounterPrincipalsForBrief(driftState, head.StepIndex, catalog.Setup.Cast,
+            catalog.Setup.MaxOtherMen, bindings);
+        var briefPair = SceneBoundary.PairState(
+            driftState.Facts,
+            briefPrincipals.Count > 0 ? briefPrincipals[0] : string.Empty,
+            briefPrincipals.Count > 1 ? briefPrincipals[1] : string.Empty,
+            head.StepIndex);
+        var opensEncounter = !briefPair.IsOpen && OpensEncounter(storylet);
+        var pendingFrame = opensEncounter
+            ? DramaStepPlanner.ResolvePendingFrame(storylet, bindings, sceneContext,
+                PolicyContext(catalog, driftState, settings, recent), briefPair.SceneNumber, sceneLocation,
+                husbandParticipates: storylet.Payload.GroupParticipants?.Contains(DramaRoles.Husband, StringComparer.Ordinal) == true)
+            : null;
+        EncounterFrame? encounterFrameForSituation = null;
+        if (opensEncounter)
+        {
+            if (pendingFrame is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Step {journal.StepIndex}: the beat opens an encounter but resolved no pending frame.");
+            }
+
+            encounterFrameForSituation = pendingFrame;
+        }
+        else if (sceneContext is { IsOpen: true, Frame: { } openFrame })
+        {
+            encounterFrameForSituation = openFrame;
+        }
+
         var sceneSituation = ActSituationDerivation.Resolve(
             catalog.ActSituations,
-            SceneSituationFacts(driftState, catalog, sceneLocation, presenceForBrief));
+            SceneSituationFacts(driftState, catalog, sceneLocation, presenceForBrief, encounterFrameForSituation));
 
         // D-368 (2026-12-14, session 668beaf9 steps 15-16): the world beat's own place drives this frame's prose and
         // situation, but the OPEN ENCOUNTER's budget comes from the one `SceneBudget` frame the selector used. This is
@@ -1364,7 +1397,8 @@ public sealed partial class DramaStepOrchestrator
             sceneCondition,
             sceneSituation,
             clockStart,
-            encounter: sceneContext);
+            encounter: sceneContext,
+            pendingFrame: pendingFrame);
 
         // D-379 S2: only an opening or already-open encounter can own a policy route. A pre-encounter private move
         // still commits through the ordinary movement path, but has no encounter frame or durable identity to succeed.
@@ -1376,16 +1410,6 @@ public sealed partial class DramaStepOrchestrator
                 ? storylet.Payload.Relocation
                 : null;
         var routeApplied = routeRelocation is not null && relocationApplied;
-
-        // D-379/D-379B: the beat that OPENS the encounter also resolves its frame — the per-kind packet's selected
-        // cell — and carries it as plan data. The commit's boundary writes the `encounter-frame` fact when it actually
-        // opens the scene; a beat that cannot open one (a world beat) resolves nothing, so a world beat never mints a
-        // budget.
-        var pendingFrame = sceneBrief.SceneOpens
-            ? DramaStepPlanner.ResolvePendingFrame(storylet, bindings, sceneContext,
-                PolicyContext(catalog, driftState, settings, recent), sceneBrief.SceneNumber, sceneLocation,
-                husbandParticipates: storylet.Payload.GroupParticipants?.Contains(DramaRoles.Husband, StringComparer.Ordinal) == true)
-            : null;
 
         // D-437 (§0 ruling 5) / D-527 Phase 4: the beat that OPENS the encounter draws each bound principal's speech
         // mode; an accepted mid-encounter advance:join beat draws a seeded baseline for each joining man who does not
@@ -4093,7 +4117,7 @@ public sealed partial class DramaStepOrchestrator
         var presence = AgentPresence.ForState(state, placeId);
         var situation = ActSituationDerivation.Resolve(
             catalog.ActSituations,
-            SceneSituationFacts(state, catalog, placeId, presence));
+            SceneSituationFacts(state, catalog, placeId, presence, frame: null));
         return null; // D-462 retired start-rung ranking; policy does not select or order acts.
     }
 
@@ -4947,7 +4971,8 @@ public sealed partial class DramaStepOrchestrator
         string? themeCondition = null,
         ActSituation? situation = null,
         int clockMinute = 0,
-        SceneSelectionContext? encounter = null)
+        SceneSelectionContext? encounter = null,
+        EncounterFrame? pendingFrame = null)
     {
         var place = catalog.Setup.Locations.FirstOrDefault(location =>
             string.Equals(location.Id, sceneLocation, StringComparison.Ordinal));
@@ -5052,7 +5077,7 @@ public sealed partial class DramaStepOrchestrator
         decimal? framePrivacyFloor = null;
         if (openEncounter is not null)
         {
-            encounterSituation = catalog.ActSituations.Of(openEncounter.ActKind switch
+            var liveKind = openEncounter.ActKind switch
             {
                 "brief" => ActSituationKind.Brief,
                 "private" => ActSituationKind.Private,
@@ -5061,12 +5086,20 @@ public sealed partial class DramaStepOrchestrator
                 _ => throw new DramaConfigurationException(
                     "DRAMA-CFG-002",
                     $"Step {stepIndex}: selector act kind '{openEncounter.ActKind}' is not a scene kind."),
-            });
+            };
 
             var encounterFrame = openEncounter.Frame
                 ?? throw new DramaConfigurationException(
                     "DRAMA-CFG-003",
                     $"Open encounter at step {stepIndex} has no policy frame for exposure projection.");
+            // D-549: the frozen frame owns the encounter's budget and finish; the live kind owns act legality,
+            // contracts and the plan's scene kind. The two readings are kept separate (design §2B.3), but the
+            // plan's situation row must carry the frame's budget/finish so the brief cannot disagree with the frame.
+            encounterSituation = new ActSituation(
+                liveKind,
+                encounterFrame.ActBudget,
+                encounterFrame.FinishAllowed,
+                checked((int)encounterFrame.PrivacyFloor));
             var maxOtherMen = catalog.Setup.MaxOtherMen
                 ?? throw new DramaConfigurationException(
                     "DRAMA-CFG-002",
@@ -5079,8 +5112,30 @@ public sealed partial class DramaStepOrchestrator
 
             briefSituation = encounterSituation;
             briefActBeats = openEncounter.ActsLanded;
-            encounterActBudget = openEncounter.ActBudget;
+            encounterActBudget = encounterFrame.ActBudget;
             framePrivacyFloor = encounterFrame.PrivacyFloor;
+        }
+        else if (pendingFrame is not null)
+        {
+            // D-549: the opening beat has no open scene yet, so the frame is still the plan's pending frame. Its
+            // budget/finish are policy values; the kind is the live derivation (which already reads the pending
+            // frame's Public+Covered axes). The brief must carry both, not the legacy Open row.
+            if (situation is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Step {stepIndex}: the opening beat has a pending encounter frame but no live scene situation.");
+            }
+
+            encounterSituation = new ActSituation(
+                situation.Kind,
+                pendingFrame.ActBudget,
+                pendingFrame.FinishAllowed,
+                checked((int)pendingFrame.PrivacyFloor));
+            briefSituation = encounterSituation;
+            briefActBeats = pair.ActBeatsInScene;
+            encounterActBudget = pendingFrame.ActBudget;
+            framePrivacyFloor = pendingFrame.PrivacyFloor;
         }
         else
         {
@@ -5414,8 +5469,9 @@ public sealed partial class DramaStepOrchestrator
         DramaState state,
         DramaStepCatalog catalog,
         string sceneLocation,
-        IReadOnlyList<AgentPresence> presence)
-        => DramaStepPlanner.SceneSituationFacts(state, catalog.Setup, sceneLocation, presence);
+        IReadOnlyList<AgentPresence> presence,
+        EncounterFrame? frame)
+        => DramaStepPlanner.SceneSituationFacts(state, catalog.Setup, sceneLocation, presence, frame);
 
     private static ActSituationFacts LegacySceneSituationFacts(
         DramaState state,
@@ -5479,7 +5535,8 @@ public sealed partial class DramaStepOrchestrator
             concealment,
             place.Privacy,
             coverInForce,
-            slippedAway);
+            slippedAway,
+            publicCovered: false);
     }
 
     /// <summary>The wife's agent id, or a fail-fast: the wife is the derivation's subject and it has no fallback.</summary>

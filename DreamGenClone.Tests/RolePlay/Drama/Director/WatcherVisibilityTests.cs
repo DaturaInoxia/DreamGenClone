@@ -26,7 +26,7 @@ public sealed class WatcherVisibilityTests
     public void AConcealedHusband_IsNotAnAudience()
     {
         var facts = FactsOf(HusbandConcealed());
-        var derived = ActSituationDerivation.Facts(Wife, Other, Husband, Presence(husbandConcealed: true), facts, 90m, false, false);
+        var derived = ActSituationDerivation.Facts(Wife, Other, Husband, Presence(husbandConcealed: true), facts, 90m, false, false, publicCovered: false);
 
         Assert.True(derived.NobodyElsePresent);
         Assert.False(derived.HusbandPresent);
@@ -37,7 +37,7 @@ public sealed class WatcherVisibilityTests
     public void AVisibleHusband_StillMakesTheSceneAFacade()
     {
         var facts = ConcealmentState.None();
-        var derived = ActSituationDerivation.Facts(Wife, Other, Husband, Presence(husbandConcealed: false), facts, 90m, false, false);
+        var derived = ActSituationDerivation.Facts(Wife, Other, Husband, Presence(husbandConcealed: false), facts, 90m, false, false, publicCovered: false);
 
         Assert.False(derived.NobodyElsePresent);
         Assert.True(derived.HusbandPresent);
@@ -58,7 +58,8 @@ public sealed class WatcherVisibilityTests
             facts,
             90m,
             coverInForce: true,
-            slippedAway: false);
+            slippedAway: false,
+            publicCovered: false);
 
         Assert.True(derived.NobodyElsePresent);
         Assert.False(derived.HusbandPresent);

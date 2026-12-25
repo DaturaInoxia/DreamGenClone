@@ -203,6 +203,7 @@ The user keeps the web app running while agents build and test. Killing it is a 
 
 ## DB Snapshot & Portable Database (IMPORTANT)
 
+- **All SQLite access goes through `DreamGenClone.DbQuery` via `helpers/dbq.ps1`** (`tables`, `schema <Table>`, `queries [filter]`, `sql <file> [id]`). The complete schema of every table is checked in at `docs/db-schema.md`; the table roster is in `AGENTS.md` §"The database (SQLite)". **Do not write a throwaway Python/sqlite3 script to list tables or discover the schema.** After any schema-changing migration run `helpers/dbq.ps1 schema-export` and `schema-verify`. A harness copy is read by setting `DREAMGEN_DB=<path>`.
 - There are TWO databases in `DreamGenClone.Web/data/`:
   - `dreamgenclone.dev.db` — the **live working DB** (has encrypted API keys). Git-ignored and untracked.
   - `dreamgenclone.snapshot.db` — a **sanitized snapshot** (same content, API keys blanked). **This is the only DB tracked by git.**

@@ -114,9 +114,10 @@ public sealed record SceneBoundaryResult(
 /// </para>
 /// <para>
 /// <b>Close.</b> Four event/state triggers, never the clock: separation (the pair are no longer together), satiety (the
-/// pack-authored predicate, her terms until S4), an interruption (<c>discovered</c>, or a <c>near-discovery</c> that
-/// records <c>how: 'saw'</c> — being looked at ends it, being heard does not: S4's path (vi)/(vii) rule), and a beat
-/// whose committed outcome declares <see cref="StoryletOutcome.EndsEncounter"/>.
+/// pack-authored predicate, her terms until S4), an interruption (<c>discovered</c>, or a PUBLIC <c>near-discovery</c>
+/// that records <c>how: 'saw'</c> — being looked at on the shared page ends it, being heard does not: S4's path
+/// (vi)/(vii) rule; a Covert/Private watcher near-discovery is risk/knowledge, never the pair's scene end (D-553)),
+/// and a beat whose committed outcome declares <see cref="StoryletOutcome.EndsEncounter"/>.
 /// </para>
 /// <para>
 /// <b>Stamp.</b> Every scene-scoped fact of the step carries the scene it happened in — <c>finish</c>, <c>intimacy-step</c>,
@@ -1099,7 +1100,8 @@ public static class SceneBoundary
     {
         foreach (var fact in facts)
         {
-            if (!string.Equals(fact.FactTypeId, NearDiscoveryFactType, StringComparison.Ordinal))
+            if (!string.Equals(fact.FactTypeId, NearDiscoveryFactType, StringComparison.Ordinal)
+                || !SharedPage(fact))
             {
                 continue;
             }
@@ -1258,15 +1260,25 @@ public static class SceneBoundary
     }
 
     /// <summary>
-    /// Whether a near miss of this pair was a SIGHTING: at least one <c>near-discovery</c> fact naming the pair carries
-    /// <c>how: 'saw'</c>. It is the only near miss that ends a scene (S4's path (vi)/(vii) rule); every other evidence
-    /// key, and a near miss that records no evidence, only raises the risk.
+    /// D-553: only a fact the shared page states (the Public channel) can be a pair-facing interruption. A Covert or
+    /// Private watcher near-discovery is the watcher's risk/knowledge — the pair do not perceive it — so it must never
+    /// close their encounter. A genuine interruption on the shared page still closes.
+    /// </summary>
+    private static bool SharedPage(Fact fact)
+        => string.Equals(fact.Channel, FactChannels.Public, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether a near miss of this pair was a SIGHTING on the shared page: at least one PUBLIC <c>near-discovery</c> fact
+    /// naming the pair carries <c>how: 'saw'</c>. It is the only near miss that ends a scene (S4's path (vi)/(vii) rule);
+    /// every other evidence key, a near miss that records no evidence, and a Covert/Private watcher near-discovery
+    /// (D-553) only raise the risk.
     /// </summary>
     private static bool NearDiscoverySeen(IReadOnlyList<Fact> facts, PairScene pair)
     {
         foreach (var fact in facts)
         {
-            if (!string.Equals(fact.FactTypeId, NearDiscoveryFactType, StringComparison.Ordinal))
+            if (!string.Equals(fact.FactTypeId, NearDiscoveryFactType, StringComparison.Ordinal)
+                || !SharedPage(fact))
             {
                 continue;
             }

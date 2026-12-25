@@ -66,12 +66,12 @@ public static class SceneBriefBuilder
 
         if (frame.EncounterActBudget is { } suppliedEncounterBudget)
         {
-            if (!frame.HasOpenScene)
+            if (!frame.HasOpenScene && !frame.OpensScene)
             {
                 throw new DramaConfigurationException(
                     "DRAMA-CFG-002",
                     $"SceneFrame for place '{frame.Place.Id}' supplies EncounterActBudget/EncounterSituation while "
-                    + "HasOpenScene is false.");
+                    + "no scene is open and this beat does not open one.");
             }
 
             if (suppliedEncounterBudget < 0)

@@ -72,7 +72,8 @@ public sealed class PrivateRouteTests
                     SlippedAway: false,
                     LocationPrivacy: privacy,
                     NobodyElsePresent: true,
-                    HusbandPresent: false));
+                    HusbandPresent: false,
+                    PublicCovered: false));
             Assert.Equal(expected, derived);
         }
 

@@ -47,7 +47,7 @@ powershell -ExecutionPolicy RemoteSigned -File helpers/dbq-session.ps1 -SessionI
 
 # Individual queries:
 powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 session <guid>
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/<query>.sql <guid>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/<query>.sql <guid>
 
 # Schema inspection:
 powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 schema <TableName>
@@ -60,23 +60,15 @@ powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sessions
 
 Prompts and reasoning are stored **directly on each interaction** in the session payload. No need to mine `RolePlayDebugEvents`.
 
-```python
-import sqlite3, json
+```powershell
+# Per-interaction prompt/reasoning sizes from Sessions.PayloadJson.interactions:
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/rp-session-prompts.sql <guid>
 
-sid = 'SESSION_ID_HERE'
-c = sqlite3.connect('DreamGenClone.Web/data/dreamgenclone.dev.db')
-row = c.execute("SELECT PayloadJson FROM Sessions WHERE Id=?", (sid,)).fetchone()
-c.close()
-
-payload = json.loads(row[0])
-for i, ix in enumerate(payload.get("interactions", [])):
-    ix_id = ix.get("id", "?")[:8]
-    prompt = ix.get("promptText") or ix.get("PromptText", "")
-    reasoning = ix.get("reasoningContent") or ix.get("ReasoningContent", "")
-    print(f"[{i}] {ix_id} | prompt={len(prompt)} chars | reasoning={len(reasoning)} chars")
+# One interaction's full promptText + reasoningContent ({{id}} = interaction GUID):
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/rp-session-interaction-prompt.sql <interactionGuid>
 ```
 
-Save extracted prompts to `specs/debug/prompts_{shortId}/` following [prompt-extraction.instructions.md](../../instructions/prompt-extraction.instructions.md).
+Save extracted prompts to `specs/debug/prompts_{shortId}/` following [prompt-extraction.instructions.md](../../instructions/prompt-extraction.instructions.md). All DB access goes through `helpers/dbq.ps1` (the `DreamGenClone.DbQuery` project) — no throwaway Python/sqlite3; the schema is `docs/db-schema.md`.
 
 ### Build & test
 
@@ -133,20 +125,12 @@ Also check:
 
 Prompts are stored **directly on each interaction** in the session payload. No need to cross-reference debug events.
 
-```python
-import sqlite3, json
+```powershell
+# Which interactions carry a prompt, and how large it is:
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/rp-session-prompts.sql <guid>
 
-sid = 'SESSION_ID_HERE'
-c = sqlite3.connect('DreamGenClone.Web/data/dreamgenclone.dev.db')
-row = c.execute("SELECT PayloadJson FROM Sessions WHERE Id=?", (sid,)).fetchone()
-c.close()
-
-payload = json.loads(row[0])
-for i, ix in enumerate(payload.get("interactions", [])):
-    prompt = ix.get("promptText") or ""
-    reasoning = ix.get("reasoningContent") or ""
-    if prompt:
-        print(f"[{i}] interaction={ix['id'][:8]} | prompt={len(prompt)} chars | reasoning={len(reasoning)} chars")
+# The full promptText + reasoningContent for one interaction:
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/rp-session-interaction-prompt.sql <interactionGuid>
 ```
 
 Save extracted prompts to `specs/debug/prompts_{shortId}/` following [prompt-extraction.instructions.md](../../instructions/prompt-extraction.instructions.md).
@@ -162,8 +146,8 @@ Save extracted prompts to `specs/debug/prompts_{shortId}/` following [prompt-ext
 ### 🔄 "Phase won't advance / advanced too early" — Phase Transitions
 
 ```powershell
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/phase-transitions.sql <guid>
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/gates.sql <guid>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/phase-transitions.sql <guid>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/gates.sql <guid>
 ```
 
 Check:
@@ -179,9 +163,9 @@ Check:
 ### 🚪 "Theme/scenario was blocked or shouldn't have been selected" — Gate & Scenario Evaluation
 
 ```powershell
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/evals.sql <guid>
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/gates.sql <guid>
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/theme-scores.sql <guid>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/evals.sql <guid>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/gates.sql <guid>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/theme-scores.sql <guid>
 ```
 
 **Candidate evaluations:**
@@ -205,8 +189,8 @@ powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp
 ### 🔬 "Semantic inference isn't working" — Semantic Analysis
 
 ```powershell
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/semantic-analysis.sql <guid>
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/semantic-applied.sql <guid>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/semantic-analysis.sql <guid>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/semantic-applied.sql <guid>
 ```
 
 **Analysis results:** per-interaction per-character semantic parse — successful or failed?
@@ -221,7 +205,7 @@ See semantic mappings soft-skip rules in known issues — theme mappings skip af
 ### 📋 "What happened during this session?" — Debug Event Timeline
 
 ```powershell
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/debug-events.sql <guid>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/debug-events.sql <guid>
 ```
 
 Look for events by kind to trace the session's execution:
@@ -240,7 +224,8 @@ Look for events by kind to trace the session's execution:
 The session payload JSON has the full interaction list:
 
 ```powershell
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/session_payload_start.sql <guid>
+# Interaction list with prompt/reasoning sizes (from Sessions.PayloadJson.interactions):
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/rp-session-prompts.sql <guid>
 ```
 
 The `interactions` array structure:
@@ -278,7 +263,7 @@ If the user has an interaction ID or can describe which turn — everything is i
 ### 🎵 "Theme scoring looks wrong" — Theme State
 
 ```powershell
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/theme-scores.sql <guid>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/theme-scores.sql <guid>
 ```
 
 Also check theme tracker meta for primary/secondary theme selection:
@@ -300,9 +285,9 @@ Also check theme tracker meta for primary/secondary theme selection:
 | Phase transitions | `RolePlayV2PhaseTransitions` | `dbq transitions <id>` |
 | Turns | `RolePlayV2Turns` | `dbq turns <id>` |
 | Debug events | `RolePlayDebugEvents` | `dbq debug <id>` |
-| Prompts | `promptText` on each interaction in `Sessions.PayloadJson.interactions` | Python: `ix.get("promptText")` |
-| Model reasoning | `reasoningContent` on each interaction in `Sessions.PayloadJson.interactions` | Python: `ix.get("reasoningContent")` |
-| Interactions (content) | `Sessions.PayloadJson.interactions[].content` | Python or SQL |
+| Prompts | `promptText` on each interaction in `Sessions.PayloadJson.interactions` | `rp-session-interaction-prompt.sql` / `rp-session-prompts.sql` |
+| Model reasoning | `reasoningContent` on each interaction in `Sessions.PayloadJson.interactions` | `rp-session-interaction-prompt.sql` |
+| Interactions (content) | `Sessions.PayloadJson.interactions[].content` | `rp-session-prompts.sql` / SQL |
 | Gate profiles | `NarrativeGateProfiles` | `dbq gate-profiles` |
 | Gate rules | `RPThemeNarrativeGateRules` | `dbq gate-rules <themeId>` |
 | Theme profiles | `RPThemeProfiles` + assignments | `dbq theme-profiles` |

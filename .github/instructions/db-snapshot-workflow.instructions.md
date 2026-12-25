@@ -1,5 +1,5 @@
 ---
-applyTo: 'DreamGenClone.Web/data/**,artifacts/tmp/dbquery/**,docs/db-snapshot-setup.md,helpers/start-webapp-dev-clean.ps1,helpers/start-webapp.ps1'
+applyTo: 'DreamGenClone.Web/data/**,artifacts/tmp/dbquery/**,DreamGenClone.DbQuery/**,docs/db-schema.md,docs/db-snapshot-setup.md,helpers/start-webapp-dev-clean.ps1,helpers/start-webapp.ps1'
 description: 'DB snapshot workflow: why the dev DB grows, the two-DB model (live dev.db vs git-tracked snapshot.db), git safety rules, correct app startup, snapshot refresh, and other-machine setup.'
 ---
 
@@ -55,4 +55,5 @@ Development-profile debugging. Never overwrite an existing `dreamgenclone.dev.db
 
 ## Tooling
 - Use `helpers/dbq.ps1` / `helpers/dbq-session.ps1` for all DB queries against `dreamgenclone.dev.db`. See `dbquery-reference.instructions.md`.
+- The complete schema is checked in at `docs/db-schema.md`; after a schema-changing migration run `helpers/dbq.ps1 schema-export` and `schema-verify`.
 - Helper scripts for size analysis, snapshot creation, and DB diffing live in `artifacts/tmp/dbquery/*.py`.

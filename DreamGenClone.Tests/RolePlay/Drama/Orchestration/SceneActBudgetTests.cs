@@ -69,6 +69,155 @@ public sealed class SceneActBudgetTests
     }
 
     [Fact]
+    public void APublicCoveredFrame_MakesTheLiveKindAFacade_WhenTheHusbandIsConcealed()
+    {
+        // D-549: the frame is Public+Covered (the room-cover audience is the guests; the husband is concealed, so the
+        // old visible-husband derivation returned Open). The live scene kind must read the frame's covered-public
+        // reading and become Facade; budget/finish still come from the frozen frame.
+        var catalog = EncounterCatalog();
+        var id = EncounterId.ForOpening(8, 1);
+        var frame = new EncounterFrame(
+            EncounterNumber: 1,
+            SceneNumber: 1,
+            SituationKind: ActSituationKind.Facade,
+            DurationIntent: DurationIntentKind.Urgent,
+            PolicyId: "policy.public.covered.brief",
+            ActBudget: 2,
+            FinishAllowed: true,
+            BudgetReason: "test",
+            StartRungMode: StartRungMode.Any,
+            LocationPolicy: EncounterLocationPolicy.RouteIfNeeded,
+            RouteRequired: false,
+            MayRouteToPrivate: true,
+            PrivacyFloor: 0m,
+            OpenSceneLocationId: "living-room",
+            CurrentLocationId: "living-room",
+            RouteDestinationId: null,
+            RouteCompletedAtStep: null,
+            EncounterId: id,
+            MaterialChangeSeq: 0,
+            Axes: new EncounterAxes(
+                EncounterSetting.Public,
+                EncounterExposure.Covered,
+                EncounterHusbandRole.Absent,
+                EncounterTime.Brief,
+                EncounterOrigin.Spontaneous,
+                EncounterOtherManBand.One),
+            MaterialContext: "living-room|Public/Covered/Absent/Brief/Spontaneous/One|guest|living-room.couch-back-hearth|",
+            FinishPolicy: EncounterFinishPolicy.AllActiveMenMustFinish,
+            AllowPartialDepartureContinuation: true,
+            Disposition: EncounterDisposition.Active);
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: "living-room"),
+                DramaFixtures.Agent("dean", "other", location: "living-room"),
+                DramaFixtures.Agent("ken", "husband", location: "living-room"),
+                DramaFixtures.Agent("guest", "background", location: "living-room", principal: false),
+            ],
+            facts:
+            [
+                DramaFixtures.MakeFact("open", SceneBoundary.OpenFactType, 100,
+                    ("a", "becky"), ("b", "dean"), ("loc", "living-room"), ("scene", 1m),
+                    ("encounter", id.Value)) with { StepIndex = 8 },
+                EncounterFrame.ToFact("frame", frame, 1m, "Engine", 100, 8),
+                DramaFixtures.MakeFact("conceal", "concealed", 105,
+                    ("agent", "ken"), ("cover", "dark")) with { StepIndex = 8 },
+            ],
+            stepIndex: 9);
+        var scene = SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), 10,
+            DramaFixtures.PostEncounterPolicy());
+
+        var budgeted = DramaStepPlanner.SceneBudget(scene, state, catalog.Setup, catalog.ActSituations);
+
+        Assert.NotNull(budgeted);
+        Assert.Equal("facade", budgeted!.ActKind);
+        Assert.Equal(2, budgeted.ActBudget);
+        Assert.True(budgeted.ActFinishAllowed);
+        Assert.Equal(frame, budgeted.Frame);
+    }
+
+    [Fact]
+    public void AnOpeningPendingFrame_FeedsTheBriefBudgetAndFinish()
+    {
+        // D-549: on the opening beat the encounter is not open yet, so the brief used the old Open row while the
+        // pending frame was Facade/2/finish. The pending frame must own the budget/finish and the live Facade kind.
+        var catalog = EncounterCatalog();
+        var storylet = DramaFixtures.MakeStorylet(
+            "finish.test",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            tags: ["finish"]);
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: "living-room"),
+                DramaFixtures.Agent("dean", "other", location: "living-room"),
+                DramaFixtures.Agent("ken", "husband", location: "living-room"),
+                DramaFixtures.Agent("guest", "background", location: "living-room", principal: false),
+            ],
+            facts:
+            [
+                DramaFixtures.MakeFact("conceal", "concealed", 105,
+                    ("agent", "ken"), ("cover", "dark")) with { StepIndex = 8 },
+            ],
+            stepIndex: 8);
+        var pending = new EncounterFrame(
+            EncounterNumber: 1,
+            SceneNumber: 1,
+            SituationKind: ActSituationKind.Facade,
+            DurationIntent: DurationIntentKind.Urgent,
+            PolicyId: "policy.public.covered.brief",
+            ActBudget: 2,
+            FinishAllowed: true,
+            BudgetReason: "test",
+            StartRungMode: StartRungMode.Any,
+            LocationPolicy: EncounterLocationPolicy.RouteIfNeeded,
+            RouteRequired: false,
+            MayRouteToPrivate: true,
+            PrivacyFloor: 0m,
+            OpenSceneLocationId: "living-room",
+            CurrentLocationId: "living-room",
+            RouteDestinationId: null,
+            RouteCompletedAtStep: null,
+            Axes: new EncounterAxes(
+                EncounterSetting.Public,
+                EncounterExposure.Covered,
+                EncounterHusbandRole.Absent,
+                EncounterTime.Brief,
+                EncounterOrigin.Spontaneous,
+                EncounterOtherManBand.One),
+            MaterialContext: "living-room|Public/Covered/Absent/Brief/Spontaneous/One|guest|living-room.couch-back-hearth|",
+            FinishPolicy: EncounterFinishPolicy.AllActiveMenMustFinish,
+            AllowPartialDepartureContinuation: true,
+            Disposition: EncounterDisposition.Active);
+        var brief = DramaStepOrchestrator.BuildSceneBrief(
+            catalog,
+            state,
+            DramaFixtures.View(state),
+            sceneLocation: "living-room",
+            bindings: new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+            },
+            storylet: storylet,
+            eligibleStoryletIds: [],
+            presence: AgentPresence.ForState(state, "living-room", []),
+            granularity: DramaGranularity.Normal,
+            rung: 1,
+            stepIndex: 9,
+            headStepIndex: 8,
+            situation: new ActSituation(ActSituationKind.Facade, 9, true, 0),
+            pendingFrame: pending);
+
+        Assert.Equal("facade", brief.ActKind);
+        Assert.Equal(2, brief.ActBudget);
+        Assert.True(brief.ActFinishAllowed);
+        Assert.Equal(2, brief.EncounterActBudget);
+        Assert.Equal(ActSituationKind.Facade, brief.EncounterSituation!.Kind);
+    }
+
+    [Fact]
     public void ABudgetCountsAPlannedActOnce_EvenWhenTheStepCarriesTwoRungs()
     {
         // Session 093d0854 steps 12-15: the planned act wrote an engine rung and the prose wrote a second one on the

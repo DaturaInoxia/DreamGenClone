@@ -1,13 +1,37 @@
 # D-549 — the second public encounter uses the old Open/0 plan against a Public+Covered frame: fix handoff
 
-**Status:** OPEN DEFECT. No fix implemented. Root cause identified and implementation plan recorded below
-(analysis pass 2026-12-24; no code/test/content change). Backlog **D-549**. Session `21984a4b` second encounter
-`enc:25:2` (steps 25-26). **D-546 remains parked** (special watcher situation; not judged here). D-543/D-544/D-540
-accepted on this session; D-545 acceptance still owed. D-441/D-442 closed (D-542); D-447 accepted-advance remains.
+**Status:** FIXED at source + targeted tests; **rebuild/restart + a new operator session is the acceptance**.
+Backlog **D-549**. Session `21984a4b` second encounter `enc:25:2` (steps 25-26). **D-546 remains parked** (special
+watcher situation; not judged here). D-543/D-544/D-540 accepted on this session; D-545 acceptance still owed.
+D-441/D-442 closed (D-542); D-447 accepted-advance remains.
 **Operator ruling (2026-12-24).** D-549 is the **covered-facade** fix only. Exhibitionism in Public
 (`policy.public.exposed.exhibition`) is **out of scope and is not to be enabled or made to work in this item**; its
 absence is not a defect and must not be tested or included in acceptance. The old `Open/0` row must not drive a
 Public+Covered v2 encounter plan.
+
+**Fix (2026-12-24, implemented) [code; test].** The root cause was the two scene-kind models: the live
+`ActSituationDerivation` had only the visible-husband reading for `Facade`, while the frozen D-527 frame was
+Public+Covered/Facade. The fix adds the frame's `Public/Covered` reading (`ActSituationFacts.PublicCovered`) to the
+live kind, so a covered public encounter derives `Facade` even with a concealed husband and no pair-cover fact yet
+(`ActSituationDerivation.cs`; `DramaStepPlanner.SceneSituationFacts` reads the frame axes). The opening beat now
+resolves its pending frame **before** the live kind/brief (`DramaStepOrchestrator.cs`) and the brief carries the
+pending frame's budget/finish (and the open beat carries the frozen frame's budget/finish), so plan and frame no
+longer disagree; `SceneBriefBuilder` accepts encounter budget/situation on an opening beat (`OpensScene`). The old
+`Open/0` row is no longer the source for this Public+Covered encounter; D-544/D-545's sightline/cover clauses and
+`FacadeCover.Effects` can now run on the opening beat. Exhibitionism in Public wiring/content is unchanged and out of
+scope.
+
+**Tests [test].** New `D142ActSituationTests.APublicCoveredEncounter_IsAFacade_EvenWithoutAVisibleHusband`,
+`SceneActBudgetTests.APublicCoveredFrame_MakesTheLiveKindAFacade_WhenTheHusbandIsConcealed`,
+`SceneActBudgetTests.AnOpeningPendingFrame_FeedsTheBriefBudgetAndFinish`; updated fixtures for the required
+`PublicCovered` reading and the `SceneBriefBuilder` opening-message assertion. Build **0 errors**. Targeted union
+(`D142ActSituationTests`, `WatcherVisibilityTests`, `SceneActBudgetTests`, `DramaStepOrchestratorTests`,
+`FacadeCoverCapacityTests`, `SceneFrameContentTests`, `SceneBriefBuilderTests`, `EncounterBudgetAccountantTests`,
+`DramaStepPlannerTests`, `ContractBuilderTests`, `FacadeCoverTests`, `ExclusivePairContractTests`,
+`RolePlayNoFallbackGuardTests`, `SceneFrameStateTests`, `EncounterFrameTests`, `ActBudgetPolicyTableTests`,
+`EncounterRouteTests`, `PrivateRouteTests`) **382 passed / 4 pre-existing skipped / 1 pre-existing red** — the red is
+`D142ActSituationTests.ActSituation_IsRefusedWhenARuleIsBroken` (the `ActBudgetCeiling` is 8 in the current tree while
+the test still expects budget 7 to be refused); not caused by this change. No full suite/harness.
 
 **What happened.** After the first encounter and its return/post-encounter, the wife displays to the other man,
 the other man makes an overture, and the husband takes cover. The second encounter opens in the **living room** at the
@@ -153,59 +177,48 @@ the old derivation says `Open`; `SceneBudget` copies the old derivation into the
    become `Facade`, the D-544/D-545 sightline/placement clauses must run, and the beat must put the pair at the
    authored cover (the long couch/couch-back zone) before contact.
 
-**Implementation plan (covered-facade fix; Exhibitionism out of scope).**
+**Implemented shape (see the Fix section above; Exhibitionism out of scope).**
 
-1. **Make the frozen frame the one source for a v2 encounter beat [code].** In `DramaStepPlanner.SceneBudget`, set
-   the selector/open-encounter `ActKind` (and budget/finish) from the latest frame's `SituationKind`,
-   `ActBudget`, `FinishAllowed`, `PrivacyFloor` instead of re-deriving `ActSituationDerivation.Resolve`. In
-   `DramaStepOrchestrator.BuildSceneBrief`, build `briefSituation`, `EncounterSituation`, `EncounterActBudget`
-   from the frame (synthesize the `ActSituation` row from the frame's values, or add explicit
-   `EncounterFinishAllowed`), so `brief.ActKind`, `brief.ActBudget` and `brief.ActFinishAllowed` all come from one
-   policy. Remove the Open row's 0/false from the live plan path. Fail loudly (`DRAMA-CFG-003`/`002`) if a v2
-   encounter plan's kind/budget/finish disagrees with its frame — no fallback.
-2. **Resolve the pending frame before the opening brief [code].** Move the `ResolvePendingFrame` step above
-   `BuildSceneBrief` (or pass a pre-resolved pending frame into it). Allow `SceneBriefBuilder` to carry
-   `EncounterActBudget`/`EncounterSituation` on an opening beat (`SceneOpens`), not only when `HasOpenScene` is true
-   (`SceneBriefBuilder.cs:67-75`). With a Framed `Facade` kind, `FacadeSightline` is computed, the hidden
-   stance/`FacadeCoverClause` apply, and `FacadeCover.Effects` writes the cover/cover-change at the opening commit.
-   `ContractBuilder` and the orchestrator must then place the pair at the authored cover (D-545).
-3. **Align the selector's pre-pick kind [code].** A beat that may open an encounter currently reads
-   `SceneSelectionContext.ActKind` default `"open"` before any frame exists; this still feeds D-271's shape gate and
-   the shared-cover legality checks. Either resolve a prospective frame kind for the opening candidates (same axes
-   resolution, before selection) or pass the pending frame's `SituationKind` into the selection context; do not use
-   the legacy `Open` designation for a v2 opening candidate. Add a selector test that a Public+Covered opening
-   candidate is evaluated as `Facade` (Quick), not `Open`.
-4. **Retire old `Open` from the Public+Covered v2 plan path [code; content; tests].** Ensure no v2 plan for this
-   covered encounter selects the old `actsituation.open` row. Update the remaining legacy consumers of the scene-kind
-   string (`StoryletSelector.ApplyShapeGate`, `EncounterLegalityEvaluator`, `SceneBrief.ActKindPhrase`, validators/
-   editor descriptors, the `Open` `ActSituation` row mapping) as needed for the public-covered facade path. Keep the
-   enum/row only for v1 journal compatibility/replay if required by pinned sessions; legacy replay must read old
-   journals without rewriting them. Do not add or change Public+Exposed exhibitionism selection/content wiring in
-   this item.
+1. **The live kind reads the frame's Public+Covered reading [code].** `ActSituationFacts` gains the required
+   `PublicCovered` reading; `ActSituationDerivation.Derive` treats it as `Facade` after `Brief`/`Private`
+   precedence. `DramaStepPlanner.SceneSituationFacts` reads the frame's `Axes` (Public+Covered), and `SceneBudget`
+   passes the latest frame. This keeps design §2B.3's live-kind/frozen-budget split instead of replacing the live
+   kind with the frame's kind. `BuildSceneBrief` carries the frozen frame's budget/finish in the plan's situation row
+   for both an open encounter and the opening beat's pending frame, so `brief.ActKind`, `brief.ActBudget` and
+   `brief.ActFinishAllowed` agree with one policy. A missing pending frame on an opening beat throws `DRAMA-CFG-003`.
+2. **The pending frame is resolved before the live kind/brief [code].** `DramaStepOrchestrator` pre-resolves the
+   opening frame and passes it to the live derivation and `BuildSceneBrief`. `SceneBriefBuilder` accepts
+   `EncounterActBudget`/`EncounterSituation` on an opening beat (`OpensScene`), not only when `HasOpenScene` is true
+   (`SceneBriefBuilder.cs:67-75`). With a live `Facade` kind, `FacadeSightline`, the hidden stance/`FacadeCoverClause`
+   and `FacadeCover.Effects` can run on the opening beat; the pair are placed at the authored cover (D-545).
+3. **Follow-up, not included in this pass.** A beat that may open an encounter still reads
+   `SceneSelectionContext.ActKind` default `"open"` before any frame exists, so D-271's shape gate and the
+   shared-cover selection checks pre-pick still use that default. The selected opening act in this defect
+   (`act.grind.through-cloth.other`) is not shape-exclusive, so the observed D-549 path is fixed; aligning the
+   pre-pick kind needs a separate selector change/test and must not be smuggled into this defect fix.
+4. **Old `Open` on the Public+Covered path [code; content; tests].** The Public+Covered covered encounter no longer
+   derives/plans `Open`: the live kind is `Facade` and the brief budget/finish come from the frame. The legacy enum/
+   row remains for old journal compatibility and other paths; no public-covered v2 plan selects the old Open/0 row.
+   Exhibitionism in Public selection/content wiring is unchanged and out of scope.
 5. **Keep the parked/special scope out.** Do not change D-546 watcher keep-hiding/return code or content; the
    concealed husband's WatcherPov behaviour in the session is the parked special situation. Do not reopen
    D-441/D-442; D-447 accepted-advance remains. Do not change D-543/D-544 accepted behaviour; D-545's acceptance is
    still separate.
 
-**Tests to add (targeted only, per the handoff).**
+**Tests added / existing coverage (targeted only).**
 
-- `DramaStepPlannerTests` / `SceneBriefBuilderTests`: `APublicCoveredOpeningEncounter_UsesTheFramesFacadeSituation`
-  — frame Public/Covered/Absent/Brief with a concealed husband and visible guests; opening brief is `Facade`,
-  budget/finish from the frame, `FacadeSightline` populated, no `Open` row. `AnOpenEncounterBeat_UsesTheFrozenFrames
-  Kind_NotTheLegacyDerivation` — the step-26 shape; budget and finish both from the frame. Do not add a
-  Public+Exposed/exhibitionism test.
-- `SceneFrameContentTests`: `ACoveredPublicOpeningBeat_UsesTheHiddenFrameAndPlacesThePairAtTheCover` (reuse the
-  D-544/D-545 fixtures; assert the hidden frame, cover placement clause, and no watch frame in the covered case).
-  Keep `ACoveredFacadeHiddenBeat_PlacesThePairAtTheCoverZone` green.
-- `FacadeCoverCapacityTests`: opening-axes test for the concealed-husband/guest case resolving Public+Covered, and a
-  regression that a Covered contact under a Public+Covered frame stays legal behind the room cover.
-- `D142ActSituationTests` / `SceneActBudgetTests` / `EncounterBudgetAccountantTests` / `SceneFrameStateTests`:
-  update fixtures that construct a live v2 plan from the old Open row; add a negative test that a v2 plan/frame
-  mismatch throws instead of falling back. Keep an explicit legacy/replay test for the old `actsituation.open` row.
-- Run only the named classes/filters (e.g. `DramaStepPlannerTests|SceneBriefBuilderTests|SceneFrameContentTests|
-  FacadeCoverCapacityTests|D142ActSituationTests|SceneActBudgetTests|EncounterBudgetAccountantTests|
-  SceneFrameStateTests|ContractBuilderTests|RolePlayNoFallbackGuardTests`), report pre-existing reds separately;
-  no full suite/harness.
+- `D142ActSituationTests.APublicCoveredEncounter_IsAFacade_EvenWithoutAVisibleHusband` — the new reading returns
+  `Facade` when the husband is concealed/absent, while `Brief` and `Private` still win by precedence.
+- `SceneActBudgetTests.APublicCoveredFrame_MakesTheLiveKindAFacade_WhenTheHusbandIsConcealed` — the open beat's
+  `SceneBudget` reads the frame's Public+Covered axes: live kind `facade`, budget/finish from the frame.
+- `SceneActBudgetTests.AnOpeningPendingFrame_FeedsTheBriefBudgetAndFinish` — the opening brief takes the pending
+  frame's budget/finish (`2`/true) and the live `Facade` kind even when the supplied situation row differs.
+- Existing D-544/D-545 coverage remains green: `SceneFrameContentTests` hidden/cover-placement cases,
+  `FacadeCoverCapacityTests`, `ContractBuilderTests`, `DramaStepPlannerTests`, `FacadeCoverTests`,
+  `RolePlayNoFallbackGuardTests` (the new public-covered reading added no fallback).
+- Run only the named classes/filters; report pre-existing reds separately; no full suite/harness. The one red in the
+  targeted union is the pre-existing stale `D142ActSituationTests.ActSituation_IsRefusedWhenARuleIsBroken` (budget 7
+  vs the tree's `ActBudgetCeiling = 8`).
 
 **Acceptance (covered facade only).** A new session's second public encounter: plan, frame and page agree;
 Public+Covered → plan `Facade`, the pair at the authored room cover, hidden frame + cover clause, no public-view
@@ -219,4 +232,7 @@ acceptance remains separate. Exhibitionism in Public is not an acceptance item a
 `SceneBriefBuilder.cs:213-215`, `ContractBuilder.cs:396-397`, `FacadeCover.cs:56-60, 97-110`,
 `StoryletSelector.cs:3445-3465` [code]; `content/drama/Storylet/act.grind.through-cloth.other.md` and
 `.hungry.md` `publicContact: Covered`, `content/drama/EncounterPolicy/policy.public.covered.brief.md` [content].
-No code, test or content was changed in this pass.
+Code and tests were changed for the covered-facade fix (see the Fix section above); no content/pack change, and
+Exhibitionism in Public wiring/content was not touched.
+
+**Acceptance session `27b5ca1e` (2026-12-24) — D-549 opening passes; flow blocked by D-553 (premature near-discovery close).** The Public+Covered opening at step 5 passes (plan Facade, frame Public/Covered/Brief, page behind the long couch). The flow fails at step 9: step 9 is `act.penetrative.missionary.hesitant` and the page shows the act continuing; the prose-extracted `near-discovery` fact is not supported by the page (Ken comes out and speaks at step 11), yet the engine writes `scene-close enc:5:1 reason: interruption`; step 10 `display.upskirt.daring` is the woman's offer inside the same encounter, and steps 11-16 (Ken's camera visit, the flirt, pounding, manual, finish at 16) continue the same encounter; 17-21 are resolve/return/compose/probe. The new `enc:13:2` at step 13 is downstream. The D-549 selector pre-pick / plan-frame follow-up remains a separate open item; it is not the cause of the step-9 close. D-546 stays parked (camera/watcher special; not judged). See [D553-POST-INTERRUPTION-FLOW-HANDOFF.md](D553-POST-INTERRUPTION-FLOW-HANDOFF.md); backlog D-553. D-553 is fixed at source + targeted tests (2026-12-24); D-549 acceptance remains pending the D-553 fix's new-session acceptance.

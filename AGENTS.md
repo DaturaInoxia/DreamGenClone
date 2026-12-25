@@ -30,6 +30,78 @@ page before any Drama work. It is **append-only**: when a decision changes, add 
 superseded; never rewrite history. Where it conflicts with a design doc or the code, the decision wins until the
 operator changes it.
 
+## The database (SQLite) — the schema is already known
+
+The working database is `DreamGenClone.Web/data/dreamgenclone.dev.db` (the sanitized, git-tracked copy is
+`dreamgenclone.snapshot.db`). The permanent database project is **`DreamGenClone.DbQuery`**; run it through
+`helpers/dbq.ps1` (it sets the working directory and avoids prompts):
+
+| call | what it gives you |
+|---|---|
+| `helpers/dbq.ps1 tables` | every table name |
+| `helpers/dbq.ps1 schema <TableName>` | that table's columns, types, NOT NULL, defaults, PK |
+| `helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/<file>.sql [id]` | run a checked-in `.sql` file (SELECT/WITH/PRAGMA prints rows; a write runs in one transaction); `{{id}}` is replaced by the optional arg |
+| `helpers/dbq.ps1 queries [filter]` | list the checked-in queries with their one-line purpose |
+| `helpers/dbq.ps1 schema-export` / `schema-verify` | regenerate / drift-check `docs/db-schema.md` after a migration |
+| `helpers/dbq.ps1 drama-steps --session <id>` (and `drama-state`, `drama-replay`, `drama-rebuild-projections`) | Drama journal inspection |
+
+The **complete schema** of every table — columns, types, PK, defaults, foreign keys, indexes and the
+`CREATE TABLE` DDL — is checked in at **`docs/db-schema.md`** (its generated header carries the current table count).
+Read it (or call `schema`) instead of introspecting.
+A harness run's copy is queried by setting `DREAMGEN_DB=<path>` before any call. New one-off SQL goes in a
+`.sql` file under `DreamGenClone.DbQuery/queries/` with a leading `--` description; named, repeatable changes go in
+the dispatcher (`DreamGenClone.DbQuery/Program.cs`), never in a throwaway script.
+
+**Do not write a throwaway Python/sqlite3 script to list tables, discover columns or read the schema.** All DB access
+goes through `DbQuery` (or its `sql` files); the roster is below and the columns are in the doc.
+
+All tables: ActorVantages, AppMetadata, ApprovedMediaDerivatives, ApprovedSceneFrameDecisions,
+BackgroundCharacterProfiles, BaseStatProfiles, CharacterBodyCards, CharacterIdentityAngleAttempts,
+CharacterIdentityAngles, CharacterIdentityBodyViews, CharacterIdentityBuildSteps, CharacterIdentityBuilds,
+CharacterIdentityLinks, CharacterIdentityStepPlans, CharacterImageIdentityPacks, CharacterLoraArtifacts,
+CharacterLoraCurationPolicies, CharacterLoraDatasetMembers, CharacterLoraDatasets,
+CharacterLoraTrainingAttempts, CharacterLoraTrainingJobs, CharacterLoraTrainingProfiles, CharacterProfiles,
+CharacterWardrobeLinks, ClimaxBeatEntries, CompiledMediaBriefs, CompiledMediaRequests, DatabaseBackups,
+DramaBeliefs, DramaCatalogEntries, DramaContentPackState, DramaFacts, DramaGenesisSeeds, DramaLlmCalls,
+DramaSessions, DramaStateSnapshots, DramaSteps, DurableBackgroundJobs, FunctionModelDefaults,
+HealthCheckResults, HusbandAwarenessProfiles, IdentityStrategyBindings, ImageCompilerProfiles, ImageRunCells,
+ImageRuns, ImageStagingProfiles, ImageSuiteCells, ImageSuites, ImageWorkflowPromptTemplates,
+MediaCapabilityCells, MediaCapabilityProfiles, MediaEditCompilationAttempts, MediaEditPromptRevisions,
+MediaEditSessions, MediaEditStoreMigration, NarrativeGateProfiles, OrderedMediaReferenceBindings,
+ParsedStories, PhaseRuleOfThumb, PoseLibraries, PosePresets, ProducedImages, ProductionAttempts,
+ProductionDerivatives, ProductionIntentSnapshots, ProductionReviewDecisions, ProductionWorkloadItems,
+ProductionWorkloads, PromptTestRuns, Providers, RPFinishFacialTypes, RPFinishHisControlLevels,
+RPFinishLocations, RPFinishReceptivityLevels, RPFinishTransitionActions, RPFinishingMoveMatrixRows,
+RPFinishingMoveMatrixRows_Archived, RPFinishingMoveMatrixRows_Archived_v2, RPPositions,
+RPSteerPositionMatrixRows, RPSteerPositionMatrixRows_Archived, RPThemeAIGuidanceNotes, RPThemeFitRuleClauses,
+RPThemeFitRules, RPThemeGuidancePoints, RPThemeImportIssues, RPThemeImportRuns, RPThemeKeywords,
+RPThemeMachineDefinitions, RPThemeMachineStates, RPThemeMachineTransitions, RPThemeNarrativeGateRules,
+RPThemePhaseGuidance, RPThemeProfileThemeAssignments, RPThemeProfiles, RPThemeRelationships,
+RPThemeSemanticEventMappings, RPThemeSemanticStatMappings, RPThemeStatAffinities, RPThemeStatDecayOverrides,
+RPThemeSuccessorLinks, RPThemes, ReferenceBootstrapBatches, ReferenceBootstrapLocationProfiles,
+ReferenceBootstrapLocationReferences, ReferenceWorkflowSettings, RegisteredModels, RoleDefinitions,
+RolePlayDebugEvents, RolePlaySemanticInteractionAnalysisState, RolePlayStatKeywordCategories,
+RolePlayStatKeywordRules, RolePlayV2AdaptiveStates, RolePlayV2CandidateEvaluations,
+RolePlayV2CompletionMetadata, RolePlayV2ConceptInjections, RolePlayV2DecisionOptions,
+RolePlayV2DecisionPoints, RolePlayV2EncounterSummaries, RolePlayV2FormulaVersionRefs,
+RolePlayV2PairwiseStats, RolePlayV2PhaseTransitions, RolePlayV2ScenarioHistory, RolePlayV2SemanticEvents,
+RolePlayV2ThemeMachineDiagnostics, RolePlayV2ThemeScores, RolePlayV2ThemeTrackerMeta, RolePlayV2Turns,
+RolePlayV2UnsupportedSessionErrors, ScenarioDefinitions, ScenarioEngineSettings, Scenarios,
+SceneAssetImageEditCompilationAttempts, SceneAssetImageEditPromptRevisions, SceneAssetImageEditSessions,
+SceneAssetImages, SceneAssets, SceneBeatAnalysisAttempts, SceneBeatCatalogueEntries, SceneBeatCatalogues,
+SceneBeatDialogueCues, SceneBeatProductionAttempts, SceneBeatProductionPlans, SceneBeatSoundCues,
+SceneImageAttemptRetentionPolicies, SceneImageBeatAnalyses, SceneImageEditCompilationAttempts,
+SceneImageEditPromptRevisions, SceneImageEditSessions, SceneImageProductionGroups, SceneImagePrompts,
+SceneImageReferenceAssets, SceneImages, SceneLoras, SceneMomentDiscoveryAttempts,
+SceneMomentEnrichmentAttempts, SceneMomentEnrichments, SceneMomentLocationLinks, SceneMomentSets,
+SceneMoments, SceneVideoCoveragePlans, SceneVideos, Sessions, SpatialAnchors, SpatialExteriorZones,
+SpatialOpenings, SpatialPathStops, SpatialPaths, SpatialPlans, SpatialRooms, SpatialVantages,
+StatResistanceProfiles, StatWillingnessProfiles, SteeringGenerationRecords, StoryAnalyses,
+StoryCollectionMembers, StoryCollections, StoryRankings, StorySummaries, StyleProfiles, Templates,
+ThemeCatalog, ThemePreferences, ThemeProfiles, ToneProfiles, UserStoryRatings, WardrobeLeanRules,
+_RPThemeSemanticEventMappingsBackup, _ScenarioBackup, _backup_FunctionModelDefaults_SceneImagePreprocessor,
+sqlite_sequence.
+
 ## Then follow the rule for the job
 
 | job | read | authority |
@@ -123,3 +195,5 @@ you catch yourself guessing, say `[inference]` and stop, or verify it and re-sta
 | `specs/Planning/B-170-rp-engine-holistic-analysis/VERIFICATION-LOG.md` | every verification, searchable by item |
 | `specs/Planning/B-170-rp-engine-holistic-analysis/CHARACTER-DRIVEN-OUTCOMES-PLAN.md` | the all-cast parity/variety program: goal, binding decision protocol, phases A–G, DECISION QUEUE, RULING LOG |
 | `.github/copilot-instructions.md` | the repository's non-negotiable rules |
+| `docs/db-schema.md` | **the complete SQLite schema**: every table, column, type, PK, default, FK, index and `CREATE TABLE` DDL (generated; verify with `helpers/dbq.ps1 schema-verify`) |
+| `DreamGenClone.DbQuery/README.md` | the permanent database project: how to run it, discover the schema, and add a query or named command |

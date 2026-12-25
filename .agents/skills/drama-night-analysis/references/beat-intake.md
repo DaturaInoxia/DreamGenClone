@@ -15,6 +15,10 @@ The dev DB is `DreamGenClone.Web/data/dreamgenclone.dev.db` (the connection stri
 
 ## The tables
 
+The complete schema (every column, type, PK, default, FK, index and `CREATE TABLE` DDL) is checked in at
+`docs/db-schema.md` — read it instead of introspecting the DB; `helpers/dbq.ps1 schema <TableName>` gives one table.
+The Drama tables are:
+
 | table | what it holds |
 |---|---|
 | `DramaSessions` | `SessionId`, `ScenarioId`, `Status`, `SeedValue`, `PinnedCatalogJson`, `HeadStepIndex`, `CreatedUtc`, `UpdatedUtc` |

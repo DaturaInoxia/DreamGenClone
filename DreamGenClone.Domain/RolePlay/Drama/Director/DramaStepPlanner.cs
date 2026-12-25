@@ -162,7 +162,8 @@ public static class DramaStepPlanner
         var other = scene.OtherAgentId ?? throw new DramaConfigurationException(
             "DRAMA-CFG-003", $"Encounter '{id.Value}' scene projection requires its bound other man.");
         var situation = ActSituationDerivation.Resolve(situations,
-            SceneSituationFacts(state, setup, frame.CurrentLocationId, AgentPresence.ForState(state, frame.CurrentLocationId)));
+            SceneSituationFacts(state, setup, frame.CurrentLocationId,
+                AgentPresence.ForState(state, frame.CurrentLocationId), frame));
         var actsLanded = EncounterBudgetAccountant.ActsLanded(state.Facts, id);
         return scene with
         {
@@ -182,7 +183,7 @@ public static class DramaStepPlanner
     }
 
     public static ActSituationFacts SceneSituationFacts(DramaState state, ScenarioSetup setup,
-        string sceneLocation, IReadOnlyList<AgentPresence> presence)
+        string sceneLocation, IReadOnlyList<AgentPresence> presence, EncounterFrame? frame)
     {
         var wife = state.Agents.Values.FirstOrDefault(agent => agent.Role == DramaRoles.Wife)?.AgentId;
         var other = state.Agents.Values.FirstOrDefault(agent => DramaRoles.IsOtherMan(agent.Role))?.AgentId;
@@ -195,7 +196,8 @@ public static class DramaStepPlanner
             ?? throw new DramaConfigurationException("DRAMA-CFG-002",
                 $"Step records scene location '{sceneLocation}', which the scenario setup does not declare.");
         return ActSituationDerivation.Facts(wife, other, husband, presence, concealment, place.Privacy,
-            coverInForce, ActSituationDerivation.SlipIsLive(state.Facts, wife));
+            coverInForce, ActSituationDerivation.SlipIsLive(state.Facts, wife),
+            publicCovered: frame is { Axes: { Setting: EncounterSetting.Public, Exposure: EncounterExposure.Covered } });
     }
 
     public static IReadOnlySet<string> DisplayFamiliesConsumedThisEncounter(

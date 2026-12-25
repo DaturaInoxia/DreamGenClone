@@ -836,7 +836,7 @@ public sealed class SceneBriefBuilderTests
             encounterActBudget: 2,
             encounterSituation: new ActSituation(ActSituationKind.Brief, 2, true, 0)));
         Assert.Equal("DRAMA-CFG-002", closedError.Code);
-        Assert.Contains("HasOpenScene", closedError.Message, StringComparison.Ordinal);
+        Assert.Contains("no scene is open", closedError.Message, StringComparison.Ordinal);
 
         var negativeError = Assert.Throws<DramaConfigurationException>(() => Build(
             GuestRoom,

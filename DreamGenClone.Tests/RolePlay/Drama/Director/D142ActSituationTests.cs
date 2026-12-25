@@ -69,6 +69,30 @@ public sealed class D142ActSituationTests
 
     // ── §2: the derivation ─────────────────────────────────────────────────────────────────────────────────────────
 
+    [Fact]
+    public void APublicCoveredEncounter_IsAFacade_EvenWithoutAVisibleHusband()
+    {
+        // D-549: the open encounter's frame is Public+Covered; a concealed husband is not a visible audience and the
+        // pair may not have written their cover fact yet, but the covered public act is still a facade.
+        Assert.Equal(
+            ActSituationKind.Facade,
+            ActSituationDerivation.Derive(Table, new ActSituationFacts(
+                CoverInForce: false, SlippedAway: false, LocationPrivacy: 20m, NobodyElsePresent: false,
+                HusbandPresent: false, PublicCovered: true)));
+
+        // Brief and Private still win by precedence.
+        Assert.Equal(
+            ActSituationKind.Brief,
+            ActSituationDerivation.Derive(Table, new ActSituationFacts(
+                CoverInForce: true, SlippedAway: false, LocationPrivacy: 20m, NobodyElsePresent: false,
+                HusbandPresent: false, PublicCovered: true)));
+        Assert.Equal(
+            ActSituationKind.Private,
+            ActSituationDerivation.Derive(Table, new ActSituationFacts(
+                CoverInForce: false, SlippedAway: false, LocationPrivacy: 90m, NobodyElsePresent: true,
+                HusbandPresent: false, PublicCovered: true)));
+    }
+
     /// <summary>
     /// §10.4 <c>Open_IsTheComplement</c>: the four kinds are exhaustive and ordered. Each row is a reading that must win
     /// (or lose) against the others, and `open` is what remains when nothing narrower applies.
@@ -80,43 +104,43 @@ public sealed class D142ActSituationTests
         Assert.Equal(
             ActSituationKind.Open,
             ActSituationDerivation.Derive(Table, new ActSituationFacts(
-                CoverInForce: false, SlippedAway: false, LocationPrivacy: 20m, NobodyElsePresent: false, HusbandPresent: false)));
+                CoverInForce: false, SlippedAway: false, LocationPrivacy: 20m, NobodyElsePresent: false, HusbandPresent: false, PublicCovered: false)));
 
         // A cover in force wins over everything, even her husband across the room.
         Assert.Equal(
             ActSituationKind.Brief,
             ActSituationDerivation.Derive(Table, new ActSituationFacts(
-                CoverInForce: true, SlippedAway: false, LocationPrivacy: 20m, NobodyElsePresent: false, HusbandPresent: true)));
+                CoverInForce: true, SlippedAway: false, LocationPrivacy: 20m, NobodyElsePresent: false, HusbandPresent: true, PublicCovered: false)));
 
         // A slip-away the return has not superseded is the same window.
         Assert.Equal(
             ActSituationKind.Brief,
             ActSituationDerivation.Derive(Table, new ActSituationFacts(
-                CoverInForce: false, SlippedAway: true, LocationPrivacy: 90m, NobodyElsePresent: true, HusbandPresent: false)));
+                CoverInForce: false, SlippedAway: true, LocationPrivacy: 90m, NobodyElsePresent: true, HusbandPresent: false, PublicCovered: false)));
 
         // A private place with only the two of them: private, even with nobody in particular to perform for.
         Assert.Equal(
             ActSituationKind.Private,
             ActSituationDerivation.Derive(Table, new ActSituationFacts(
-                CoverInForce: false, SlippedAway: false, LocationPrivacy: 90m, NobodyElsePresent: true, HusbandPresent: false)));
+                CoverInForce: false, SlippedAway: false, LocationPrivacy: 90m, NobodyElsePresent: true, HusbandPresent: false, PublicCovered: false)));
 
         // A private place with the husband in it is NOT private: he is present.
         Assert.Equal(
             ActSituationKind.Facade,
             ActSituationDerivation.Derive(Table, new ActSituationFacts(
-                CoverInForce: false, SlippedAway: false, LocationPrivacy: 90m, NobodyElsePresent: false, HusbandPresent: true)));
+                CoverInForce: false, SlippedAway: false, LocationPrivacy: 90m, NobodyElsePresent: false, HusbandPresent: true, PublicCovered: false)));
 
         // A public place with the husband in it: facade.
         Assert.Equal(
             ActSituationKind.Facade,
             ActSituationDerivation.Derive(Table, new ActSituationFacts(
-                CoverInForce: false, SlippedAway: false, LocationPrivacy: 20m, NobodyElsePresent: false, HusbandPresent: true)));
+                CoverInForce: false, SlippedAway: false, LocationPrivacy: 20m, NobodyElsePresent: false, HusbandPresent: true, PublicCovered: false)));
 
         // The private floor is the row's, not a code constant: 66 is open here because the floor is 67.
         Assert.Equal(
             ActSituationKind.Open,
             ActSituationDerivation.Derive(Table, new ActSituationFacts(
-                CoverInForce: false, SlippedAway: false, LocationPrivacy: 66m, NobodyElsePresent: true, HusbandPresent: false)));
+                CoverInForce: false, SlippedAway: false, LocationPrivacy: 66m, NobodyElsePresent: true, HusbandPresent: false, PublicCovered: false)));
     }
 
     /// <summary>
@@ -128,7 +152,7 @@ public sealed class D142ActSituationTests
     public void MidSceneChange_RecomputesTheKindAndBudget()
     {
         var privateFacts = new ActSituationFacts(
-            CoverInForce: false, SlippedAway: false, LocationPrivacy: 90m, NobodyElsePresent: true, HusbandPresent: false);
+            CoverInForce: false, SlippedAway: false, LocationPrivacy: 90m, NobodyElsePresent: true, HusbandPresent: false, PublicCovered: false);
         var before = ActSituationDerivation.Resolve(Table, privateFacts);
         Assert.Equal(ActSituationKind.Private, before.Kind);
         Assert.Equal(3, before.ActBudget);

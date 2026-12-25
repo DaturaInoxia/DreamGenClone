@@ -19,7 +19,13 @@ public sealed record ActSituationFacts(
     bool SlippedAway,
     decimal LocationPrivacy,
     bool NobodyElsePresent,
-    bool HusbandPresent);
+    bool HusbandPresent,
+    /// <summary>
+    /// D-549: the open encounter's frozen frame is Public + Covered. A covered public act is a facade even when the
+    /// husband is absent or concealed; the visible-cast husband reading alone cannot express it (the concealed husband
+    /// is deliberately not an audience, and the pair may not have taken their cover fact yet on the opening beat).
+    /// </summary>
+    bool PublicCovered);
 
 /// <summary>
 /// D-142 spec v2 §2/§7: the four authored <see cref="ActSituation"/> rows, one per kind, with a fail-fast lookup. The
@@ -168,6 +174,7 @@ public static class ActSituationDerivation
     /// <param name="locationPrivacy">The authored place's privacy (the number <c>location(agent).privacy</c> reads).</param>
     /// <param name="coverInForce">The pair share a dyad <c>cover</c> that is not <c>none</c>.</param>
     /// <param name="slippedAway">The recorded slip-away the return has not superseded.</param>
+    /// <param name="publicCovered">The open encounter's frame is Public + Covered (D-549).</param>
     public static ActSituationFacts Facts(
         string? wifeId,
         string? otherId,
@@ -176,7 +183,8 @@ public static class ActSituationDerivation
         ConcealmentState concealment,
         decimal locationPrivacy,
         bool coverInForce,
-        bool slippedAway)
+        bool slippedAway,
+        bool publicCovered)
     {
         ArgumentNullException.ThrowIfNull(presence);
         ArgumentNullException.ThrowIfNull(concealment);
@@ -214,7 +222,8 @@ public static class ActSituationDerivation
             SlippedAway: slippedAway,
             LocationPrivacy: locationPrivacy,
             NobodyElsePresent: nobodyElse,
-            HusbandPresent: husbandPresent);
+            HusbandPresent: husbandPresent,
+            PublicCovered: publicCovered);
     }
 
     /// <summary>
@@ -279,8 +288,9 @@ public static class ActSituationDerivation
             return ActSituationKind.Private;
         }
 
-        // 3. FACADE: he is in the room, so what happens happens in front of him.
-        if (facts.HusbandPresent)
+        // 3. FACADE: he is in the room, or the frozen frame is Public + Covered (D-549: a public covered act is a
+        //    facade even when the husband is absent/concealed and the pair have not taken their cover fact yet).
+        if (facts.HusbandPresent || facts.PublicCovered)
         {
             return ActSituationKind.Facade;
         }

@@ -54,3 +54,19 @@ D-447 accepted-advance remains the rule.
 **Acceptance (once designed).** A new session: wife or other takes cover like a flirt; the other follows; the following
 act is a **facade** at the authored cover (not old Open), the page is hidden/covered (or exhibitionism, if the policy is
 Public+Exposed), and D-545 can finally be observed. D-546 is parked and not judged.
+
+## Operator answers (2026-12-24; recorded, no implementation)
+
+**Operator (verbatim).** "take-cover should preceed it i think, and yes it places the pair at the covered zone, or one
+goes to zone it is the offer with a gaze, or a 'come over here I want to show you something', 'lets grab a drink', eg
+lets get cover"
+
+**Ruled direction.** (1) The take-cover **precedes the encounter** — it is the pre-encounter offer; the following act
+opens the encounter. (2) It **places the pair at the covered zone** (the authored room cover). (3) One may go to the
+zone to make the offer — a look, or a line such as "come over here, I want to show you something", "let's grab a
+drink", "let's get cover" — and the other follows.
+
+**Still open (design):** whether one or both move to the cover; how the cover fact/zone is chosen and how D-521
+auto-cover and D-545 placement interact; wife/other mirrors and naming; the thread class; whether old Open is retired
+from the v2 path (D-549). The D-545 placement clause is the existing contract place that must apply to the new
+take-cover/offer beat. No code/content change yet; D-546 parked; D-545 acceptance still owed.

@@ -47,7 +47,7 @@ Before any analysis or plan, consult these files as authoritative references:
 - Token budget enforced with trim priority; Slot 17 never trimmed
 
 ### 6. DB Interaction Rules
-- Use `dotnet run --project artifacts/tmp/dbquery -- <command>` for all DB queries
+- Use `helpers/dbq.ps1 <command>` (the permanent `DreamGenClone.DbQuery` project) for all DB queries; see `AGENTS.md` §"The database (SQLite)" and `docs/db-schema.md`
 - Use `helpers/dbq.ps1` for canonical tooling when available
 - Never modify the production DB directly without user confirmation
 

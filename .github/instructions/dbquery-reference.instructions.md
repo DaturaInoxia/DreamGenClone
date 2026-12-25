@@ -1,15 +1,21 @@
 ---
-applyTo: 'artifacts/tmp/dbquery/**'
+applyTo: 'DreamGenClone.DbQuery/**,docs/db-schema.md,helpers/dbq*.ps1,.github/instructions/dbquery-reference.instructions.md'
 description: 'DB query tool reference: schema, dispatcher commands, critical rules, and example workflows for the permanent SQLite query project.'
 ---
 
 # DreamGenClone DB Query Tool — Complete Reference
 
+The complete schema of every table is checked in at [`docs/db-schema.md`](../../docs/db-schema.md) (columns, types,
+PK, defaults, FKs, indexes, `CREATE TABLE` DDL). Read it, or call `helpers/dbq.ps1 schema <TableName>`; never
+introspect the database with a throwaway Python/sqlite3 script. `helpers/dbq.ps1 queries [filter]` lists the
+checked-in `.sql` files with their purpose.
+
 ## Project Location & Run Command
 ```
-dotnet run --project artifacts/tmp/dbquery/dbquery.csproj -- <command> [args...]
+dotnet run --project DreamGenClone.DbQuery -- <command> [args...]
 ```
-DB path (relative to workspace root): `DreamGenClone.Web/data/dreamgenclone.dev.db`
+DB path (relative to workspace root): `DreamGenClone.Web/data/dreamgenclone.dev.db` (or `DREAMGEN_DB=<path>` for a
+harness/run copy). The project README is `DreamGenClone.DbQuery/README.md`.
 
 ## Running Without Confirmation Prompts (REQUIRED — always use this)
 
@@ -23,7 +29,7 @@ powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 tables
 powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 schema Sessions
 powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 session <id>
 powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 adaptive <id>
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/turns.sql <sessionId>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/turns.sql <sessionId>
 ```
 
 #### `helpers/dbq-session.ps1` — full RP session analysis (preferred for debugging)
@@ -34,12 +40,12 @@ powershell -ExecutionPolicy RemoteSigned -File helpers/dbq-session.ps1 -SessionI
 Outputs: session overview, turns, adaptive state, character snapshots, stat delta breakdowns, theme scores, theme tracker, candidate evaluations, gate evaluations, phase transitions, semantic analysis state, semantic evidence applied, debug event timeline, prompt HARD CONSTRAINT presence check.
 
 #### Ad-hoc SQL against a session ID
-Pre-baked queries live in `artifacts/tmp/dbquery/queries/` and use `{{id}}` for the session ID placeholder. Pass it as the second arg to `sql`:
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/evals.sql <sessionId>
-applyTo: 'DreamGenClone.DbQuery/**'
-```
+Checked-in queries live in `DreamGenClone.DbQuery/queries/` and use `{{id}}` for the session ID placeholder. Pass it as the second arg to `sql`:
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/evals.sql <sessionId>
 
-### Pre-baked query files (`artifacts/tmp/dbquery/queries/`)
+List them with their purpose: `helpers/dbq.ps1 queries [filter]`.
+
+### Pre-baked query files (`DreamGenClone.DbQuery/queries/`)
 
 | File | Description |
 |---|---|
@@ -67,6 +73,7 @@ Three tasks in `.vscode/tasks.json` also call the scripts (for manual runs):
 ## CRITICAL RULES
 - **DO NOT rewrite Program.cs** for each task. It is a permanent dispatcher. (Permanent capability additions to the dispatcher are fine.)
 - For ad-hoc SQL: write a `.sql` file in `DreamGenClone.DbQuery/queries/` and use the `sql` command.
+- After any migration that changes the schema: run `helpers/dbq.ps1 schema-export`, review the `docs/db-schema.md` diff, and run `helpers/dbq.ps1 schema-verify`.
 - Use `{{id}}` placeholder in .sql files; it is replaced by the second arg. For a text id such as a session GUID, quote it in the SQL (`'{{id}}'`); an unquoted substitution is parsed as SQL tokens.
 - **Agents ARE allowed to run data updates** against the dev DB. The `sql` command opens the dev database **ReadWrite**. Write a single-statement `.sql` file and run it:
   - `SELECT` / `WITH` / `PRAGMA` / `EXPLAIN` / `VALUES` → prints result rows (read path).
@@ -82,7 +89,10 @@ Three tasks in `.vscode/tasks.json` also call the scripts (for manual runs):
 | Command | Args | Description |
 |---|---|---|
 | `tables` | — | List all tables |
-| `schema [table]` | optional table name | Column info for one or all tables |
+| `schema [table]` | optional table name | Column info for one table; with no arg, lists all tables |
+| `schema-export [file]` | optional output path | Regenerate `docs/db-schema.md` (default) from the live schema |
+| `schema-verify [file]` | optional input path | Exit non-zero when `docs/db-schema.md` no longer matches the live schema |
+| `queries [filter]` | optional name filter | List the checked-in `queries/*.sql` files with their leading `--` description |
 | `sessions` | — | List 20 most-recent sessions (id, type, name, schema, updated) |
 | `session <id>` | sessionId | Sessions row + full adaptive state |
 | `adaptive <id>` | sessionId | Adaptive state detail row |
@@ -300,9 +310,9 @@ powershell -ExecutionPolicy RemoteSigned -File helpers/dbq-session.ps1 -SessionI
 
 # Or run individual queries:
 powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 session <id>
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/theme-scores.sql <id>
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/evals.sql <id>
-powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql artifacts/tmp/dbquery/queries/phase-transitions.sql <id>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/theme-scores.sql <id>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/evals.sql <id>
+powershell -ExecutionPolicy RemoteSigned -File helpers/dbq.ps1 sql DreamGenClone.DbQuery/queries/phase-transitions.sql <id>
 ```
 
 ## Example: Ad-hoc SQL

@@ -71,6 +71,13 @@ The operator's statements, 2026-12-21:
 
 The derivation inputs are `CoverInForce`, `SlippedAway`, `LocationPrivacy`, `NobodyElsePresent`, `HusbandPresent` `[code: ActSituationDerivation.Facts]`.
 
+**D-549 update (2026-12-24, implemented):** the live derivation also reads the encounter frame's
+`Public+Covered` axes via the required `ActSituationFacts.PublicCovered`; a Public+Covered encounter derives
+`Facade` even when the husband is concealed and the pair have not written their cover fact yet, while Brief/Private
+keep precedence. The frozen frame continues to own budget/finish; the plan's brief carries those frame values on
+both open and opening beats. `DramaStepOrchestrator` resolves the opening pending frame before the live kind/brief.
+`[code: ActSituationDerivation, DramaStepPlanner.SceneSituationFacts, DramaStepOrchestrator.BuildSceneBrief]`
+
 ### 4.2 Current authored cells
 
 The four rows carry fixed policy `[code: content/drama/ActSituation/]` and `[spec: ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md]`:

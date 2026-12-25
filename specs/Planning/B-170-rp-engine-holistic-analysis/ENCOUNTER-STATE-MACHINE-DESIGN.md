@@ -143,7 +143,7 @@ unrepresented:
 | `finish` | the **planned/terminal** `finish` (the planned finish or `finish-in-act`); a non-terminal prose orgasm does not enter this phase |
 | `resolve` | a **terminal** finish with no `finish-resolved` after it (`SceneSelectionContext.FinishUnresolved`) |
 | `return` | resolved, not yet returned (`FinishReturnPending`; `aftermath{kind:return}`) |
-| `interrupted` | `scene-close.reason = interruption` (a `discovered`, or a `near-discovery` recording `how: saw`) |
+| `interrupted` | `scene-close.reason = interruption` (a `discovered`, a **Public** `near-discovery` recording `how: saw`; a Covert/Private watcher near-discovery is risk/knowledge only — D-553) |
 | — | `satiety` / `declared` / `separation` are close **reasons**, not phases: each ends the scene |
 
 Every row is per **pair and scene** (the `scene-open` names `a,b`; a group scene names a third participant); a

@@ -648,7 +648,7 @@ public sealed class SceneBoundaryTests
     }
 
     [Fact]
-    public void ANearDiscovery_ClosesOnlyWhenItRecordsThatTheyWereSeen()
+    public void ANearDiscovery_ClosesOnlyWhenItIsPublicAndRecordsThatTheyWereSeen()
     {
         var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]);
 
@@ -675,11 +675,75 @@ public sealed class SceneBoundaryTests
             prior: opened.NewFacts);
         Assert.Empty(silent.NewFacts);
 
-        // ... and being SEEN ends it (path vi's evidence, one beat before the discovery).
+        // ... and being SEEN on the shared page ends it (path vi's evidence, one beat before the discovery).
         var saw = Apply(
-            [Fact("f5", SceneBoundary.NearDiscoveryFactType, ("a", Wife), ("b", Other), ("how", "saw"))],
+            [Fact("f5", SceneBoundary.NearDiscoveryFactType, ("a", Wife), ("b", Other), ("how", "saw"))
+                with { Channel = FactChannels.Public }],
             prior: opened.NewFacts);
         Assert.Equal(SceneBoundary.InterruptionReason, Assert.Single(saw.NewFacts).Args["reason"]);
+
+        // D-553: a Covert watcher near-discovery is the watcher's risk/knowledge. The pair do not perceive it, so it
+        // stays in the facts and does not close their encounter.
+        var covert = Apply(
+            [Fact("f6", SceneBoundary.NearDiscoveryFactType, ("a", Wife), ("b", Other), ("how", "saw"))
+                with { Channel = FactChannels.Covert }],
+            prior: opened.NewFacts);
+        Assert.Empty(covert.NewFacts);
+        Assert.Contains(covert.StepFacts, fact => fact.FactTypeId == SceneBoundary.NearDiscoveryFactType);
+
+        // The same for a Private near-discovery: only the shared page can be a pair-facing interruption.
+        var privateSaw = Apply(
+            [Fact("f7", SceneBoundary.NearDiscoveryFactType, ("a", Wife), ("b", Other), ("how", "saw"))],
+            prior: opened.NewFacts);
+        Assert.Empty(privateSaw.NewFacts);
+    }
+
+    [Theory]
+    [InlineData(FactChannels.Covert, false)]
+    [InlineData(FactChannels.Private, false)]
+    [InlineData(FactChannels.Public, true)]
+    public void AGroupNearDiscovery_ClosesOnlyWhenTheSharedPageShowsTheSighting(string channel, bool closes)
+    {
+        const string sam = "sam";
+        var roles = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [Wife] = "wife",
+            [Other] = "other",
+            [sam] = "other2",
+        };
+        var locations = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [Wife] = GuestRoom,
+            [Other] = GuestRoom,
+            [sam] = GuestRoom,
+        };
+        var opened = Apply(
+            [
+                Fact("group-open", SceneBoundary.GroupFactType, ("a", Wife), ("b", Other), ("c", sam)),
+                Fact("act-open", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")),
+            ],
+            locations: locations,
+            agentRoles: roles);
+        var next = Apply(
+            [
+                Fact("near", SceneBoundary.NearDiscoveryFactType, ("a", Wife), ("b", Other), ("how", "saw"))
+                    with { Channel = channel },
+            ],
+            prior: [.. opened.NewFacts, .. opened.StepFacts],
+            locations: locations,
+            agentRoles: roles,
+            stepIndex: 2);
+
+        if (closes)
+        {
+            var close = Assert.Single(next.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+            Assert.Equal(SceneBoundary.InterruptionReason, close.Args["reason"]);
+        }
+        else
+        {
+            Assert.DoesNotContain(next.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+            Assert.Contains(next.StepFacts, fact => fact.FactTypeId == SceneBoundary.NearDiscoveryFactType);
+        }
     }
 
     [Fact]

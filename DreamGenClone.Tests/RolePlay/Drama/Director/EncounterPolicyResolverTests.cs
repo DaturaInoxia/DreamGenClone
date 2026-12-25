@@ -338,6 +338,33 @@ public sealed class EncounterPolicyResolverTests
         Assert.DoesNotContain(replay.NewFacts, fact => fact.FactTypeId is SceneBoundary.OpenFactType or SceneBoundary.CloseFactType);
     }
 
+    [Theory]
+    [InlineData(false, FactChannels.Covert)]
+    [InlineData(false, FactChannels.Private)]
+    [InlineData(false, FactChannels.Public)]
+    [InlineData(true, FactChannels.Covert)]
+    [InlineData(true, FactChannels.Private)]
+    [InlineData(true, FactChannels.Public)]
+    public void PolicyNearDiscovery_ClosesOnlyWhenTheSharedPageShowsTheSighting(bool shared, string channel)
+    {
+        var (context, facts, id, _, _) = JoinFixture(shared);
+        var near = Fact("near", SceneBoundary.NearDiscoveryFactType, 2, id,
+            ("a", "becky"), ("b", "dean"), ("how", "saw")) with { Channel = channel };
+
+        var result = Boundary(context, facts, [near], id, 2);
+
+        if (string.Equals(channel, FactChannels.Public, StringComparison.Ordinal))
+        {
+            var close = Assert.Single(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+            Assert.Equal(SceneBoundary.InterruptionReason, close.Args["reason"]);
+        }
+        else
+        {
+            Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+            Assert.Contains(result.StepFacts, fact => fact.FactTypeId == SceneBoundary.NearDiscoveryFactType);
+        }
+    }
+
     [Fact]
     public void SameStepJoinAndOneFinish_UsesTheResolvedSharedPolicy()
     {

@@ -357,10 +357,18 @@ Pair-scene closure has exactly four reasons, no time-based close:
 |---|---|
 | separation | the pair are not together |
 | satiety | a terminal `finish` in the step, or the scenario's `sceneSatiety` predicate |
-| interruption | discovery, a `near-discovery` with `how: saw`, a clear-sightline room interruption |
+| interruption | discovery, a **Public** `near-discovery` with `how: saw`, a clear-sightline room interruption |
 | declared | `EndsEncounter`, a pair-scoped `boundary-asserted` / `advance-refused` |
 
 `[code: `SceneBoundary.cs`; `PairNamesTerminalFinish`, `RoomInterruption`, `IsSatiated`]
+
+**D-553 (Covert watcher near-discovery).** Only a fact stated on the shared page can close the pair/group encounter:
+`SceneBoundary.SharedPage` requires `FactChannels.Public` before `NearDiscoverySeenAny`/`NearDiscoverySeen` may apply
+`how: saw`. A Covert (or Private) watcher near-discovery stays in the journal as the watcher's risk/knowledge, is never
+a pair-facing interruption, and its encounter stays open; genuine `discovered`, Public saw near-discovery, room
+interruption, separation, satiety and declared closes are unchanged. `[code: SceneBoundary.cs; SceneBoundaryTests
+(ANearDiscovery_ClosesOnlyWhenItIsPublicAndRecordsThatTheyWereSeen,
+AGroupNearDiscovery_ClosesOnlyWhenTheSharedPageShowsTheSighting), EncounterPolicyResolverTests]`
 
 **Do not change one of these without re-reading the others.** `PairNamesTerminalFinish` deliberately ignores in-act
 finishes; the watcher/resolve chain depends on the terminal finish remaining distinct (D-372).
@@ -402,12 +410,26 @@ SceneBoundaryTests, FacadeCoverTests]`
 
 1. `brief` — a pair `cover` in force OR a live `slipped-away`;
 2. `private` — place privacy >= the table's private floor AND no one else visible;
-3. `facade` — the husband is visible in the room;
+3. `facade` — the husband is visible in the room, **or** the encounter frame is Public+Covered (D-549);
 4. `open` — the complement.
 
 The visible-cast reading is intentional: a concealed watcher is not "audience" and does not break the pair's
 `PairAlone`. A `slipped-away` is ended by `aftermath {kind:return}` or `returned-composed`, not by a beat that may not
 occur. New facts can change the kind mid-scene. `[code: `ActSituationDerivation.cs:110-320`; D-291/D-317/D-360]
+
+**D-549 (2026-12-24)** adds the missing Public+Covered reading to the live derivation: `ActSituationFacts` now
+requires `PublicCovered`, read from the encounter frame's `Axes` (Setting Public + Exposure Covered), and `Derive`
+returns `Facade` for it after the Brief/Private precedence. The live kind remains the authority for act legality and
+contracts (design §2B.3), while the frozen frame owns budget/finish. `SceneBudget` passes the latest frame into
+`SceneSituationFacts`; the orchestrator resolves the opening beat's pending frame **before** the live kind/brief and
+passes it to the derivation and `BuildSceneBrief`; `BuildSceneBrief` carries the frozen frame's budget/finish in the
+plan situation row (open encounter and opening pending frame), and `SceneBriefBuilder` accepts
+`EncounterActBudget`/`EncounterSituation` on `OpensScene`. A missing pending frame on an opening beat is
+`DRAMA-CFG-003`. The old `Open/0` row is no longer the Public+Covered plan source. `[code: ActSituationDerivation,
+DramaStepPlanner.SceneSituationFacts, DramaStepOrchestrator.BuildSceneBrief, SceneBriefBuilder; test:
+D142ActSituationTests.APublicCoveredEncounter_IsAFacade_EvenWithoutAVisibleHusband,
+SceneActBudgetTests.APublicCoveredFrame_MakesTheLiveKindAFacade_WhenTheHusbandIsConcealed;
+journal: session 21984a4b steps 25-26; D-549]`
 `[code; test]` `PairAlone` derives concealment from that state's committed facts rather than accepting a separate
 override. The visibility/scene-brief filter passed 39/39 after correcting an obsolete act-effect fixture.
 The same live-slip rule applies to the brief-family return beat: `brief.return-composed` requires the slip to still be

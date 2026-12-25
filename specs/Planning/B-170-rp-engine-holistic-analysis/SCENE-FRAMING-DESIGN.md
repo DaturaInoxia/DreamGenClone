@@ -420,7 +420,10 @@ scene**, so the operator's "nearly caught and concealed, continuing with risk ra
 line and belongs to `FSD`'s owner, not to this document: close on `discovered`, a refusal, or a presence change the pair
 notice; treat `near-discovery` as a **risk raiser** (`dyad.opportunity` down one band, `dyad.concealment` down, urgency
 up) and not as a close. This document does not change `FSD`; it records the conflict because the frame cannot be
-verified against a boundary that ends the scene on the event the frame exists to make survivable.
+verified against a boundary that ends the scene on the event the frame exists to make survivable. **Later ruling
+(S4-14 + D-553, 2026-12-24):** a `near-discovery` closes only when it records `how: 'saw'` **and** is stated on the
+shared page (Public channel); a Covert/Private watcher near-discovery is risk/knowledge only and never a pair-facing
+close.
 
 ### D.11 `world.scene.number` is derived and always zero: nothing writes `scene-open`
 
