@@ -76,7 +76,7 @@ public sealed class ConcealmentContentTests
         var hesitant = Interest(0m);
 
         Assert.True(willing > hesitant, $"venturesome must raise the interest: willing={willing}, hesitant={hesitant}");
-        Assert.InRange(willing, 90m, 120m);
+        Assert.InRange(willing, 600m, 720m);
         Assert.Contains("affect.venturesome", Storylet("cover.pair.take").Interest, StringComparison.Ordinal);
     }
 
