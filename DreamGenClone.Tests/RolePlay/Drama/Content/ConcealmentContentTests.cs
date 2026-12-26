@@ -51,6 +51,50 @@ public sealed class ConcealmentContentTests
     }
 
     [Fact]
+    public void ThePairCoverInterest_IsDrivenByVenturesome()
+    {
+        // D-584: the interest formula reads the new affect.venturesome dimension, so a fully-willing (high-venturesome)
+        // wife is genuinely choosable for the beat. The same state with venturesome at the floor must score lower.
+        var expression = CelParser.Parse(Storylet("cover.pair.take").Interest);
+        var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["wife"] = "becky",
+            ["other"] = "dean",
+        };
+
+        decimal Interest(decimal venturesome)
+        {
+            var state = State("living-room", privacy: 20m);
+            state.SetAgentDimension("becky", "affect.arousal", 100m);
+            state.SetAgentDimension("becky", "affect.thrill", 100m);
+            state.SetAgentDimension("becky", "sex.libido", 100m);
+            state.SetAgentDimension("becky", "affect.venturesome", venturesome);
+            return (decimal)CelEvaluator.Evaluate(expression, state, bindings)!;
+        }
+
+        var willing = Interest(95m);
+        var hesitant = Interest(0m);
+
+        Assert.True(willing > hesitant, $"venturesome must raise the interest: willing={willing}, hesitant={hesitant}");
+        Assert.InRange(willing, 90m, 120m);
+        Assert.Contains("affect.venturesome", Storylet("cover.pair.take").Interest, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Venturesome_IsRegistered_SeededByGenesis_AndRangedByTheUninhibitedWife()
+    {
+        // The new dimension must be a real, total reading: registered, required by genesis (so every agent carries it),
+        // and ranged by the uninhibited wife so the character drives the beat.
+        Assert.NotNull(DreamGenClone.Domain.RolePlay.Drama.Catalog.DimensionRegistry.ResolveNumericSpec("agent", new[] { "affect.venturesome" }));
+        Assert.Contains("affect.venturesome", DreamGenClone.Domain.RolePlay.Drama.Genesis.GenesisDimensions.RequiredAgentDimensions);
+
+        var preset = Preset("wife.uninhibited");
+        var venture = preset.Ranges.Single(range => range.Path == "affect.venturesome");
+        Assert.InRange(venture.Min, 70m, 80m);
+        Assert.InRange(venture.Max, 90m, 100m);
+    }
+
+    [Fact]
     public void ThePairCoverSlipBeat_ReleasesTheCover()
     {
         var payload = Storylet("cover.pair.slip");
@@ -385,5 +429,13 @@ public sealed class ConcealmentContentTests
         Assert.True(File.Exists(file), $"missing storylet '{entryId}'.");
         var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
         return Assert.IsType<Storylet>(PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+    }
+
+    private static CharacterPreset Preset(string entryId)
+    {
+        var file = Path.Combine(TestRepositoryRoot.Find(), PackRoot, CatalogKinds.CharacterPreset, entryId + ".md");
+        Assert.True(File.Exists(file), $"missing character preset '{entryId}'.");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
+        return Assert.IsType<CharacterPreset>(PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
     }
 }
