@@ -505,6 +505,90 @@ public sealed class WatcherPovContractTests
     }
 
     [Fact]
+    public void AFacadeVoiceBeat_GivesTheWatcherTheFacadeHearingClause()
+    {
+        // D-568 (Step 6): the pair's loudest facade-flagged carrying voice (V>0) decides the clause. A flagged
+        // V4/V2 beat would otherwise read as the loud ordinary clause; it gets the facade clause instead.
+        var bands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+        {
+            ["becky"] = new SpeechBeat(4, 1, SpeechAdoration.None, false, SpeechHusbandReference.None, false,
+                FacadeVoice: true, Whisper: 2, WhisperExplicit: 1, NonSpokenIntensity: 2),
+            ["dean"] = new SpeechBeat(2, 1, SpeechAdoration.None, false, SpeechHusbandReference.None, false,
+                FacadeVoice: true, Whisper: 2, WhisperExplicit: 1, NonSpokenIntensity: 2),
+        };
+
+        var watcher = Build(Encounter(), watcherPovAgentId: "ken", speechBands: bands)
+            .Positions.Single(position => position.AgentId == "ken");
+
+        Assert.Contains(watcher.Contract.MustInclude, clause => clause == ContractBuilder.WatcherPovFacadeSpeechClause);
+        Assert.DoesNotContain(watcher.Contract.MustInclude, clause => clause == ContractBuilder.WatcherPovSpeechClause);
+        Assert.DoesNotContain(watcher.Contract.MustInclude, clause => clause == ContractBuilder.WatcherPovMuffledSpeechClause);
+        Assert.DoesNotContain(watcher.Contract.MustInclude, clause => clause == ContractBuilder.WatcherPovNoSpeechClause);
+    }
+
+    [Fact]
+    public void TheFacadeHearingClause_KeepsTheWhisperedWordsOutOfHisReach()
+    {
+        // The facade clause is the ONE hearing clause: it hands him the conversation at room physics and states
+        // that the whispered fragments and every non-spoken sound never arrive as intelligible words.
+        var bands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+        {
+            ["becky"] = new SpeechBeat(3, 1, SpeechAdoration.None, false, SpeechHusbandReference.None, false,
+                FacadeVoice: true, Whisper: 2, WhisperExplicit: 2, NonSpokenIntensity: 2),
+        };
+
+        var watcher = Build(Encounter(), watcherPovAgentId: "ken", speechBands: bands)
+            .Positions.Single(position => position.AgentId == "ken");
+
+        var hearing = watcher.Contract.MustInclude.Where(clause =>
+            clause == ContractBuilder.WatcherPovFacadeSpeechClause
+            || clause == ContractBuilder.WatcherPovSpeechClause
+            || clause == ContractBuilder.WatcherPovMuffledSpeechClause
+            || clause == ContractBuilder.WatcherPovNoSpeechClause).ToList();
+        Assert.Equal([ContractBuilder.WatcherPovFacadeSpeechClause], hearing);
+        Assert.Contains("do not reach him as intelligible words", ContractBuilder.WatcherPovFacadeSpeechClause, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFlaggedAllV0Beat_FallsThroughToTheMuffledClause()
+    {
+        // A flagged beat whose every speaker is V0 has no carrying conversation: it never gets a conversation
+        // clause of its own and falls through to the quiet-pair clause.
+        var bands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+        {
+            ["becky"] = new SpeechBeat(0, 0, SpeechAdoration.None, false, SpeechHusbandReference.None, false,
+                FacadeVoice: true, Whisper: 0, WhisperExplicit: 0, NonSpokenIntensity: 2),
+            ["dean"] = new SpeechBeat(0, 0, SpeechAdoration.None, false, SpeechHusbandReference.None, false,
+                FacadeVoice: true, Whisper: 0, WhisperExplicit: 0, NonSpokenIntensity: 2),
+        };
+
+        var watcher = Build(Encounter(), watcherPovAgentId: "ken", speechBands: bands)
+            .Positions.Single(position => position.AgentId == "ken");
+
+        Assert.Contains(watcher.Contract.MustInclude, clause => clause == ContractBuilder.WatcherPovMuffledSpeechClause);
+        Assert.DoesNotContain(watcher.Contract.MustInclude, clause => clause == ContractBuilder.WatcherPovFacadeSpeechClause);
+    }
+
+    [Fact]
+    public void AMixedFacadeOrdinaryBeat_GivesTheWatcherTheFacadeClause()
+    {
+        // The loudest FLAGGED voice decides, not the loudest voice overall: an ordinary V5 beside a facade V2
+        // still renders the conversation the watcher hears under the cover.
+        var bands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+        {
+            ["becky"] = new SpeechBeat(2, 1, SpeechAdoration.None, false, SpeechHusbandReference.None, false,
+                FacadeVoice: true, Whisper: 2, WhisperExplicit: 1, NonSpokenIntensity: 2),
+            ["dean"] = new SpeechBeat(5, 2, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
+        };
+
+        var watcher = Build(Encounter(), watcherPovAgentId: "ken", speechBands: bands)
+            .Positions.Single(position => position.AgentId == "ken");
+
+        Assert.Contains(watcher.Contract.MustInclude, clause => clause == ContractBuilder.WatcherPovFacadeSpeechClause);
+        Assert.DoesNotContain(watcher.Contract.MustInclude, clause => clause == ContractBuilder.WatcherPovSpeechClause);
+    }
+
+    [Fact]
     public void AnActForbiddingSpeech_StillWinsOverTheBands()
     {
         // D-406's precedence is unchanged: an act whose authored sound says neither of them says anything gets the

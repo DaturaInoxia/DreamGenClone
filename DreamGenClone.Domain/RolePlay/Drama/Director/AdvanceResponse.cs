@@ -472,7 +472,7 @@ public static class AdvanceResponse
                 }
                 else if (act)
                 {
-                    include.Add(subject + " takes the act: " + subject
+                    include.Add(subject + " accepts the act: " + subject
                         + " is a willing participant and the act lands.");
                 }
                 else

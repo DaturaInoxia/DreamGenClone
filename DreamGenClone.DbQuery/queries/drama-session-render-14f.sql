@@ -1,0 +1,2 @@
+﻿-- Render responses for selected steps of session 14f907b0 (edit StepId LIKE list).
+SELECT StepId, Role, ResponseText FROM DramaLlmCalls WHERE SessionId='{{id}}' AND Purpose='render' AND (StepId LIKE '%:step:10:%' OR StepId LIKE '%:step:13:%' OR StepId LIKE '%:step:14:%' OR StepId LIKE '%:step:15:%' OR StepId LIKE '%:step:27:%' OR StepId LIKE '%:step:28:%' OR StepId LIKE '%:step:29:%') ORDER BY StepId, CreatedUtc;

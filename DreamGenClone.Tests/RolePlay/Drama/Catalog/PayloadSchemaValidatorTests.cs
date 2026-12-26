@@ -1001,6 +1001,24 @@ public sealed class PayloadSchemaValidatorTests
         Assert.Contains("speechProfile.husbandReference", ex.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void EngineSettings_SpeechBlockMissingARequiredFacadeField_IsANamedSeedFailure()
+    {
+        // D-568: when the speech block is present the four facade-voice fields are required; omitting one of them
+        // fails DRAMA-SEED-001 and names the missing speech.<field>. A payload without a speech block stays untouched.
+        var enginePath = Path.Combine(
+            TestRepositoryRoot.Find(), "content", "drama", "EngineSettings", "engine.md");
+        var root = JsonNode.Parse(
+            ContentPackFormat.ReadEntry(File.ReadAllText(enginePath)).PayloadJson)!.AsObject();
+        root["speech"]!.AsObject().Remove("facadeWhisperCeiling");
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "test-entry", root.ToJsonString()));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("speech.facadeWhisperCeiling", ex.Message, StringComparison.Ordinal);
+    }
+
     // W7 Option A: interest is either a constant number (every non-ladder family) or a CEL expression. Both forms
     // normalise to CEL source text at the payload layer, so the rest of the pipeline sees one shape.
     private const string StoryletTemplate = """

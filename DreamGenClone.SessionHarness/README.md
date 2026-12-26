@@ -96,6 +96,29 @@ Per-session cast edits, concrete per-actor preset overrides, and mid-session int
 - `--introduce-other <step>=<characterId>[:personality=<id>,sexualSelf=<id>,origin=<id>,location=<locId>]` — invokes
   real `IDramaSessionService.AdmitOtherManAsync` at step `<step>` (`DQ-16=1+X+R1`, `DQ-18=A`).
 
+### Integrity preflight before a live write
+
+A live run writes the **Medium**-integrity development database, so the harness process itself must run at Medium
+integrity. Windows creates a process at the minimum of the user's integrity level and the executable file's integrity
+level, and a Low-integrity process cannot write a Medium-integrity file even when its NTFS permissions allow it
+([Mandatory Integrity Control](https://learn.microsoft.com/en-us/windows/win32/secauthz/mandatory-integrity-control)).
+Check the executable before interpreting a write failure:
+
+```powershell
+icacls .\DreamGenClone.SessionHarness\bin\Debug\net9.0\DreamGenClone.SessionHarness.exe
+```
+
+A usable build prints no `Mandatory Label` line (an unlabeled object is Medium). If it prints
+`Mandatory Label\Low Mandatory Level`, the harness runs Low and every permanent write fails with
+`SQLite Error 8: 'attempt to write a readonly database'` while reads and `CREATE TEMP TABLE` still succeed. That is
+not a read-only database and not a lock held by the web app; the database's own permissions are fine. A **copy** of
+the database placed under a Low-labeled folder also inherits Low, which is why isolated copy runs can still succeed.
+
+Fix the executable, not the database: build into a directory that is not Low-labeled (for example under
+`artifacts\tmp`, which is Medium on this workspace) and run the executable from there, or have the output directory's
+integrity label repaired. Do not lower the development database's integrity label or NTFS permissions to match the
+process.
+
 ```powershell
 # Fresh-genesis 2-man live session with distinct independent presets for Dean (other:1) and Sam (other:2)
 dotnet run --project DreamGenClone.SessionHarness -- drama-create --live-fresh-genesis `

@@ -274,10 +274,16 @@ internal static class HarnessCommands
             ?? throw new InvalidOperationException($"Live harness session '{sessionId}' does not exist.");
         var seed = await services.SessionStore.GetSeedAsync(sessionId, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"Live harness session '{sessionId}' has no genesis seed.");
+        // Live resume accepts two session shapes:
+        // - derived: created by CreateLiveSessionAsync (parent linkage set on both header and seed)
+        // - self-origin: created by --live-fresh-genesis (no parent, no derivation; the session IS the origin)
+        var linked = !string.IsNullOrWhiteSpace(header.ParentSessionId)
+            && string.Equals(header.ParentSessionId, seed.DerivedFromSessionId, StringComparison.Ordinal);
+        var selfOrigin = string.IsNullOrWhiteSpace(header.ParentSessionId)
+            && string.IsNullOrWhiteSpace(seed.DerivedFromSessionId);
         if (header.EngineKind != RolePlayEngineKind.Drama
             || !header.Title.StartsWith("Drama harness - ", StringComparison.Ordinal)
-            || string.IsNullOrWhiteSpace(header.ParentSessionId)
-            || !string.Equals(header.ParentSessionId, seed.DerivedFromSessionId, StringComparison.Ordinal)
+            || (!linked && !selfOrigin)
             || seed.Status != GenesisSeedStatus.Accepted)
         {
             throw new InvalidOperationException($"Session '{sessionId}' is not an accepted live harness session.");

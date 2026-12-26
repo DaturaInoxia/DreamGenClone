@@ -132,6 +132,15 @@ public sealed partial class DramaStepOrchestrator
         var retryNightSkip = DayCycle.NightSkipMinutes(catalog.Timeframe, previous.State);
         var (driftState, drift) = RebuildDrift(previous.State, plan, catalog, settings, recent);
         var driftCel = new StateCelView(driftState, settings, catalog.LocationPrivacy, recent);
+        // D-574: the retry re-renders the SAME plan, whose positions' contracts already carry the D-161 open-commitment
+        // clauses the first render injected. Recompute the same injected list so a verifier miss of one of them is
+        // again a missed reminder, not a DRAMA-EXT-001 contradiction (D-367 excludes them from the rung gate).
+        var commitmentSettings = catalog.Engine.Commitments
+            ?? throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Kind='EngineSettings' field 'commitments': required for a Drama step; the promise ledger has no default policy.");
+        var (retryCommitmentClauses, _) = OpenCommitmentClauses(
+            storylet, plan.RoleBindings, driftState, driftCel, commitmentSettings);
         var intentions = IntentionCalculator.Compute(
             new List<AgentRuntime>(driftState.Agents.Values),
             catalog.Storylets,
@@ -236,6 +245,11 @@ public sealed partial class DramaStepOrchestrator
         // retry's reconciliation stage (a later block) so they reach the step's journal.
         IReadOnlyList<ProseDeviation> verifierDeviations = [];
 
+        // D-568 7C: the retry reads the SAME journaled frame the first render read — the plan's frame on the opening,
+        // the frame the pre-step facts resolve on a continuation. No ResolvePendingFrame, no SceneBudget, no policy
+        // resolution runs here; a flagged mode that cannot find its frame fails by name in FacadeVoice.Active.
+        var retryFrame = ResolveRetryFrame(plan, driftState, stepIndex, catalog.Engine.RequirePostEncounter());
+
         if (positions.Count > 0)
         {
             journal.Stage = "render-verify";
@@ -275,7 +289,8 @@ public sealed partial class DramaStepOrchestrator
                             RequireRung(catalog, plan.Rung),
                             IsFinishBeat(storylet),
                             plan.EncounterId,
-                            plan.Brief is { SceneOpens: true })),
+                            plan.Brief is { SceneOpens: true },
+                            retryFrame)),
                     Gate: (pass, ct) => RunProseGateAsync(
                         sessionId,
                         stepId,
@@ -288,6 +303,7 @@ public sealed partial class DramaStepOrchestrator
                         pass,
                         // A prose retry is not a validation run: it never applies the harness's presence pin.
                         ignoreProsePresenceMoves: false,
+                        retryCommitmentClauses,
                         ct),
                     Views: views,
                     LocationLabels: LocationLabels(catalog.Setup.Locations),
@@ -1135,6 +1151,28 @@ public sealed partial class DramaStepOrchestrator
                     "DRAMA-CFG-002",
                     $"Session '{session.SessionId}' has unknown status '{session.Status}'.");
         }
+    }
+
+    /// <summary>
+    /// D-568 7C: the retry's frame is the FIRST render's frame — the plan's frame on the opening, the frame the
+    /// pre-step facts resolve on a continuation. No ResolvePendingFrame, no SceneBudget, no policy resolution runs
+    /// here; a flagged mode that cannot find its frame fails by name in FacadeVoice.Active.
+    /// </summary>
+    internal static EncounterFrame? ResolveRetryFrame(
+        StepPlan plan,
+        DramaState driftState,
+        int stepIndex,
+        PostEncounterSettings postEncounter)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(driftState);
+
+        var retryScene = SceneSelectionContext.For(
+            driftState.Facts,
+            driftState.Agents.Values.ToList(),
+            stepIndex,
+            postEncounter);
+        return plan.EncounterFrame ?? retryScene?.Frame;
     }
 
     private static DramaStepRecord RequireRetriedStep(

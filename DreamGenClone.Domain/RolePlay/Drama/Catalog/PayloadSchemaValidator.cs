@@ -619,7 +619,8 @@ public static class PayloadSchemaValidator
                     "relocation",
                     $"'{p.Relocation}' is not a known relocation; expected "
                     + $"'{StoryletRelocations.Private}', '{StoryletRelocations.PrivateIfNeeded}', "
-                    + $"'{StoryletRelocations.PrivateRoom}' or '{StoryletRelocations.BelievedPlace}'.");
+                    + $"'{StoryletRelocations.PrivateRoom}', '{StoryletRelocations.BelievedPlace}' or "
+                    + $"'{StoryletRelocations.AnticipatedPlace}'.");
             }
 
             if (p.Location is not null)
@@ -1363,6 +1364,47 @@ public static class PayloadSchemaValidator
         RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.walkInUnlockedCap", exposureRisk.HardCeilings.WalkInUnlockedCap);
         RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.highTrafficCap", exposureRisk.HardCeilings.HighTrafficCap);
         RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.nearbyPeopleCap", exposureRisk.HardCeilings.NearbyPeopleCap);
+
+        RequireFacadeVoiceFields(kind, entryId, p, payloadJson);
+    }
+
+    /// <summary>
+    /// D-568: when the payload's speech block IS present, its four facade-voice fields are required, must be integral
+    /// numbers, and must sit in their authored bands (ceiling/intensity 0-3, amount 0-5). A payload without a speech
+    /// block is untouched — the block itself stays optional and its existing validation is unchanged.
+    /// </summary>
+    private static void RequireFacadeVoiceFields(string kind, string entryId, EngineSettings p, string payloadJson)
+    {
+        using var document = JsonDocument.Parse(payloadJson);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("speech", out var speech)
+            || speech.ValueKind != JsonValueKind.Object)
+            return;
+
+        RequireFacadeInt(kind, entryId, speech, "facadeConversationCeiling", "is required when the speech block is present and must be an integral number in 0-3.");
+        RequireFacadeInt(kind, entryId, speech, "facadeWhisperCeiling", "is required when the speech block is present and must be an integral number in 0-3.");
+        RequireFacadeInt(kind, entryId, speech, "facadeWhisperAmount", "is required when the speech block is present and must be an integral number in 0-5.");
+        RequireFacadeInt(kind, entryId, speech, "facadeNonSpokenIntensity", "is required when the speech block is present and must be an integral number in 0-3.");
+
+        if (p.Speech is not { } settings)
+            return;
+        if (settings.FacadeConversationCeiling is not { } conversationCeiling || conversationCeiling < 0 || conversationCeiling > 3)
+            throw Invalid(kind, entryId, "speech.facadeConversationCeiling", "must be in 0..3.");
+        if (settings.FacadeWhisperCeiling is not { } whisperCeiling || whisperCeiling < 0 || whisperCeiling > 3)
+            throw Invalid(kind, entryId, "speech.facadeWhisperCeiling", "must be in 0..3.");
+        if (settings.FacadeWhisperAmount is not { } whisperAmount || whisperAmount < 0 || whisperAmount > 5)
+            throw Invalid(kind, entryId, "speech.facadeWhisperAmount", "must be in 0..5.");
+        if (settings.FacadeNonSpokenIntensity is not { } nonSpokenIntensity || nonSpokenIntensity < 0 || nonSpokenIntensity > 3)
+            throw Invalid(kind, entryId, "speech.facadeNonSpokenIntensity", "must be in 0..3.");
+    }
+
+    private static void RequireFacadeInt(string kind, string entryId, JsonElement speech, string property, string reason)
+    {
+        if (!speech.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.Number)
+            throw Invalid(kind, entryId, $"speech.{property}", reason);
+        if (!value.TryGetInt64(out _))
+            throw Invalid(kind, entryId, $"speech.{property}", "must be an integral number, not a fraction.");
     }
 
     private static void RequireExposureRiskPresence(string entryId, string payloadJson)

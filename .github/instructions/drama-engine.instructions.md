@@ -62,6 +62,9 @@ hardcoded 2/4/8 patch; the source is the authored cell and the frame.
     in `SLICE-S2.md` section 6 and enforced by the isolation test.
 13. **Tests.** Table-driven tests for domain logic; contract tests over recorded fixtures for LLM adapters; replay
     tests for determinism; the full suite stays green. Live harness runs are never part of the default test run.
+    Before a live write, verify the harness executable is not Low-labeled (see
+    `DreamGenClone.SessionHarness/README.md` § "Integrity preflight before a live write"); a Low-integrity exe makes
+    SQLite report the writable dev DB as `attempt to write a readonly database`.
 14. **Naming.** Use `Drama`. `StoryEngine` is taken by story mode and `RolePlayV2` by the adaptive-state tables.
 15. **Content ships with the code (I-15).** A catalog kind is not done until its migrated or generated seed entries
     exist in the content pack (`CONTENT-MIGRATION-PLAN.md` fate map) and a new session runs without manual data entry.

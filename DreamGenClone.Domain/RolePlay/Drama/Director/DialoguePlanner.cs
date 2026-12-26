@@ -17,7 +17,11 @@ public sealed record SpeechBeat(
     SpeechAdoration AdorationAllowance,
     bool AdorationPermitted,
     SpeechHusbandReference HusbandReferenceAllowance,
-    bool HusbandReferencePermitted);
+    bool HusbandReferencePermitted,
+    bool FacadeVoice = false,
+    int Whisper = 0,
+    int WhisperExplicit = 0,
+    int NonSpokenIntensity = 0);
 
 /// <summary>
 /// D-437: the ONE pure planner behind the actors' spoken dialogue. It draws each actor's per-encounter baseline once
@@ -53,7 +57,8 @@ public static class DialoguePlanner
         AgentRuntime agent,
         SpeechSettings settings,
         decimal vocalDraw,
-        decimal explicitDraw)
+        decimal explicitDraw,
+        bool facadeVoice = false)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(agent);
@@ -67,7 +72,8 @@ public static class DialoguePlanner
             Adoration: profile.Adoration,
             HusbandReference: profile.HusbandReference,
             VocalDraw: vocalDraw,
-            ExplicitDraw: explicitDraw);
+            ExplicitDraw: explicitDraw,
+            FacadeVoice: facadeVoice);
     }
 
     /// <summary>
@@ -84,7 +90,8 @@ public static class DialoguePlanner
         IntensityRung rung,
         SpeechSettings settings,
         bool isFinish,
-        string rungLabel)
+        string rungLabel,
+        bool facadeVoiceHolds = false)
     {
         ArgumentNullException.ThrowIfNull(mode);
         ArgumentNullException.ThrowIfNull(profile);
@@ -111,6 +118,13 @@ public static class DialoguePlanner
         if (!agent.Dims.TryGetValue(ArousalDimension, out var arousal))
         {
             return null;
+        }
+
+        // D-568: a flag-holding actor speaks under the facade cover — the band comes from the authored facade
+        // settings and the rung ceiling only; no arousal, register or finish climb enters it.
+        if (facadeVoiceHolds)
+        {
+            return FacadeBeat(mode, profile, settings, ceiling);
         }
 
         var climb = arousal < settings.ArousalLow
@@ -146,6 +160,41 @@ public static class DialoguePlanner
             adorationPermitted,
             mode.HusbandReference,
             husbandReferencePermitted);
+    }
+
+    /// <summary>
+    /// D-568: the band of a flag-holding actor under the facade cover. The vocal and explicit bands come from the
+    /// journaled baseline and the authored facade settings only — no arousal, register or finish climb enters either,
+    /// and the content allowances (adoration, husband reference) never activate: the facade speaks about the act only
+    /// in whispered fragments, never at conversation volume. Every value is authored data; a missing facade setting
+    /// fails by name (<see cref="ValidateSettings"/>), never a substituted default.
+    /// </summary>
+    private static SpeechBeat FacadeBeat(
+        SpeechMode mode,
+        SpeechProfile profile,
+        SpeechSettings settings,
+        int ceiling)
+    {
+        var vocal = Math.Clamp(mode.VocalBaseline, profile.VocalMin, profile.VocalMax);
+        var explicitBand = Math.Max(
+            profile.ExplicitMin,
+            new[] { mode.ExplicitBaseline, profile.ExplicitMax, settings.FacadeConversationCeiling!.Value, ceiling }.Min());
+        var whisperExplicit = Math.Max(
+            profile.ExplicitMin,
+            new[] { settings.FacadeWhisperCeiling!.Value, profile.ExplicitMax, ceiling }.Min());
+        var whisper = vocal == 0 || whisperExplicit == 0 ? 0 : settings.FacadeWhisperAmount!.Value;
+
+        return new SpeechBeat(
+            vocal,
+            explicitBand,
+            mode.Adoration,
+            false,
+            mode.HusbandReference,
+            false,
+            FacadeVoice: true,
+            Whisper: whisper,
+            WhisperExplicit: whisperExplicit,
+            NonSpokenIntensity: settings.FacadeNonSpokenIntensity!.Value);
     }
 
     /// <summary>
@@ -207,6 +256,20 @@ public static class DialoguePlanner
             throw Invalid("speech.finishClimb", $"{settings.FinishClimb} is negative; a finish never lowers a band.");
         if (settings.AdorationArousalFloor < 0m || settings.AdorationArousalFloor > 100m)
             throw Invalid("speech.adorationArousalFloor", $"{settings.AdorationArousalFloor} is outside 0-100.");
+
+        RequireFacadeBand(settings.FacadeConversationCeiling, "speech.facadeConversationCeiling", 3);
+        RequireFacadeBand(settings.FacadeWhisperCeiling, "speech.facadeWhisperCeiling", 3);
+        RequireFacadeBand(settings.FacadeWhisperAmount, "speech.facadeWhisperAmount", 5);
+        RequireFacadeBand(settings.FacadeNonSpokenIntensity, "speech.facadeNonSpokenIntensity", 3);
+    }
+
+    /// <summary>D-568: a facade-voice setting must be authored and inside its band; null fails by name, never defaults.</summary>
+    private static void RequireFacadeBand(int? value, string setting, int max)
+    {
+        if (value is not { } resolved)
+            throw Invalid(setting, "is required; the facade-voice setting has no code default.");
+        if (resolved < 0 || resolved > max)
+            throw Invalid(setting, $"{resolved} is outside 0-{max}.");
     }
 
     private static DramaConfigurationException Invalid(string setting, string problem)

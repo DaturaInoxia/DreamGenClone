@@ -307,7 +307,8 @@ public static class ScenePlacement
         /// a closed arena never falls back to the initiator's room, which would stage the beat in the wrong place.
         /// </summary>
         string? arenaLocationId = null,
-        string? believedPlace = null)
+        string? believedPlace = null,
+        string? anticipatedPlace = null)
     {
         ArgumentNullException.ThrowIfNull(storylet);
         ArgumentNullException.ThrowIfNull(bindings);
@@ -329,6 +330,16 @@ public static class ScenePlacement
         {
             return !string.IsNullOrWhiteSpace(believedPlace) && locations.Exists(believedPlace)
                 ? believedPlace
+                : null;
+        }
+
+        // D-570: the camera goes to the place the husband expects the encounter (evidence plan, else a guess). The
+        // computed target is the whole placement; a refused relocation cannot fall back to the initiator's room, because
+        // that would silently turn the anticipation into "wherever he already stands".
+        if (string.Equals(storylet.Relocation, StoryletRelocations.AnticipatedPlace, StringComparison.Ordinal))
+        {
+            return allowRelocation && !string.IsNullOrWhiteSpace(anticipatedPlace) && locations.Exists(anticipatedPlace)
+                ? anticipatedPlace
                 : null;
         }
 
@@ -507,6 +518,20 @@ public static class ScenePlacement
             return true;
         }
 
+        // D-570: the camera target can be the room he is already in. That is a placement, not a walk; only a target away
+        // from the holder is the relocation the contract must stage.
+        if (string.Equals(storylet.Relocation, StoryletRelocations.AnticipatedPlace, StringComparison.Ordinal))
+        {
+            if (!bindings.TryGetValue(DramaRoles.Husband, out var holder))
+            {
+                return false;
+            }
+
+            var holderPlace = LocationOf(agents, holder);
+            return holderPlace is not null
+                && !string.Equals(holderPlace, sceneLocationId, StringComparison.Ordinal);
+        }
+
         if (!StoryletRelocations.IsPrivatePolicy(storylet.Relocation))
         {
             return false;
@@ -615,6 +640,18 @@ public static class ScenePlacement
         if (string.Equals(storylet.Relocation, StoryletRelocations.BelievedPlace, StringComparison.Ordinal))
         {
             movements.Add(new DeclaredMovement(DramaRoles.Husband, DeclaredMovementKind.ToLocation, sceneLocationId));
+            return movements;
+        }
+
+        // D-570: the camera plant moves the husband to the anticipated place, and only when that place is not where he
+        // already is. The wife/other are footage references; the camera does not walk them to the target.
+        if (string.Equals(storylet.Relocation, StoryletRelocations.AnticipatedPlace, StringComparison.Ordinal))
+        {
+            if (relocationApplied)
+            {
+                movements.Add(new DeclaredMovement(DramaRoles.Husband, DeclaredMovementKind.ToLocation, sceneLocationId));
+            }
+
             return movements;
         }
 

@@ -1035,6 +1035,95 @@ public sealed class DramaScenePromptBuilderTests
         }
     }
 
+    [Fact]
+    public void TheSpeechSection_FacadeRulesPrintOnce_AndTheCompositionRuleOnlyForOrdinarySpeakers()
+    {
+        // D-568 Step 8: a mixed facade+ordinary section prints the facade rules exactly once and the ordinary
+        // composition rule only because an ordinary speaker is present; the facade speaker's own block carries
+        // no adoration bullet that could contradict the facade rules.
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "character.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, []),
+            ],
+        };
+        var prompt = DramaScenePromptBuilder.Build(Request(setup) with
+        {
+            Present = [new PresentAgent("becky", "Becky", "wife"), new PresentAgent("dean", "Dean", "other")],
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(3, 1, SpeechAdoration.Compare, false, SpeechHusbandReference.None, false,
+                    FacadeVoice: true, Whisper: 2, WhisperExplicit: 1, NonSpokenIntensity: 2),
+                ["dean"] = new SpeechBeat(2, 2, SpeechAdoration.Adore, true, SpeechHusbandReference.None, false),
+            },
+        });
+
+        var section = Section(prompt, "SPEECH");
+        Assert.Equal(1, section.Split("Facade voice rules for this beat", StringSplitOptions.None).Length - 1);
+        Assert.Equal(1, section.Split("The axes combine without overriding each other", StringSplitOptions.None).Length - 1);
+        Assert.Contains("Becky speaks now under the facade", section, StringComparison.Ordinal);
+        Assert.Contains("Dean speaks now:", section, StringComparison.Ordinal);
+        // The facade speaker's copied-but-inactive adoration allowance never renders as a bullet.
+        Assert.DoesNotContain("Cock adoration (Compare", section, StringComparison.Ordinal);
+        // The ordinary speaker keeps his own adoration bullet.
+        Assert.Contains("Pussy adoration (Adore, active)", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSpeechSection_AWordlessFacadeSpeaker_ContributesNoConversationToTheAudibility()
+    {
+        // A V0 facade speaker stays wordless: the facade audibility line is the quiet physics line with no
+        // conversation claim appended.
+        var section = SpeechSectionFor(
+            "becky", "Becky", "wife",
+            new SpeechBeat(0, 0, SpeechAdoration.None, false, SpeechHusbandReference.None, false,
+                FacadeVoice: true, Whisper: 0, WhisperExplicit: 0, NonSpokenIntensity: 2));
+
+        Assert.Contains("Facade speakers — room audibility:", section, StringComparison.Ordinal);
+        Assert.Contains("Their voices stay between them", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("The ordinary conversation carries", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSpeechSection_MixedFacadeAndOrdinarySpeakers_GetTheirOwnAudibilityLines()
+    {
+        // The facade group and the ordinary group each get their own room-audibility line; the facade line
+        // carries the under-the-cover clause, the ordinary line does not.
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "character.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, []),
+            ],
+        };
+        var prompt = DramaScenePromptBuilder.Build(Request(setup) with
+        {
+            Present = [new PresentAgent("becky", "Becky", "wife"), new PresentAgent("dean", "Dean", "other")],
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(3, 1, SpeechAdoration.None, false, SpeechHusbandReference.None, false,
+                    FacadeVoice: true, Whisper: 2, WhisperExplicit: 1, NonSpokenIntensity: 2),
+                ["dean"] = new SpeechBeat(5, 2, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
+            },
+        });
+
+        var section = Section(prompt, "SPEECH");
+        Assert.Contains("Facade speakers — room audibility:", section, StringComparison.Ordinal);
+        Assert.Contains("Ordinary speakers — room audibility:", section, StringComparison.Ordinal);
+        var facadeLine = section.Split("Facade speakers — room audibility: ")[1]
+            .Split(Environment.NewLine)[0];
+        Assert.Contains("The ordinary conversation carries at this room-physics level", facadeLine, StringComparison.Ordinal);
+        var ordinaryLine = section.Split("Ordinary speakers — room audibility: ")[1]
+            .Split(Environment.NewLine)[0];
+        Assert.Contains("They are loud", ordinaryLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("do not carry", ordinaryLine, StringComparison.Ordinal);
+    }
+
     private static string SpeechSectionFor(string agentId, string displayName, string role, SpeechBeat beat)
     {
         var setup = DramaFixtures.Setup() with
@@ -1238,6 +1327,59 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains("Ken speaks now:", fourSection, StringComparison.Ordinal);
         Assert.True(fourSection.Length <= engine.SectionBudgets.Speech,
             $"4-speaker speech section is {fourSection.Length} chars, over budget {engine.SectionBudgets.Speech}.");
+    }
+
+    [Fact]
+    public void TheSpeechSection_FacadeSection_FitsInsideConfiguredSpeechBudget()
+    {
+        // D-568 Step 8: the facade common rules (FacadeRules) print once and the per-speaker FacadeLines replace the
+        // ordinary bullets; the worst case is wife + two men + a participating husband ALL under the facade, and the
+        // section must still fit EngineSettings.sectionBudgets.speech (4000), or the scene prompt fails DRAMA-BUD-001.
+        var engine = LoadShippedEngineSettings();
+        Assert.Equal(4000, engine.SectionBudgets.Speech);
+
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "char.becky", DramaRoles.Wife, CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "char.dean", DramaRoles.Other, CastControl.Engine, true, []),
+                new CastMember("sam", "Sam", "char.sam", DramaRoles.Other, CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "char.party-husband", DramaRoles.Husband, CastControl.Engine, true, []),
+            ],
+        };
+
+        var prompt = DramaScenePromptBuilder.Build(Request(setup) with
+        {
+            Settings = engine,
+            Present =
+            [
+                new PresentAgent("becky", "Becky", DramaRoles.Wife),
+                new PresentAgent("dean", "Dean", DramaRoles.Other),
+                new PresentAgent("sam", "Sam", DramaRoles.Other),
+                new PresentAgent("ken", "Ken", DramaRoles.Husband),
+            ],
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(4, 2, SpeechAdoration.None, false, SpeechHusbandReference.None, false,
+                    FacadeVoice: true, Whisper: 2, WhisperExplicit: 2, NonSpokenIntensity: 2),
+                ["dean"] = new SpeechBeat(3, 2, SpeechAdoration.None, false, SpeechHusbandReference.None, false,
+                    FacadeVoice: true, Whisper: 2, WhisperExplicit: 1, NonSpokenIntensity: 2),
+                ["sam"] = new SpeechBeat(2, 1, SpeechAdoration.None, false, SpeechHusbandReference.None, false,
+                    FacadeVoice: true, Whisper: 1, WhisperExplicit: 1, NonSpokenIntensity: 2),
+                ["ken"] = new SpeechBeat(1, 0, SpeechAdoration.None, false, SpeechHusbandReference.None, false,
+                    FacadeVoice: true, Whisper: 1, WhisperExplicit: 0, NonSpokenIntensity: 2),
+            },
+        });
+
+        var section = Section(prompt, DramaScenePromptBuilder.SpeechHeading);
+        Assert.Contains("Becky speaks now under the facade:", section, StringComparison.Ordinal);
+        Assert.Contains("Dean speaks now under the facade:", section, StringComparison.Ordinal);
+        Assert.Contains("Sam speaks now under the facade:", section, StringComparison.Ordinal);
+        Assert.Contains("Ken speaks now under the facade:", section, StringComparison.Ordinal);
+        Assert.Contains(SpeechBands.FacadeRules(2), section, StringComparison.Ordinal);
+        Assert.True(section.Length <= engine.SectionBudgets.Speech,
+            $"4-speaker facade speech section is {section.Length} chars, over budget {engine.SectionBudgets.Speech}.");
     }
 
     [Fact]

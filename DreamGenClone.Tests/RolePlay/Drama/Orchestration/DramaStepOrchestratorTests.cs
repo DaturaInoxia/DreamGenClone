@@ -9,6 +9,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
+using DreamGenClone.Domain.RolePlay.Drama.Random;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Llm;
@@ -147,7 +148,9 @@ public sealed class DramaStepOrchestratorTests
         var store = BuildCatalog(
             1,
             [storylet],
-            engineSettings: BuildEngineSettings() with { Speech = new SpeechSettings(30m, 70m, 1, 2, -1, 2, 45m) });
+            engineSettings: BuildEngineSettings() with { Speech = new SpeechSettings(
+                30m, 70m, 1, 2, -1, 2, 45m,
+                FacadeConversationCeiling: 1, FacadeWhisperCeiling: 2, FacadeWhisperAmount: 2, FacadeNonSpokenIntensity: 2) });
         var session = new DramaSessionRecord("session", ScenarioId, DramaSessionStatus.Ready, 1, "{}",
             "{}", 0, null, 0, null, DateTime.UtcNow, DateTime.UtcNow);
         var catalog = await new DramaStepCatalogBuilder(store).LoadAsync(session, DramaFixtures.Settings());
@@ -197,6 +200,295 @@ public sealed class DramaStepOrchestratorTests
         Assert.NotNull(continuationBands);
         Assert.True(continuationBands!.TryGetValue("becky", out var continuationBeat));
         Assert.NotEqual(openerBeat.Vocal, continuationBeat.Vocal);
+    }
+
+    // ---- D-568: the facade voice through the orchestrator --------------------------------------
+
+    private static SpeechSettings FacadeSpeech() => new(
+        ArousalLow: 30m, ArousalHigh: 70m, MidClimb: 1, HighClimb: 2, HesitantPull: -1, FinishClimb: 2, AdorationArousalFloor: 45m,
+        FacadeConversationCeiling: 1, FacadeWhisperCeiling: 2, FacadeWhisperAmount: 2, FacadeNonSpokenIntensity: 2);
+
+    private static EncounterFrame FacadeFrame(EncounterHusbandRole husbandRole = EncounterHusbandRole.Participant)
+        => new(
+            EncounterNumber: 1,
+            SceneNumber: 1,
+            SituationKind: ActSituationKind.Facade,
+            DurationIntent: DurationIntentKind.Ordinary,
+            PolicyId: "policy.test",
+            ActBudget: 2,
+            FinishAllowed: true,
+            BudgetReason: "test",
+            StartRungMode: StartRungMode.Any,
+            LocationPolicy: EncounterLocationPolicy.CurrentOnly,
+            RouteRequired: false,
+            MayRouteToPrivate: false,
+            PrivacyFloor: 0m,
+            OpenSceneLocationId: "living-room",
+            CurrentLocationId: "living-room",
+            RouteDestinationId: null,
+            RouteCompletedAtStep: null,
+            Axes: new EncounterAxes(EncounterSetting.Public, EncounterExposure.Covered, husbandRole,
+                EncounterTime.Brief, EncounterOrigin.Spontaneous, EncounterOtherManBand.One),
+            MaterialContext: "the party",
+            FinishPolicy: EncounterFinishPolicy.SingleFinishEnds,
+            AllowPartialDepartureContinuation: false,
+            Disposition: EncounterDisposition.Active);
+
+    private static DramaSessionRecord SpeechSession() => new(
+        "session", ScenarioId, DramaSessionStatus.Ready, 1, "{}", "{}", 0, null, 0, null,
+        DateTime.UtcNow, DateTime.UtcNow);
+
+    private static async Task<DramaStepCatalog> LoadFacadeCatalogAsync(StoryletEntry storylet)
+    {
+        var store = BuildCatalog(1, [storylet], engineSettings: BuildEngineSettings() with { Speech = FacadeSpeech() });
+        return await new DramaStepCatalogBuilder(store).LoadAsync(SpeechSession(), DramaFixtures.Settings());
+    }
+
+    private static readonly Dictionary<string, DramaStepOrchestrator.SpeechSessionPin> NoSpeechPins =
+        new(StringComparer.Ordinal);
+
+    [Fact]
+    public async Task PendingSpeechModes_OnAnOpeningFacade_FlagsExactlyTheEligibleBoundSpeakers()
+    {
+        // D-568 7A: the opening draw flags the wife, every bound other man and the participant husband — and the
+        // eligibility reads the BINDING-SLOT role, never agent.Role: sam's cast role "other-man" is not a pool
+        // role by name, but his binding slot "other2" is, so he is flagged.
+        var storylet = DramaFixtures.MakeStorylet(
+            "act.speech.facade", roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var catalog = await LoadFacadeCatalogAsync(storylet);
+        var state = DramaFixtures.State(agents:
+        [
+            DramaFixtures.Agent("becky", "wife", characterDefinitionId: "char.becky"),
+            DramaFixtures.Agent("dean", "other", characterDefinitionId: "char.dean"),
+            DramaFixtures.Agent("sam", "other-man", characterDefinitionId: "char.dean"),
+            DramaFixtures.Agent("ken", "husband", control: AgentControl.Operator, characterDefinitionId: "char.ken"),
+        ]);
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Wife] = "becky",
+            [DramaRoles.Other] = "dean",
+            ["other2"] = "sam",
+            [DramaRoles.Husband] = "ken",
+        };
+
+        var modes = DramaStepOrchestrator.PendingSpeechModes(
+            catalog, state, bindings, seed: 42, NoSpeechPins, FacadeFrame(EncounterHusbandRole.Participant));
+
+        Assert.NotNull(modes);
+        Assert.Equal(4, modes!.Count);
+        foreach (var mode in modes)
+        {
+            Assert.True(mode.FacadeVoice, $"agent '{mode.AgentId}' should be flagged on a covered facade opening.");
+        }
+    }
+
+    [Fact]
+    public async Task PendingSpeechModes_AnOutsiderHusbandIsNotFlagged_EveryoneElseIs()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "act.speech.facade", roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var catalog = await LoadFacadeCatalogAsync(storylet);
+        var state = DramaFixtures.State(agents:
+        [
+            DramaFixtures.Agent("becky", "wife", characterDefinitionId: "char.becky"),
+            DramaFixtures.Agent("dean", "other", characterDefinitionId: "char.dean"),
+            DramaFixtures.Agent("sam", "other-man", characterDefinitionId: "char.dean"),
+            DramaFixtures.Agent("ken", "husband", control: AgentControl.Operator, characterDefinitionId: "char.ken"),
+        ]);
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Wife] = "becky",
+            [DramaRoles.Other] = "dean",
+            ["other2"] = "sam",
+            [DramaRoles.Husband] = "ken",
+        };
+
+        var modes = DramaStepOrchestrator.PendingSpeechModes(
+            catalog, state, bindings, seed: 42, NoSpeechPins,
+            FacadeFrame(EncounterHusbandRole.Outsider));
+
+        Assert.NotNull(modes);
+        Assert.Equal(4, modes!.Count);
+        foreach (var mode in modes)
+        {
+            var expected = mode.AgentId != "ken";
+            Assert.Equal(expected, mode.FacadeVoice);
+        }
+    }
+
+    [Fact]
+    public async Task PendingJoinSpeechModes_TheJoinerGetsTheFlagOnUnchangedStreamOrder()
+    {
+        // D-568 7A: the joining man draws on the same named speech stream at his own indices (the joiner is the
+        // only agent drawn), carries the frame's eligibility from his ADVANCE-SLOT role (other2), and the agents
+        // that already hold a committed mode are not re-drawn.
+        var storylet = DramaFixtures.MakeStorylet(
+            "act.speech.facade", roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var catalog = await LoadFacadeCatalogAsync(storylet);
+        var id = EncounterId.ForOpening(1, 1);
+        var beckyMode = new SpeechMode(1, "becky", 2, 1, SpeechAdoration.None, SpeechHusbandReference.None, 0.2m, 0.2m, id);
+        var deanMode = new SpeechMode(1, "dean", 2, 1, SpeechAdoration.None, SpeechHusbandReference.None, 0.2m, 0.2m, id);
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", characterDefinitionId: "char.becky"),
+                DramaFixtures.Agent("dean", "other", characterDefinitionId: "char.dean"),
+                DramaFixtures.Agent("sam", "other", characterDefinitionId: "char.dean"),
+            ],
+            facts:
+            [
+                SpeechMode.ToFact("speech-becky", beckyMode, StateCommitter.Provenance, 100, 1),
+                SpeechMode.ToFact("speech-dean", deanMode, StateCommitter.Provenance, 100, 1),
+            ]);
+        var advance = new AdvanceResponseDecision(
+            storylet.Id, AdvanceResponse.Join, "becky", DramaRoles.Wife, "sam", "other2",
+            AdvanceResponse.Accept, 0.8m, null, [], [], [], null);
+
+        var modes = DramaStepOrchestrator.PendingJoinSpeechModes(
+            catalog, state, id, sceneNumber: 1, advance, seed: 42, NoSpeechPins, FacadeFrame());
+
+        Assert.NotNull(modes);
+        var joiner = Assert.Single(modes!);
+        Assert.Equal("sam", joiner.AgentId);
+        Assert.True(joiner.FacadeVoice);
+        Assert.Equal(1, joiner.SceneNumber);
+        Assert.Equal(id, joiner.EncounterId);
+
+        // The stream order is unchanged: the joiner alone draws, at indices 0 and 1 of the named speech stream.
+        var streamSeed = RandomStreams.StreamSeed(42, DialoguePlanner.StreamName);
+        Assert.Equal(RandomStreams.Uniform(RandomStreams.Draw(streamSeed, 0)), joiner.VocalDraw);
+        Assert.Equal(RandomStreams.Uniform(RandomStreams.Draw(streamSeed, 1)), joiner.ExplicitDraw);
+    }
+
+    [Fact]
+    public async Task SpeechBandsFor_TheLiveFacadeCoverHolds_ReleasesAndResumes()
+    {
+        // D-568 7B: a flagged mode's beat is the facade band only while the facade-scoped cover is in force;
+        // leaving cover restores the ordinary climb, retaking the cover resumes the facade band.
+        var storylet = DramaFixtures.MakeStorylet(
+            "act.speech.facade", roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var catalog = await LoadFacadeCatalogAsync(storylet);
+        var id = EncounterId.ForOpening(1, 1);
+        var openIdentity = new EncounterIdentity(1, true, 1);
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Wife] = "becky",
+            [DramaRoles.Other] = "dean",
+        };
+        var rung = catalog.IntensityRungs.Single(item => item.Rung == 3).Payload;
+        var frame = FacadeFrame();
+        DramaState WithCover(bool covered)
+        {
+            var facts = new List<Fact>
+            {
+                SpeechMode.ToFact("speech-becky", new SpeechMode(1, "becky", 2, 1, SpeechAdoration.None, SpeechHusbandReference.None, 0.2m, 0.2m, id, true), StateCommitter.Provenance, 100, 1),
+                SpeechMode.ToFact("speech-dean", new SpeechMode(1, "dean", 2, 1, SpeechAdoration.None, SpeechHusbandReference.None, 0.2m, 0.2m, id, true), StateCommitter.Provenance, 100, 1),
+            };
+            if (covered)
+            {
+                facts.Add(new Fact(
+                    "cover-1",
+                    FacadeCover.CoverFactType,
+                    new SortedDictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["a"] = "becky",
+                        ["b"] = "dean",
+                        ["kind"] = "sofa",
+                        [FacadeCover.ScopeArg] = FacadeCover.FacadeScope,
+                    },
+                    "Engine",
+                    FactChannels.Private,
+                    Truth: true,
+                    ClockMinute: 100,
+                    StepIndex: 2,
+                    IsMilestone: false,
+                    PlannedCheckId: null,
+                    EvidenceSpan: null));
+            }
+
+            return DramaFixtures.State(
+                agents:
+                [
+                    DramaFixtures.Agent("becky", "wife", arousal: 90m, characterDefinitionId: "char.becky"),
+                    DramaFixtures.Agent("dean", "other", arousal: 90m, characterDefinitionId: "char.dean"),
+                ],
+                facts: facts);
+        }
+
+        SpeechBeat? BeatOf(DramaState state, string agentId)
+        {
+            var bands = DramaStepOrchestrator.SpeechBandsFor(
+                catalog, state, storylet.Payload, bindings, openIdentity, null, NoSpeechPins,
+                rung, isFinish: false, id, isOpening: false, frame);
+            Assert.NotNull(bands);
+            return bands!.TryGetValue(agentId, out var beat) ? beat : null;
+        }
+
+        // Live cover: the flagged beat is the facade band — baseline held, whisper and non-spoken channels authored.
+        var live = BeatOf(WithCover(covered: true), "becky");
+        Assert.NotNull(live);
+        Assert.True(live!.FacadeVoice);
+        Assert.Equal(2, live.Vocal);
+        Assert.Equal(2, live.Whisper);
+        Assert.Equal(2, live.NonSpokenIntensity);
+
+        // Released: the ordinary climb restores (arousal 90 is above arousalHigh, HighClimb 2 over the baseline 2).
+        var released = BeatOf(WithCover(covered: false), "becky");
+        Assert.NotNull(released);
+        Assert.False(released!.FacadeVoice);
+        Assert.Equal(4, released.Vocal);
+
+        // Retaken: the facade band resumes with the same authored channels.
+        var retaken = BeatOf(WithCover(covered: true), "dean");
+        Assert.NotNull(retaken);
+        Assert.True(retaken!.FacadeVoice);
+        Assert.Equal(2, retaken.Vocal);
+    }
+
+    [Fact]
+    public async Task ResolveRetryFrame_UsesTheFirstRenderFrame_NotTheCurrentFacts()
+    {
+        // D-568 7C: the retry reads the SAME journaled frame the first render read — the plan's frame on the
+        // opening; only a plan without a frame falls to the frame the pre-step facts resolve.
+        var storylet = DramaFixtures.MakeStorylet(
+            "act.speech.facade", roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var catalog = await LoadFacadeCatalogAsync(storylet);
+        var head = OpenPrivateEncounterHead(catalog.Setup);
+        var postEncounter = catalog.Engine.RequirePostEncounter();
+        var facadeFrame = FacadeFrame();
+        StepPlan Plan(EncounterFrame? frame) => new(
+            "step-2", 2, 100, 120, storylet.Id, 1, "living-room", [],
+            new SortedDictionary<string, string>(StringComparer.Ordinal), [], [],
+            3, "tempo.steady", [], EncounterFrame: frame);
+
+        var withPlanFrame = DramaStepOrchestrator.ResolveRetryFrame(Plan(facadeFrame), head, 2, postEncounter);
+        Assert.Same(facadeFrame, withPlanFrame);
+
+        var withoutPlanFrame = DramaStepOrchestrator.ResolveRetryFrame(Plan(null), head, 2, postEncounter);
+        var factsFrame = SceneSelectionContext.For(head.Facts, head.Agents.Values.ToList(), 2, postEncounter)?.Frame;
+        Assert.Equal(factsFrame, withoutPlanFrame);
+    }
+
+    [Fact]
+    public async Task ResolveRetryFrame_NeverInventsAFrame_WhenThePlanHasNoneAndTheFactsResolveNone()
+    {
+        // A plan without a journaled frame reads the frame the pre-step facts resolve — and when the facts resolve
+        // nothing (an undecorated head carries no frame on its selection context), the retry stays null: no default,
+        // no re-resolution. A flagged mode that then needs its frame fails by name in FacadeVoice.Active.
+        var storylet = DramaFixtures.MakeStorylet(
+            "act.speech.facade", roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var catalog = await LoadFacadeCatalogAsync(storylet);
+        var head = OpenPrivateEncounterHead(catalog.Setup);
+        var postEncounter = catalog.Engine.RequirePostEncounter();
+        StepPlan Plan(EncounterFrame? frame) => new(
+            "step-2", 2, 100, 120, storylet.Id, 1, "living-room", [],
+            new SortedDictionary<string, string>(StringComparer.Ordinal), [], [],
+            3, "tempo.steady", [], EncounterFrame: frame);
+
+        var withoutPlanFrame = DramaStepOrchestrator.ResolveRetryFrame(Plan(null), head, 2, postEncounter);
+        var factsFrame = SceneSelectionContext.For(head.Facts, head.Agents.Values.ToList(), 2, postEncounter)?.Frame;
+        Assert.Null(factsFrame);
+        Assert.Null(withoutPlanFrame);
     }
 
     [Fact]
@@ -689,7 +981,9 @@ public sealed class DramaStepOrchestratorTests
             setup,
             BuildEngineSettings() with
             {
-                Speech = new SpeechSettings(30m, 70m, 1, 2, -1, 2, 45m),
+                Speech = new SpeechSettings(
+                    30m, 70m, 1, 2, -1, 2, 45m,
+                    FacadeConversationCeiling: 1, FacadeWhisperCeiling: 2, FacadeWhisperAmount: 2, FacadeNonSpokenIntensity: 2),
             },
             RenderText,
             RenderText,

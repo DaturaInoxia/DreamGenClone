@@ -554,6 +554,8 @@ public sealed class S4WatcherArcTests
         Assert.DoesNotContain("fact('recorded'", plant.Preconditions, StringComparison.Ordinal);
         Assert.Contains("content:camera", plant.Tags);
         Assert.Contains("not exists(fact('camera-planted'", plant.Preconditions, StringComparison.Ordinal);
+        // D-570: the plant goes to the expected place (evidence plan, else a guess), not to the holder's room by default.
+        Assert.Equal(StoryletRelocations.AnticipatedPlace, plant.Relocation);
 
         // The view is the separate beat: it needs the holder at his own camera and actual captured footage before it
         // can write evidence-found. D-569: the once-gate is the camera's own viewed marker, not a generic evidence-found

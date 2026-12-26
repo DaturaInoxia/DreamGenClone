@@ -106,6 +106,13 @@ public sealed class ActAgencyContentTests
                 continue;
             }
 
+            // Group acts are multi-participant shapes (wife + other + other2), not the one-wife/one-other pair the
+            // counterpart policy is about; their cast is authored in the group act itself.
+            if (basePayload.Tags.Contains("content:group", StringComparer.Ordinal))
+            {
+                continue;
+            }
+
             Assert.Equal("wife", basePayload.Initiator.Role);
             Assert.True(all.ContainsKey(counterpart), "missing other-man counterpart for " + baseId);
             Assert.Equal("other", all[counterpart].Initiator.Role);
@@ -117,6 +124,50 @@ public sealed class ActAgencyContentTests
                 Assert.Equal("other", all[counterpart + suffix].Initiator.Role);
             }
         }
+    }
+
+    [Fact]
+    public void EveryOtherInitiatedAct_NamesTheOtherManAsTheActiveActor()
+    {
+        var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet");
+        foreach (var file in Directory.GetFiles(directory, "*.md"))
+        {
+            var payload = Load(Path.GetFileNameWithoutExtension(file));
+            if (payload.Initiator?.Role != "other")
+            {
+                continue;
+            }
+
+            Assert.DoesNotContain("herself", payload.BetrayalWhat ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("against him", payload.BetrayalWhat ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void EveryOtherInitiatedGrind_DoesNotUseTheWifesHipsAsTheActiveBody()
+    {
+        var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet");
+        foreach (var file in Directory.GetFiles(directory, "act.grind.*.other*.md"))
+        {
+            var payload = Load(Path.GetFileNameWithoutExtension(file));
+            Assert.Equal("other", payload.Initiator?.Role);
+            Assert.DoesNotContain(
+                "her hips pushed into his",
+                payload.Mechanics?.Body ?? string.Empty,
+                StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TheOverheardFact_TellsExtractionWhoseNameWasSpoken()
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "FactType", "overheard.md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        var payload = Assert.IsType<FactType>(
+            PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+
+        Assert.Contains("name the person the name belongs to", payload.ExtractionHint, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Ken's name", payload.ExtractionHint, StringComparison.Ordinal);
     }
 
     private static Storylet Load(string id)

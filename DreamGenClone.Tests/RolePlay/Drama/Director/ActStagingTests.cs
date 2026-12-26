@@ -604,6 +604,20 @@ public sealed class ActStagingTests
         Assert.DoesNotContain("her pussy", undressClause, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void OtherInitiatedGrind_IsHisRhythm_TheBaseGrindIsHers()
+    {
+        var other = Select("act.grind.her.other.hungry", ["bench", "floor", "wall"], "full");
+        Assert.NotNull(other);
+        var otherClause = ActStaging.Clause(other!);
+        Assert.Contains("He sets the rhythm.", otherClause, StringComparison.Ordinal);
+        Assert.DoesNotContain("She sets the rhythm.", otherClause, StringComparison.Ordinal);
+
+        var wife = Select("act.grind.her", ["bench", "floor", "wall"], "full");
+        Assert.NotNull(wife);
+        Assert.Contains("She sets the rhythm.", ActStaging.Clause(wife!), StringComparison.Ordinal);
+    }
+
     private static StagingChoice? Select(
         string id,
         IReadOnlyList<string> surfaces,

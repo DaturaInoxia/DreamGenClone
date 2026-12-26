@@ -136,6 +136,91 @@ public sealed class SpeechModeFactTests
     }
 
     [Fact]
+    public void ToFact_RoundTripsTheFacadeVoiceFlag_AndOmitsItWhenFalse()
+    {
+        // D-568: the trailing facadeVoice flag is written only when true (numeric 1) and read back exactly.
+        var fact = SpeechMode.ToFact(
+            "f-speech-facade", Mode() with { FacadeVoice = true }, StateCommitter.Provenance, 320, 7);
+
+        Assert.Equal(1m, fact.Args[SpeechMode.Args.FacadeVoice]);
+
+        var read = SpeechMode.FromFact(fact);
+        Assert.NotNull(read);
+        Assert.True(read.FacadeVoice);
+
+        var unflagged = SpeechMode.ToFact("f-speech-unflagged", Mode(), StateCommitter.Provenance, 320, 7);
+        Assert.False(unflagged.Args.ContainsKey(SpeechMode.Args.FacadeVoice));
+        Assert.False(SpeechMode.FromFact(unflagged)!.FacadeVoice);
+    }
+
+    [Fact]
+    public void FromFact_ALegacyFactWithoutTheFlagReadsFalse()
+    {
+        // The flag's absence is legitimate legacy history (modes recorded before D-568) — never a substitute
+        // for missing configuration: it reads false, and the rest of the mode round-trips.
+        var fact = SpeechMode.ToFact("f-speech-legacy", Mode(), "Engine", 320, 7);
+        var legacy = new Fact(
+            fact.FactId,
+            fact.FactTypeId,
+            new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["scene"] = 3m,
+                ["agent"] = "becky",
+                ["vocal"] = 2m,
+                ["explicit"] = 1m,
+                ["adoration"] = "Praise",
+                ["husbandReference"] = "None",
+                ["vocalDraw"] = 0.25m,
+                ["explicitDraw"] = 0.75m,
+            },
+            fact.Provenance,
+            fact.Channel,
+            fact.Truth,
+            fact.ClockMinute,
+            fact.StepIndex,
+            fact.IsMilestone,
+            fact.PlannedCheckId,
+            fact.EvidenceSpan);
+
+        var read = SpeechMode.FromFact(legacy);
+
+        Assert.NotNull(read);
+        Assert.False(read.FacadeVoice);
+        Assert.Equal(2, read.VocalBaseline);
+    }
+
+    [Theory]
+    [InlineData("yes")]
+    [InlineData(true)]
+    [InlineData(2)]
+    public void FromFact_AnInvalidFacadeVoiceValue_FailsCfg003NamingTheFactAndArg(object invalid)
+    {
+        // A present but invalid value is never a silent false: the failure names the fact id and the argument.
+        var fact = SpeechMode.ToFact("f-speech-6", Mode(), "Engine", 320, 7);
+        var corrupted = fact with
+        {
+            Args = new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["scene"] = 3m,
+                ["agent"] = "becky",
+                ["vocal"] = 2m,
+                ["explicit"] = 1m,
+                ["adoration"] = "Praise",
+                ["husbandReference"] = "None",
+                ["vocalDraw"] = 0.25m,
+                ["explicitDraw"] = 0.75m,
+                [SpeechMode.Args.FacadeVoice] = invalid,
+            },
+        };
+
+        var error = Assert.Throws<DramaConfigurationException>(() => SpeechMode.FromFact(corrupted));
+
+        Assert.Contains("DRAMA-CFG-003", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'facadeVoice'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("f-speech-6", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FromFact_RejectsAMissingHusbandReferenceArgument_ByName()
     {
         var fact = SpeechMode.ToFact("f-speech-5", Mode(), "Engine", 320, 7);

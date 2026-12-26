@@ -1289,3 +1289,9 @@ nights. Open decisions put to the operator: D1 files-vs-rows-vs-register, D2 act
   the configured-values-only rule. No implementation, content, database or tests were changed in this attempt.
 - Next: obtain the authored time-band matrix and partial-departure policy values, then implement the requested policy
   foundation and run the specified targeted tests. Operator-session acceptance remains open.
+
+### 2026-12-25 · DeepSeek Harness (lead) · Phase 8 closure preset matrix (planning)
+- Done: wrote `PHASE8-ACCEPTANCE-PRESET-MATRIX.md` — the character-preset/cast configuration for all 18 Phase 8 acceptance rows; C1 is the preset set pinned on sessions `1be74b5d`/`21984a4b` [journal presetOverrides]; the row-18 A/B flips hold `SexualSelf` constant and change one personality preset [code GenesisPresetRanges.Merge]. Linked from the Phase 8 tracker and master plan §7; logged in VERIFICATION-LOG.
+- Unproven: no new night; no row status changed. The 3-man rows need a third other man (DQ-14=A) and `maxOtherMen >= 3` (The Party is 2) [code].
+- Next: run the closure rows under the assigned casts; the paired flips are the row-18 suite per DQ-17=A.
+- Rulings needed: none (DQ-14..18 already ruled 2026-12-23).

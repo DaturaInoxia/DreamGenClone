@@ -37,7 +37,8 @@ public static class ActContinuity
     /// <summary>A finish landed: the act is over at its end.</summary>
     public const string FinishedHow = "finished";
 
-    /// <summary>A deeper act replaced it: the close is written first, then the new open.</summary>
+    /// <summary>A different act replaced it: the close is written first, then the new open. The string value is the legacy
+    /// journal marker; D-462's acts are a menu, so it does not claim the new act is deeper.</summary>
     public const string EscalatedHow = "escalated";
 
     /// <summary>The encounter ended under it (the boundary closed the scene).</summary>

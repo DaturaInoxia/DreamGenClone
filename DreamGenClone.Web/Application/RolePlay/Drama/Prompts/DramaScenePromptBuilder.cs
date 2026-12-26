@@ -798,7 +798,14 @@ public static class DramaScenePromptBuilder
         if (!silent && request.SpeechBands is { Count: > 0 } speechBands)
         {
             var speech = new StringBuilder();
-            var maxVocal = 0;
+            // D-568 Step 8: the facade and the ordinary speakers are tracked separately, from the SAME speakers actually
+            // rendered in this section — a group with no line here never contributes a max or a rule.
+            var anyFacadeVoice = false;
+            var anyOrdinaryVoice = false;
+            var facadeConversation = false;
+            var facadeMaxVocal = 0;
+            var facadeMaxNonSpokenIntensity = 0;
+            var ordinaryMaxVocal = 0;
             var setupCast = request.Setup.Cast;
             var wife = setupCast.FirstOrDefault(member =>
                 string.Equals(member.Role, DramaRoles.Wife, StringComparison.Ordinal));
@@ -812,7 +819,20 @@ public static class DramaScenePromptBuilder
                     continue;
                 }
 
-                maxVocal = Math.Max(maxVocal, beat.Vocal);
+                if (beat.FacadeVoice)
+                {
+                    anyFacadeVoice = true;
+                    facadeMaxVocal = Math.Max(facadeMaxVocal, beat.Vocal);
+                    facadeMaxNonSpokenIntensity = Math.Max(facadeMaxNonSpokenIntensity, beat.NonSpokenIntensity);
+                    // V0 facade speakers stay wordless: they contribute no conversation to the audibility claim.
+                    facadeConversation |= beat.Vocal > 0;
+                }
+                else
+                {
+                    anyOrdinaryVoice = true;
+                    ordinaryMaxVocal = Math.Max(ordinaryMaxVocal, beat.Vocal);
+                }
+
                 // D-494: name the speakers and the husband/other man in the instructions so the writer never has to
                 // guess whose husband "the husband" is. Null names fall back inside SpeechBands to role descriptions.
                 var partnerName = string.Equals(person.Role, DramaRoles.Wife, StringComparison.Ordinal)
@@ -835,11 +855,39 @@ public static class DramaScenePromptBuilder
             {
                 // D-494: the three axes are independent; the composition rule is printed once above the shared
                 // answer/LINE-ONCE rules and the audibility line.
-                speech.AppendLine(SpeechBands.CompositionRule);
-                speech.AppendLine();
+                // D-568: each rule is printed once and scoped to its own covered speakers, so a mixed
+                // facade+ordinary section never gives the writer two conflicting rule sets.
+                if (anyOrdinaryVoice)
+                {
+                    speech.AppendLine(SpeechBands.CompositionRule);
+                    speech.AppendLine();
+                }
+
+                if (anyFacadeVoice)
+                {
+                    speech.AppendLine(SpeechBands.FacadeRules(facadeMaxNonSpokenIntensity));
+                    speech.AppendLine();
+                }
+
                 speech.AppendLine(LineOnceRule);
                 speech.AppendLine();
-                speech.Append(SpeechBands.AudibilityLine(maxVocal));
+
+                if (anyFacadeVoice)
+                {
+                    speech.Append("Facade speakers — room audibility: ")
+                        .Append(SpeechBands.AudibilityLine(facadeMaxVocal, facadeConversation));
+                    if (anyOrdinaryVoice)
+                    {
+                        speech.AppendLine()
+                            .Append("Ordinary speakers — room audibility: ")
+                            .Append(SpeechBands.AudibilityLine(ordinaryMaxVocal));
+                    }
+                }
+                else
+                {
+                    // Ordinary-only section: the existing one-argument call, byte-identical to the pre-D-568 output.
+                    speech.Append(SpeechBands.AudibilityLine(ordinaryMaxVocal));
+                }
 
                 var speechBody = speech.ToString();
                 if (speechBody.Length > request.Settings.SectionBudgets.Speech)

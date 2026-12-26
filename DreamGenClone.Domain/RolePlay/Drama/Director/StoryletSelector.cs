@@ -2162,6 +2162,14 @@ public static class StoryletSelector
                 continue;
             }
 
+            // D-580: the cover/concealment family is the pair's own risk beat — taking cover DURING an act is the
+            // designed continuation ("being nearly seen is what makes this better"), not the act's rival. Preserved
+            // like the watcher family and the D-284/D-535 relocations.
+            if (IsConcealmentBeat(evaluation.Storylet))
+            {
+                continue;
+            }
+
             evaluations[index] = evaluation with
             {
                 Report = evaluation.Report with
@@ -2184,6 +2192,14 @@ public static class StoryletSelector
     /// </summary>
     private static bool IsLadderActReady(StoryletEntry storylet)
         => ActRungs.CodeOf(storylet.Payload) is not null;
+
+    /// <summary>
+    /// D-580: the cover/concealment family — the pair's own risk beat. A beat carrying the <c>content:concealment</c>
+    /// or <c>agenda:conceal</c> tag is preserved by the open-act ownership pass instead of being zeroed.
+    /// </summary>
+    private static bool IsConcealmentBeat(StoryletEntry storylet)
+        => storylet.Payload.Tags.Contains("content:concealment", StringComparer.Ordinal)
+            || storylet.Payload.Tags.Contains("agenda:conceal", StringComparer.Ordinal);
 
     /// <summary>D-363: the beats the open encounter keeps - an act (a rung code), a finish, or the watcher's own family.</summary>
     private static bool IsLadderBeat(StoryletEntry storylet)
@@ -6605,6 +6621,14 @@ public static class StoryletSelector
                             && bindings.TryGetValue(DramaRoles.Husband, out var husbandForReturn)
                                 ? WatcherReturn.BelievedPlace(request.State.AllFacts(), wifeForReturn, husbandForReturn)
                                 : null;
+            var anticipatedPlace = string.Equals(storylet.Relocation, StoryletRelocations.AnticipatedPlace, StringComparison.Ordinal)
+                ? CameraPlacement.AnticipatedPlace(
+                    request.State,
+                    request.Places,
+                    bindings.TryGetValue(DramaRoles.Husband, out var cameraHolder) ? cameraHolder : null,
+                    bindings.TryGetValue(DramaRoles.Wife, out var cameraWife) ? cameraWife : null,
+                    bindings.TryGetValue(DramaRoles.Other, out var cameraOther) ? cameraOther : null)
+                : null;
             if (storylet.Arena is not null && arenaLocationId is null)
             {
                 failed.Add($"arena:{storylet.Arena}");
@@ -6619,7 +6643,8 @@ public static class StoryletSelector
                     entry.Id,
                     affair: affair,
                                 arenaLocationId: arenaLocationId,
-                                believedPlace: believedPlace);
+                                believedPlace: believedPlace,
+                                anticipatedPlace: anticipatedPlace);
                 var relocationApplied = ScenePlacement.RelocationApplied(
                     storylet,
                     bindings,

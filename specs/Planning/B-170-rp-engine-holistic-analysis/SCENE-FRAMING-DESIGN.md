@@ -801,3 +801,8 @@ required, no recording, no watch thread); a commit-time `CameraRecordingPass` wr
 requiring the holder at their camera (`camera_here`) and real footage. The camera records any pair at its place,
 regardless of cover, and never starts/continues/resolves a scene thread. The full design, scope and deferred items are
 in [CAMERA-BEATS-DESIGN.md](CAMERA-BEATS-DESIGN.md); the historical S4 acceptance is superseded by that note.
+**D-570 update (2026-12-25):** the camera plant target is the husband's anticipated encounter place, not automatically
+the room he is in. A known Public pair plan he saw or his own evidence note names the place; otherwise he guesses, and
+the current room is a valid guess. The target must be a declared, reachable place with an authored surface, and the
+relocation moves only the husband there when it differs. The plant may still catch nothing: the encounter may not happen
+there. See [CAMERA-BEATS-DESIGN.md](CAMERA-BEATS-DESIGN.md) and DECISIONS D-570.

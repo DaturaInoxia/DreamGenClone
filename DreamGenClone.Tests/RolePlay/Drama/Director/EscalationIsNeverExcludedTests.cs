@@ -131,6 +131,31 @@ public sealed class EscalationIsNeverExcludedTests
             }
 
             /// <summary>
+            /// D-580 (2026-12-25): the cover/concealment family is the pair's own risk beat â€” taking cover DURING an act
+            /// is the designed continuation, not the act's rival. The ownership pass preserves it like the watcher family
+            /// and the D-284/D-535 relocations, while the ordinary pool is still excluded.
+            /// </summary>
+            [Fact]
+            public void AnOpenAct_PreservesTheConcealmentFamily()
+            {
+                var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+                {
+                    OpenActCode = "1c",
+                    ActKind = "private",
+                };
+
+                var outcome = Select(themeAct: true, otherNonLadder: true, concealmentBeat: true, scene: scene);
+
+                var concealment = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "cover.pair.take");
+                Assert.True(concealment.Eligible, string.Join(", ", concealment.Failed));
+                Assert.DoesNotContain("encounter:the-open-act-owns-the-beat", concealment.Failed);
+
+                var ordinary = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "wife.socialize");
+                Assert.False(ordinary.Eligible);
+                Assert.Contains("encounter:the-open-act-owns-the-beat", ordinary.Failed);
+            }
+
+            /// <summary>
             /// D-372 (2026-12-14, session a83efe65 step 11): the old "does not empty the pool" fallback let a world beat
             /// take the encounter's beat after a bad state transition. That is superseded. A watcher's own beat does not
             /// count as an act either: with no eligible ladder act or finish, the open encounter must fail explicitly.
@@ -302,6 +327,7 @@ public sealed class EscalationIsNeverExcludedTests
                 bool ladderAct = true,
                 bool watcherFamily = false,
                 bool otherNonLadder = false,
+                bool concealmentBeat = false,
                 bool displayWritesFact = false)
     {
         var act = DramaFixtures.MakeStorylet(
@@ -367,6 +393,16 @@ public sealed class EscalationIsNeverExcludedTests
                         "world.facilitate-look-away",
                         tags: ["agenda:facilitate"],
                         roles: [DramaFixtures.Role("husband")],
+                        preconditions: "true",
+                        interest: "10"));
+                }
+
+                if (concealmentBeat)
+                {
+                    storylets.Add(DramaFixtures.MakeStorylet(
+                        "cover.pair.take",
+                        tags: ["content:route", "agenda:conceal", "content:concealment"],
+                        roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
                         preconditions: "true",
                         interest: "10"));
                 }

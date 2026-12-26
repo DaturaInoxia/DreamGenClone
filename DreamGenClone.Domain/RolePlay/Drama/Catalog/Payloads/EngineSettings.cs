@@ -405,7 +405,18 @@ public sealed record SpeechSettings(
     /// <summary>Extra climb on a finish beat, so the finish may reach the top of the range.</summary>
     int FinishClimb,
     /// <summary>The arousal from which the role-relative adoration allowance may activate (0-100).</summary>
-    decimal AdorationArousalFloor);
+    decimal AdorationArousalFloor,
+    /// <summary>
+    /// D-568: the normal-volume conversation ceiling for covered facades (X0-X3 bands, 0-3). NULLABLE ON PURPOSE: a
+    /// null fails by name in both validators; no code default is substituted.
+    /// </summary>
+    int? FacadeConversationCeiling = null,
+    /// <summary>D-568: the whispered dirty-talk ceiling for covered facades (X0-X3 bands, 0-3). Null fails by name.</summary>
+    int? FacadeWhisperCeiling = null,
+    /// <summary>D-568: whispered fragments per speaker per beat (0-5; an authored ceiling, not a quota). Null fails by name.</summary>
+    int? FacadeWhisperAmount = null,
+    /// <summary>D-568: the non-spoken channel's authored intensity (0-3). Null fails by name.</summary>
+    int? FacadeNonSpokenIntensity = null);
 
 /// <summary>
 /// D-161 §6 B6: how an open commitment becomes due and how many may reach one beat. Every field is authored data (I-02);

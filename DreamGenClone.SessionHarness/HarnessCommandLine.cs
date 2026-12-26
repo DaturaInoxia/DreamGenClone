@@ -319,6 +319,13 @@ internal static class HarnessCommandLine
     internal const string Usage = """
         Usage: DreamGenClone.SessionHarness <command> [options]
 
+        LIVE MODE PREFLIGHT: before any --live* command, check the harness executable with
+          icacls DreamGenClone.SessionHarness\bin\Debug\net9.0\DreamGenClone.SessionHarness.exe
+        It must NOT print "Mandatory Label\Low Mandatory Level". A Low-labeled exe runs at Low integrity and cannot
+        write the Medium-integrity dev DB: SQLite reports Error 8 "attempt to write a readonly database" although the
+        DB is writable and reads still work. Rebuild to a Medium output directory; do not change DB permissions.
+        See DreamGenClone.SessionHarness/README.md "Integrity preflight before a live write".
+
         Commands:
           legacy  Run the legacy RP engine end to end on a database copy.
                   --source-db <path>          (required) database to copy

@@ -469,6 +469,33 @@ public sealed class FactReconcilerTests
     }
 
     [Fact]
+    public void ExtractionConfirmingABeat_WithAMissedInjectedCommitmentClause_DoesNotThrow()
+    {
+        const string clause =
+            "The appointment is still coming: Dean promised Becky - \"come to me in the back hall by the coats\". "
+            + "Dean may not be able to wait; if the beat takes it early, say plainly what the standing appointment now is.";
+        var plan = Plan(DramaVerifyFixtures.Check());
+        var verification = DramaVerifyFixtures.Verified(DramaVerifyFixtures.Violation(
+            "scene",
+            VerificationClass.Crossing,
+            VerificationKinds.MustIncludeMissing,
+            "missed clause: " + clause + " - the prose instead: \"The small room at the end of the landing.\""));
+
+        // D-574: the clause is an injected D-161 open-commitment reminder, not the beat's planned outcome. The missed
+        // reminder does not contradict a confirmed outcome; only an authored clause does.
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            plan,
+            [DramaVerifyFixtures.Fact("becky", "fact.crossing", plannedCheckId: "kiss")],
+            [DramaVerifyFixtures.FactType("fact.crossing", OutcomeClass.Crossing)],
+            verification,
+            DramaVerifyFixtures.Policy(),
+            InjectedCommitmentClauses: [clause]));
+
+        Assert.Single(result.Accepted);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
     public void VerifierViolationOfAnotherClass_IsNotAContradiction()
     {
         var plan = Plan(DramaVerifyFixtures.Check());

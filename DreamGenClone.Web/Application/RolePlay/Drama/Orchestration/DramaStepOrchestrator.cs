@@ -1418,7 +1418,9 @@ public sealed partial class DramaStepOrchestrator
         IReadOnlyList<SpeechMode>? pendingSpeechModes = null;
         if (sceneBrief.SceneOpens)
         {
-            pendingSpeechModes = PendingSpeechModes(catalog, driftState, bindings, seed, speechPins);
+            // D-568 7A: the opening draw reads the frame already resolved for this step (pendingFrame); no second
+            // resolution happens here.
+            pendingSpeechModes = PendingSpeechModes(catalog, driftState, bindings, seed, speechPins, pendingFrame);
         }
         else if (sceneContext is { IsOpen: true, EncounterId: { } openSpeechEncounterId }
             && advanceResponse is { Kind: AdvanceResponse.Join })
@@ -1430,7 +1432,8 @@ public sealed partial class DramaStepOrchestrator
                 sceneContext.Encounter.Number,
                 advanceResponse,
                 seed,
-                speechPins);
+                speechPins,
+                sceneContext.Frame);
         }
 
         // D-142 (spec v2 Ã‚Â§9): THE ACT RECORD is written at the COMMIT, not here (see stage 10), because it follows the
@@ -1460,71 +1463,8 @@ public sealed partial class DramaStepOrchestrator
                 "DRAMA-CFG-002",
                 "Kind='EngineSettings' field 'commitments': required for a Drama step; the promise ledger has no default policy.");
 
-        var boundAgents = new HashSet<string>(bindings.Values, StringComparer.Ordinal);
-        var commitmentClauses = new List<string>();
-        var commitmentEffects = new List<string>();
-        foreach (var owed in OpenCommitments.Rank(OpenCommitments.For(driftCel, commitmentSettings), commitmentSettings))
-        {
-            if (commitmentClauses.Count >= commitmentSettings.MaxSurfaced)
-            {
-                break;
-            }
-
-            // Only the person who owes the promise can keep it or notice that it passed.
-            if (!boundAgents.Contains(owed.AgentId))
-            {
-                continue;
-            }
-
-            // D-161 follow-up (2026-12-11, session 52b3225c step 24): the clause belongs to the PROMISER's page. A beat
-            // that binds the promiser but does not render him - `watch.pretend`, `conceal.watcher.*`, the watcher-only
-            // responses - cannot keep or mention his promise, and the clause was landing on the watcher's scene instead
-            // (the step failed "The appointment is still coming: Dean promised Becky..." with the watcher on the page).
-            // Surface it only when the promiser is a rendering role in this beat.
-            var promiserRenders = storylet.Payload.Roles.Any(role => role.Renders
-                && bindings.TryGetValue(role.Name, out var bound)
-                && string.Equals(bound, owed.AgentId, StringComparison.Ordinal));
-            if (!promiserRenders)
-            {
-                continue;
-            }
-
-            var promiserIsInitiator = PromiserIsTheInitiator(storylet, bindings, owed.AgentId);
-            var name = driftState.Agents.TryGetValue(owed.AgentId, out var promiser)
-                ? promiser.DisplayName
-                : owed.AgentId;
-            var aimedAt = owed.AimedAtAgentId is not null
-                && driftState.Agents.TryGetValue(owed.AimedAtAgentId, out var promised)
-                    ? promised.DisplayName
-                    : null;
-            var together = owed.AimedAtAgentId is null || boundAgents.Contains(owed.AimedAtAgentId);
-
-            if (driftCel.ClockMinute >= owed.DueMinute + commitmentSettings.GraceMinutes && !together)
-            {
-                commitmentClauses.Add(
-                    $"The {owed.Horizon} appointment {name} kept was due and has come and gone without the pair "
-                    + $"ever being alone for it. In this beat {name} notices that it did - a thought, a look at the clock, "
-                    + "a word - so the missed appointment is acknowledged on the page, not dropped.");
-                commitmentEffects.Add(Settlement(owed, "lapsed"));
-            }
-            else if (driftCel.ClockMinute >= owed.DueMinute)
-            {
-                commitmentClauses.Add(
-                    $"The appointment is due now: {name} promised {aimedAt ?? "them"} - \"{owed.What}\". In this "
-                    + $"beat {name} either keeps it, or breaks it and the break is on the page.");
-            }
-            else if (together && promiserIsInitiator)
-            {
-                // D-438 (session 241a8285 step 18): the pre-due reminder belongs on the promiser's OWN beat, not on every
-                // beat where the promiser merely renders. On a husband-initiated discovery beat the clause reached the
-                // scene writer alongside the handoff and it replayed the previous appointment exchange instead of
-                // continuing. Due/overdue clauses still surface on any beat; only the early reminder is narrowed.
-                commitmentClauses.Add(
-                    $"The appointment is still coming: {name} promised {aimedAt ?? "them"} - \"{owed.What}\". "
-                    + $"{name} may not be able to wait; if the beat takes it early, say plainly what the standing "
-                    + "appointment now is.");
-            }
-        }
+        var (commitmentClauses, commitmentEffects) = OpenCommitmentClauses(
+            storylet, bindings, driftState, driftCel, commitmentSettings);
 
         if (commitmentClauses.Count > 0 || commitmentEffects.Count > 0)
         {
@@ -1701,7 +1641,10 @@ public sealed partial class DramaStepOrchestrator
             RequireRung(catalog, intensity.Rung),
             IsFinishBeat(storylet),
             currentEncounterId,
-            sceneBrief.SceneOpens);
+            sceneBrief.SceneOpens,
+            // D-568 7B: the opening reads the pending frame; a continuation reads the frame already resolved for the
+            // step (pendingFrame is null there, and encounterFrameForSituation equals the open frame).
+            pendingFrame ?? encounterFrameForSituation);
 
         // Ruling 3C, first pass: the stance is DERIVED from state that already exists Ã¢â‚¬â€ knowledge, co-location, and
         // whether the beat binds him into the act. A transition beat can move it later; nothing is stored yet.
@@ -2142,6 +2085,7 @@ public sealed partial class DramaStepOrchestrator
                         gateState,
                         pass,
                         request.IgnoreProsePresenceMoves || (finishPending && IsFinishBeat(storylet)),
+                        commitmentClauses,
                         ct),
                     Views: views,
                     LocationLabels: LocationLabels(catalog.Setup.Locations),
@@ -3310,12 +3254,13 @@ public sealed partial class DramaStepOrchestrator
     /// authors options, else the standing one); the draw runs on the named <c>speech</c> stream, two per agent (vocal,
     /// explicit), indices assigned in the bindings' deterministic order.
     /// </summary>
-    private static IReadOnlyList<SpeechMode>? PendingSpeechModes(
+    internal static IReadOnlyList<SpeechMode>? PendingSpeechModes(
         DramaStepCatalog catalog,
         DramaState state,
         IReadOnlyDictionary<string, string> bindings,
         ulong seed,
-        IReadOnlyDictionary<string, SpeechSessionPin> speechPins)
+        IReadOnlyDictionary<string, SpeechSessionPin> speechPins,
+        EncounterFrame? frame)
     {
         var agents = bindings.Values
             .Where(agentId => state.Agents.TryGetValue(agentId, out var agent) && agent.Principal)
@@ -3327,7 +3272,10 @@ public sealed partial class DramaStepOrchestrator
             return null;
         }
 
-        return DrawSpeechModesForAgents(catalog, state, agents, seed, speechPins);
+        // D-568 7A: the facade-voice eligibility reads each agent's BINDING-SLOT role (wife / other / other2 / …),
+        // never agent.Role.
+        return DrawSpeechModesForAgents(
+            catalog, state, agents, BindingRoleByAgent(bindings), seed, speechPins, frame);
     }
 
     /// <summary>
@@ -3341,7 +3289,8 @@ public sealed partial class DramaStepOrchestrator
         int sceneNumber,
         AdvanceResponseDecision advanceResponse,
         ulong seed,
-        IReadOnlyDictionary<string, SpeechSessionPin> speechPins)
+        IReadOnlyDictionary<string, SpeechSessionPin> speechPins,
+        EncounterFrame? frame = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(state);
@@ -3355,14 +3304,25 @@ public sealed partial class DramaStepOrchestrator
         }
 
         var joiningMen = new HashSet<string>(StringComparer.Ordinal);
+        // D-568 7A: the joining man's pool slot (other / other2 / …) from the advance verdict, so the facade-voice
+        // eligibility reads the binding slot rather than agent.Role.
+        var joiningRoles = new Dictionary<string, string>(StringComparer.Ordinal);
         if (string.Equals(advanceResponse.Verdict, AdvanceResponse.Accept, StringComparison.Ordinal))
         {
-            var joiner = DramaRoles.IsOtherMan(advanceResponse.InitiatorRole)
+            var initiatorIsOther = DramaRoles.IsOtherMan(advanceResponse.InitiatorRole);
+            var joiner = initiatorIsOther
                 ? advanceResponse.InitiatorAgentId
                 : advanceResponse.TargetAgentId;
+            var joinerRole = initiatorIsOther
+                ? advanceResponse.InitiatorRole
+                : advanceResponse.TargetRole;
             if (!string.IsNullOrWhiteSpace(joiner))
             {
                 joiningMen.Add(joiner);
+                if (!string.IsNullOrWhiteSpace(joinerRole))
+                {
+                    joiningRoles[joiner] = joinerRole;
+                }
             }
         }
 
@@ -3375,6 +3335,7 @@ public sealed partial class DramaStepOrchestrator
                     && !string.IsNullOrWhiteSpace(target.TargetAgentId))
                 {
                     joiningMen.Add(target.TargetAgentId);
+                    joiningRoles[target.TargetAgentId] = target.TargetRole;
                 }
             }
         }
@@ -3392,15 +3353,35 @@ public sealed partial class DramaStepOrchestrator
             return null;
         }
 
-        return DrawSpeechModesForAgents(catalog, state, agents, seed, speechPins, sceneNumber, encounterId);
+        return DrawSpeechModesForAgents(
+            catalog, state, agents, joiningRoles, seed, speechPins, frame, sceneNumber, encounterId);
+    }
+
+    /// <summary>D-568 7A: agent id → binding-slot role (wife / other / other2 / …) read from the bindings map.</summary>
+    private static Dictionary<string, string> BindingRoleByAgent(IReadOnlyDictionary<string, string> bindings)
+    {
+        ArgumentNullException.ThrowIfNull(bindings);
+
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in bindings)
+        {
+            if (!string.IsNullOrWhiteSpace(pair.Value))
+            {
+                map[pair.Value] = pair.Key;
+            }
+        }
+
+        return map;
     }
 
     private static IReadOnlyList<SpeechMode> DrawSpeechModesForAgents(
         DramaStepCatalog catalog,
         DramaState state,
         IReadOnlyList<string> agents,
+        IReadOnlyDictionary<string, string> bindingRoles,
         ulong seed,
         IReadOnlyDictionary<string, SpeechSessionPin> speechPins,
+        EncounterFrame? frame = null,
         int sceneNumber = 0,
         EncounterId? encounterId = null)
     {
@@ -3412,12 +3393,17 @@ public sealed partial class DramaStepOrchestrator
         {
             var agent = state.Agents[agentId];
             speechPins.TryGetValue(agentId, out var pin);
+            // D-568 7A: the facade-voice flag comes from the frame and the agent's binding-slot role — never agent.Role.
+            var facadeVoice = FacadeVoice.AppliesTo(
+                frame,
+                bindingRoles.TryGetValue(agentId, out var bindingRole) ? bindingRole : null);
             var mode = DialoguePlanner.Baseline(
                 ResolveSpeechProfile(catalog, agent, agentId, pin?.Profile),
                 agent,
                 settings,
                 RandomStreams.Uniform(RandomStreams.Draw(streamSeed, drawIndex)),
-                RandomStreams.Uniform(RandomStreams.Draw(streamSeed, drawIndex + 1)));
+                RandomStreams.Uniform(RandomStreams.Draw(streamSeed, drawIndex + 1)),
+                facadeVoice);
             var vocal = mode.VocalBaseline;
             var explicitBand = mode.ExplicitBaseline;
             var adoration = mode.Adoration;
@@ -3478,7 +3464,8 @@ public sealed partial class DramaStepOrchestrator
         IntensityRung rung,
         bool isFinish,
         EncounterId? encounterId,
-        bool isOpening)
+        bool isOpening,
+        EncounterFrame? encounterFrame = null)
     {
         if (encounter is not { Number: > 0, IsOpen: true } open)
         {
@@ -3497,6 +3484,34 @@ public sealed partial class DramaStepOrchestrator
         var settings = RequireSpeechSettings(catalog);
         var register = ContractBuilder.RegisterKindOf(storylet);
         var isJoinBeat = storylet.Tags.Contains("advance:join", StringComparer.Ordinal);
+
+        // D-568 7B: the bound wife id, the distinct bound other-man ids, and the per-agent binding-slot role, all read
+        // from the bindings map (never agent.Role). The facade cover is computed once, lazily, only when a flagged
+        // mode exists.
+        string? facadeWifeId = null;
+        var facadeOtherIds = new List<string>();
+        var bindingRoles = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in bindings)
+        {
+            if (string.IsNullOrWhiteSpace(pair.Value))
+            {
+                continue;
+            }
+
+            bindingRoles[pair.Value] = pair.Key;
+            if (string.Equals(pair.Key, DramaRoles.Wife, StringComparison.Ordinal))
+            {
+                facadeWifeId ??= pair.Value;
+            }
+            else if (DramaRoles.IsOtherMan(pair.Key) && !facadeOtherIds.Contains(pair.Value, StringComparer.Ordinal))
+            {
+                facadeOtherIds.Add(pair.Value);
+            }
+        }
+
+        var facadeCoverHolds = false;
+        var facadeCoverResolved = false;
+
         var bands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal);
         foreach (var agentId in bindings.Values
                      .Where(agentId => state.Agents.TryGetValue(agentId, out var agent) && agent.Principal)
@@ -3525,6 +3540,17 @@ public sealed partial class DramaStepOrchestrator
                 continue;
             }
 
+            // D-568 7B: the facade cover is resolved once and only when a flagged mode exists; a flagged mode with no
+            // frame fails by name through FacadeVoice.Active, never degrades to ordinary.
+            if (mode.FacadeVoice && !facadeCoverResolved)
+            {
+                facadeCoverHolds = FacadeVoice.CoverHolds(state.Facts, facadeWifeId ?? string.Empty, facadeOtherIds);
+                facadeCoverResolved = true;
+            }
+
+            var bindingRole = bindingRoles.TryGetValue(agentId, out var role) ? role : null;
+            var facadeVoiceHolds = FacadeVoice.Active(mode, encounterFrame, bindingRole, facadeCoverHolds, isOpening);
+
             var beat = DialoguePlanner.Beat(
                 mode,
                 ResolveSpeechProfile(catalog, agent, agentId, speechPins.TryGetValue(agentId, out var agentPin) ? agentPin.Profile : null),
@@ -3533,7 +3559,8 @@ public sealed partial class DramaStepOrchestrator
                 rung,
                 settings,
                 isFinish,
-                rung.Label);
+                rung.Label,
+                facadeVoiceHolds);
             if (beat is not null)
             {
                 bands[agentId] = beat;
@@ -4158,6 +4185,94 @@ public sealed partial class DramaStepOrchestrator
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// D-161 §6 B3/B4: the open-commitment clauses this beat surfaces, and the lapsed settlements it writes. The clauses
+    /// are injected into the storylet contract for the writer; D-367 removes them from the act rung gate and D-574
+    /// removes them from the extraction-vs-verifier contradiction. One builder so the primary step and a prose retry of
+    /// the same plan see the same injected list.
+    /// </summary>
+    internal static (List<string> Clauses, List<string> Effects) OpenCommitmentClauses(
+        StoryletEntry storylet,
+        IReadOnlyDictionary<string, string> bindings,
+        DramaState driftState,
+        StateCelView driftCel,
+        CommitmentsSettings commitmentSettings)
+    {
+        ArgumentNullException.ThrowIfNull(storylet);
+        ArgumentNullException.ThrowIfNull(bindings);
+        ArgumentNullException.ThrowIfNull(driftState);
+        ArgumentNullException.ThrowIfNull(driftCel);
+        ArgumentNullException.ThrowIfNull(commitmentSettings);
+
+        var commitmentClauses = new List<string>();
+        var commitmentEffects = new List<string>();
+        var boundAgents = new HashSet<string>(bindings.Values, StringComparer.Ordinal);
+        foreach (var owed in OpenCommitments.Rank(OpenCommitments.For(driftCel, commitmentSettings), commitmentSettings))
+        {
+            if (commitmentClauses.Count >= commitmentSettings.MaxSurfaced)
+            {
+                break;
+            }
+
+            // Only the person who owes the promise can keep it or notice that it passed.
+            if (!boundAgents.Contains(owed.AgentId))
+            {
+                continue;
+            }
+
+            // D-161 follow-up (2026-12-11, session 52b3225c step 24): the clause belongs to the PROMISER's page. A beat
+            // that binds the promiser but does not render him - `watch.pretend`, `conceal.watcher.*`, the watcher-only
+            // responses - cannot keep or mention his promise, and the clause was landing on the watcher's scene instead
+            // (the step failed "The appointment is still coming: Dean promised Becky..." with the watcher on the page).
+            // Surface it only when the promiser is a rendering role in this beat.
+            var promiserRenders = storylet.Payload.Roles.Any(role => role.Renders
+                && bindings.TryGetValue(role.Name, out var bound)
+                && string.Equals(bound, owed.AgentId, StringComparison.Ordinal));
+            if (!promiserRenders)
+            {
+                continue;
+            }
+
+            var promiserIsInitiator = PromiserIsTheInitiator(storylet, bindings, owed.AgentId);
+            var name = driftState.Agents.TryGetValue(owed.AgentId, out var promiser)
+                ? promiser.DisplayName
+                : owed.AgentId;
+            var aimedAt = owed.AimedAtAgentId is not null
+                && driftState.Agents.TryGetValue(owed.AimedAtAgentId, out var promised)
+                    ? promised.DisplayName
+                    : null;
+            var together = owed.AimedAtAgentId is null || boundAgents.Contains(owed.AimedAtAgentId);
+
+            if (driftCel.ClockMinute >= owed.DueMinute + commitmentSettings.GraceMinutes && !together)
+            {
+                commitmentClauses.Add(
+                    $"The {owed.Horizon} appointment {name} kept was due and has come and gone without the pair "
+                    + $"ever being alone for it. In this beat {name} notices that it did - a thought, a look at the clock, "
+                    + "a word - so the missed appointment is acknowledged on the page, not dropped.");
+                commitmentEffects.Add(Settlement(owed, "lapsed"));
+            }
+            else if (driftCel.ClockMinute >= owed.DueMinute)
+            {
+                commitmentClauses.Add(
+                    $"The appointment is due now: {name} promised {aimedAt ?? "them"} - \"{owed.What}\". In this "
+                    + $"beat {name} either keeps it, or breaks it and the break is on the page.");
+            }
+            else if (together && promiserIsInitiator)
+            {
+                // D-438 (session 241a8285 step 18): the pre-due reminder belongs on the promiser's own beat, not on every
+                // beat where the promiser merely renders. On a husband-initiated discovery beat the clause reached the
+                // scene writer alongside the handoff and it replayed the previous appointment exchange instead of
+                // continuing. Due/overdue clauses still surface on any beat; only the early reminder is narrowed.
+                commitmentClauses.Add(
+                    $"The appointment is still coming: {name} promised {aimedAt ?? "them"} - \"{owed.What}\". "
+                    + $"{name} may not be able to wait; if the beat takes it early, say plainly what the standing "
+                    + "appointment now is.");
+            }
+        }
+
+        return (commitmentClauses, commitmentEffects);
     }
 
     /// <summary>
@@ -7554,6 +7669,7 @@ public sealed partial class DramaStepOrchestrator
         ProseGateState gate,
         ProsePass pass,
         bool ignoreProsePresenceMoves,
+        IReadOnlyList<string> injectedCommitmentClauses,
         CancellationToken cancellationToken)
     {
         var extractionPositions = BuildExtractionPositions(plan.Positions, pass.Renders, state, pass.Scene);
@@ -8095,7 +8211,10 @@ public sealed partial class DramaStepOrchestrator
             extraction.Unusable,
             // The pairs this beat's own effects write (iteration 6): a prose fact of the same type for another pair is a
             // contradiction, so the rung's fact cannot be written for the wrong man.
-            plannedPairs));
+            plannedPairs,
+            // D-574: the D-161 open-commitment clauses this beat injected (the same list D-367 excludes from the rung
+            // gate). A verifier miss of one of them is a missed reminder, not proof the beat was not rendered.
+            InjectedCommitmentClauses: injectedCommitmentClauses));
         reconciliation = WithholdUnconfirmedOutcomes(plan, reconciliation, withheld);
 
         if (foldDeviations.Count > 0)

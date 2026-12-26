@@ -69,10 +69,63 @@ public static class SpeechBands
         + "only in the private thoughts; a loud, crude speaker can be at None while a quiet, clean speaker is at Claim. "
         + "State it in the vocabulary the X band allows.";
 
+    /// <summary>
+    /// D-568 R1/R7: how much the speaker talks in Layer A — the ordinary, deniable conversation about the surroundings.
+    /// V0 stays wordless and V1 stays sparse; V2-V5 rise in amount but the subject never leaves ordinary small talk.
+    /// Concept instruction only, never example lines or a phrase library (the D-437 rule).
+    /// </summary>
+    public static string FacadeConversationVocalWord(int band) => band switch
+    {
+        0 => "no conversation at all - this speaker stays wordless; breath and body carry it and no spoken words appear.",
+        1 => "one or two words of ordinary small talk at most; no full sentence.",
+        2 => "short phrases of ordinary small talk about the surroundings; nothing beyond that.",
+        3 => "direct, answered small talk about the surroundings in ordinary sentences.",
+        4 => "talks through the whole beat in ordinary conversation, plainly and without hinting. The X band decides "
+            + "how explicit the vocabulary is; do not make the words crude just because the speaker is at V4.",
+        5 => "carries the conversation alone, loud and insistent; most of the spoken words are theirs, sustained and "
+            + "answered. The X band decides whether the words themselves are explicit; do not upgrade the vocabulary to "
+            + "match the volume.",
+        _ => throw new ArgumentOutOfRangeException(nameof(band), band, "Vocal bands are V0-V5."),
+    };
+
+    /// <summary>
+    /// D-568 R1-R7: the common facade rules, printed once above the per-speaker blocks. Layer A is the ordinary
+    /// conversation; Layer B is the whispered dirty talk under the cover; the non-spoken channel keeps the act's
+    /// weight at the authored intensity. Concept instructions only, never example lines or a phrase library.
+    /// </summary>
+    public static string FacadeRules(int nonSpokenIntensity) =>
+        "Facade voice rules for this beat: "
+        + "Layer A is an ordinary, answered conversation about the surroundings - party, drinks, music, cards, the "
+        + "room - at each speaker's printed V band; it is deniable small talk and never talks about the act. "
+        + "Layer B is whispered fragments about the act only, spoken under the cover at each speaker's printed count "
+        + "and X band; the count is a maximum, not a quota, and nothing spoken in Layer B is said at conversation "
+        + "volume. "
+        + "The non-spoken channel carries the act's weight for every speaker, including a wordless one: "
+        + NonSpokenChannel(nonSpokenIntensity)
+        + " Neither spoken layer produces a second line for the same moment: the Line-Once rule applies to both - "
+        + "one rendered line per speaker per beat, conversation and whispered fragments together.";
+
+    private static string NonSpokenChannel(int intensity) => intensity switch
+    {
+        0 => "prose only - the narrative carries it and no breath or body sound is added.",
+        1 => "breath and caught breath; no extra quoted lines.",
+        2 => "breath, body sound and a bitten-off fragment of a word; no extra quoted lines.",
+        3 => "sustained explicit non-spoken emission - the body carries the act audibly; no extra quoted lines.",
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(intensity),
+            intensity,
+            "Non-spoken intensity is 0-3."),
+    };
+
     public static string Line(SpeechSpeaker speaker, SpeechBeat beat)
     {
         ArgumentNullException.ThrowIfNull(speaker);
         ArgumentNullException.ThrowIfNull(beat);
+
+        if (beat.FacadeVoice)
+        {
+            return FacadeLine(speaker, beat);
+        }
 
         // D-512 / D-525: every speaker's two content allowances are validated against the role's ladder here too
         // (session creation validates the profiles first); a band above the role's ceiling fails by name, never clamps.
@@ -100,12 +153,57 @@ public static class SpeechBands
 
     /// <summary>The room-physics audibility of the pair's loudest voice. The shared scene is watcher-blind: this is room
     /// physics, never what the hidden watcher hears (the watcher's own hearing clause is the contract's job).</summary>
-    public static string AudibilityLine(int maxVocal) => maxVocal switch
+    public static string AudibilityLine(int maxVocal, bool facadeConversation = false) => maxVocal switch
     {
-        <= 1 => "Their voices stay between them: breath and sound more than words; what is said does not carry past the room.",
-        <= 3 => "They speak at conversational volume: words, but quiet ones; only someone close would make them out.",
-        _ => "They are loud: the words carry past the room plainly.",
+        <= 1 => RoomPhysicsLine(maxVocal, facadeConversation),
+        <= 3 => RoomPhysicsLine(maxVocal, facadeConversation),
+        _ => RoomPhysicsLine(maxVocal, facadeConversation),
     };
+
+    private static string RoomPhysicsLine(int maxVocal, bool facadeConversation)
+    {
+        var physics = maxVocal switch
+        {
+            <= 1 => "Their voices stay between them: breath and sound more than words; what is said does not carry past the room.",
+            <= 3 => "They speak at conversational volume: words, but quiet ones; only someone close would make them out.",
+            _ => "They are loud: the words carry past the room plainly.",
+        };
+
+        return facadeConversation
+            ? physics + " The ordinary conversation carries at this room-physics level; the whispered fragments and the "
+                + "non-spoken sound stay under the cover and do not carry."
+            : physics;
+    }
+
+    /// <summary>
+    /// D-568: the facade branch of <see cref="Line"/>. The ordinary V/X/adoration/husband-reference bullets are not
+    /// rendered; the speaker gets the Layer A conversation instruction, the Layer B whispered-fragment instruction,
+    /// and the shared subject boundary. Roles are the facade participants (wife, bound other men, a participant
+    /// husband) and an unknown role fails by name; V and X fail through the band switches.
+    /// </summary>
+    private static string FacadeLine(SpeechSpeaker speaker, SpeechBeat beat)
+    {
+        if (DramaRoles.SexOf(speaker.Role?.Trim().ToLowerInvariant()) is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Speaker '{speaker.DisplayName}' (role '{speaker.Role}') has no speech ladder, so it cannot speak in "
+                + "facade voice.");
+        }
+
+        // V0-V5 and X0-X3 validate through the band switches; a whispered fragment validates its own X band.
+        var whisper = beat.Whisper > 0
+            ? $"Layer B - whispered fragments (max {beat.Whisper} this beat, X{beat.WhisperExplicit} - "
+                + $"{ExplicitName(beat.WhisperExplicit)}): {ExplicitWord(beat.WhisperExplicit)}"
+            : "Layer B - no whispered fragment is available this beat; say nothing in Layer B.";
+
+        return $"{speaker.DisplayName} speaks now under the facade:{Environment.NewLine}"
+            + $"- Facade conversation (V{beat.Vocal} - {VocalName(beat.Vocal)}): {FacadeConversationVocalWord(beat.Vocal)}{Environment.NewLine}"
+            + $"- Conversation vocabulary (X{beat.Explicit} - {ExplicitName(beat.Explicit)}): {ExplicitWord(beat.Explicit)} "
+            + "The subject boundary: the conversation is about ordinary surroundings only - never the act and never the "
+            + "bodies.{Environment.NewLine}"
+            + $"- {whisper}";
+    }
 
     private static string VocalName(int band) => band switch
     {

@@ -659,6 +659,14 @@ the guest-room window, Ken's render of the same beat has the window still stuck 
   every remaining session death came from a single extraction miss rather than from anything the engine decided.
   Malformed JSON syntax is an unreadable model answer under this same one-repair contract; missing or invalid required
   request/configuration is not.
+- **Injected commitments are not the beat's outcome (D-574, 2026-12-25)**: the D-161 open-commitment clauses the
+  engine appends to a contract (the early reminder, the due-now clause, the lapsed clause) are reminders about a
+  separate promise, never the planned check's outcome. A verifier `mustIncludeMissing` for one of those injected
+  clauses does not contradict a confirmed planned outcome, so it does not throw `DRAMA-EXT-001`; the strict rule stays
+  for authored storylet/contract clauses. This is the D-367 rule (an injected commitment clause cannot veto the act's
+  rung) applied to the extraction/verification contradiction gate: the orchestrator passes the same injected-clause
+  list it already uses for the rung gate into the reconciler. A prose retry recomputes that list from the replayed
+  pre-step state with the same `OpenCommitmentClauses` builder, so the retry gate sees the same exemption.
 - **Asynchronous texture extraction** runs after commit; its facts apply at the next commit and are journaled.
 - Legacy semantic inference stays untouched for legacy sessions only.
 

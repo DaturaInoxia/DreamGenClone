@@ -38,7 +38,12 @@ public sealed class ConcealmentContentTests
         Assert.Contains("together(wife, other)", payload.Preconditions, StringComparison.Ordinal);
         Assert.Contains("not unobservable(wife, other)", payload.Preconditions, StringComparison.Ordinal);
         Assert.Contains("location(wife).privacy <= 45", payload.Preconditions, StringComparison.Ordinal);
+        // D-580: the gate opens on the intimacy-step OR the pre-encounter flirt facts (D-554's gate vocabulary), so the
+        // beat can precede the first act instead of starving behind the open-act ownership pass.
         Assert.Contains("exists(fact('intimacy-step', {a: wife, b: other}))", payload.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("exists(fact('courted', {a: other, b: wife}))", payload.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("exists(fact('wife-desire-other', {a: wife, b: other}))", payload.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("exists(fact('desire-spoken', {a: wife, b: other}))", payload.Preconditions, StringComparison.Ordinal);
 
         // The body rules the catalog validator also enforces: it parses, type-checks, and every dimension resolves.
         AssertExpression(payload.Preconditions, "wife", "other");
@@ -244,10 +249,66 @@ public sealed class ConcealmentContentTests
         privateAndAlone.SetPresence("ken", "guest-room");
         Assert.Equal(true, CelEvaluator.Evaluate(expression, privateAndAlone, bindings));
 
-        // And the beat belongs to an encounter already under way.
+        // And the beat belongs to an encounter already under way, or to the pre-encounter flirt window (D-580).
         var beforeAnything = State("living-room", privacy: 20m, withIntimacyStep: false);
         Assert.Equal(false, CelEvaluator.Evaluate(expression, beforeAnything, bindings));
+
+        // The pre-encounter window: no act has landed, but the pair's flirt has (the D-554 gate facts).
+        var flirted = State("living-room", privacy: 20m, withIntimacyStep: false);
+        flirted.AddFact("courted",
+            new SortedDictionary<string, object>(StringComparer.Ordinal) { ["a"] = "dean", ["b"] = "becky" }, 100);
+        Assert.Equal(true, CelEvaluator.Evaluate(expression, flirted, bindings));
     }
+
+    [Fact]
+    public void TheWatcherTrailGate_ReleasesTheSlipCueWhenTheWifeHasReturned()
+    {
+        // D-582 (session 1bdca4e3 step 24): the trail fired on a 13-step-old slip after the pair had returned and
+        // were stationary. The slip cue now stands only while no wife `aftermath kind: 'return'` is newer than it;
+        // a fresh slip re-arms it, and an unreturned slip keeps the history cue (D-487).
+        var expression = CelParser.Parse(Storylet("conceal.watcher.trail").Preconditions);
+        var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["husband"] = "ken",
+            ["wife"] = "becky",
+            ["other"] = "dean",
+        };
+
+        var state = TrailState();
+        state.AddFactAtStep("slipped-away", SlipArgs(), 137, 11);
+        state.StepIndex = 24;
+
+        // No return yet: the history cue stands.
+        Assert.Equal(true, CelEvaluator.Evaluate(expression, state, bindings));
+
+        // The wife returns at step 20: the step-11 slip is released.
+        state.AddFactAtStep("aftermath", ReturnArgs(), 225, 20);
+        Assert.Equal(false, CelEvaluator.Evaluate(expression, state, bindings));
+
+        // A fresh slip after the return re-arms the cue.
+        state.AddFactAtStep("slipped-away", SlipArgs(), 260, 23);
+        Assert.Equal(true, CelEvaluator.Evaluate(expression, state, bindings));
+    }
+
+    private static FakeCelState TrailState()
+    {
+        var state = new FakeCelState();
+        state.AddAgent("becky");
+        state.AddAgent("dean");
+        state.AddAgent("ken");
+        state.SetPresence("becky", "living-room");
+        state.SetPresence("dean", "living-room");
+        state.SetPresence("ken", "kitchen");
+        state.SetAgentDimension("ken", "disposition.voyeurism", 40m);
+        state.SetAgentDimension("ken", "disposition.attentiveness", 30m);
+        return state;
+    }
+
+    private static SortedDictionary<string, object> SlipArgs()
+        => new(StringComparer.Ordinal) { ["a"] = "becky", ["b"] = "dean", ["how"] = "unnoticed" };
+
+    private static SortedDictionary<string, object> ReturnArgs()
+        => new(StringComparer.Ordinal) { ["a"] = "becky", ["kind"] = "return" };
 
     private static FakeCelState State(string location, decimal privacy, bool withIntimacyStep = true)
     {

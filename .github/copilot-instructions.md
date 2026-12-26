@@ -69,6 +69,12 @@ These rules are mandatory for all coding tasks in this repository.
 - For ad-hoc checks, run **exactly one session** (`--runs 1`) to validate — no unapproved multi-seed or multi-run sweeps.
 - When explicitly authorized by the operator, named situation suites (1 run per named situation) and paired A-vs-B preset comparisons (2 runs: A vs B, same seed) are permitted.
 - The harness is a validation aid, not the default proof; the operator's own app session is the acceptance.
+- **Before any live write, check the harness executable's integrity label** with
+  `icacls DreamGenClone.SessionHarness\bin\Debug\net9.0\DreamGenClone.SessionHarness.exe`. A
+  `Mandatory Label\Low Mandatory Level` makes the exe launch at Low integrity; it cannot write the Medium-integrity dev
+  DB, so SQLite reports `Error 8: 'attempt to write a readonly database'` while reads and copy runs work. Rebuild into a
+  Medium output directory; never lower the DB's permissions or label. See `DreamGenClone.SessionHarness/README.md`
+  (§ "Integrity preflight before a live write").
 
 ## Hard Rule: Reuse Shared Components — Do Not Invent New UI For What Already Exists
 - Before creating a new Razor component, page, picker, panel, or UI pipeline, SEARCH for an existing shared one and use it.

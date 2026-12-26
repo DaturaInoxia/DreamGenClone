@@ -10,6 +10,8 @@ at head 32.
 session currently gives **2 pass, 3 fail/unproven, 2 partial, 11 not exercised**; the accepted-advance /
 encounter-start sub-part is accepted separately (D-542), but the full row 1 cycle is not.
 
+**Preset configuration per row (2026-12-25).** [PHASE8-ACCEPTANCE-PRESET-MATRIX.md](PHASE8-ACCEPTANCE-PRESET-MATRIX.md) — the cast/preset configuration each of the 18 rows must be validated under (companion; the statuses in this tracker are unchanged).
+
 ## Row status
 
 | # | Acceptance row | Status | Evidence / why |

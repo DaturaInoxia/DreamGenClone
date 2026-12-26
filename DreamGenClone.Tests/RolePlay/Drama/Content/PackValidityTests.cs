@@ -79,6 +79,24 @@ public sealed class PackValidityTests
     }
 
     [Fact]
+    public void Pack_EngineSpeech_CarriesTheAuthoredFacadeValues()
+    {
+        // D-568: the pack's engine entry authors the four facade-voice speech values; a regenerated pack that omits
+        // them fails the validators, so the pack itself must carry the authored values.
+        var packDir = Path.Combine(TestRepositoryRoot.Find(), PackRelativePath);
+        var entry = ContentPackFormat.ReadEntry(
+            File.ReadAllText(Path.Combine(packDir, "EngineSettings", "engine.md")));
+        var payload = Assert.IsType<EngineSettings>(
+            PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+
+        var speech = Assert.IsType<SpeechSettings>(payload.Speech);
+        Assert.Equal(1, speech.FacadeConversationCeiling);
+        Assert.Equal(2, speech.FacadeWhisperCeiling);
+        Assert.Equal(2, speech.FacadeWhisperAmount);
+        Assert.Equal(2, speech.FacadeNonSpokenIntensity);
+    }
+
+    [Fact]
     public void ActStoryletDescriptions_NameTheirActualIntimacyStepCode()
     {
         // B.2 (2026-12-16): the act storylets' generated descriptions said "intimacy-step code 1c" for every act while

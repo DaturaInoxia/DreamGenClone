@@ -336,6 +336,12 @@ public static class ProseDeviations
 /// operator can tell an unreadable answer from ordinary extraction silence (ARCHITECTURE-V2 section 14, amended
 /// 2026-11-10). It never turns the miss into a contradiction.
 /// </param>
+/// <param name="InjectedCommitmentClauses">
+/// The D-161 open-commitment clauses the engine appended to this beat's contract (the early reminder, the due-now
+/// clause, the lapsed clause). They are reminders about a separate promise, not the beat's planned outcome: a verifier
+/// <c>mustIncludeMissing</c> for one of them does not contradict a confirmed outcome (<c>DRAMA-EXT-001</c>, D-574).
+/// Authored storylet/contract clauses are never in this list and keep the strict rule.
+/// </param>
 public sealed record ReconciliationRequest(
     StepPlan Plan,
     IReadOnlyList<ExtractedFact> Facts,
@@ -343,7 +349,8 @@ public sealed record ReconciliationRequest(
     VerificationRecord Verification,
     VerifierPolicy Policy,
     ExtractionUnusable? UnusableExtraction = null,
-    IReadOnlyList<PlannedFactPair>? PlannedFacts = null);
+    IReadOnlyList<PlannedFactPair>? PlannedFacts = null,
+    IReadOnlyList<string>? InjectedCommitmentClauses = null);
 
 /// <summary>
 /// B-170 ARCHITECTURE-V2 section 14: the reconciliation result. <see cref="Accepted"/> facts commit;
@@ -806,6 +813,14 @@ public static class FactReconciler
                     continue;
                 }
 
+                // D-574 (2026-12-25): an injected D-161 open-commitment clause is a reminder about a separate
+                // promise, not the beat's planned outcome. The verifier may quote a miss of it, but that does not
+                // contradict a confirmed outcome; the strict authored-clause rule below is unchanged.
+                if (IsInjectedCommitmentClause(request, detail))
+                {
+                    continue;
+                }
+
                 throw new DramaConfigurationException(
                     "DRAMA-EXT-001",
                     $"The extraction confirms the planned outcome '{check.CheckId}={check.OutcomeId}' for agent "
@@ -814,6 +829,30 @@ public static class FactReconciler
                     + "commits.");
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the verifier's missed-clause detail quotes one of the D-161 open-commitment clauses the engine injected
+    /// into this beat's contract. The clause text is passed in by the orchestrator; a match is an exact substring of the
+    /// detail because the verifier quotes the clause verbatim. No injected list means no exemption: an authored clause
+    /// still throws <c>DRAMA-EXT-001</c>.
+    /// </summary>
+    private static bool IsInjectedCommitmentClause(ReconciliationRequest request, string detail)
+    {
+        if (request.InjectedCommitmentClauses is not { Count: > 0 } clauses)
+        {
+            return false;
+        }
+
+        foreach (var clause in clauses)
+        {
+            if (!string.IsNullOrEmpty(clause) && detail.Contains(clause, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

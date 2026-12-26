@@ -142,8 +142,10 @@ knowledge is derived from the facts.
 
 **State:** the replay works; the `Arcs` removal touched the delta/replay and is being settled. D-565 adds the camera's
 own engine pass: `CameraRecordingPass` runs in `StateCommitter` after the step/watcher pass and writes the footage
-(`recorded`) from a planted `camera-planted` device; the plant's `camera_plant` effect never writes footage. Design:
-[CAMERA-BEATS-DESIGN.md](CAMERA-BEATS-DESIGN.md).
+(`recorded`) from a planted `camera-planted` device; the plant's `camera_plant` effect never writes footage. D-570 adds
+the placement: `CameraPlacement.AnticipatedPlace` + the `anticipated-place` relocation target the expected encounter
+place (a known plan or his evidence, else the room he is in), move only the husband, and `camera_plant` writes at the
+beat's `SceneLocationId`. Design: [CAMERA-BEATS-DESIGN.md](CAMERA-BEATS-DESIGN.md).
 
 ### 2.4 The CEL (the condition language)
 

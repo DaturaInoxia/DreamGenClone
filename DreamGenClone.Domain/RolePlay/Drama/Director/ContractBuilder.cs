@@ -562,7 +562,10 @@ public static class ContractBuilder
             // 2026-12-08 (operator): the facade is an encounter in the household's presence. A facade scene's beats may
             // not relocate the pair; the public-facade theme's own "never retreat to a private room" becomes the scene
             // rule, so the flirt cannot end the facade before its act plays.
-            if (request.Brief is { ActKind: "facade" })
+            // 2026-12-26 (D-576): the one exception is the authored route/relocation beat (D-535/D-540; the pair slip
+            // to the private place when the act needs it). The route carries its own "she leaves / he is there or
+            // arrives" contract; the facade no-retreat clause must not be composed on top of it.
+            if (request.Brief is { ActKind: "facade" } && !IsRelocationBeat(storylet))
             {
                 AddDistinct(mustNot, FacadeSharedSpaceProhibition);
             }
@@ -1361,6 +1364,14 @@ public static class ContractBuilder
                     AddDistinct(privateDirectives, endowmentClause);
                 }
             }
+
+            // D-576/577/578 (2026-12-26): the composer is the last place a contradictory instruction set can be
+            // caught. Fail before the writer sees it; the guard is the regression net for future clause additions.
+            ContractContradictionGuard.Validate(
+                request.Storylet,
+                resolvedMustInclude,
+                resolvedMustNot,
+                privateDirectives);
 
             var isReturnPrivate = privateDirectives.Count > 0 && IsReturnBeat(request.Storylet);
             var isReturnHusband = isReturnPrivate && IsHusbandPosition(request, agentId);
@@ -2487,6 +2498,13 @@ public static class ContractBuilder
     /// They carry the "no sex act in this beat" must-not, because a night's writer staged a handjob inside
     /// <c>conceal.watcher.take</c> and the journal recorded nothing.
     /// </summary>
+    /// <summary>D-576 (2026-12-26): the authored route/relocation beat is the one exception to the facade shared-space
+    /// prohibition. `brief.slip-away*` carries `content:route` / `content:relocation`; the route's own contract says she
+    /// leaves and he is there or arrives. The facade no-retreat clause must not be composed on top of it.</summary>
+    private static bool IsRelocationBeat(Storylet storylet)
+        => storylet.Tags.Contains("content:route", StringComparer.Ordinal)
+            || storylet.Tags.Contains("content:relocation", StringComparer.Ordinal);
+
     private static bool IsMovementOrFrameBeat(string entryId)
     {
         foreach (var prefix in (string[])["conceal.", "cover.", "brief.", "world."])
@@ -2763,6 +2781,17 @@ public static class ContractBuilder
         + "or two at most - the words themselves do not carry to him.";
 
     /// <summary>
+    /// D-568 (Step 6): the facade-voice beat. The pair carries on ordinary conversation; the watcher hears it as
+    /// conversation at the room-physics level - distance and hiding place, not intelligibility of every word - and the
+    /// act stays masked behind that cover. Whispered fragments and non-spoken sound never arrive as intelligible words.
+    /// </summary>
+    public const string WatcherPovFacadeSpeechClause =
+        "They are talking - ordinary conversation, and it reaches him at the room-physics level: the carry of a voice "
+        + "across the room, what the distance and his hiding place let through of it. The act itself remains masked by "
+        + "that cover: his hearing gives him the conversation, never the act behind it. Whispered fragments - breath, "
+        + "half-words, murmured asides - and every non-spoken sound do not reach him as intelligible words.";
+
+    /// <summary>
     /// D-406: the no-speech counterpart to <see cref="WatcherPovSpeechClause"/>. The beat's own sound is
     /// "neither of them says anything"; the watcher cannot hear what was never said.
     /// </summary>
@@ -2865,8 +2894,9 @@ public static class ContractBuilder
             : null;
 
     private static bool IsClothedTouchOfHim(StoryletEntry storylet)
-        => string.Equals(storylet.Id, "act.touch.clothed", StringComparison.Ordinal)
-            || storylet.Id.StartsWith("act.touch.clothed.", StringComparison.Ordinal);
+        => string.Equals(storylet.Payload.Initiator?.Role, DramaRoles.Wife, StringComparison.Ordinal)
+            && (string.Equals(storylet.Id, "act.touch.clothed", StringComparison.Ordinal)
+                || storylet.Id.StartsWith("act.touch.clothed.", StringComparison.Ordinal));
 
     /// <summary>He is a watcher, not a participant: no touch, no speech, no part in the act.</summary>
     public const string WatcherPovNoPartInItClause =
@@ -2926,11 +2956,19 @@ public static class ContractBuilder
             mustInclude.Add(WatcherResidueCoverClauseFor(request.Storylet));
         }
 
+        // D-568 (Step 6): the pair's loudest facade-flagged carrying voice (V>0) gets the facade clause; a flagged
+        // all-V0 beat falls through to the muffled clause unless the act is silent - never a conversation of its own.
+        var facadeBeat = request.SpeechBands?.Values
+            .Where(beat => beat.FacadeVoice && beat.Vocal > 0)
+            .OrderByDescending(beat => beat.Vocal)
+            .FirstOrDefault();
         mustInclude.Add(silent
             ? WatcherPovNoSpeechClause
-            : PairVocalBand(request) is { } pairBand && pairBand <= 1
-                ? WatcherPovMuffledSpeechClause
-                : WatcherPovSpeechClause);
+            : facadeBeat is not null
+                ? WatcherPovFacadeSpeechClause
+                : PairVocalBand(request) is { } pairBand && pairBand <= 1
+                    ? WatcherPovMuffledSpeechClause
+                    : WatcherPovSpeechClause);
         mustInclude.Add(WatcherPovLandingClause);
         if (request.FirstWatchedEncounter is true)
         {
@@ -3598,13 +3636,13 @@ public static class ContractBuilder
         + "the open one. It also does not include his orgasm: the encounter is not over, and his finish is a separate beat.";
 
     /// <summary>
-    /// A BEAT THAT ESCALATES TO A NEW RUNG (2026-12-03, acceptance night 7ca0db16): the continuity clause used to name the
-    /// OPEN act ("The act is his hands on her through her clothes") even when the beat staged a different, deeper act
+    /// A BEAT THAT MOVES TO A DIFFERENT ACT (2026-12-03, acceptance night 7ca0db16): the continuity clause used to name the
+    /// OPEN act ("The act is his hands on her through her clothes") even when the beat staged a different act
     /// ("his fingers inside her") â€” the contract contradicted itself and the verifier failed a correct page. When the
     /// rung changes, the clause must not name the old act: the new act's own mechanics clause names it.
     /// </summary>
     public const string EscalatedContinuityClauseBody =
-        "This beat escalates the encounter to the new act it stages. It does not return to the earlier act, start an "
+        "This beat moves the encounter to the new act it stages. It does not return to the earlier act, start an "
         + "unrelated one, or stop the encounter. It also does not include his orgasm: the encounter is not over, and his "
         + "finish is a separate beat.";
 

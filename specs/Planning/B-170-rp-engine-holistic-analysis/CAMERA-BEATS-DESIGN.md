@@ -1,9 +1,9 @@
 # D-565 — Camera beats: a planted device, engine-captured footage, and a separate view beat
 
-**Status:** IMPLEMENTED at source + targeted tests (2026-12-25); design D-565, with the **D-569** view-recovery fix;
-pack `drama-core@2.0.8`. Rebuild/restart + one operator session is the acceptance. This is the design authority for the
-camera family. It is separate from **D-546** (the live watcher should be allowed to keep hiding) and **D-564** (the
-watcher-interference review).
+**Status:** IMPLEMENTED at source + targeted tests (2026-12-25); design D-565, the **D-569** view-recovery fix, and the
+**D-570** anticipated-place placement; pack `drama-core@2.0.9`. Rebuild/restart + one operator session is the
+acceptance. This is the design authority for the camera family. It is separate from **D-546** (the live watcher should be
+allowed to keep hiding) and **D-564** (the watcher-interference review).
 
 **Operator confirmation (2026-12-25).** "the plant should be a beat by the voyuur watcher actor, they are anticpating an
 encounter to happen in that locaiton they do not know it will happen nor does planting the camera force an encounter to
@@ -49,32 +49,47 @@ be present, and the post-encounter other-man-away exclusion does not apply to th
 `evidence-found` as well as `camera-viewed`; it is the separate retrieval/view beat, not a new discovery of the camera by
 the pair.
 
+**The plant goes to the anticipated place (D-570).** The target is the place the husband expects the encounter: a pair
+plan on the shared page (Public) that he actually saw — the engine sighting fact for him at the same step — or his own
+evidence note naming a declared place; otherwise he guesses, and the room he is in is a valid guess. A past plan is not
+a target. The target must resolve to a declared, reachable place with an authored surface; privacy is not a gate
+because a public/facade encounter is still an encounter. The `relocation: anticipated-place` policy moves **only the
+husband** there (nothing when the target is his current room), and `camera_plant(holder)` writes the device at the beat's
+recorded place, not his pre-step room. The camera may still catch nothing there: this placement never starts or forces
+the encounter. On session `14f907b0` the known Public plan (garden, minute 120) and the step-5 note both named the
+garden; the plant now goes there instead of the living-room.
+
 ## 2. The flow
 
 ```
 (no camera)
-   -- frame.camera.plant* (rendered, husband) --> camera-planted {holder, loc}     no footage
+   -- frame.camera.plant* (anticipated-place relocation + rendered, husband) --> camera-planted {holder, loc}     no footage
    -- an intimate act at that loc commits     --> CameraRecordingPass writes recorded {a,b,..., source}
-   -- frame.camera.found* (rendered, husband) --> camera_here + recorded -> evidence-found
+   -- frame.camera.found* (rendered, husband) --> camera_here + recorded -> camera-viewed + evidence-found
    -- (future) find / show / remove            --> their own rendered beats
 ```
 
 The plant's preconditions are the holder being present and his voyeurism; there is no requirement that an encounter is
 already open, that the pair are in the room, or that anyone has performed anything. The plant does not force, stage or
-imply an encounter; its contract says he is guessing they might come there.
+imply an encounter; he is acting on a known plan or guessing, and the encounter may not happen at the place he chose.
 
 ## 3. The special code paths
 
-- **`camera_plant(holder)`** (`CelEffects`) writes only the device fact, at the holder's current location. A missing
-  location fails `DRAMA-CEL-003`; there is no fallback place.
+- **`camera_plant(holder)`** (`CelEffects`) writes the device fact at the beat's recorded place (the relocation target),
+  never at the holder's pre-step room. A missing beat place fails `DRAMA-CEL-003`; there is no fallback place.
+- **`CameraPlacement.AnticipatedPlace`** + `relocation: anticipated-place` (`StoryletSelector` / `ScenePlacement`) resolves
+  the target — a known Public pair plan he saw, or his own evidence note, else the room he is in — validates it as a
+  declared reachable place with a surface, and moves only the husband there when it differs. The plan's `SceneLocationId`
+  is that target, which is what the effect and the capture pass read. Plans whose `atMinute` has passed are not targets;
+  evidence text must name exactly one declared location (ambiguous or undeclared text never picks a place).
 - **`camera_here(agent)`** (`CelFunctions` / `CelEvaluator`) reads the committed device facts and the agent's current
   location. It is the access check the view beat uses.
 - **`CameraRecordingPass`** (`Journal`) runs inside `StateCommitter` after the step's facts and watcher pass. It reads
   every `camera-planted` device whose place is the beat's recorded place, every `intimacy-step`/`finish` in the step,
   and writes one `recorded` fact per distinct camera and pair. One `recorded` fact per camera+pair is enough while the
   device records continuously. It is pure and replayable and never chooses a beat.
-- **The view is content, the capture is not.** `frame.camera.found*` writes `evidence-found`; it is the rendered
-  judgement that he has seen what the camera caught. No storylet writes `recorded`.
+- **The view is content, the capture is not.** `frame.camera.found*` writes `camera-viewed` and `evidence-found`; it is
+  the rendered judgement that he has seen what the camera caught. No storylet writes `recorded`.
 - **`content:camera` is its own lane.** `SceneThread.IsCameraBeat` makes a camera action kindless; the watch mapping no
   longer includes `frame.camera.*`; `StoryletSelector.ApplyThread` keeps the camera lane eligible under a live watch,
   escalation or concealment thread. A camera beat never starts, continues or resolves a thread and therefore never
@@ -93,10 +108,8 @@ the engine capture pass, the device/footage facts, and the camera lane.
 **Out (deliberately deferred):** generated image/video media; the pair finding the camera; showing or confronting with
 the footage; destroying, taking or moving the camera; a custody model after viewing; repeat viewing of later footage;
 a second active camera for the same holder (the plant precondition gates on one `camera-planted` device per holder);
-a device that targets a named pair; and an **anticipated-place target** for the plant (D-570 open: the plant still uses
-the holder's current location, not the place he expects the encounter; on session `14f907b0` the Public
-`secret-meeting.place` was garden at minute 120 and the plant went to the living-room because that is where he stood).
-These are separate stories on top of the same facts and pass, not content changes to this flow.
+a device that targets a named pair; and a visible cue/marker that tells the pair the camera is there (discovery). These
+are separate stories on top of the same facts and pass, not content changes to this flow.
 
 ## 5. Acceptance and evidence
 
@@ -117,9 +130,9 @@ the camera does not start a watch thread; the pair's page never names the camera
   updating the FactType count for the new device fact and the already-stale nine-entry drift in that ratchet.
   `PackSeedingTests` / `PackCelSyntaxTests` / `SceneFrameStateTests` / `Session04cd8e4cTests` / `WatcherTrailTests`
   **52 passed, 12 skipped**.
-- Pack: `drama-core@2.0.8`, 981 entries, hash `91e50547ef85f69412b011b31e98d41e78fe1ca9d7dae4c82bbbcbc76973401e`.
-  D-569 added `camera-viewed` (185 FactTypes) and the three view beats' marker/presence fix; `drama-seed` inserted=1
-  upgraded=3 skippedOperatorEdited=2 unchanged=975.
+- Pack: `drama-core@2.0.9`, 981 entries, hash `7ad7c68b9a9c1a06e6eb9cae903721d6204837df4b3f9c2eb07f2e1dfa6496e4`.
+  D-569 added `camera-viewed` (185 FactTypes) and the three view beats' marker/presence fix; D-570 adds the
+  `anticipated-place` relocation to the three plant beats (no new FactType/entry).
 - Final targeted union (camera/CEL, S4, Phase 3, StateCommitter, PackValidity, PackCatalogValidation,
   ObservabilityCatalogue, ConsequenceWiring, DramaStepOrchestrator, StoryletSelector): **258 passed / 0 failed**;
   `SceneThreadTests` 59/64 with the same five pre-existing D-513 fixture reds; `PackMappingAuditTests` 9/11 with its two
@@ -130,6 +143,13 @@ the camera does not start a watch thread; the pair's page never names the camera
   after its own `camera-viewed`; `PostEncounterTests` camera-view-while-other-man-away); seeding/state/watcher/selector/
   orchestrator set **163 passed / 12 skipped**; `SceneThreadTests` 59/64 with the same five pre-existing D-513 reds;
   `drama-seed --check` validates 981 entries.
+- **D-570 placement (2026-12-25):** clean camera/pack union **256 passed / 12 skipped**, including
+  `CameraPlacementTests` (known Public plan, private/unseen plan, own evidence note, guess, past plan, ambiguous text,
+  session-like plan+note), `CameraViewSelectionTests` (pinned plant targets garden and moves the husband), PackValidity,
+  Observability and the view/Post/CEL sets; `SceneThreadTests` 59/64 with the same five pre-existing D-513 reds;
+  `PackMappingAuditTests` now accepts `anticipated-place`/`believed-place` (remaining red is the pre-existing
+  `wife.realizes` unknown `thread-start`). Broader union 347/4, the four outside the camera path (two
+  `PrivateRouteTests`, two concurrently edited `ResolveRetryFrame` tests).
 
 **Not a D-546 change.** D-546 remains the live watcher's keep-hiding design. The camera family no longer treats itself as
 that watcher: it is an object lane, and D-546's return/keep-hiding questions are still open on their own terms.

@@ -672,6 +672,10 @@ public sealed class AdvanceResponseTests
         Assert.Equal(AdvanceResponse.Act, decision.Kind);
         Assert.Equal(AdvanceResponse.Accept, decision.Verdict);
         Assert.Contains(decision.Effects, effect => effect.Contains("advance-answered", StringComparison.Ordinal));
+        // D-577: the target acceptance must read "accepts the act", not "takes the act"; the old wording was read
+        // as the wife driving an other-initiated act.
+        Assert.Contains(decision.MustInclude, clause => clause.Contains("The wife accepts the act", StringComparison.Ordinal));
+        Assert.DoesNotContain(decision.MustInclude, clause => clause.Contains("The wife takes the act", StringComparison.Ordinal));
     }
 
     private static StateCelView View(AgentRuntime target, decimal privacy = 30m, decimal trust = 60m)

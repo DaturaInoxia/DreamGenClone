@@ -226,7 +226,10 @@ public static class StateCommitter
             }
 
             PostBoundaryLocations = new SortedDictionary<string, string?>(WorkingLocations, StringComparer.Ordinal);
-            EffectContext = new EffectContext(input.Plan.StepIndex, input.Plan.ClockEnd, Provenance, input.NextFactId);
+            EffectContext = new EffectContext(input.Plan.StepIndex, input.Plan.ClockEnd, Provenance, input.NextFactId)
+            {
+                SceneLocationId = input.Plan.SceneLocationId,
+            };
             View = new StateCelView(input.State, input.Settings, input.LocationPrivacy, input.Recent);
             IntermediateState = input.State;
             ArcView = View;

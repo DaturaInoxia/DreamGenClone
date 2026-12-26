@@ -841,6 +841,107 @@ public sealed class ContractBuilderTests
         Assert.DoesNotContain(ContractBuilder.FacadeSharedSpaceProhibition, contract.MustNot);
     }
 
+    [Fact]
+    public void Build_AFacadeRouteBeat_DoesNotCarryTheFacadeProhibition()
+    {
+        var storylet = LoadStorylet("brief.slip-away.hungry");
+
+        var contract = Build(storylet, brief: FacadeBrief()).Positions[0].Contract;
+
+        Assert.DoesNotContain(ContractBuilder.FacadeSharedSpaceProhibition, contract.MustNot);
+        Assert.Contains(contract.MustInclude, clause => clause.Contains("She leaves the room", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Build_TheOtherInitiatedClothedTouch_DoesNotGetTheWifePalmPrivate()
+    {
+        var agents = new Dictionary<string, AgentRuntime>(StringComparer.Ordinal)
+        {
+            ["dean"] = DramaFixtures.Agent("dean", "other"),
+        };
+
+        var otherTouch = Build(LoadStorylet("act.touch.clothed.other.hungry"), brief: FacadeBrief(), agents: agents);
+        var otherWife = otherTouch.Positions.Single(position => position.AgentId == "becky");
+        Assert.DoesNotContain(
+            otherWife.Contract.PrivateDirectives ?? [],
+            clause => clause.Contains("Her palm is on the front of his trousers", StringComparison.Ordinal));
+
+        var wifeTouch = Build(LoadStorylet("act.touch.clothed.hungry"), brief: FacadeBrief(), agents: agents);
+        var wife = wifeTouch.Positions.Single(position => position.AgentId == "becky");
+        Assert.Contains(
+            wife.Contract.PrivateDirectives ?? [],
+            clause => clause.Contains("Her palm is on the front of his trousers", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Build_TheOtherInitiatedGrind_IsHisActAndHisRhythm()
+    {
+        var storylet = LoadStorylet("act.grind.her.other.hungry");
+
+        var contract = Build(storylet, brief: FacadeBrief()).Positions
+            .Single(position => position.AgentId == "becky").Contract;
+
+        Assert.Contains(contract.MustInclude, clause => clause.Contains("He sets the rhythm.", StringComparison.Ordinal));
+        Assert.DoesNotContain(contract.MustInclude, clause => clause.Contains("She sets the rhythm.", StringComparison.Ordinal));
+        Assert.Contains(contract.MustInclude, clause => clause.Contains("The act: grinding her on him", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ContradictionGuard_RejectsAFacadeProhibitionOnARouteBeat()
+    {
+        var storylet = LoadStorylet("brief.slip-away.hungry");
+
+        var error = Assert.Throws<DramaConfigurationException>(() => ContractContradictionGuard.Validate(
+            storylet,
+            [],
+            [ContractBuilder.FacadeSharedSpaceProhibition],
+            []));
+
+        Assert.Equal(ContractContradictionGuard.Code, error.Code);
+    }
+
+    [Fact]
+    public void ContradictionGuard_RejectsTheWifePalmOnAnOtherInitiatedTouch()
+    {
+        var storylet = LoadStorylet("act.touch.clothed.other.hungry");
+
+        var error = Assert.Throws<DramaConfigurationException>(() => ContractContradictionGuard.Validate(
+            storylet,
+            [],
+            [],
+            ["Her palm is on the front of his trousers in this beat: she can feel the shape of him."]));
+
+        Assert.Equal(ContractContradictionGuard.Code, error.Code);
+    }
+
+    [Fact]
+    public void ContradictionGuard_RejectsTheWifeRhythmOnAnOtherInitiatedGrind()
+    {
+        var storylet = LoadStorylet("act.grind.her.other.hungry");
+
+        var error = Assert.Throws<DramaConfigurationException>(() => ContractContradictionGuard.Validate(
+            storylet,
+            ["She sets the rhythm."],
+            [],
+            []));
+
+        Assert.Equal(ContractContradictionGuard.Code, error.Code);
+    }
+
+    [Fact]
+    public void ContradictionGuard_RejectsTheOldTakesTheActTargetWording()
+    {
+        var storylet = LoadStorylet("act.grind.her.other.hungry");
+
+        var error = Assert.Throws<DramaConfigurationException>(() => ContractContradictionGuard.Validate(
+            storylet,
+            ["The wife takes the act: The wife is a willing participant and the act lands."],
+            [],
+            []));
+
+        Assert.Equal(ContractContradictionGuard.Code, error.Code);
+    }
+
     private static SceneBrief FacadeBrief(bool privateScene = false)
     {
         var setup = DramaFixtures.Setup();
@@ -1206,7 +1307,8 @@ public sealed class ContractBuilderTests
         IReadOnlyCollection<string>? alreadyInTheHouse = null,
         SceneBrief? brief = null,
         string? previousStagingPosition = null,
-        OpenAct? actInProgress = null)
+        OpenAct? actInProgress = null,
+        IReadOnlyDictionary<string, AgentRuntime>? agents = null)
         => ContractBuilder.Build(new ContractRequest(
             storylet,
             Bindings,
@@ -1224,5 +1326,6 @@ public sealed class ContractBuilderTests
             Brief: brief,
             ActInProgress: actInProgress,
             PreviousStagingPosition: previousStagingPosition,
-            PrivateTarget: DramaFixtures.PrivateTargetPolicy()));
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
+            Agents: agents));
 }

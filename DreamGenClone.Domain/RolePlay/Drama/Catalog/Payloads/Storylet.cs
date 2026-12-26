@@ -182,9 +182,19 @@ public static class StoryletRelocations
     /// </summary>
     public const string BelievedPlace = "believed-place";
 
+    /// <summary>
+    /// D-570: the husband's camera plant goes to the place he expects the encounter to happen. A known pair meeting/plan
+    /// may name it; with no usable evidence he guesses, and the room he is already in is a valid guess. The beat's
+    /// destination must be a declared, reachable encounter place; the policy moves the husband only, not the pair, and
+    /// never makes the encounter happen there. See <c>CameraPlacement.AnticipatedPlace</c>.
+    /// </summary>
+    public const string AnticipatedPlace = "anticipated-place";
+
     /// <summary>True for every supported relocation policy.</summary>
     public static bool IsKnownPolicy(string? relocation)
-        => IsPrivatePolicy(relocation) || string.Equals(relocation, BelievedPlace, StringComparison.Ordinal);
+        => IsPrivatePolicy(relocation)
+            || string.Equals(relocation, BelievedPlace, StringComparison.Ordinal)
+            || string.Equals(relocation, AnticipatedPlace, StringComparison.Ordinal);
 
     /// <summary>
     /// D-316 W6b (operator 2026-12-11: "they should not be moving, the wife and other actors … it should not … try to

@@ -356,7 +356,13 @@ public static class EngineContentConverter
                 HighClimb: 2,
                 HesitantPull: -1,
                 FinishClimb: 2,
-                AdorationArousalFloor: 45m),
+                AdorationArousalFloor: 45m,
+                // D-568: the facade-voice policy values, matching content/drama/EngineSettings/engine.md. A regenerated
+                // pack must carry all four; the validators fail by name when one is missing.
+                FacadeConversationCeiling: 1,
+                FacadeWhisperCeiling: 2,
+                FacadeWhisperAmount: 2,
+                FacadeNonSpokenIntensity: 2),
             // D-513: the accepted starting table (raw willingness scale). The conversion writes all eight bands so a
             // regenerated pack always carries the full policy; a missing row is never filled in by code.
             AdvanceResponse: new AdvanceResponseSettings(
@@ -387,8 +393,43 @@ public static class EngineContentConverter
                 OtherTrustWeight: 0.15m,
                 OtherStakesWeight: 0.10m,
                 OtherAttentionWeight: 0.05m),
-            DeferralMinutes: 60),
-            Finish: new FinishSettings(IntenseWifeHeatThreshold: 0.65m));
+            DeferralMinutes: 60,
+            NonActBand: 1),
+            Finish: new FinishSettings(
+                IntenseWifeHeatThreshold: 0.65m,
+                RefractoryBase: 9m,
+                RefractoryRecoverySlope: 0.07m,
+                RefractoryMinBeats: 2m,
+                RefractoryMaxBeats: 8m),
+            // D-527/D-568: the remaining required policy blocks, authored with the values engine.md carries, so a
+            // regenerated pack validates through the full schema validator.
+            Encounter: new EncounterSettings(MaxActBudget: 8),
+            Director: new DirectorPolicySettings(
+                HusbandAlignedUtility: 0.80m,
+                HusbandUnalignedUtility: 0.20m,
+                DisplayBaseUtility: 0.70m,
+                DisplayExhibitionismScale: 0.30m,
+                DisplayMinUtility: 0.70m,
+                DisplayMaxUtility: 1.0m,
+                UrgencyMin: 0.0m,
+                UrgencyMax: 1.0m,
+                MaxOpenActContinuationBeats: 1),
+            ClaimModes: new ClaimModeSettings(
+                AttachmentCeiling: 100m,
+                FacadeThemeBonus: 40m,
+                StagThemeBonus: 40m,
+                HusbandJoinsBonus: 70m,
+                HusbandWatchesBonus: 20m,
+                PermittedArrangementWeight: 40m,
+                PermittedNoArrangementWeight: 1m),
+            DisplayRisk: new DisplayRiskSettings(
+                KnownAttentiveFloor: 40m,
+                AttentiveNearRisk: 1.0m,
+                ObliviousNearRisk: 0.5m,
+                BelievedNearThrillBonus: 1.0m),
+            Placement: new PlacementSettings(QuietHouseMultiplier: 0.8m, NormalHouseMultiplier: 1.0m),
+            PostEncounter: new PostEncounterSettings(MaxBeats: 10, WorldBeatsBeforeRealization: 2),
+            PrivateTarget: new PrivateTargetSettings(MinWords: 20, MaxWords: 80, MaxSentences: 2));
 
         return Entry(
             CatalogKinds.EngineSettings,

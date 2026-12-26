@@ -7,7 +7,15 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Cel;
 public delegate NumericSpec? DimensionSpecResolver(string root, IReadOnlyList<string> members);
 
 /// <summary>The step facts an effect list needs to produce exact deltas (ids are supplied by the caller, never generated here).</summary>
-public sealed record EffectContext(int StepIndex, int ClockMinute, string Provenance, Func<string> NextFactId);
+public sealed record EffectContext(int StepIndex, int ClockMinute, string Provenance, Func<string> NextFactId)
+{
+    /// <summary>
+    /// D-570: the beat's recorded place. <c>camera_plant</c> uses this, not the holder's pre-step location, so a camera
+    /// planted at the anticipated place after the relocation lands there. Null when the caller has no place; the camera
+    /// effect fails loudly rather than guessing.
+    /// </summary>
+    public string? SceneLocationId { get; init; }
+}
 
 /// <summary>
 /// B-170 DATA-MODEL 5.5: executes an effect list into an exact <see cref="StateDelta"/>. <c>set</c>/<c>add</c> round to
@@ -308,10 +316,11 @@ public static class CelEffects
     }
 
     /// <summary>
-    /// D-565: <c>camera_plant(holder)</c> places a camera at the holder's CURRENT location. The effect writes the DEVICE
+    /// D-565/D-570: <c>camera_plant(holder)</c> places a camera at the beat's recorded place — the anticipated room the
+    /// relocation took him to, or the room he is in when that is the target. The effect writes the DEVICE
     /// (<c>camera-planted {holder, loc}</c>) and nothing else: it does not create footage, does not start a watch thread,
-    /// and does not require or cause an encounter. The holder must be on stage; a missing location is a
-    /// <c>DRAMA-CEL-003</c> error, never a guessed default.
+    /// and does not require or cause an encounter. A missing beat place is a <c>DRAMA-CEL-003</c> error, never a guessed
+    /// default.
     /// </summary>
     private static void ApplyCameraPlant(
         IReadOnlyList<CelArgument> arguments,
@@ -331,11 +340,11 @@ public static class CelEffects
             throw EffectError($"camera_plant: agent '{holderId}' does not exist.");
         }
 
-        var locationId = state.LocationOf(holderId);
-        if (locationId is null)
+        var locationId = context.SceneLocationId;
+        if (string.IsNullOrWhiteSpace(locationId))
         {
             throw EffectError(
-                $"camera_plant: agent '{holderId}' has no location (off stage), so the camera has no place to be planted.");
+                "camera_plant: the beat has no recorded place, so the camera has no place to be planted.");
         }
 
         newFacts.Add(new Fact(

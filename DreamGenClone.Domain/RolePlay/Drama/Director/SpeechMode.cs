@@ -18,6 +18,11 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// husband-reference allowance for the encounter; the per-beat band is computed from it by
 /// <see cref="DialoguePlanner.Beat"/> and is never stored.
 /// </para>
+/// <para>
+/// The trailing <c>FacadeVoice</c> flag (D-568) is written only when true; its absence is legitimate legacy history
+/// (modes recorded before the flag existed) and is never a substitute for missing configuration — a present but
+/// invalid value still fails <c>DRAMA-CFG-003</c>.
+/// </para>
 /// </summary>
 public sealed record SpeechMode(
     int SceneNumber,
@@ -28,7 +33,8 @@ public sealed record SpeechMode(
     SpeechHusbandReference HusbandReference,
     decimal VocalDraw,
     decimal ExplicitDraw,
-    EncounterId? EncounterId = null)
+    EncounterId? EncounterId = null,
+    bool FacadeVoice = false)
 {
     public const string FactType = "speech-mode";
 
@@ -44,6 +50,7 @@ public sealed record SpeechMode(
         public const string HusbandReference = "husbandReference";
         public const string VocalDraw = "vocalDraw";
         public const string ExplicitDraw = "explicitDraw";
+        public const string FacadeVoice = "facadeVoice";
     }
 
     public static Fact ToFact(
@@ -69,6 +76,10 @@ public sealed record SpeechMode(
         if (mode.EncounterId is { } encounterId)
         {
             args[Args.Encounter] = encounterId.Value;
+        }
+        if (mode.FacadeVoice)
+        {
+            args[Args.FacadeVoice] = 1m;
         }
 
         return new Fact(
@@ -104,6 +115,18 @@ public sealed record SpeechMode(
         EncounterId? encounterId = fact.Args.TryGetValue(Args.Encounter, out var rawId) && rawId is string id
             ? EncounterId.Parse(id)
             : null;
+        bool FacadeVoice() => !fact.Args.TryGetValue(Args.FacadeVoice, out var rawFlag)
+            ? false
+            : rawFlag switch
+            {
+                0m => false,
+                1m => true,
+                _ => throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    $"Fact='{FactType}' id='{fact.FactId}' arg '{Args.FacadeVoice}': has an invalid value. Absence is "
+                    + "legitimate legacy history, but a present value must be numeric 0 or 1; no default is "
+                    + "substituted."),
+            };
 
         return new SpeechMode(
             Number(Args.Scene),
@@ -114,7 +137,8 @@ public sealed record SpeechMode(
             Parse<SpeechHusbandReference>(Text(Args.HusbandReference), fact, Args.HusbandReference),
             Decimal(Args.VocalDraw),
             Decimal(Args.ExplicitDraw),
-            encounterId);
+            encounterId,
+            FacadeVoice());
     }
 
     /// <summary>

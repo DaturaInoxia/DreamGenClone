@@ -132,9 +132,9 @@ public sealed class PackMappingAuditTests
         foreach (var (id, storylet) in Storylets)
         {
             if (!string.IsNullOrWhiteSpace(storylet.Relocation)
-                && !StoryletRelocations.IsPrivatePolicy(storylet.Relocation))
+                && !StoryletRelocations.IsKnownPolicy(storylet.Relocation))
             {
-                problems.Add($"{id}: relocation '{storylet.Relocation}' is not private, private-if-needed or private-room");
+                problems.Add($"{id}: relocation '{storylet.Relocation}' is not a known policy");
             }
         }
 

@@ -10,6 +10,12 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 /// clothed-touch family must show her reaction to the size and weight of him through the cloth and make her want to
 /// see and touch it out of the cloth. The private half is the target actor's own endowment bands in
 /// <c>ContractBuilder.WifeClothedTouchEndowmentClause</c>; these tests cover all base/register/other variants.
+/// <para>
+/// D-573 (session 827f0dcc step 29, 2026-12-25): the SCENE must-include no longer demands her inward "want to see it
+/// and touch it bare". That want is the wife's private directive and the writer's mechanics guidance; the gated scene
+/// clause asks for the observable reaction (hand and breath) the page can show. A missed inward-state clause was
+/// withholding the act's rung and clearing the prospective encounter.
+/// </para>
 /// </summary>
 public sealed class ClothedTouchEndowmentTests
 {
@@ -43,14 +49,20 @@ public sealed class ClothedTouchEndowmentTests
 
     [Theory]
     [MemberData(nameof(WifeInitiatedClothedTouches))]
-    public void TheWifeInitiatedClothedTouch_CarriesHerReactionToHisEndowmentAndTheWantToSeeItBare(string id)
+    public void TheWifeInitiatedClothedTouch_CarriesHerObservableReactionToHisEndowment(string id)
     {
         var storylet = LoadStorylet(id);
 
+        // D-573: the gated scene clause asks for what the page can show (hand and breath), not for her inward want.
         Assert.Contains(
             storylet.Payload.Contract.MustInclude,
             clause => clause.Contains("shape and size of him through the cloth", StringComparison.Ordinal)
-                && clause.Contains("want to see it and touch it bare", StringComparison.Ordinal));
+                && clause.Contains("in what her hand and her breath do", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            storylet.Payload.Contract.MustInclude,
+            clause => clause.Contains("want to see it and touch it bare", StringComparison.Ordinal));
+
+        // D-475's want remains the wife's private directive and the writer's mechanics guidance.
         Assert.Contains("size and weight of him through the cloth", storylet.Payload.Mechanics.Response, StringComparison.Ordinal);
         Assert.Contains("want to see it and touch it bare", storylet.Payload.Mechanics.Response, StringComparison.Ordinal);
     }

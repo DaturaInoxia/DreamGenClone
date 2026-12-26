@@ -159,6 +159,11 @@ public static class ActStaging
         // names the braced variant and the place has a bench, that is the act's own position.
         var braced = storylet.Mechanics?.Body?.Contains("braced against him", StringComparison.OrdinalIgnoreCase) == true;
         var position = ChooseForAct(candidates, entryId, code, registerKind, overHim, standing, braced);
+
+        // D-577 (2026-12-26): the other-initiated grind is his act ("he grinds her", "he moves first"). The Cowboy
+        // position's default control ("She sets the rhythm") is the base/wife-initiated staging; the storylet's
+        // initiator and content own the active actor. The other-initiated grind is staged with him controlling it.
+        var control = IsOtherInitiatedGrind(storylet) ? "him" : position.Control;
         var exposure = ActExposure.TierName(reading.Tier);
         var step = StepFor(code, family, exposure, undressLimit);
 
@@ -178,7 +183,7 @@ public static class ActStaging
 
         return new StagingChoice(
             position.Key,
-            position.Control,
+            control,
             position.Hint,
             exposure,
             step,
@@ -287,6 +292,12 @@ public static class ActStaging
         _ when code is { Length: >= 2 } && code[0] >= '6' && code[0] <= '8' => "his cock, her pussy/cunt",
         _ => null,
     };
+
+    /// <summary>D-577 (2026-12-26): the other-initiated grind is the other man's act; the base/position control is the
+    /// wife's. The storylet's initiator and its authored act words decide, so the other-initiated grind is his.</summary>
+    private static bool IsOtherInitiatedGrind(Storylet storylet)
+        => string.Equals(storylet.Initiator?.Role, "other", StringComparison.Ordinal)
+            && storylet.BetrayalWhat?.StartsWith("grinding", StringComparison.OrdinalIgnoreCase) == true;
 
     /// <summary>Who sets the rhythm, in the writer's language.</summary>
     public static string ControlClause(string control) => control switch

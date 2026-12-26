@@ -384,7 +384,45 @@ public static class EncounterLegalityEvaluator
             innerCircle.Add(participant.AgentId);
         }
 
+        // D-582: ActParticipantsFor returns nothing for a non-advance kind, but a display-family encounter act
+        // (act.show.him.*, which writes both intimacy-step and displayed) is still bound to the pair. Without this
+        // the exposure reader saw an empty inner circle with a closed scene and failed DRAMA-CFG-003. The bound
+        // participant roles are the same source ActParticipantsFor uses by default (wife + every bound other-man).
+        if (AdvanceMatrix.ActParticipantsFor(storylet, bindings).Count == 0
+            && ActExposure.IsEncounterAct(storylet.Payload))
+        {
+            foreach (var (role, agentId) in BoundParticipantRoles(bindings))
+            {
+                if (!request.State.HasAgent(agentId))
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-003",
+                        $"Storylet '{storylet.Id}' participant role '{role}' names missing agent '{agentId}'.");
+                }
+
+                innerCircle.Add(agentId);
+            }
+        }
+
         return innerCircle;
+    }
+
+    /// <summary>The candidate's bound participant roles: the wife role plus every bound other-man role.</summary>
+    private static IEnumerable<(string Role, string AgentId)> BoundParticipantRoles(
+        IReadOnlyDictionary<string, string> bindings)
+    {
+        if (bindings.TryGetValue(DramaRoles.Wife, out var wifeId) && !string.IsNullOrWhiteSpace(wifeId))
+        {
+            yield return (DramaRoles.Wife, wifeId);
+        }
+
+        foreach (var binding in DramaRoles.OtherBindings(bindings))
+        {
+            if (!string.IsNullOrWhiteSpace(binding.Value))
+            {
+                yield return (binding.Key, binding.Value);
+            }
+        }
     }
 
     /// <summary>

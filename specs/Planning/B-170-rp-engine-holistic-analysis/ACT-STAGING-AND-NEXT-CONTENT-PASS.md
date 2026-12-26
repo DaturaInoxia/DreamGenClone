@@ -287,3 +287,16 @@ The location check's companion fix (D-380 A) is in `ENCOUNTER-ENGINE-REFERENCE.m
 **D-492 mapping correction (app session 933d9c50 step 27, 2026-12-19).** The same defect for `act.penetrative.bent-over`: the id had no mapping, so the base act fell to Missionary ("on her back") and the performative register to Cowgirl ("astride him, facing him", "She sets the rhythm"), while the act's own body says "she is on her feet, bent over, him behind her". The id now maps to `Standing Rear Entry` -> `Over the Edge` -> `Standing` -> `Doggy Style`; the base and every register stage `Standing Rear Entry` with him in control. The generic penetrative (6x-8x) body-word clause is now "his cock, her pussy/cunt", matching the system prompt's "pussy/cunt" wording (the step failed the clause on the writer's "cunt" for three attempts). See D-492; test `ActStagingTests.TheBentOverAct_IsStagedBentOver_NotAstrideOrOnHerBack`.
 
 **D-493 mapping correction (app session 933d9c50 step 39, 2026-12-19).** The rest of the penetrative position ids were still unmapped. `act.penetrative.standing` staged Cowgirl ("astride him, facing him", "She sets the rhythm") against its own "lifted against the wall, her feet off the floor"; `ride` (id does not contain "cowgirl") fell to Missionary in non-performative registers; `legs-up` fell to Missionary/Cowgirl; and `pounding` (a PACE whose body says "in any position except her on top, he is the one driving into her") fell to Cowgirl in the performative register — the one position it forbids. Fix: `ride` -> Cowgirl/Reverse Cowgirl/Amazon/Seated Lap; `standing` -> Suspended (Lifted)/Against the Wall/Standing; `legs-up` -> Butterfly (Legs Raised)/Piledriver/Missionary; `pounding` -> Doggy Style/Against the Wall/Standing/Prone Bone/Butterfly (Legs Raised)/Missionary. Tests: `ActStagingTests.TheStandingAct_IsStagedLifted_NotAstrideOrOnHerBack`, `TheRideAct_IsStagedOnTop_InEveryRegister`, `TheLegsUpAct_IsStagedLegsRaised_NotFlatOnHerBack`, `ThePoundingAct_IsNeverStagedWithHerOnTop`. See D-493.
+## Addendum (2026-12-26) - the initiator/content owns the control (D-577)
+
+The position's `Control` is a default, not the authority. The storylet's `initiator` and authored active words decide who
+acts; the staging may not contradict them. `act.grind.*.other*` (initiator `other`, mechanics "his hands on her hips,
+moving her", register "he moves first") stages "He sets the rhythm."; the wife-initiated `act.grind.her` stays "She sets
+the rhythm."; the other-initiated `act.penetrative.ride.other` stays hers because its content says "letting her ride:
+his first pace, then hers". The other-initiated grind's `betrayalWhat`/body/contract are other-active. The target's answer
+says "accepts the act", not "takes the act". `ContractContradictionGuard` (`DRAMA-CFG-006`) fails an other-initiated grind
+that carries "She sets the rhythm" or the base "grinding herself"/"against him" words. The audit is
+[CONTRACT-CONTRADICTION-AUDIT.md](CONTRACT-CONTRADICTION-AUDIT.md). Tests:
+`ActStagingTests.OtherInitiatedGrind_IsHisRhythm_TheBaseGrindIsHers`,
+`ContractBuilderTests.Build_TheOtherInitiatedGrind_IsHisActAndHisRhythm`, `ActAgencyContentTests` other-initiated active
+words.

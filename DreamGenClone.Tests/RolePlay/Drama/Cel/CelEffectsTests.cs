@@ -17,13 +17,25 @@ public sealed class CelEffectsTests
     private static StateDelta ApplyClamp(string source, FakeCelState state, int stepIndex, int clockMinute)
         => Apply(source, state, stepIndex, clockMinute, DimensionRegistry.ResolveNumericSpec);
 
+    private static StateDelta ApplyAtPlace(string source, FakeCelState state, int stepIndex, int clockMinute, string sceneLocationId)
+        => Apply(source, state, stepIndex, clockMinute, DimensionRegistry.ResolveNumericSpec, sceneLocationId);
+
     private static StateDelta ApplyReject(string source, FakeCelState state, int stepIndex, int clockMinute)
         => Apply(source, state, stepIndex, clockMinute, (root, members) => new NumericSpec(0m, 100m, 2, Overflow.Reject));
 
-    private static StateDelta Apply(string source, FakeCelState state, int stepIndex, int clockMinute, DimensionSpecResolver resolveSpec)
+    private static StateDelta Apply(
+        string source,
+        FakeCelState state,
+        int stepIndex,
+        int clockMinute,
+        DimensionSpecResolver resolveSpec,
+        string? sceneLocationId = null)
     {
         var counter = 0;
-        var context = new EffectContext(stepIndex, clockMinute, "Engine", () => $"f{++counter}");
+        var context = new EffectContext(stepIndex, clockMinute, "Engine", () => $"f{++counter}")
+        {
+            SceneLocationId = sceneLocationId,
+        };
         return CelEffects.Apply(new[] { CelParser.Parse(source) }, state, Bindings, context, resolveSpec);
     }
 
@@ -76,18 +88,20 @@ public sealed class CelEffectsTests
     }
 
     [Fact]
-    public void CameraPlant_WritesTheDeviceAtTheHoldersLocation_NotARecording()
+    public void CameraPlant_WritesTheDeviceAtTheBeatsPlace_NotARecording()
     {
         var state = new FakeCelState();
         state.AddAgent("becky");
-        state.SetPresence("becky", "guest-room");
+        state.SetPresence("becky", "living-room");
 
-        var delta = ApplyClamp("camera_plant(x)", state, 7, 120);
+        // D-570: the target is the beat's place (the anticipated room the relocation took him to), never the holder's
+        // pre-step room. Here he is in the living-room and the plant's target is the garden.
+        var delta = ApplyAtPlace("camera_plant(x)", state, 7, 120, "garden");
 
         var fact = Assert.Single(delta.NewFacts);
         Assert.Equal("camera-planted", fact.FactTypeId);
         Assert.Equal("becky", fact.Args["holder"]);
-        Assert.Equal("guest-room", fact.Args["loc"]);
+        Assert.Equal("garden", fact.Args["loc"]);
         Assert.Equal("Backstory", fact.Channel);
         Assert.Equal(7, fact.StepIndex);
         Assert.Equal(120, fact.ClockMinute);
@@ -95,15 +109,16 @@ public sealed class CelEffectsTests
     }
 
     [Fact]
-    public void CameraPlant_FailsLoudlyForAnOffStageHolder()
+    public void CameraPlant_FailsLoudlyWithoutABeatPlace()
     {
         var state = new FakeCelState();
         state.AddAgent("becky");
+        state.SetPresence("becky", "living-room");
 
         var ex = Assert.Throws<DramaConfigurationException>(() => ApplyClamp("camera_plant(x)", state, 7, 120));
 
         Assert.Equal("DRAMA-CEL-003", ex.Code);
-        Assert.Contains("has no location", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("beat has no recorded place", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -54,6 +54,36 @@ public sealed class CameraViewSelectionTests
     }
 
     [Fact]
+    public void ACameraPlant_TargetsTheKnownPublicMeeting_AndMovesTheHusbandThere()
+    {
+        var plant = LoadStorylet("frame.camera.plant");
+        var cast = new[]
+        {
+            DramaFixtures.Agent("becky", "wife", location: DramaFixtures.Garden),
+            DramaFixtures.Agent("dean", "other", location: DramaFixtures.Garden),
+            Husband(),
+        };
+        var facts = new[]
+        {
+            DramaFixtures.MakeFact(
+                "meeting-1",
+                "secret-meeting",
+                1200,
+                ("a", "dean"),
+                ("b", "becky"),
+                ("place", "garden"),
+                ("atMinute", 400m)),
+            DramaFixtures.MakeFact("seen-1", "seen", 1200, ("observer", "ken"), ("target", "becky")),
+        };
+
+        var outcome = Select(plant, cast, facts, picked: "frame.camera.plant");
+
+        Assert.NotNull(outcome.Result);
+        Assert.Equal(DramaFixtures.Garden, outcome.Result!.SceneLocationId);
+        Assert.Contains("ken", outcome.Result.ArrivedAgentIds);
+    }
+
+    [Fact]
     public void ACameraView_IsNotEligibleTwice_AfterItsOwnViewedMarker()
     {
         var view = LoadStorylet("frame.camera.found");
@@ -108,7 +138,8 @@ public sealed class CameraViewSelectionTests
     private static SelectionOutcome Select(
         StoryletEntry storylet,
         IReadOnlyList<AgentRuntime> cast,
-        IReadOnlyList<Fact> facts)
+        IReadOnlyList<Fact> facts,
+        string? picked = null)
     {
         var state = DramaFixtures.State(agents: cast, facts: facts);
         var view = DramaFixtures.View(state);
@@ -126,7 +157,7 @@ public sealed class CameraViewSelectionTests
             1m,
             new IntensityWindow(1, 5),
             DramaFixtures.ScenarioId,
-            null,
+            picked,
             2,
             42UL,
             0,

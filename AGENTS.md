@@ -171,6 +171,12 @@ you catch yourself guessing, say `[inference]` and stop, or verify it and re-sta
   session** (`--runs 1`); no unapproved multi-seed sweeps. When explicitly authorized by the operator, named situation
   suites (1 run per named situation) and paired A-vs-B preset comparisons (2 runs: A vs B, same seed) are permitted.
   The harness is a validation aid, not the default proof; the operator's own app session is the acceptance.
+- **A live harness write needs a Medium-integrity harness exe.** Before any live run, check
+  `icacls DreamGenClone.SessionHarness\bin\Debug\net9.0\DreamGenClone.SessionHarness.exe`: it must not print
+  `Mandatory Label\Low Mandatory Level`. A Low-labeled exe launches at Low integrity, cannot write the Medium-integrity
+  dev DB, and SQLite reports `Error 8: 'attempt to write a readonly database'` while reads and copy runs still work.
+  Rebuild to a Medium output directory; never lower the DB's permissions or label. Full run instructions live in
+  `DreamGenClone.SessionHarness/README.md` (§ "Integrity preflight before a live write").
 - **One night per claim.** When a night is the evidence, report the session id, the beats that mattered, and the
   observation verbatim.
 - **Do not renumber backlog items.** New items take the next free number; the implementer and the verifier share the
@@ -197,3 +203,4 @@ you catch yourself guessing, say `[inference]` and stop, or verify it and re-sta
 | `.github/copilot-instructions.md` | the repository's non-negotiable rules |
 | `docs/db-schema.md` | **the complete SQLite schema**: every table, column, type, PK, default, FK, index and `CREATE TABLE` DDL (generated; verify with `helpers/dbq.ps1 schema-verify`) |
 | `DreamGenClone.DbQuery/README.md` | the permanent database project: how to run it, discover the schema, and add a query or named command |
+| `DreamGenClone.SessionHarness/README.md` | how to run the opt-in harness — the live app-visible session commands, the Windows integrity-label preflight (a Low-labeled harness exe gives SQLite's misleading "readonly database" error), and the main-machine rule |

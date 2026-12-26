@@ -162,7 +162,11 @@ Engine-wide settings: snapshot every committed step, prompt retention 20 steps, 
                    "highClimb":  2,
                    "hesitantPull":  -1,
                    "finishClimb":  2,
-                   "adorationArousalFloor":  45
+                   "adorationArousalFloor":  45,
+                   "facadeConversationCeiling":  1,
+                   "facadeWhisperCeiling":  2,
+                   "facadeWhisperAmount":  2,
+                   "facadeNonSpokenIntensity":  2
                },
     "advanceResponse":  {
                             "bands":  [

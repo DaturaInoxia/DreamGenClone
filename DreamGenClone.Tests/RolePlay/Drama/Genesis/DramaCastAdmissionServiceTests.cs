@@ -1147,7 +1147,9 @@ public sealed class DramaCastAdmissionServiceTests
 
             var engine = EncounterPolicyResolverTests.Engine() with
             {
-                Speech = new SpeechSettings(30m, 70m, 1, 2, -1, 2, 45m),
+                Speech = new SpeechSettings(
+                    30m, 70m, 1, 2, -1, 2, 45m,
+                    FacadeConversationCeiling: 1, FacadeWhisperCeiling: 2, FacadeWhisperAmount: 2, FacadeNonSpokenIntensity: 2),
             };
             await SeedEntryAsync(db, CatalogKinds.EngineSettings, "engine", engine, "Global", "Engine");
             await SeedEntryAsync(

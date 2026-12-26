@@ -14,7 +14,9 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 /// </summary>
 public sealed class DialoguePlannerTests
 {
-    private static readonly SpeechSettings Settings = new(ArousalLow: 30m, ArousalHigh: 70m, MidClimb: 1, HighClimb: 2, HesitantPull: -1, FinishClimb: 2, AdorationArousalFloor: 45m);
+    private static readonly SpeechSettings Settings = new(
+        ArousalLow: 30m, ArousalHigh: 70m, MidClimb: 1, HighClimb: 2, HesitantPull: -1, FinishClimb: 2, AdorationArousalFloor: 45m,
+        FacadeConversationCeiling: 1, FacadeWhisperCeiling: 2, FacadeWhisperAmount: 2, FacadeNonSpokenIntensity: 2);
 
     private static AgentRuntime Agent(decimal arousal) => new(
         "becky",
@@ -281,7 +283,9 @@ public sealed class DialoguePlannerTests
     [Fact]
     public void AnInconsistentProgressionPolicy_FailsByName()
     {
-        var broken = new SpeechSettings(ArousalLow: 70m, ArousalHigh: 30m, MidClimb: 1, HighClimb: 2, HesitantPull: -1, FinishClimb: 2, AdorationArousalFloor: 45m);
+        var broken = new SpeechSettings(
+            ArousalLow: 70m, ArousalHigh: 30m, MidClimb: 1, HighClimb: 2, HesitantPull: -1, FinishClimb: 2, AdorationArousalFloor: 45m,
+            FacadeConversationCeiling: 1, FacadeWhisperCeiling: 2, FacadeWhisperAmount: 2, FacadeNonSpokenIntensity: 2);
 
         var error = Assert.Throws<DramaConfigurationException>(
             () => DialoguePlanner.Baseline(new SpeechProfile(0, 3, 0, 2, SpeechAdoration.None, SpeechHusbandReference.None), Agent(0m), broken, 0.5m, 0.5m));
@@ -313,6 +317,193 @@ public sealed class DialoguePlannerTests
 
         Assert.Equal(standing, DialoguePlanner.Resolve(definition, "becky", null));
         Assert.Equal(standing, DialoguePlanner.Resolve(definition, "becky", standing));
+    }
+
+    // ---- D-568: the facade voice under the cover ----------------------------------------------
+
+    private static SpeechMode FacadeMode(
+        int vocal,
+        int explicitBand,
+        SpeechAdoration adoration = SpeechAdoration.None,
+        SpeechHusbandReference husbandReference = SpeechHusbandReference.None)
+        => new(1, "becky", vocal, explicitBand, adoration, husbandReference, 0.4m, 0.6m, null, true);
+
+    [Fact]
+    public void TheBaseline_TheFacadeFlagChangesNothingElse()
+    {
+        // The draw is the same seeded baseline whether or not the mode is flagged; only the trailing flag differs.
+        var profile = new SpeechProfile(0, 3, 0, 2, SpeechAdoration.Praise, SpeechHusbandReference.None);
+        var ordinary = DialoguePlanner.Baseline(profile, Agent(0m), Settings, 0.5m, 0.5m);
+        var flagged = DialoguePlanner.Baseline(profile, Agent(0m), Settings, 0.5m, 0.5m, facadeVoice: true);
+
+        Assert.False(ordinary.FacadeVoice);
+        Assert.True(flagged.FacadeVoice);
+        Assert.Equal(ordinary with { FacadeVoice = false }, flagged with { FacadeVoice = false });
+    }
+
+    [Fact]
+    public void TheFacadeBeat_HoldsTheBaseline_NoArousalRegisterOrFinishClimbEnters()
+    {
+        // R1/R6: under the facade cover the band comes from the journaled baseline and the authored facade
+        // settings only — a hot night and a finish beat climb nothing.
+        var profile = new SpeechProfile(0, 5, 0, 3, SpeechAdoration.None, SpeechHusbandReference.None);
+        var mode = FacadeMode(vocal: 2, explicitBand: 1);
+
+        var beat = DialoguePlanner.Beat(
+            mode, profile, Agent(95m), "hesitant", Rung(3), Settings, isFinish: true, "rung.3", facadeVoiceHolds: true);
+
+        Assert.NotNull(beat);
+        Assert.True(beat.FacadeVoice);
+        Assert.Equal(2, beat.Vocal);
+        Assert.Equal(1, beat.Explicit);
+        Assert.Equal(2, beat.Whisper);
+        Assert.Equal(2, beat.NonSpokenIntensity);
+    }
+
+    [Fact]
+    public void TheFacadeBeat_CapsLayerAAndBByTheCharacterRangeAndTheRungCeiling()
+    {
+        // Layer A (conversation) is capped by the authored facadeConversationCeiling; Layer B (whisper) by
+        // facadeWhisperCeiling — both additionally capped by the character's own X range and the rung ceiling.
+        var profile = new SpeechProfile(0, 5, 0, 3, SpeechAdoration.None, SpeechHusbandReference.None);
+        var mode = FacadeMode(vocal: 3, explicitBand: 3);
+
+        var beat = DialoguePlanner.Beat(
+            mode, profile, Agent(90m), null, Rung(1), Settings, isFinish: false, "rung.3", facadeVoiceHolds: true);
+
+        Assert.NotNull(beat);
+        // The rung ceiling (X1) caps Layer A below the authored facadeConversationCeiling (X1) and the baseline
+        // (X3): conversation X = max(ExplicitMin 0, min(3, 1, 3, 1)) = 1.
+        Assert.Equal(1, beat.Explicit);
+        // Whisper X = max(ExplicitMin 0, min(FacadeWhisperCeiling 2, ExplicitMax 3, rung ceiling 1)) = 1.
+        Assert.Equal(1, beat.WhisperExplicit);
+        Assert.Equal(2, beat.Whisper);
+        Assert.Equal(2, beat.NonSpokenIntensity);
+    }
+
+    [Fact]
+    public void TheFacadeWhisper_CountIsIndependentOfTheCharactersExplicitMax()
+    {
+        // R2/R3: the whisper count is the authored facadeWhisperAmount, not a function of how explicit the
+        // character's own range goes. A quiet-X character still gets the full authored fragment count.
+        var quiet = new SpeechProfile(0, 5, 0, 1, SpeechAdoration.None, SpeechHusbandReference.None);
+        var bold = new SpeechProfile(0, 5, 0, 3, SpeechAdoration.None, SpeechHusbandReference.None);
+        var mode = FacadeMode(vocal: 3, explicitBand: 1);
+
+        var quietBeat = DialoguePlanner.Beat(
+            mode, quiet, Agent(60m), null, Rung(3), Settings, isFinish: false, "rung.3", facadeVoiceHolds: true);
+        var boldBeat = DialoguePlanner.Beat(
+            mode, bold, Agent(60m), null, Rung(3), Settings, isFinish: false, "rung.3", facadeVoiceHolds: true);
+
+        Assert.NotNull(quietBeat);
+        Assert.NotNull(boldBeat);
+        Assert.Equal(2, quietBeat.Whisper);
+        Assert.Equal(2, boldBeat.Whisper);
+        // The whisper vocabulary is capped by the character's own ExplicitMax (X1 for the quiet profile).
+        Assert.Equal(1, quietBeat.WhisperExplicit);
+        Assert.Equal(2, boldBeat.WhisperExplicit);
+    }
+
+    [Fact]
+    public void TheFacadeV0Beat_IsWordlessButKeepsTheNonSpokenChannel()
+    {
+        // A V0 facade speaker says nothing in either spoken layer; the non-spoken channel still carries the act.
+        var profile = new SpeechProfile(0, 5, 0, 3, SpeechAdoration.None, SpeechHusbandReference.None);
+        var mode = FacadeMode(vocal: 0, explicitBand: 0);
+
+        var beat = DialoguePlanner.Beat(
+            mode, profile, Agent(90m), null, Rung(3), Settings, isFinish: false, "rung.3", facadeVoiceHolds: true);
+
+        Assert.NotNull(beat);
+        Assert.Equal(0, beat.Vocal);
+        Assert.Equal(0, beat.Whisper);
+        Assert.Equal(2, beat.NonSpokenIntensity);
+    }
+
+    [Fact]
+    public void TheFacadeBeat_NeverActivatesAdorationOrHusbandReference()
+    {
+        // The facade speaks about the act only in whispered fragments; the content allowances stay copied but
+        // inactive however hot the arousal runs.
+        var profile = new SpeechProfile(0, 5, 0, 3, SpeechAdoration.Compare, SpeechHusbandReference.Claim);
+        var mode = FacadeMode(vocal: 3, explicitBand: 2, adoration: SpeechAdoration.Compare,
+            husbandReference: SpeechHusbandReference.Claim);
+
+        var beat = DialoguePlanner.Beat(
+            mode, profile, Agent(95m), null, Rung(3), Settings, isFinish: true, "rung.3", facadeVoiceHolds: true);
+
+        Assert.NotNull(beat);
+        Assert.Equal(SpeechAdoration.Compare, beat.AdorationAllowance);
+        Assert.False(beat.AdorationPermitted);
+        Assert.Equal(SpeechHusbandReference.Claim, beat.HusbandReferenceAllowance);
+        Assert.False(beat.HusbandReferencePermitted);
+    }
+
+    [Fact]
+    public void ReleasingTheCover_RestoresTheOrdinaryClimb()
+    {
+        // R6: leaving the facade cover restores the ordinary D-437 climb — the same mode and state that held a
+        // flat facade band now climb by the authored thresholds and finish climb.
+        var profile = new SpeechProfile(0, 5, 0, 3, SpeechAdoration.None, SpeechHusbandReference.None);
+        var mode = FacadeMode(vocal: 2, explicitBand: 1);
+
+        var held = DialoguePlanner.Beat(
+            mode, profile, Agent(90m), null, Rung(3), Settings, isFinish: false, "rung.3", facadeVoiceHolds: true);
+        var released = DialoguePlanner.Beat(
+            mode, profile, Agent(90m), null, Rung(3), Settings, isFinish: false, "rung.3", facadeVoiceHolds: false);
+
+        Assert.NotNull(held);
+        Assert.NotNull(released);
+        Assert.Equal(2, held.Vocal);
+        Assert.Equal(4, released.Vocal);
+        Assert.True(released.Vocal > held.Vocal);
+        Assert.False(released.FacadeVoice);
+    }
+
+    [Fact]
+    public void AMissingFacadeSetting_FailsByName_NeverDefaults()
+    {
+        // Every facade setting is authored data: a null fails by its own name in DRAMA-CFG-002.
+        foreach (var (name, broken) in new (string, SpeechSettings)[]
+        {
+            ("facadeConversationCeiling", Settings with { FacadeConversationCeiling = null }),
+            ("facadeWhisperCeiling", Settings with { FacadeWhisperCeiling = null }),
+            ("facadeWhisperAmount", Settings with { FacadeWhisperAmount = null }),
+            ("facadeNonSpokenIntensity", Settings with { FacadeNonSpokenIntensity = null }),
+        })
+        {
+            var error = Assert.Throws<DramaConfigurationException>(
+                () => DialoguePlanner.Baseline(
+                    new SpeechProfile(0, 3, 0, 2, SpeechAdoration.None, SpeechHusbandReference.None),
+                    Agent(0m), broken, 0.5m, 0.5m));
+
+            Assert.Equal("DRAMA-CFG-002", error.Code);
+            Assert.Contains(name, error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AnOutOfRangeFacadeSetting_FailsByName()
+    {
+        // The bands are authored: conversation/whisper ceilings are 0-3 and the whisper amount 0-5.
+        var conversations = Assert.Throws<DramaConfigurationException>(
+            () => DialoguePlanner.Baseline(
+                new SpeechProfile(0, 3, 0, 2, SpeechAdoration.None, SpeechHusbandReference.None),
+                Agent(0m), Settings with { FacadeConversationCeiling = 4 }, 0.5m, 0.5m));
+        Assert.Contains("facadeConversationCeiling", conversations.Message, StringComparison.Ordinal);
+
+        var amount = Assert.Throws<DramaConfigurationException>(
+            () => DialoguePlanner.Baseline(
+                new SpeechProfile(0, 3, 0, 2, SpeechAdoration.None, SpeechHusbandReference.None),
+                Agent(0m), Settings with { FacadeWhisperAmount = 6 }, 0.5m, 0.5m));
+        Assert.Contains("facadeWhisperAmount", amount.Message, StringComparison.Ordinal);
+
+        var negative = Assert.Throws<DramaConfigurationException>(
+            () => DialoguePlanner.Beat(
+                FacadeMode(2, 1), new SpeechProfile(0, 5, 0, 3, SpeechAdoration.None, SpeechHusbandReference.None),
+                Agent(60m), null, Rung(3), Settings with { FacadeNonSpokenIntensity = -1 },
+                isFinish: false, "rung.3", facadeVoiceHolds: true));
+        Assert.Contains("facadeNonSpokenIntensity", negative.Message, StringComparison.Ordinal);
     }
 
     private static CharacterDefinition Definition(SpeechProfile profile, bool options)

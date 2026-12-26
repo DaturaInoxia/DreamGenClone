@@ -115,6 +115,36 @@ public sealed class EncounterLegalityEvaluatorTests
     }
 
     [Fact]
+    public void InnerCircleAgentIds_DisplayFamilyEncounterAct_ClosedScene_UsesTheBoundPair()
+    {
+        // D-582: act.show.him.* writes both intimacy-step and displayed, so KindOf reads it as Display and
+        // ActParticipantsFor returns nothing. With a closed scene the inner circle used to be empty and the
+        // exposure reader failed DRAMA-CFG-003; the bound pair must be the inner circle instead.
+        var agents = new List<AgentRuntime>
+        {
+            WarmWife(LivingRoom),
+            WarmMan(Dean, LivingRoom),
+            DramaFixtures.Agent(Husband, DramaRoles.Husband, location: Kitchen),
+        };
+        var act = DisplayAct("act.show.him");
+        var state = StateWith(agents, [HusbandKnownInKitchen()]);
+        var request = BuildRequest([act], agents, state, DramaFixtures.ExposureRisk(), DramaFixtures.PlacementPolicy());
+
+        var innerCircle = EncounterLegalityEvaluator.InnerCircleAgentIds(request, act, PairBindings(Dean));
+        Assert.Equal(2, innerCircle.Count);
+        Assert.Contains(Wife, innerCircle);
+        Assert.Contains(Dean, innerCircle);
+
+        // The exposure gate now evaluates against the bound pair instead of crashing: the living room's
+        // undress limit is none, so the bare act is blocked by name, not by a configuration failure.
+        var outcome = EncounterLegalityEvaluator.EvaluateExposureAndRoute(
+            [new ExposureLegalityCandidate(act, PairBindings(Dean), LivingRoom, Eligible: true, Salience: 50m)],
+            request);
+        Assert.True(outcome.ExposureFailures.ContainsKey(0));
+        Assert.StartsWith("exposure:", outcome.ExposureFailures[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EvaluateSharedCover_RespectsInnerCircleParticipantCapacity()
     {
         var sharedZoneRoom = new LocationDefinition(
@@ -388,6 +418,28 @@ public sealed class EncounterLegalityEvaluatorTests
             tags: ["ladder", "agenda:pursue"],
             roles: [DramaFixtures.Role(DramaRoles.Wife), DramaFixtures.Role(DramaRoles.Other, order: 1)],
             effects: ["fact('intimacy-step', {a: wife, b: other, code: '2a'}, channel: 'Private')"]);
+        return entry with
+        {
+            Payload = entry.Payload with
+            {
+                ExposureTier = ExposureTier.Bare,
+                PublicContact = PublicContact.Open,
+            },
+        };
+    }
+
+    /// <summary>A display-family encounter act: writes intimacy-step AND displayed, so KindOf reads Display.</summary>
+    private static StoryletEntry DisplayAct(string id)
+    {
+        var entry = DramaFixtures.MakeStorylet(
+            id,
+            tags: ["agenda:pursue", "display-answer"],
+            roles: [DramaFixtures.Role(DramaRoles.Wife), DramaFixtures.Role(DramaRoles.Other, order: 1)],
+            effects:
+            [
+                "fact('intimacy-step', {a: wife, b: other, code: '2c', scene: world.scene.number}, channel: 'Private')",
+                "fact('displayed', {a: other, b: wife, what: 'cock', deniability: 'unmistakable', aim: 'direct'}, channel: 'Private')",
+            ]);
         return entry with
         {
             Payload = entry.Payload with
