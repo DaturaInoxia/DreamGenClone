@@ -5825,3 +5825,15 @@ The committed wife private follows it: "What I've found through the cloth is lon
 **Evidence [journal; code].** Session `6a017606` step 6: `courted {a: wife, b: Sam}`; the FactType contract is "`a` is the other man, `b` the wife" (`content/drama/FactType/courted.md`). Step 5 wrote no `courted`. `ExtractionPromptTemplate.cs:112-123` sends only `extractionHint` + args, not the FactType `Description`, and the hint omitted the orientation.
 
 **Fix.** `content/drama/FactType/courted.md` extractionHint now states "a is the other man (the suitor), b is the wife". Pack `drama-core@2.0.14` (981 entries, hash `bd560eb89db6b7c2abcbe0eee389a0c62c905c32f3fc28bdc33980cf3ae04401`); `drama-seed` upgraded=1, `--check` 981. Global hint (all sessions; contract restatement) - scope confirmed by the operator. **Tests.** `CourtedExtractionTests` (2); targeted selector+courted **61/61**. **Acceptance:** new session where Sam's courtship extracts `courted {a: Sam, b: wife}`; single-other-man extraction path checked.
+
+## D-584 - cover.pair.take under-weighted again: the interest cap was never the binding constraint, so the formula is rewritten to read a new `affect.venturesome` dimension (operator, 2026-12-26) - FIXED at content + code + pack 2.0.14
+
+**Operator.** "i am still not seein the cover storlets being rendered" -> after D-583 (cap 60->75) proved insufficient, the operator confirmed the wife is fully willing and asked whether the actors need different stats or a new one. Ruled: a new stat + formula rewrite, no reservation beat.
+
+**Evidence [journal; code].** Session `bcd73c60` (same seed/presets as `1bdca4e3`): `cover.pair.take` eligible at beats 3,4,5,7,10,11 but held 0.4-0.95% of the weighted draw and was never drawn; the run then hit a pre-existing `DRAMA-SEL-002` dead-end at step 33. The wife's live dims at head are all at ceiling, so raising a stat cannot help - the formula (base 4, coefficients 16/18/10/8, cap 75) yields ~49-56 while the act ladder yields ~130-145 at the same intention term. The cap was never binding.
+
+**Fix.** New agent dimension `affect.venturesome` (the pull toward the risky, out-of-sight moment): DimensionDefinition, DimensionRegistry + GenesisDimensions.RequiredAgentDimensions, neutral 50 default (preset ranges win), `wife.uninhibited` ranges it 75-95. `cover.pair.take` interest rewritten to read it and scale to cap 120 (~104 at a fully-willing wife vs the acts' ~130-145). No reservation beat.
+
+**Tests.** Targeted 54 passed; the single red is the pre-existing `wife.realizes`/`thread-start` audit failure (another agent), not this change. Pack `drama-core@2.0.14`, seed inserted=1 upgraded=2.
+
+**Acceptance.** A new session (`--runs 1`) where a take-cover beat is actually drawn.

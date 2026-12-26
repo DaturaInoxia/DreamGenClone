@@ -49,6 +49,9 @@ public static class DimensionRegistry
         "appeal",
         "affect.arousal", "affect.guilt", "affect.thrill", "affect.tension", "affect.jealousy", "affect.intoxication", "affect.confidence",
         "affect.oversensitivity",
+        // D-583: the pull toward the risky, out-of-sight moment. cover.pair.take's interest reads it; the wife presets
+        // range it (the uninhibited wife high), so the beat is character-driven rather than a passive stat read.
+        "affect.venturesome",
         "circ.financialDependence", "circ.workLoad",
         // NEGLECT-CRACK (2026-11-22): the running measure of how long she has been present while the man who is supposed
         // to be with her attended to something else. It is NOT a disposition: it accrues in the beat, decays when he

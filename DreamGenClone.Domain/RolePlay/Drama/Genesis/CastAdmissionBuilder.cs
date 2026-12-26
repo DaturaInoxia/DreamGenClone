@@ -908,6 +908,8 @@ public static class CastAdmissionBuilder
         WriteSeedDefaultIfAbsent(dimensions, "disposition.standards", 50m);
         WriteSeedDefaultIfAbsent(dimensions, "need.climax", 50m);
         WriteSeedDefaultIfAbsent(dimensions, "need.toGive", 50m);
+        // D-583: venturesome is preset-supplied for the wives; a neutral 50 keeps the read total for everyone else.
+        WriteSeedDefaultIfAbsent(dimensions, "affect.venturesome", 50m);
 
         return dimensions;
     }

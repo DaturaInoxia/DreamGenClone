@@ -66,6 +66,9 @@ public static class GenesisDimensions
         "memory.lastFinishIntensity",
         "affect.arousal", "affect.guilt", "affect.thrill", "affect.tension", "affect.jealousy",
         "affect.intoxication", "affect.confidence",
+        // D-583: the pull toward the risky, out-of-sight moment. cover.pair.take's interest reads it; the wife presets
+        // range it (the uninhibited wife high) and every other agent gets the neutral 50 default, so the read is total.
+        "affect.venturesome",
     };
 
     /// <summary>The nine directed dyad dimensions of B-193 3.2.</summary>

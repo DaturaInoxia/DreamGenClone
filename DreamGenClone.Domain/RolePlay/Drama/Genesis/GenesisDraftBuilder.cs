@@ -592,6 +592,10 @@ public static class GenesisDraftBuilder
 
         WriteSeedDefault("affect.oversensitivity", 0m, "finish:oversensitivity", dimensions, provenance, member.AgentId);
         WriteSeedDefault("memory.lastFinishIntensity", 0m, "finish:memory", dimensions, provenance, member.AgentId);
+        // D-583: venturesome is preset-supplied for the wives (cover reads it); every other agent gets the neutral 50 so
+        // the CEL read in cover's interest is total and never throws DRAMA-CEL-003. WriteSeedDefault skips an existing
+        // value, so a wife's preset range wins over this default.
+        WriteSeedDefault("affect.venturesome", 50m, "dimension-default:venturesome", dimensions, provenance, member.AgentId);
         // NEGLECT-CRACK / REFUSAL-WEAR (2026-11-22): the two bookkeeping accumulators start at 0 for every cast member.
         // They are state the NIGHT builds (the husband's inattention, her refusals), not character traits, so no preset
         // ranges them and no seed rule samples them; the zero start is written here with its own provenance so a CEL

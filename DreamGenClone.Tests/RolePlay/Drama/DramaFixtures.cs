@@ -326,6 +326,8 @@ internal static class DramaFixtures
             // fixture's behaviour unchanged.
             ["affect.thrill"] = 0m,
             ["affect.confidence"] = 0m,
+            // D-584: cover.pair.take's interest reads venturesome; every fixture agent carries it so the read is total.
+            ["affect.venturesome"] = 50m,
             ["disposition.impulsivity"] = 30m,
             // The resistance pair the crossing gate reads (the ladder and the temptation both read it): 30 + 40 averages
             // 0.35, i.e. below the gate's low band, so a fixture wife's resistance is OPEN unless a test says otherwise.
