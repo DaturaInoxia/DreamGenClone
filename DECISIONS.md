@@ -5791,3 +5791,13 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 **Tests.** `ProfileDrivenDivergenceTests` 10/10 (was 9/10 with the dead-end); `PackValidityTests.Pack_ManifestHash_MatchesTheEntryPayloads` green. Pre-existing reds unchanged: `PackMappingAuditTests` (`wife.realizes: unknown fact type 'thread-start'`), the `ThemeFocusActTests` theme-gating family, `PrivateRouteTests.D284_DoesNotTreatAHealthyPrivateEncounter_AsUnfinishable` (verified red at HEAD `5267d1fb` in a detached worktree).
 
 **Status.** IMPLEMENTED at content + pack; no app publish/restart, no harness session yet — acceptance is a new session on the republished build.
+
+### D-590 addendum (harness, 2026-12-27) - the encounter's open act must be an act INSIDE the encounter
+
+**Evidence [harness: db827bab].** The first validation night dead-ended at step 9: `cover.pair.take` opened `enc:8:1` at step 8, but the open act was still the step-6 `1f` from `act.touch.clothed` — a beat that played BEFORE the encounter existed. The encounter opened already mid-act, the open-act ownership pass excluded its entry rungs (`act.gaze`/`act.hand-brush` write no intimacy-step, so they are not ladder-ready), the concealment thread reserved the rest, and `DRAMA-SEL-002` fired with budget 0/2.
+
+**Fix [code].** `DramaStepPlanner.SceneBudget` reads the open act through `OpenActCodeInScene`: an act is the encounter's open act only when its `act-in-progress` carries the encounter's scene number. A pre-route act keeps `scene: 0` and is not the encounter's open act. Commit `08233498`.
+
+**Validation [harness: f0ba0e67].** Same seed and presets, one session. Step 6 `act.touch.clothed` writes `intimacy-step code=1f scene=0` — a pre-encounter beat. Step 8 `cover.pair.take` writes `cover {encounter: enc:8:1, scene: 1}` plus `scene-open` and the frame: Public / Covered / Absent / **Facade** / Spontaneous / One, policy `policy.public.covered.brief`, budget 2, `situation: "Facade"`. Step 9 writes the successor frame with `materialChangeSeq: 1` and the table in its material context. The night runs on past the route (steps 9-11: `frame.camera.plant`, `conceal.watcher.follow`, `display.upskirt.daring`) with no `DRAMA-SEL-002`.
+
+**Observed harness defect (not this change's).** The run stopped at 11 of 14 steps on `JsonReaderException: '0x0A' is invalid within a JSON string … BytePositionInLine: 67170` while the report was being assembled. No step column, session column or state snapshot in the session carries a raw newline, so the reader is hitting something built in memory by the harness report path. The engine steps and facts are all committed and readable; the transcript ends on a complete page.
