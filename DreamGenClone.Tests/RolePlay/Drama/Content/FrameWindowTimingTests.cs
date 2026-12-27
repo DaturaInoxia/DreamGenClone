@@ -24,6 +24,15 @@ public sealed class FrameWindowTimingTests
     }
 
     [Fact]
+    public void WifeRetire_IsLateNightOnly()
+    {
+        // D-585: wife.retire ("call it a night") fired at step 4, right after the husband's camera beat, sending the
+        // wife to bed mid-scene. It is a night-ending beat and is now gated to the late hours.
+        var storylet = Load("wife.retire");
+        Assert.Contains("world.clock.hour >= 23", storylet.Preconditions, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheInterruptionFrames_AreNotTimeGated()
     {
         foreach (var id in new[]
