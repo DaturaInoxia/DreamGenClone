@@ -31,7 +31,10 @@ public sealed class StateCommitterTests
     [Fact]
     public void Commit_RunsTheStagesInTheFixedArchOrder()
     {
-        var result = Commit();
+        // D-589: the ROUTE beat opens the encounter, so this commit carries the route fact beside the crossing's act.
+        var result = Commit(
+            extraEffects: ["fact('slipped-away', {a: wife, b: other}, channel: 'Public')"],
+            factTypes: [IntimacyStepFactType(), DramaFixtures.MakeFactType("slipped-away")]);
 
         var stages = result.Steps.Select(step => step.Stage).Distinct().ToList();
 

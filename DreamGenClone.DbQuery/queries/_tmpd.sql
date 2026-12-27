@@ -1,0 +1,1 @@
+SELECT json_extract(s.PlanJson,'$.picked') AS picked, json_extract(s.PlanJson,'$.storyletId') AS storylet, json_extract(s.PlanJson,'$.brief.sceneOpen') AS sceneOpen FROM DramaSteps s WHERE s.SessionId = '41c703f2-abaa-4c7d-9992-bea0b4a05bf7' AND s.StepIndex = 5;

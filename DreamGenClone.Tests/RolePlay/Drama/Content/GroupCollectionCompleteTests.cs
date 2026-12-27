@@ -514,7 +514,7 @@ public sealed class GroupCollectionCompleteTests
         var stepFacts = new List<Fact>
         {
             DramaFixtures.MakeFact("g1", "group-scene", 300, ("a", Wife), ("b", Dean), ("c", Theo)),
-            DramaFixtures.MakeFact("i1", "intimacy-step", 300, ("a", Wife), ("b", Dean), ("code", "2a")),
+            DramaFixtures.MakeFact("r1", "slipped-away", 300, ("a", Wife), ("b", Dean)),
             DramaFixtures.MakeFact("i2", "intimacy-step", 300, ("a", Wife), ("b", Theo), ("code", "2b")),
         };
 
@@ -593,7 +593,7 @@ public sealed class GroupCollectionCompleteTests
         // A plain pair encounter is unchanged: no group fact, pair-only role bindings, one pair open.
         var pair = SceneBoundary.Apply(new SceneBoundaryRequest(
             [],
-            [DramaFixtures.MakeFact("i5", "intimacy-step", 300, ("a", Wife), ("b", Dean), ("code", "2a"))],
+            [DramaFixtures.MakeFact("r5", "slipped-away", 300, ("a", Wife), ("b", Dean))],
             locations,
             [],
             new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = Dean },

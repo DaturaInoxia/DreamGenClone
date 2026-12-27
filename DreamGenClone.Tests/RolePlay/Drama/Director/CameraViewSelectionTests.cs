@@ -74,6 +74,8 @@ public sealed class CameraViewSelectionTests
                 ("place", "garden"),
                 ("atMinute", 400m)),
             DramaFixtures.MakeFact("seen-1", "seen", 1200, ("observer", "ken"), ("target", "becky")),
+            // D-589: he has at least suspected her cheating; the plant is no longer available to a completely unaware man.
+            DramaFixtures.MakeFact("suspects-1", "suspected", 1200, ("a", "ken"), ("b", "becky")),
         };
 
         var outcome = Select(plant, cast, facts, picked: "frame.camera.plant");
@@ -116,6 +118,75 @@ public sealed class CameraViewSelectionTests
         Assert.Contains("fact:camera-viewed", candidate.FailedClauses);
     }
 
+    [Fact]
+    public void ACameraPlant_IsNotEligible_WhenTheHusbandOnlyWatchedADisplay()
+    {
+        var plant = LoadStorylet("frame.camera.plant");
+        var cast = new[]
+        {
+            DramaFixtures.Agent("becky", "wife", location: DramaFixtures.Garden),
+            DramaFixtures.Agent("dean", "other", location: DramaFixtures.Garden),
+            Husband(),
+        };
+        // Session ec027a37 step 5: the display witness wrote hides-knows at step 3 while the husband's stance was still
+        // unaware. A display he merely watched is not suspicion of the affair, so the plant is not offered.
+        var facts = new[]
+        {
+            DramaFixtures.MakeFact("hides-1", "hides-knows", 1200, ("a", "ken"), ("b", "becky")),
+        };
+
+        var outcome = Select(plant, cast, facts);
+
+        var candidate = outcome.Report.Candidates.Single(row => row.StoryletId == "frame.camera.plant");
+        Assert.False(candidate.Eligible);
+        Assert.Contains("fact:suspected", candidate.FailedClauses);
+        Assert.Contains("fact:husband-stance", candidate.FailedClauses);
+    }
+
+    [Fact]
+    public void ACameraPlant_RequiresTheHusbandStanceToMoveOffUnaware()
+    {
+        var plant = LoadStorylet("frame.camera.plant");
+        var cast = new[]
+        {
+            DramaFixtures.Agent("becky", "wife", location: DramaFixtures.Garden),
+            DramaFixtures.Agent("dean", "other", location: DramaFixtures.Garden),
+            Husband(),
+        };
+        var aware = new[]
+        {
+            DramaFixtures.MakeFact(
+                "stance-1",
+                "husband-stance",
+                1200,
+                ("a", "ken"),
+                ("b", "becky"),
+                ("stance", "suspects"),
+                ("source", "read"),
+                ("knownToWife", "false")),
+        };
+        var unaware = new[]
+        {
+            DramaFixtures.MakeFact(
+                "stance-1",
+                "husband-stance",
+                1200,
+                ("a", "ken"),
+                ("b", "becky"),
+                ("stance", "unaware"),
+                ("source", "prose"),
+                ("knownToWife", "false")),
+        };
+
+        var awareRow = Select(plant, cast, aware).Report.Candidates
+            .Single(row => row.StoryletId == "frame.camera.plant");
+        var unawareRow = Select(plant, cast, unaware).Report.Candidates
+            .Single(row => row.StoryletId == "frame.camera.plant");
+
+        Assert.True(awareRow.Eligible, string.Join(",", awareRow.FailedClauses));
+        Assert.False(unawareRow.Eligible);
+    }
+
     private static AgentRuntime Husband()
     {
         var husband = DramaFixtures.Agent("ken", "husband");
@@ -123,6 +194,7 @@ public sealed class CameraViewSelectionTests
         {
             ["affect.jealousy"] = 30m,
             ["affect.tension"] = 20m,
+            ["disposition.voyeurism"] = 60m,
         };
         return husband with { Dims = dims };
     }

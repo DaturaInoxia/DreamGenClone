@@ -365,6 +365,35 @@ public static class ScenePlacement
         // <paramref name="allowRelocation"/> is false when the step has already drawn a REFUSED crossing: the walk is the
         // consequence of the escalation, so a refused first kiss keeps the couple where they are (iteration 6). The beat
         // then resolves by the ordinary rules - the gather target's place, else the initiator's.
+        if (allowRelocation && string.Equals(storylet.Relocation, StoryletRelocations.Covered, StringComparison.Ordinal))
+        {
+            // D-588b: a COVERED area, not a private one. The beat hides the pair behind something the room authors, so the
+            // destination is a place whose graph carries a cover zone. When the place they are already in authors cover the
+            // beat stays and the selector gathers the bound roles there; otherwise it walks to the best covered place.
+            var coveredOrigin = Origin(storylet, bindings, agents);
+            if (locations.Exists(coveredOrigin)
+                && locations.Require(coveredOrigin, $"Kind='Storylet', EntryId='{storyletId}' field 'relocation'").CoverZones is { Count: > 0 })
+            {
+                return coveredOrigin;
+            }
+
+            LocationDefinition? covered = null;
+            foreach (var place in locations.Locations)
+            {
+                if (place.CoverZones is not { Count: > 0 })
+                {
+                    continue;
+                }
+
+                if (covered is null || place.Privacy > covered.Privacy)
+                {
+                    covered = place;
+                }
+            }
+
+            return covered?.Id;
+        }
+
         if (allowRelocation && StoryletRelocations.IsPrivatePolicy(storylet.Relocation))
         {
             var origin = Origin(storylet, bindings, agents);

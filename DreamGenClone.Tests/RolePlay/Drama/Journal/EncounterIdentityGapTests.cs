@@ -27,7 +27,7 @@ public sealed class EncounterIdentityGapTests
         var first = OpenPair([], Wife, Dean, step: 5);
         var second = Apply(
             AllFacts(first),
-            [Fact("act-6", SceneBoundary.IntimacyStepFactType, 6, ("a", OtherWife), ("b", OtherMan), ("code", "1c"))],
+            [Fact("act-6", SceneBoundary.RouteOpenerFactType, 6, ("a", OtherWife), ("b", OtherMan))],
             step: 6,
             agents,
             boundWife: OtherWife,
@@ -42,7 +42,8 @@ public sealed class EncounterIdentityGapTests
 
         Assert.Equal(2, active.Count);
         Assert.Equal(["enc:5:1", "enc:6:2"], active.Select(encounter => encounter.EncounterId.Value));
-        Assert.All(active, encounter => Assert.Equal(1, encounter.ActsLanded));
+        // D-589: the route beat OPENS the encounter, so a beat that only commits the route lands no acts of its own.
+        Assert.All(active, encounter => Assert.Equal(0, encounter.ActsLanded));
 
         var separated = Apply(
             AllFacts(first).Concat(AllFacts(second)).ToList(),
@@ -67,7 +68,8 @@ public sealed class EncounterIdentityGapTests
 
         var remaining = Assert.Single(afterClose);
         Assert.Equal("enc:6:2", remaining.EncounterId.Value);
-        Assert.Equal(1, remaining.ActsLanded);
+        // D-589: the encounter opened on its route beat, so the only beat inside it committed the route, not an act.
+        Assert.Equal(0, remaining.ActsLanded);
     }
 
     [Fact]
@@ -277,7 +279,8 @@ public sealed class EncounterIdentityGapTests
             headStepIndex: 6,
             maxOtherMen: 3,
             HusbandRoles(id)));
-        Assert.Equal(1, active.ActsLanded);
+        // D-589: the opening beat committed the route, not an act, so no act has landed yet.
+        Assert.Equal(0, active.ActsLanded);
         Assert.Equal(2, active.Frame.MaterialChangeSeq);
         Assert.True(active.Participants.ActiveOtherManIds.SetEquals([Dean, Sam, third]));
     }
@@ -293,7 +296,7 @@ public sealed class EncounterIdentityGapTests
         var first = OpenPair([], Wife, Dean, step: 5);
         var second = Apply(
             AllFacts(first),
-            [Fact("act-5-second", SceneBoundary.IntimacyStepFactType, 5, ("a", OtherWife), ("b", OtherMan), ("code", "1c"))],
+            [Fact("act-5-second", SceneBoundary.RouteOpenerFactType, 5, ("a", OtherWife), ("b", OtherMan))],
             step: 5,
             agents,
             boundWife: OtherWife,
@@ -362,7 +365,7 @@ public sealed class EncounterIdentityGapTests
         var agents = Agents(wife, DramaRoles.Wife, other, DramaRoles.Other);
         return Apply(
             stateFacts,
-            [Fact("act-" + step, SceneBoundary.IntimacyStepFactType, step, ("a", wife), ("b", other), ("code", "1c"))],
+            [Fact("act-" + step, SceneBoundary.RouteOpenerFactType, step, ("a", wife), ("b", other))],
             step,
             agents,
             boundWife: wife,
@@ -386,7 +389,8 @@ public sealed class EncounterIdentityGapTests
         var encounterId = pairState.EncounterId;
         if (!pairState.IsOpen
             && stepFacts.Any(fact =>
-                (string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal)
+                (string.Equals(fact.FactTypeId, SceneBoundary.RouteOpenerFactType, StringComparison.Ordinal)
+                    || string.Equals(fact.FactTypeId, "cover", StringComparison.Ordinal)
                     || string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal))
                 && fact.Args.TryGetValue("a", out var a)
                 && fact.Args.TryGetValue("b", out var b)

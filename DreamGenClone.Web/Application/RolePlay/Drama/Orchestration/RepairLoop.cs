@@ -1546,6 +1546,15 @@ private const decimal ShrinkFloor = 0.5m;
             return VerifierAction.RejectStep;
         }
 
+        // D-587 (2026-12-26, operator; session 3ebc5a58 step 10:2): LENGTH NEVER BLOCKS A BEAT. The operator's standing
+        // rule is "I do not want to block on word counts ever": a word-band miss is a measured deviation, not a gate,
+        // whatever the configured action for Style/Tempo says. This is the same rule as D-059/D-068, made independent
+        // of the policy so a Style/Tempo RejectStep setting cannot turn a count into a rejection.
+        if (IsLengthViolation(violation))
+        {
+            return VerifierAction.AcceptWithDeviation;
+        }
+
         var action = VerificationClasses.ActionFor(policy, violation.Class);
         if (action != VerifierAction.RejectStep || request is null)
         {
@@ -1795,7 +1804,12 @@ private const decimal ShrinkFloor = 0.5m;
             var forAgent = new List<VerificationViolation>();
             foreach (var violation in violations)
             {
-                if (string.Equals(violation.AgentId, engine.Plan.AgentId, StringComparison.Ordinal))
+                // D-587 (2026-12-26; session 3ebc5a58 step 10:2): a position word-band miss must never spend a render.
+                // The candidate list used to ignore IsLengthViolation, so a long watcher covert re-rendered the
+                // position, consumed an attempt and handed the verifier a fresh page. Other accepted kinds keep their
+                // existing position-repair behavior (Run_RepairLimitReached_AcceptsWithDeviationAndJournalsTheDeviation).
+                if (string.Equals(violation.AgentId, engine.Plan.AgentId, StringComparison.Ordinal)
+                    && !IsLengthViolation(violation))
                 {
                     forAgent.Add(violation);
                 }

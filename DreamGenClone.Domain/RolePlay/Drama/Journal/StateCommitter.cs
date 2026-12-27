@@ -995,10 +995,9 @@ public static class StateCommitter
         var openingTriggered = ctx.NewFacts.Any(fact =>
             string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
             || string.Equals(fact.FactTypeId, SceneBoundary.GroupFactType, StringComparison.Ordinal)
-            || (string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal)
-                && fact.Args.TryGetValue("code", out var rawCode)
-                && rawCode is string codeText
-                && ActRungs.OpensEncounter(codeText)));
+            // D-589: the ROUTE beat opens the encounter, never an act.
+            || string.Equals(fact.FactTypeId, SceneBoundary.RouteOpenerFactType, StringComparison.Ordinal)
+            || string.Equals(fact.FactTypeId, "cover", StringComparison.Ordinal));
         var boundaryEncounterId = input.Plan.EncounterId is { } plannedEncounterId
             && plannedEncounterId.IsOpenedAtStep(input.Plan.StepIndex)
             && !openingTriggered

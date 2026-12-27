@@ -1025,6 +1025,51 @@ public sealed class ContractBuilderTests
     }
 
     /// <summary>
+    /// D-589 (session ec027a37 step 5): the camera plant is the husband's action. The authored contract says "He hides a
+    /// phone..." and with the other man present the writer gave the camera to Dean while the device effect was the
+    /// husband's. The husband's position now names him as the camera's owner and actor and forbids the other man from
+    /// taking his part; the view beat gets the same treatment for the footage.
+    /// </summary>
+    [Theory]
+    [InlineData("frame.camera.plant", "Ken is the one who plants the camera")]
+    [InlineData("frame.camera.found", "Ken is the one who watches the footage back")]
+    public void AHusbandCameraBeat_NamesTheBoundHusband_AndForbidsTheOtherManFromTakingIt(string id, string expected)
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            id,
+            initiatorRole: "husband",
+            tags: ["content:frame", "agenda:watchful", "content:camera"],
+            roles:
+            [
+                DramaFixtures.Role("husband"),
+                DramaFixtures.Role("wife", order: 1, renders: false),
+                DramaFixtures.Role("other", order: 2, renders: false),
+            ],
+            contract: new StoryletContract(
+                ["He uses the camera."],
+                [],
+                "stop once the camera beat is done",
+                []));
+
+        var positions = Build(
+            storylet,
+            agentNames: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["ken"] = "Ken",
+                ["becky"] = "Becky",
+                ["dean"] = "Dean",
+            }).Positions;
+
+        var husband = positions.Single(position => position.AgentId == "ken");
+        Assert.Contains(
+            husband.Contract.MustInclude,
+            clause => clause.Contains(expected, StringComparison.Ordinal));
+        Assert.Contains(
+            husband.Contract.MustNot,
+            clause => clause.Contains("the other man taking Ken's part", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// D-505 (session cfaf5d9f step 5): an open act already in the same staging continues in it. The move-into-staging
     /// clause ("show the small move ... do not open already in this staging") contradicted the Continue: clause and made
     /// the writer replay the previous page.

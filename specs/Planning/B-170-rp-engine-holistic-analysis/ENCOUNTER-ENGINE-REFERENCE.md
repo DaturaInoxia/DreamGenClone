@@ -257,6 +257,8 @@ otherwise the co-located candidate, otherwise a deterministic pool choice. It th
 - `FinishUnresolved`, `FinishReturnPending`, `WatcherReturnPending`;
 - the rejection/deferred windows. `[code: `StoryletSelector.cs:161-356`]
 
+For a multi-other-men cast the context also carries `MayPreferActByOther` (the accepted-advance / display-clearing preference per other man, keyed by agent id). The scene-pair `MayPreferAct` is for the chosen pair; a candidate binding exactly one other man is priced against that man's entry, so a second man in her room cannot steal the accepted-advance man's act preference (D-586, 2026-12-26). `[code: `StoryletSelector.SceneSelectionContext.MayPreferActByOther`, `AgentPolicy.MayPreferActFor`]`
+
 `FinishesOfScene`/`NewestFinishOf` are scoped to the pair's current scene. `ResolvedAfter` and `ReturnedAfter` require
 the resolve/return at or after the terminal finish. `FinishReturnPending` also has the current three-beat eligibility
 window (`head - finish.StepIndex <= 3`); the wife's return storylet has its own independent
@@ -330,6 +332,8 @@ branch is scene-scoped exactly like the accepted advance, so a close resets it);
 preference.
 `[code: DisplayResponseState.cs, PhysicalContact.cs, AcceptedAdvanceGate.cs, AgentDirector.cs,
 StoryletSelector.cs, AgentPolicy.cs, AdvanceResponse.cs]`
+
+**D-586 per-man act preference (2026-12-26).** In a two-other-man cast the scene pair is the open pair, else the co-located man, else the first agentId; its `MayPreferAct` can be false while another other man has his own accepted advance / display-clearing overture (session `0a09e56f`: scene pair Sam, accepted advance Dean). The context now carries `MayPreferActByOther` (per other man, the same `HasAccepted`/`HasDisplayClearingOvertureSinceClose` test), threaded `DramaStepPlanner` -> `AgentTurnInput` -> `AgentDirector` -> `AgentPolicyInput`; `AgentPolicy.MayPreferActFor` uses the bound man's entry for a candidate with exactly one other-man binding, and the scene-pair flag for group/multi-partner candidates or an unassembled map. Single-other-man sessions are unchanged. `[code: StoryletSelector.cs, DramaStepPlanner.cs, AgentDirector.cs, AgentPolicy.cs; tests: AgentPolicyTests, DisplayResponseSelectionTests, AgentDirectorMultiManTests]`
 
 `SceneBoundary.Apply` runs after effects/presence/perception. It stamps scene-scoped facts and writes `scene-open`
 before closing logic. A shared open writes one `EncounterId` and the complete participant set; a later join appends
@@ -1020,7 +1024,10 @@ after a terminal finish, without selecting a code for multi-participant acts. Th
 open. `[code: StoryletSelector.LadderGate, LadderPolicy.Deny; journal: 2c26209c after step 5]`
 
 The verifier checks channel shape, word bands, must-includes, must-nots, boundaries, co-presence and perception.
-Style deviations may be accepted with deviation; hard failures reject. A scene that comes back as untagged prose is
+Style deviations may be accepted with deviation; hard failures reject. A word-band miss is a deviation and never
+spends a repair or rejects, regardless of the configured Style/Tempo action (D-059/D-068, D-587). The REWIND check
+reports only the previous moment played out again; a brief bridge that recalls the previous page's closing and then
+immediately advances is a continuation, not a restart. A scene that comes back as untagged prose is
 recovered only on the exact CH-001/CH-004-with-no-`<` path; a malformed/tagged scene reply is not recovered as prose.
 It is the scene's own Format failure: the loop repairs the scene with the parser error and the raw draft, does not
 render positions blind against a missing scene, and after the budget rejects `DRAMA-FMT-001` (session 2df0e606 step
@@ -1518,6 +1525,15 @@ declared, reachable place with an authored surface; the `anticipated-place` relo
 differs, and `camera_plant` writes at the beat's `SceneLocationId` (not his pre-step room). The camera may catch nothing
 there. On session `14f907b0` the step-7 Public plan and step-5 note name the garden, so step 8 now targets the garden
 instead of the living-room. Pack 2.0.8 (view) / 2.0.9 (placement). `[code; journal 14f907b0 steps 5,7,8; test]`
+
+**D-589 update (2026-12-26, session `ec027a37` step 5).** The plant is the husband's action and requires that he at least
+suspect the affair: the three `frame.camera.plant*` preconditions require a `husband-stance` whose recorded stances are not
+all `unaware`, or a `suspected`/`evidence-found`/`discovered` fact on `{husband, wife}` (a display witness's
+`hides-knows` alone is not enough). `ContractBuilder.CameraSubjectClause`/`CameraImpersonationProhibition` name the bound
+husband as the camera's owner/actor on his position and forbid the other man from planting (or, on `frame.camera.found*`,
+viewing) in his place. The step-5 page had the other man plant the phone while the engine device was the husband's
+(`camera-planted {holder: husband}`); the scene contract's "He hides a phone..." had never named him. Pack 2.0.22.
+`[code; content; test; journal ec027a37]`
 ## Contract contradiction audit (2026-12-26; D-576/577/578/579)
 
 The composer's clause sources and the finite conflict matrix are in

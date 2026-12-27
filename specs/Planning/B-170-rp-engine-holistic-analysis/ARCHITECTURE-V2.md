@@ -616,10 +616,16 @@ the guest-room window, Ken's render of the same beat has the window still stuck 
   public text, boundary lexicon.
 - **LLM verifier** (batched per step): must-include satisfied, must-not absent, stop condition respected, tempo
   respected (no unplanned time jump), no knowledge outside the view.
-- **Repair**: re-render the failing position with the violation feedback, up to K attempts (config).
+- **Repair**: re-render the failing position with the violation feedback, up to K attempts (config). A word-band miss
+  (`wordBandMissed`, or the deterministic band overrun) is never repaired and never spends a pass: it is a measured
+  deviation (D-059/D-068, D-587). Its position candidates are excluded from the repair list.
 - **Policy**: per violation class, configured as `RejectStep` or `AcceptWithDeviation`. There is no default policy;
   the seeded configuration recommends `RejectStep` for crossing, disclosure, and perception classes and
-  `AcceptWithDeviation` for style and tempo.
+  `AcceptWithDeviation` for style and tempo. Length never blocks regardless of the configured Style/Tempo action
+  (`RepairLoop.EffectiveAction`).
+- **Rewind (D-415/D-450/D-503, narrowed by D-587)**: the model verifier reports a `Continue:` restart only for the
+  previous moment played out again. A brief bridge that recalls the previous page's closing sentence or paragraph and
+  then immediately continues with the next new action is a continuation, not a restart.
 
 ## 14. Extraction v2 (W12)
 

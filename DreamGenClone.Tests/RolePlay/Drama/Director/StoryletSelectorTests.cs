@@ -800,6 +800,133 @@ public sealed class StoryletSelectorTests
             failure => failure.StartsWith("ladder:aftermath", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Report_ForWifeInitiatedBeat_KeepsTheIneligibleSuitor()
+    {
+        var act = DramaFixtures.MakeStorylet(
+            "act.courted.only.test",
+            initiatorRole: "wife",
+            intentionPredicate: "agent(wife).affect.arousal > 0",
+            intentionStrength: "agent(wife).affect.arousal",
+            preconditions: "present(wife) and present(other) and together(wife, other) and exists(fact('courted', {a: other, b: wife}))",
+            tags: ["agenda:intimacy"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: []);
+
+        var outcome = StoryletSelector.TrySelect(BuildTwoManCourtedRequest(act, includeSam: true));
+
+        var rows = outcome.Report.Candidates.Where(row => row.StoryletId == act.Id).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.True(Assert.Single(rows, row => row.Bindings[DramaRoles.Other] == "dean").Eligible);
+        var samRow = Assert.Single(rows, row => row.Bindings[DramaRoles.Other] == "sam");
+        Assert.False(samRow.Eligible);
+        Assert.Contains("fact:courted", samRow.FailedClauses);
+    }
+
+    [Fact]
+    public void Report_ForOtherInitiatedBeat_KeepsTheIneligibleSuitor()
+    {
+        var act = DramaFixtures.MakeStorylet(
+            "act.courted.other.only.test",
+            initiatorRole: "other",
+            intentionPredicate: "agent(other).affect.arousal > 0",
+            intentionStrength: "agent(other).affect.arousal",
+            preconditions: "present(wife) and present(other) and together(wife, other) and exists(fact('courted', {a: other, b: wife}))",
+            tags: ["agenda:pursue"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: []);
+
+        var outcome = StoryletSelector.TrySelect(BuildTwoManCourtedRequest(act, includeSam: true));
+
+        var rows = outcome.Report.Candidates.Where(row => row.StoryletId == act.Id).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.True(Assert.Single(rows, row => row.Bindings[DramaRoles.Other] == "dean").Eligible);
+        var samRow = Assert.Single(rows, row => row.Bindings[DramaRoles.Other] == "sam");
+        Assert.False(samRow.Eligible);
+        Assert.Contains("fact:courted", samRow.FailedClauses);
+    }
+
+    [Fact]
+    public void Report_ForSingleOtherMan_KeepsOneBinding()
+    {
+        var act = DramaFixtures.MakeStorylet(
+            "act.courted.single.test",
+            initiatorRole: "wife",
+            intentionPredicate: "agent(wife).affect.arousal > 0",
+            intentionStrength: "agent(wife).affect.arousal",
+            preconditions: "present(wife) and present(other) and together(wife, other) and exists(fact('courted', {a: other, b: wife}))",
+            tags: ["agenda:intimacy"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: []);
+
+        var outcome = StoryletSelector.TrySelect(BuildTwoManCourtedRequest(act, includeSam: false));
+
+        var row = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == act.Id);
+        Assert.Equal("dean", row.Bindings[DramaRoles.Other]);
+        Assert.True(row.Eligible);
+    }
+
+    private static SelectionRequest BuildTwoManCourtedRequest(StoryletEntry act, bool includeSam)
+    {
+        const string becky = "becky";
+        const string ken = "ken";
+        const string dean = "dean";
+        const string sam = "sam";
+
+        var cast = new List<AgentRuntime>
+        {
+            MakeWillingAgent(becky, DramaRoles.Wife, arousal: 75m),
+            MakeWillingAgent(dean, DramaRoles.Other, arousal: 60m),
+            DramaFixtures.Agent(ken, DramaRoles.Husband, location: DramaFixtures.Kitchen),
+        };
+        if (includeSam)
+        {
+            cast.Add(MakeWillingAgent(sam, DramaRoles.Other, arousal: 60m));
+        }
+
+        var dyads = new List<DyadRuntime>
+        {
+            DramaFixtures.Dyad(becky, dean, trust: 70m, attraction: 80m),
+            DramaFixtures.Dyad(dean, becky, trust: 70m, attraction: 80m),
+        };
+        if (includeSam)
+        {
+            dyads.Add(DramaFixtures.Dyad(becky, sam, trust: 70m, attraction: 80m));
+            dyads.Add(DramaFixtures.Dyad(sam, becky, trust: 70m, attraction: 80m));
+        }
+
+        var couples = new[] { DramaFixtures.Couple(becky, ken) };
+        var facts = new List<Fact>
+        {
+            DramaFixtures.MakeFact("courted-dean", "courted", 110, ("a", dean), ("b", becky), ("what", "a look"))
+                with { StepIndex = 4 },
+        };
+        var state = DramaFixtures.State(
+            agents: cast, dyads: dyads, couples: couples, facts: facts, clockMinute: 115, stepIndex: 4);
+        var view = DramaFixtures.View(state);
+
+        return new SelectionRequest(
+            [act],
+            cast,
+            IntentionCalculator.Compute(cast, [act], view),
+            view,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            [],
+            [],
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            DramaFixtures.ScenarioId,
+            PickedStoryletId: null,
+            StepIndex: 5,
+            SessionSeed: 42UL,
+            SelectDrawIndex: 0,
+            TiebreakDrawIndex: 0,
+            Locations: DramaFixtures.Locations(),
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            FinishPolicy: DramaFixtures.FinishPolicy());
+    }
+
     private static AgentRuntime MakeWillingAgent(string id, string role, decimal arousal, decimal recovery = 50m)
     {
         var baseAgent = DramaFixtures.Agent(id, role, arousal: arousal, location: DramaFixtures.Garden);

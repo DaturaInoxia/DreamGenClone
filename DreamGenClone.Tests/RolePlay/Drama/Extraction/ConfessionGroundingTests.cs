@@ -28,12 +28,11 @@ public sealed class ConfessionGroundingTests
         {
             new(
                 "f1",
-                "intimacy-step",
+                "slipped-away",
                 new SortedDictionary<string, object>(StringComparer.Ordinal)
                 {
                     ["a"] = "becky",
                     ["b"] = "dean",
-                    ["code"] = "1c",
                 },
                 FactProvenance.Engine,
                 "Private",

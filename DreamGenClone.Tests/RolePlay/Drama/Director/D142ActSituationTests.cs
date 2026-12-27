@@ -543,12 +543,12 @@ public sealed class D142ActSituationTests
         Assert.Equal("DRAMA-SEED-001", wrongId.Code);
         Assert.Contains("Field='kind'", wrongId.Message, StringComparison.Ordinal);
 
-        // A budget outside 0..6.
+        // A budget outside 0..ActBudgetCeiling (8).
         var budget = Assert.Throws<DramaConfigurationException>(() =>
             PayloadSchemaValidator.Validate(
                 CatalogKinds.ActSituation,
                 "actsituation.brief",
-                """{"kind":"Brief","actBudget":7,"finishAllowed":true,"privacyFloor":0}"""));
+                """{"kind":"Brief","actBudget":9,"finishAllowed":true,"privacyFloor":0}"""));
         Assert.Contains("Field='actBudget'", budget.Message, StringComparison.Ordinal);
 
         // A privacy floor outside 0..100.

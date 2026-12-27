@@ -619,8 +619,8 @@ public static class PayloadSchemaValidator
                     "relocation",
                     $"'{p.Relocation}' is not a known relocation; expected "
                     + $"'{StoryletRelocations.Private}', '{StoryletRelocations.PrivateIfNeeded}', "
-                    + $"'{StoryletRelocations.PrivateRoom}', '{StoryletRelocations.BelievedPlace}' or "
-                    + $"'{StoryletRelocations.AnticipatedPlace}'.");
+                    + $"'{StoryletRelocations.PrivateRoom}', '{StoryletRelocations.Covered}', "
+                    + $"'{StoryletRelocations.BelievedPlace}' or '{StoryletRelocations.AnticipatedPlace}'.");
             }
 
             if (p.Location is not null)

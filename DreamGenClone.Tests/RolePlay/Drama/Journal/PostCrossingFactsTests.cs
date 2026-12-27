@@ -670,14 +670,19 @@ public sealed class PostCrossingFactsTests
             "act.manual.her",
             roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
             tags: ["ladder", "content:om", "agenda:pursue"],
-            effects: ["fact('intimacy-step', {a: wife, b: other, code: '3b'}, channel: 'Public')"],
+            // D-589: the ROUTE beat opens the encounter, so this beat commits its route fact beside the act.
+            effects:
+            [
+                "fact('slipped-away', {a: wife, b: other}, channel: 'Public')",
+                "fact('intimacy-step', {a: wife, b: other, code: '3b'}, channel: 'Public')",
+            ],
             checks: []);
 
         var first = StateCommitter.Commit(new CommitInput(
             State(),
             DramaFixtures.Plan("act.manual.her", checks: [], stepIndex: 5, clockEnd: 300),
             act,
-            [DramaFixtures.MakeFactType("intimacy-step")],
+            [DramaFixtures.MakeFactType("intimacy-step"), DramaFixtures.MakeFactType("slipped-away")],
             [],
             [act],
             [],

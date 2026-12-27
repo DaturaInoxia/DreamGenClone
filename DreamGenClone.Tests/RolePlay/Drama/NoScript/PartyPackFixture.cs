@@ -385,6 +385,8 @@ internal sealed class PartyPack
         => [
             DramaFixtures.MakeFactType("intimacy-step", category: FactCategory.LoadBearing, outcomeClass: OutcomeClass.Crossing),
             DramaFixtures.MakeFactType("discovery", category: FactCategory.LoadBearing, outcomeClass: OutcomeClass.Perception),
+            // D-590: the route beat opens the encounter, so the pack must declare the route fact it commits.
+            DramaFixtures.MakeFactType("slipped-away", category: FactCategory.LoadBearing, outcomeClass: OutcomeClass.Perception),
         ];
 
     private static List<IntensityRungEntry> BuildRungs()

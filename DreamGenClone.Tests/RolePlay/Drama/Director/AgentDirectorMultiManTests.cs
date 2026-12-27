@@ -130,11 +130,43 @@ public sealed class AgentDirectorMultiManTests
         Assert.Equal("DRAMA-CFG-002", error.Code);
     }
 
+    [Fact]
+    public void PerManActPreference_ReachesTheDirectorPolicy()
+    {
+        var act = Storylet("act.kiss.other.test", "other", ["ladder", "agenda:pursue"]);
+        var overture = Storylet("om.pursue", "other");
+        var turn = AgentDirector.Decide(Input(
+            [act, overture],
+            [
+                Candidate(act, ("other", Dean), ("wife", Becky)),
+                Candidate(overture, ("other", Dean), ("wife", Becky)),
+            ],
+            [
+                Agent(Becky, "wife"),
+                Agent(Dean, "other", riskTolerance: 80m),
+                Agent(Ken, "husband"),
+                Agent(Sam, "other"),
+            ],
+            [Becky, Dean],
+            mayPreferActByOther: new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                [Dean] = true,
+                [Sam] = false,
+            }));
+
+        var proposal = Assert.Single(turn.Proposals, candidate => candidate.AgentId == Dean);
+        Assert.True(
+            proposal.Candidate.Entry.Id == act.Id,
+            $"picked {proposal.Candidate.Entry.Id}; blocked=[{string.Join(" | ", (turn.Blocked ?? []).Select(b => $"{b.AgentId}:{b.StoryletId}:{b.Condition}"))}] proposals=[{string.Join(" | ", turn.Proposals.Select(p => $"{p.AgentId}:{p.Candidate.Entry.Id}:{p.Utility}"))}]");
+    }
+
     private static AgentTurnInput Input(
         IReadOnlyList<StoryletEntry> storylets,
         IReadOnlyList<EligibilityCandidate> candidates,
         IReadOnlyList<AgentRuntime> agents,
-        IReadOnlyList<string> coLocated) => new(
+        IReadOnlyList<string> coLocated,
+        bool mayPreferAct = false,
+        IReadOnlyDictionary<string, bool>? mayPreferActByOther = null) => new(
             storylets,
             candidates,
             agents,
@@ -142,9 +174,11 @@ public sealed class AgentDirectorMultiManTests
             CoLocatedAgentIds: coLocated,
             Intent: new EncounterIntent("encounter", "other", "finish", "concealed", 1m, []),
             Policy: DramaFixtures.DirectorPolicy(),
-            Phase: EncounterPhase.None);
+            Phase: EncounterPhase.None,
+            MayPreferAct: mayPreferAct,
+            MayPreferActByOther: mayPreferActByOther);
 
-    private static StoryletEntry Storylet(string id, string initiator) => new(
+    private static StoryletEntry Storylet(string id, string initiator, IReadOnlyList<string>? tags = null) => new(
         id,
         1,
         new Storylet(
@@ -157,7 +191,7 @@ public sealed class AgentDirectorMultiManTests
             ],
             Preconditions: "true",
             Interest: "10",
-            Tags: ["agenda:pursue"],
+            Tags: tags ?? ["agenda:pursue"],
             Checks: [],
             Effects: [],
             Contract: new StoryletContract([], [], "stop", []),
@@ -192,14 +226,14 @@ public sealed class AgentDirectorMultiManTests
             FailedClauses: []);
     }
 
-    private static AgentRuntime Agent(string agentId, string role)
+    private static AgentRuntime Agent(string agentId, string role, decimal riskTolerance = 50m)
     {
         var dims = new SortedDictionary<string, decimal>(StringComparer.Ordinal)
         {
             ["drive.pursuit"] = 70m,
             ["need.sexual"] = 70m,
             ["need.attention"] = 80m,
-            ["disposition.riskTolerance"] = 50m,
+            ["disposition.riskTolerance"] = riskTolerance,
             ["disposition.compersion"] = 20m,
             ["disposition.humiliation"] = 20m,
             ["sex.libido"] = 70m,

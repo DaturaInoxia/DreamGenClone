@@ -216,7 +216,7 @@ public sealed class EncounterBudgetAccountantTests
 
         var step5 = SceneBoundary.Apply(new SceneBoundaryRequest(
             StateFacts: [],
-            StepFacts: [MakeFact("open-act", SceneBoundary.IntimacyStepFactType, 5, ("a", "wife"), ("b", "other"), ("code", "1c"))],
+            StepFacts: [MakeFact("open-act", SceneBoundary.RouteOpenerFactType, 5, ("a", "wife"), ("b", "other"))],
             Locations: locations,
             Moves: [],
             RoleBindings: bindings,
@@ -233,8 +233,11 @@ public sealed class EncounterBudgetAccountantTests
             MaxOtherMen: 2,
             Storylet: heavyStorylet));
 
+        // D-589: step 5 is the ROUTE beat that opens the encounter; it carries no act budget cost. The heavy act lands
+        // on the next beat, inside the encounter.
         var stampedStep5 = Assert.Single(step5.StepFacts);
-        Assert.Equal(2m, stampedStep5.Args[EncounterBudgetAccountant.BudgetCostArg]);
+        Assert.Equal(SceneBoundary.RouteOpenerFactType, stampedStep5.FactTypeId);
+        Assert.False(stampedStep5.Args.ContainsKey(EncounterBudgetAccountant.BudgetCostArg));
 
         var afterStep5 = step5.StepFacts.Concat(step5.NewFacts).ToList();
         var step6 = SceneBoundary.Apply(new SceneBoundaryRequest(
@@ -256,6 +259,7 @@ public sealed class EncounterBudgetAccountantTests
             Storylet: normalStorylet));
 
         var stampedStep6 = Assert.Single(step6.StepFacts);
+        // The heavy storylet's cost is 2 and the normal one's is 1; step 6 carries the normal act.
         Assert.Equal(1m, stampedStep6.Args[EncounterBudgetAccountant.BudgetCostArg]);
 
         var committed = afterStep5.Concat(step6.StepFacts).Concat(step6.NewFacts).ToList();
@@ -270,9 +274,11 @@ public sealed class EncounterBudgetAccountantTests
                 [id.Value] = EncounterHusbandRole.Absent,
             }));
 
-        Assert.Equal(3, EncounterBudgetAccountant.ActsLanded(committed, id));
-        Assert.Equal(3, pairState.ActBeatsInScene);
-        Assert.Equal(3, active.ActsLanded);
+        // D-589: the route beat is not an act, so the acts landed are the two intimacy-steps (steps 6 and 7's is the
+        // invalid one, not committed). Step 5 opened the encounter; step 6 landed the heavy act.
+        Assert.Equal(1, EncounterBudgetAccountant.ActsLanded(committed, id));
+        Assert.Equal(1, pairState.ActBeatsInScene);
+        Assert.Equal(1, active.ActsLanded);
 
         var brokenStorylet = WeightedStorylet("act.broken.cost", budgetCost: 0);
         var invalidError = Assert.Throws<DramaConfigurationException>(() => SceneBoundary.Apply(new SceneBoundaryRequest(
@@ -363,7 +369,8 @@ public sealed class EncounterBudgetAccountantTests
 
         var step5 = SceneBoundary.Apply(new SceneBoundaryRequest(
             StateFacts: [],
-            StepFacts: [MakeFact("legacy-act", SceneBoundary.IntimacyStepFactType, 5, ("a", "wife"), ("b", "other"), ("code", "1c"))],
+            // D-589: the route beat opens the encounter; the act lands inside it.
+            StepFacts: [MakeFact("legacy-open", SceneBoundary.RouteOpenerFactType, 5, ("a", "wife"), ("b", "other"))],
             Locations: locations,
             Moves: [],
             RoleBindings: bindings,
@@ -380,12 +387,14 @@ public sealed class EncounterBudgetAccountantTests
             MaxOtherMen: 2,
             Storylet: legacyStorylet));
 
+        // D-589: step 5 is the ROUTE beat that opens the encounter - not an act, so it carries no budget cost and
+        // lands no act. The legacy act lands on the next beat inside the encounter.
         var stampedLegacy = Assert.Single(step5.StepFacts);
+        Assert.Equal(SceneBoundary.RouteOpenerFactType, stampedLegacy.FactTypeId);
         Assert.False(stampedLegacy.Args.ContainsKey(EncounterBudgetAccountant.BudgetCostArg));
-        Assert.Equal(1, EncounterBudgetAccountant.StepCost(stampedLegacy));
 
         var afterStep5 = step5.StepFacts.Concat(step5.NewFacts).ToList();
-        Assert.Equal(1, EncounterBudgetAccountant.ActsLanded(afterStep5, id));
+        Assert.Equal(0, EncounterBudgetAccountant.ActsLanded(afterStep5, id));
 
         var step6 = SceneBoundary.Apply(new SceneBoundaryRequest(
             StateFacts: afterStep5,
@@ -410,7 +419,8 @@ public sealed class EncounterBudgetAccountantTests
         Assert.Equal(2, EncounterBudgetAccountant.StepCost(stampedWeighted));
 
         var committed = afterStep5.Concat(step6.StepFacts).Concat(step6.NewFacts).ToList();
-        Assert.Equal(3, EncounterBudgetAccountant.ActsLanded(committed, id));
+        // D-589: the acts landed are the legacy one and the weighted one; the route beat is not an act.
+        Assert.Equal(2, EncounterBudgetAccountant.ActsLanded(committed, id));
     }
 
     [Fact]
@@ -440,7 +450,8 @@ public sealed class EncounterBudgetAccountantTests
 
         var step5 = SceneBoundary.Apply(new SceneBoundaryRequest(
             StateFacts: [],
-            StepFacts: [MakeFact("heavy-act", SceneBoundary.IntimacyStepFactType, 5, ("a", "wife"), ("b", "other"), ("code", "1c"))],
+            // D-589: the route beat opens the encounter; the heavy act lands inside it.
+            StepFacts: [MakeFact("heavy-open", SceneBoundary.RouteOpenerFactType, 5, ("a", "wife"), ("b", "other"))],
             Locations: locations,
             Moves: [],
             RoleBindings: bindings,
@@ -457,15 +468,34 @@ public sealed class EncounterBudgetAccountantTests
             MaxOtherMen: 2,
             Storylet: heavyStorylet));
 
-        var committed = step5.StepFacts.Concat(step5.NewFacts).ToList();
-        var state = DramaFixtures.State(agents: [wife, other], facts: committed, stepIndex: 5);
+        // D-589: step 5 is the route beat that opens the encounter; the heavy act lands on the next beat inside it.
+        var step6 = SceneBoundary.Apply(new SceneBoundaryRequest(
+            StateFacts: step5.StepFacts.Concat(step5.NewFacts).ToList(),
+            StepFacts: [MakeFact("heavy-act", SceneBoundary.IntimacyStepFactType, 6, ("a", "wife"), ("b", "other"), ("code", "1c"))],
+            Locations: locations,
+            Moves: [],
+            RoleBindings: bindings,
+            SatietyExpression: null,
+            SatietyView: null,
+            EndsEncounter: false,
+            StepIndex: 6,
+            ClockMinute: 310,
+            NextFactId: () => $"b-{++factSeq}",
+            SceneLocationId: "room",
+            EncounterId: id,
+            AgentRuntimes: agents,
+            MaxOtherMen: 2,
+            Storylet: heavyStorylet));
+
+        var committed = step5.StepFacts.Concat(step5.NewFacts).Concat(step6.StepFacts).Concat(step6.NewFacts).ToList();
+        var state = DramaFixtures.State(agents: [wife, other], facts: committed, stepIndex: 6);
         var room = new LocationDefinition(
             "room", "Room", "room", 85m, [], "A quiet room.",
             Surfaces: ["bed"], UndressLimit: "full", Facilities: [], Sound: "muffled", WalkIn: false, Opportunity: "some");
         var setup = DramaFixtures.Setup() with { Locations = [room], MaxOtherMen = 2 };
         var situations = ActSituationTable.From(
             DramaFixtures.ActSituations().ToDictionary(pair => pair.Id, pair => pair.Payload, StringComparer.Ordinal));
-        var scene = SceneSelectionContext.For(state.Facts, [wife, other], stepIndex: 6, DramaFixtures.PostEncounterPolicy());
+        var scene = SceneSelectionContext.For(state.Facts, [wife, other], stepIndex: 7, DramaFixtures.PostEncounterPolicy());
 
         var budgeted = DramaStepPlanner.SceneBudget(scene, state, setup, situations);
 

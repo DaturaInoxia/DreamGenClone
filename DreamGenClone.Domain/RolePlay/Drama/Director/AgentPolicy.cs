@@ -104,7 +104,12 @@ public sealed record AgentPolicyInput(
     /// Distinct committed steps already landed for <see cref="OpenActCode"/> in the current open encounter; bounds
     /// <see cref="AgentPolicy.OpenActContinuation"/> against <see cref="DirectorPolicySettings.MaxOpenActContinuationBeats"/>.
     /// </summary>
-    int OpenActBeats = 1);
+    int OpenActBeats = 1,
+    /// <summary>
+    /// MULTIPLE OTHER MEN (2026-12-26): the accepted-advance act preference per other man, keyed by agent id; null for
+    /// callers that do not assemble it (fixtures/previews), which then use <see cref="MayPreferAct"/> for every man.
+    /// </summary>
+    IReadOnlyDictionary<string, bool>? MayPreferActByOther = null);
 
 /// <summary>What an agent decided: one storylet, its utility and urgency, and the goal it served.</summary>
 public sealed record AgentProposal(
@@ -380,6 +385,28 @@ public static class AgentPolicy
         => storylet.Tags.Contains("ladder", StringComparer.Ordinal)
             || storylet.Tags.Contains("finish", StringComparer.Ordinal);
 
+    /// <summary>
+    /// MULTIPLE OTHER MEN (2026-12-26): the act preference is a property of the (wife, man) pair, so a candidate binding
+    /// exactly one other man is priced against that man, not the single pair the scene is about. Group/multi-partner
+    /// candidates keep the scene-pair value; an unassembled map falls back to it.
+    /// </summary>
+    private static bool MayPreferActFor(AgentPolicyInput input, AgentCandidate candidate)
+    {
+        if (input.MayPreferActByOther is not { Count: > 0 } byOther)
+        {
+            return input.MayPreferAct;
+        }
+
+        var partners = DramaRoles.OtherBindings(candidate.Bindings);
+        if (partners.Count != 1)
+        {
+            // Group/multi-partner beats keep the scene-pair preference; the per-man map only resolves a single man.
+            return input.MayPreferAct;
+        }
+
+        return byOther.TryGetValue(partners[0].Value, out var single) ? single : input.MayPreferAct;
+    }
+
     private static decimal Alignment(AgentPolicyInput input, AgentCandidate candidate)
     {
         var storylet = candidate.Entry.Payload;
@@ -395,7 +422,7 @@ public static class AgentPolicy
             // keeps its own utility and the opening gate withholds contact. The act is never a universal pre-scene
             // preference.
             AgentGoals.PursueSex => isFinish ? 1.0m
-                : isAct && input.MayPreferAct ? 1.10m
+                : isAct && MayPreferActFor(input, candidate) ? 1.10m
                 : isAct && !string.IsNullOrWhiteSpace(input.OpenActCode) ? 1.10m
                 : isAct ? 0.15m
                 : has("agenda:pursue") || has("agenda:opportunity") ? 0.85m

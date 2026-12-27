@@ -70,7 +70,7 @@ public sealed class HeadlessSimulatorTests
         var act = DramaFixtures.MakeStorylet("test.kiss",
             roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
             cooldown: new(null, 0, new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.StoryletScope()),
-            effects: ["fact('intimacy-step', {a: wife, b: other, code: '1c'}, channel: 'Private')"]);
+            effects: ["fact('slipped-away', {a: wife, b: other}, channel: 'Private')", "fact('intimacy-step', {a: wife, b: other, code: '1c'}, channel: 'Private')"]);
         var agents = config.InitialState.Agents.ToDictionary(pair => pair.Key, pair =>
             pair.Key is "becky" or "dean" ? pair.Value with { LocationId = "garden" } : pair.Value,
             StringComparer.Ordinal);
@@ -115,7 +115,7 @@ public sealed class HeadlessSimulatorTests
         var beats = new[]
         {
             DramaFixtures.MakeStorylet("test.intimacy",
-                effects: ["fact('intimacy-step', {a: wife, b: other, code: '1c'}, channel: 'Private')"]),
+                effects: ["fact('slipped-away', {a: wife, b: other}, channel: 'Private')", "fact('intimacy-step', {a: wife, b: other, code: '1c'}, channel: 'Private')"]),
             DramaFixtures.MakeStorylet("test.in-act-finish"),
             DramaFixtures.MakeStorylet("test.terminal-finish", tags: ["finish"],
                 effects: [$"fact('finish', {{a: {terminalActor}, b: {(terminalActor == "other" ? "wife" : "other")}}}, channel: 'Private')"]),
@@ -182,7 +182,12 @@ public sealed class HeadlessSimulatorTests
             roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
             preconditions: "not exists(fact('intimacy-step', {a: wife, b: other, code: '5a'}))",
             cooldown: new(null, 0, new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.StoryletScope()),
-            effects: ["fact('intimacy-step', {a: wife, b: other, code: '5a'}, channel: 'Private')"]);
+            // D-590: the ROUTE beat opens the encounter, so this beat carries the route fact beside its act.
+            effects:
+            [
+                "fact('slipped-away', {a: wife, b: other}, channel: 'Private')",
+                "fact('intimacy-step', {a: wife, b: other, code: '5a'}, channel: 'Private')",
+            ]);
         var finish = DramaFixtures.MakeStorylet("finish.him",
             initiatorRole: "other",
             intentionPredicate: "agent(other).affect.arousal >= 0",

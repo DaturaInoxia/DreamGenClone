@@ -206,6 +206,72 @@ public sealed class RepairLoopTests
     }
 
     [Fact]
+    public async Task Run_PositionWordBandMiss_IsAcceptedWithDeviationAndNeverRerendered()
+    {
+        // D-587 (2026-12-26, session 3ebc5a58 step 10:2): a position's word-band miss is a Style deviation. The
+        // candidate list used to ignore IsLengthViolation, so a long watcher covert re-rendered the position and spent
+        // a verification pass; the operator's rule is "I do not want to block on word counts ever".
+        var contract = DramaVerifyFixtures.Contract("becky");
+        var render = new ScriptedRenderClient(
+            "<public>placeholder</public>\n<private>" + DramaVerifyFixtures.Words(90) + "</private>");
+        var verifier = new ScriptedVerifierClient(NoViolations);
+        var sink = new RecordingDebugSink();
+        var loop = new RepairLoop(render, verifier, sink);
+
+        var outcome = await loop.RunAsync(Request(
+            contract,
+            DramaVerifyFixtures.Policy(maxRepairs: 2),
+            new RepairPosition.Engine(DramaVerifyFixtures.Position("becky", contract), Prompt())));
+
+        var accepted = Assert.IsType<RepairOutcome.AcceptedWithDeviation>(outcome);
+        Assert.Equal(1, render.Calls);
+        Assert.Single(accepted.Attempts);
+        var violation = Assert.Single(accepted.Violations);
+        Assert.Equal(VerificationClass.Style, violation.Class);
+        Assert.StartsWith("wordBandMissed: ", violation.Evidence, StringComparison.Ordinal);
+        var deviation = Assert.Single(sink.Events, e => e.EventKind == "DramaProseDeviation");
+        Assert.Contains("wordBandMissed", deviation.MetadataJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_PositionWordBandMiss_NeverBlocksEvenWhenStyleIsConfiguredRejectStep()
+    {
+        // D-587: "never block on word counts ever" - even a policy mapping Style to RejectStep cannot turn a count into
+        // a gate. The page also carries an accepted Perception deviation so the loop reaches the per-class decision.
+        var contract = DramaVerifyFixtures.Contract("becky");
+        var render = new ScriptedRenderClient(
+            "<public>placeholder</public>\n<private>" + DramaVerifyFixtures.Words(90) + "</private>");
+        var modelFinding = new VerificationViolation(
+            RepairLoop.SceneAgentId,
+            VerificationClass.Perception,
+            VerificationKinds.Evidence(VerificationKinds.KnowledgeOutsideView, "the scene reports a place nobody saw"));
+        var verifier = new ScriptedVerifierClient([modelFinding]);
+        var sink = new RecordingDebugSink();
+        var loop = new RepairLoop(render, verifier, sink);
+
+        var outcome = await loop.RunAsync(Request(
+            contract,
+            DramaVerifyFixtures.Policy(
+                maxRepairs: 2,
+                style: VerifierAction.RejectStep,
+                perception: VerifierAction.AcceptWithDeviation),
+            new RepairPosition.Engine(DramaVerifyFixtures.Position("becky", contract), Prompt())));
+
+        var accepted = Assert.IsType<RepairOutcome.AcceptedWithDeviation>(outcome);
+        Assert.Equal(1, render.Calls);
+        Assert.Single(accepted.Attempts);
+        Assert.Equal(2, accepted.Violations.Count);
+        Assert.Contains(accepted.Violations, violation =>
+            violation.Class == VerificationClass.Style
+            && violation.Evidence.StartsWith("wordBandMissed: ", StringComparison.Ordinal));
+        Assert.Contains(accepted.Violations, violation => violation.Class == VerificationClass.Perception);
+        var deviations = sink.Events.Where(e => e.EventKind == "DramaProseDeviation").ToList();
+        Assert.Equal(2, deviations.Count);
+        Assert.All(deviations, deviation =>
+            Assert.Contains("AcceptWithDeviation", deviation.MetadataJson, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Run_ChannelFormatRejected_RejectsWithDramaFmt001AndNoRender()
     {
         var contract = DramaVerifyFixtures.Contract("becky");

@@ -139,6 +139,13 @@ public static class SceneBoundary
 {
     public const string OpenFactType = "scene-open";
 
+    /// <summary>
+    /// D-589 (operator, 2026-12-27): the fact a ROUTE beat commits to open the encounter. ``brief.slip-away`` writes
+    /// ``slipped-away`` and opens a PRIVATE encounter; ``cover.pair.take`` writes ``cover`` and opens a PUBLIC + COVERED
+    /// one. An act never opens - the acts before the route are pre-encounter beats, the acts after it are inside.
+    /// </summary>
+    public const string RouteOpenerFactType = "slipped-away";
+
     public const string CloseFactType = "scene-close";
 
     public const string FinishFactType = "finish";
@@ -209,15 +216,20 @@ public static class SceneBoundary
         var boundaries = facts.Where(fact => fact.StepIndex <= headStepIndex
             && (fact.FactTypeId is OpenFactType or CloseFactType or EncounterFrame.FactType
                     or ActiveEncounterRegistry.JoinedFactType or ActiveEncounterRegistry.LeftFactType or FinishFactType
+                // D-590: an act carries the encounter id only when it is INSIDE the encounter. The boundary stamps every
+                // scene-scoped fact with `scene`, using 0 for "no scene open", so the test is a NON-ZERO scene (or an
+                // explicit encounter arg): an act before the route beat belongs to no encounter.
                 || (fact.FactTypeId == IntimacyStepFactType
-                    && (ActRungs.OpensEncounter(CodeOf(fact)) || fact.Args.ContainsKey("scene")
+                    && (fact.Args.TryGetValue("scene", out var sceneValue)
+                        && sceneValue is decimal sceneNumber && sceneNumber > 0m
                         || fact.Args.ContainsKey(EncounterFrame.Args.Encounter)))));
         foreach (var fact in boundaries)
         {
             if (!fact.Args.TryGetValue(EncounterFrame.Args.Encounter, out var raw)
                 || raw is not string id || string.IsNullOrWhiteSpace(id))
                 throw new DramaConfigurationException("DRAMA-CFG-003",
-                    $"V2 lifecycle fact '{fact.FactId}' requires a durable encounter id.");
+                    $"V2 lifecycle fact '{fact.FactId}' (type '{fact.FactTypeId}', step {fact.StepIndex}) "
+                    + "requires a durable encounter id.");
             _ = EncounterId.Parse(id);
         }
     }
@@ -452,10 +464,10 @@ public static class SceneBoundary
                 continue;
             }
 
-            // A group fact alone does not start an encounter: the scene boundary opens on an INTIMATE act, exactly as
-            // the pair rule does. The step must also carry an intimacy-step (or a finish) naming two of the group's
-            // participants, so a group beat that merely gathers the three (a wife bringing the second man into the room)
-            // records who was present without inventing an encounter.
+            // A group fact alone does not start an encounter: the scene boundary opens on the ROUTE beat, exactly as the
+            // pair rule does (D-589). The step must also carry a route fact - `slipped-away`, `cover` or a finish - naming
+            // two of the group's participants, so a group beat that merely gathers the three (a wife bringing the second
+            // man into the room) records who was present without inventing an encounter.
             if (!HasGroupIntimacy(request.StepFacts, participants))
             {
                 continue;
@@ -514,20 +526,22 @@ public static class SceneBoundary
             }
         }
 
-        // --- Stage 1: openers. An intimacy-step and a finish are the two events that open a scene; each is a fact the
-        //     step committed, so the same pair-scoped count guard makes both idempotent. A pair already covered by a
-        //     group's encounter opens nothing. ---
+        // --- Stage 1: openers. D-589 (operator, 2026-12-27: "act.touch.clothed.other does not start the encounter, a
+        //     brief.slip-away or take-cover does"): the ROUTE beat opens the scene, never an act. The openers are the
+        //     route facts the starter beats commit - `slipped-away` (brief.slip-away, which opens a PRIVATE encounter)
+        //     and `cover` (cover.pair.take, which opens a PUBLIC + COVERED encounter) - plus a finish, which proves the
+        //     pair were together within the beat. An intimacy-step no longer opens: the acts before the route are
+        //     pre-encounter beats in the room, and the acts after it are inside the encounter (session b1f653e0 step 6
+        //     had an act open the encounter and the route beat merely re-frame it). Each opener is a fact the step
+        //     committed, so the same pair-scoped count guard makes it idempotent. A pair already covered by a group's
+        //     encounter opens nothing. ---
         var openedThisStep = new HashSet<string>(StringComparer.Ordinal);
         foreach (var fact in request.StepFacts)
         {
             var isFinish = string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal);
-            if (!isFinish && !string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            // Slice 1: 1a/1b still play but do not open the encounter.
-            if (!isFinish && !ActRungs.OpensEncounter(CodeOf(fact)))
+            if (!isFinish
+                && !string.Equals(fact.FactTypeId, RouteOpenerFactType, StringComparison.Ordinal)
+                && !string.Equals(fact.FactTypeId, "cover", StringComparison.Ordinal))
             {
                 continue;
             }
@@ -557,8 +571,8 @@ public static class SceneBoundary
                 pairs[key] = pair;
             }
 
-            // An intimacy-step is only meaningful for a pair the step staged together; a finish proves they were together
-            // within the beat, so it opens even when a same-beat move leaves them in different rooms afterwards.
+            // An act is only meaningful for a pair the step staged together; a finish proves they were together within the
+            // beat, so it opens even when a same-beat move leaves them in different rooms afterwards.
             if (pair.IsOpen || openedThisStep.Contains(key) || (!isFinish && !Together(request.Locations, a, b)))
             {
                 continue;
@@ -2527,13 +2541,11 @@ public static class SceneBoundary
     {
         foreach (var fact in facts)
         {
+            // D-589: the group encounter opens on the ROUTE beat, exactly as the pair rule does - never on an act.
             var isFinish = string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal);
-            if (!isFinish && !string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (!isFinish && !ActRungs.OpensEncounter(CodeOf(fact)))
+            if (!isFinish
+                && !string.Equals(fact.FactTypeId, RouteOpenerFactType, StringComparison.Ordinal)
+                && !string.Equals(fact.FactTypeId, "cover", StringComparison.Ordinal))
             {
                 continue;
             }

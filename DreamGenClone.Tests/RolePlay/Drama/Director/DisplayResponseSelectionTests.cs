@@ -273,6 +273,39 @@ public sealed class DisplayResponseSelectionTests
     }
 
     [Fact]
+    public void PerManActPreference_KeepsTheAcceptedAdvanceMan_WhenTheScenePairIsTheOtherMan()
+    {
+        const string sam = "20655e1e-d6d4-4c9e-82bb-4186d6ca6a83";
+        const string dean = "a9e0782a-137e-4016-8e9c-d99fdc16a94e";
+        var agents = new[]
+        {
+            DramaFixtures.Agent("becky", "wife"),
+            DramaFixtures.Agent(dean, "other"),
+            DramaFixtures.Agent(sam, "other"),
+            DramaFixtures.Agent("ken", "husband"),
+        };
+        var facts = new[]
+        {
+            DramaFixtures.MakeFact("f-display", "displayed", 2,
+                ("a", "becky"), ("b", dean), ("what", "kneel")) with { StepIndex = 2 },
+            DramaFixtures.MakeFact("f-answer", "display-answered", 2,
+                ("a", "becky"), ("b", dean), ("what", "kneel"), ("how", "taken")) with { StepIndex = 2 },
+            DramaFixtures.MakeFact("f-started", DisplayResponseState.AdvanceStartedFactType, 3,
+                ("a", dean), ("b", "becky"),
+                ("kind", DisplayResponseState.Overture), ("beat", "om.flirt")) with { StepIndex = 3 },
+        };
+
+        var scene = SceneSelectionContext.For(facts, agents, stepIndex: 4, DramaFixtures.PostEncounterPolicy());
+
+        Assert.NotNull(scene);
+        // The scene pair is the agentId-first Sam; the accepted advance is Dean's.
+        Assert.Equal(sam, scene!.OtherAgentId);
+        Assert.False(scene.MayPreferAct);
+        Assert.True(scene.MayPreferActByOther![dean]);
+        Assert.False(scene.MayPreferActByOther[sam]);
+    }
+
+    [Fact]
     public void OutcomeEffectContact_CannotBypassTheGate()
     {
         var entry = ContactFromOutcome("om.touch");

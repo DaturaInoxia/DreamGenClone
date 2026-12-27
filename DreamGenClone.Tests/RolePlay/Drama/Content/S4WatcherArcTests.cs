@@ -571,6 +571,27 @@ public sealed class S4WatcherArcTests
         Assert.Contains("content:camera", found.Tags);
     }
 
+    /// <summary>
+    /// D-589 (session ec027a37 step 5): the camera plant belongs to a husband who at least suspects his wife is cheating.
+    /// The gate is the husband-stance moving off unaware, a `suspected` fact, or actual evidence on the pair; the display
+    /// witness's `hides-knows` alone is not a suspicion of the affair.
+    /// </summary>
+    [Theory]
+    [InlineData("frame.camera.plant")]
+    [InlineData("frame.camera.plant.proving")]
+    [InlineData("frame.camera.plant.watching")]
+    public void EveryCameraPlant_RequiresTheHusbandToSuspectTheAffair(string id)
+    {
+        var plant = ReadStorylet(id);
+
+        Assert.Contains("fact('suspected'", plant.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("fact('evidence-found'", plant.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("fact('discovered'", plant.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("fact('husband-stance'", plant.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("stance: 'unaware'", plant.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("fact('hides-knows'", plant.Preconditions, StringComparison.Ordinal);
+    }
+
     // ── fixtures ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
     private static Fact Fact(string type, string id, params (string Key, object Value)[] args)

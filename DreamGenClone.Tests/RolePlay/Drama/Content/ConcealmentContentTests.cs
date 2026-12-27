@@ -53,10 +53,17 @@ public sealed class ConcealmentContentTests
     [Fact]
     public void ThePairCoverBeat_IsTheEncounterStarter()
     {
-        // D-586: cover.pair.take opens the facade encounter - it writes the opening intimacy-step (the boundary opens
-        // a scene on the first intimacy-step) and is gated to fire only while no scene is open for the pair.
+        // D-588 (operator): cover.pair.take and brief.slip-away are the SAME shape - both relocate and the NEXT beat
+        // opens the encounter, on purpose, not by chance. So this beat writes the `slipped-away` plan fact the opening
+        // gate reads, carries the relocation, and no longer writes the opening intimacy-step itself.
         var payload = Storylet("cover.pair.take");
-        Assert.Contains(payload.Effects, e => e.Contains("fact('intimacy-step'", StringComparison.Ordinal));
+        // D-588c: it writes NO `slipped-away` - that fact pulls the situation derivation to Brief ahead of the facade
+        // kind - and no opening intimacy-step either. The cover alone derives the kind.
+        Assert.DoesNotContain(payload.Effects, e => e.Contains("fact('slipped-away'", StringComparison.Ordinal));
+        Assert.DoesNotContain(payload.Effects, e => e.Contains("fact('intimacy-step'", StringComparison.Ordinal));
+        Assert.Contains(payload.Effects, e => e.Contains("fact('cover'", StringComparison.Ordinal));
+        // D-588b: it relocates to a COVERED area, not a private one - the destination must author a cover zone.
+        Assert.Equal("covered", payload.Relocation);
         Assert.Contains("count(fact('scene-open', {a: wife, b: other})) <= count(fact('scene-close', {a: wife, b: other}))",
             payload.Preconditions, StringComparison.Ordinal);
     }

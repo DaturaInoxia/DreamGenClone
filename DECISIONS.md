@@ -5735,3 +5735,59 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 **Tests.** `EscalationIsNeverExcludedTests.AnUnobservedPreEncounterPair_GetTheCoverBeatPromoted` (the cover beat is chosen and the ordinary pool is displaced by name) and `AnOpenScene_DoesNotGetTheCoverBeatPromoted` (negative control: with an act open nothing is displaced and the ladder act stays eligible). Targeted `EscalationIsNeverExcludedTests` + `FacadeCoverCapacityTests` + `ConcealmentContentTests` **38/38**, build 0 errors.
 
 **Status.** Implemented + tested. Acceptance is a new harness session where the cover beat is drawn and opens the facade encounter.
+
+## D-589 - the camera plant is the husband's action and requires at least suspicion of the affair (session `ec027a37` step 5, operator, 2026-12-26) - FIXED at source + content + pack; acceptance owed
+
+**Operator (verbatim).** "the storylet is supposed to be played by the husband to record his wife cheating on him, he must at least suspect that she is in order to do this, if he has evidence of where they plan to go he will place he camear there, this should not be a other man storylet,"
+
+**Evidence [journal: ec027a37].** Step 5 `frame.camera.plant` (initiator husband, plan place living-room, only rendering position Ken) rendered the PLANTER as Dean: the scene page has Dean draw his phone, prop it between the bowl and a bottle, aim it at the room and say "Playlist's mine now"; Ken only watches and says "It's pointed at the room." The engine's effect wrote `camera-planted {holder: husband, loc: living-room}` (f5:2), so the device was the husband's while the prose gave the planting to the other man. [code] The authored `mustInclude` says "He hides a phone or a small camera..." and the scene contract never named the bound husband; the other man is a reference role on the camera lane. [journal] The step-5 scene prompt said `Ken's stance right now: unaware.`; the state had no `suspected`/`evidence-found`/`discovered` fact and no `husband-stance` fact — only the display witness's step-3 `hides-knows` (Engine/Backstory). The plant precondition then required only `present(husband)`, `voyeurism >= 45` and no planted camera.
+
+**Fix [content; code; tests].**
+- **Suspicion gate (content).** The three `frame.camera.plant*` preconditions now require a `husband-stance` whose recorded stances are not all `unaware`, or a `suspected`, `evidence-found` or `discovered` fact on `{a: husband, b: wife}`, in addition to the voyeurism and one-camera gates. A display he merely watched (`hides-knows` from the display witness) is not enough; this session's step 5 fails the new gate (`fact:suspected`, `fact:husband-stance`).
+- **The husband plants it (code).** `ContractBuilder` now adds, on the husband's rendering position for a `content:camera` beat initiated by the husband, `CameraSubjectClause` ("Ken is the one who plants the camera: he is the husband, the camera is his, and he is the one who hides it and leaves it running...") and `CameraImpersonationProhibition` ("anyone other than Ken planting, placing, setting up or handling a camera or phone in this beat (the other man taking Ken's part)"); the `frame.camera.found*` view gets the same naming for the footage. This mirrors `HusbandWatcherClause` (the D-204 precedent: a watcher page gave the watch to a background guest).
+- **Placement unchanged.** D-570's `CameraPlacement.AnticipatedPlace` already plants at the known plan/evidence place and only guesses (the room he is in) when he has none; no placement change.
+- **Content.** `frame.camera.plant`, `.proving`, `.watching` descriptions and Source lines updated.
+
+**Tests.** `CameraViewSelectionTests` (`ACameraPlant_IsNotEligible_WhenTheHusbandOnlyWatchedADisplay`, `ACameraPlant_RequiresTheHusbandStanceToMoveOffUnaware`, existing plant targeting fixture now carries `suspected`), `ContractBuilderTests.AHusbandCameraBeat_NamesTheBoundHusband_AndForbidsTheOtherManFromTakingIt` (plant + view), `S4WatcherArcTests.EveryCameraPlant_RequiresTheHusbandToSuspectTheAffair`; targeted camera/contract/S4/pack union **120/120**; related camera/content run **115 passed / 5 failed**, the five the pre-existing `SceneThreadTests` D-513 fixture reds (four ladder band gaps + the open-scene frame; `SceneThreadTests` 59/64 exactly as before). Test project build 0 errors (the running SessionHarness locked its own output; the test project was built `--no-dependencies` against the rebuilt Domain/Web). Pack `drama-core@2.0.22` (982 entries, hash `052efd4d3ea5a5b99b78c4f087c0e96386e22e25917c86c64e6c06646ceb173b`).
+
+**Status.** FIXED at source + content + tests + pack; no app publish/restart, no dev-DB seed, no harness session. Acceptance: rebuild/restart (the app seeds content on startup) + a new session — an unaware husband is never offered the camera plant; once a suspicion/stance/evidence exists the plant uses the known plan/evidence place; the page shows the husband, not the other man, planting and checking the device.
+
+
+## D-590 - the ROUTE beat opens the encounter, never an act (operator, 2026-12-27)
+
+> Numbered D-590, not D-589: D-589 was taken the same day by the camera-plant ruling above.
+
+**Operator.** *"act.touch.clothed.other does not start the encounter, a brief.slip-away or take-cover does."*
+
+**Evidence [journal; code].** Session `b1f653e0` step 6 `act.touch.clothed.other` opened the encounter (frame `enc:6:1` created Public/Covered/Outsider, policy.public.covered.brief, budget 2) and step 7 `brief.slip-away.hungry` only re-framed it (Private/None/Absent, policy.private.long.one, budget 5, materialChangeSeq 1). The Public frame spent no beat: steps 1-6 are all scene 0, beat 1. `SceneBoundary` opens a scene on the first `intimacy-step` for a pair when none is open [code], so the first ACT is the opener and the route beat is a re-framer - the wrong way round.
+
+**Ruling.** The ROUTE beat opens the encounter. `brief.slip-away` opens a **Private** encounter; `cover.pair.take` opens a **Public + Covered** encounter. An act never opens one: acts before the route are pre-encounter beats in the room, acts after it are inside the encounter. The frame is created by the route beat and the budget starts there.
+
+**Fix [code; tests].** One opener predicate, read by every consumer:
+- `ActRungs.OpensEncounter(code)` (Slice 1: 1a/1b did not open, 1c and above did) is **replaced** by `ActRungs.WritesRouteOpener(payload)` — a beat opens when it writes `fact('slipped-away'…)` or `fact('cover'…)`, or carries the `finish` tag.
+- `DramaStepPlanner.MayOpenEncounter` reads it, so the plan's predicted open, the orchestrator's `OpensScene` brief flag and the headless simulator's opening frame all move together.
+- `StateCommitter`'s `openingTriggered` (which decides whether the planned encounter id reaches the boundary) now fires on a finish, a `group-scene`, a `slipped-away` or a `cover` — not on an opening-rung act.
+- `SceneBoundary` Stage 1 and `HasGroupIntimacy` open on `slipped-away` / `cover` / `finish`; an intimacy-step opens nothing.
+- `SceneBoundary.RequireV2Lifecycle` no longer demands an encounter id from an act purely because its rung "opens": an act carries the id only when the boundary stamped it inside an encounter — the test is a **non-zero** `scene` (the boundary stamps every scene-scoped fact with `scene`, using 0 for "no scene open") or an explicit `encounter` arg. An act before the route belongs to no encounter.
+
+**Tests.** Fixtures that pinned "the first intimacy-step opens the scene" now commit a route fact: `SceneBoundaryTests`, `EncounterIdentityGapTests` (opener facts + `ActBeatsInScene`/`ActsLanded` now 0 for a route-only beat), `EncounterBudgetAccountantTests`, `GroupCollectionCompleteTests`, `EncounterPolicyResolverTests`, `PrivateRouteTests` fixtures, `ConfessionGroundingTests`, `PostCrossingFactsTests`, `StateCommitterTests`, `HeadlessSimulatorTests`, `ConcealmentContentTests`, `D142ActSituationTests`.
+
+**Status.** IMPLEMENTED at source + tests. No app publish/restart, no harness session yet — acceptance is a new session on the republished build.
+## D-591 - the ROUTE beat satisfies the advance gate itself (operator, 2026-12-27)
+
+**Operator.** *"I think my intention was 2. the route beat must satisfy the advance gate itself,"* — chosen from two remedies for the dead ladder D-590 exposed.
+
+**Evidence [run trace; code; content].** `ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene` (the `far`/Nymphomaniac night) threw `DRAMA-SEL-002: Open encounter has no eligible ladder act, finish, or route-out (act 'collect-one', scene 1, kind 'brief', budget 1/5)` at step 21. The night: step 19 the ROUTE beat opens `enc:19:1` in the hot-tub; step 20 `collect.sees-one-then-the-other` plays (a non-ladder act — its own preconditions are presence/together only) and writes two `advance-answered … verdict=accept`; step 21 every rung-coded candidate is ineligible. The wife's dims satisfy every floor (arousal 54.26 against bare-skin's 42.99 and gaze's 19.3) and the pair are together, so the binding clause is the ladder's advance gate, authored in every ladder act: `((courted or wife-desire-other) and desire-spoken) or crossed`. The state had `desire-spoken` (steps 3, 11) but no `courted`, no `wife-desire-other` and no `crossed`. No designed transition applied: budget 1/5, `finishPending=False`, and world/social beats may not take the encounter's beat. [code] `AcceptedAdvanceGate.Fail` is NOT the blocker — it returns null for an Act-kind storylet, leaving per-act consent to `AdvanceMatrix`; the blocker is the authored CEL clause.
+
+**Why D-590 caused it.** Before the change the encounter opened AT the first act, so the beat that opened it was itself the chosen beat and the guard never met an empty ladder. The route now opens it one beat earlier, a non-ladder act consumes the next beat, and the ladder — whose gate the pair never satisfied — is left with nothing.
+
+**Ruling.** The route beat is the advance. It must write the facts the ladder's gate admits, so the encounter it opens can be played.
+
+**Fix [content; pack 2.0.25].** The four route storylets now write the pair's advance gate beside their route fact:
+- `brief.slip-away`, `brief.slip-away.hungry`, `brief.slip-away.escaping`, `cover.pair.take` each add `fact('wife-desire-other', {a: wife, b: other})` and `fact('desire-spoken', {a: wife, b: other})` (both Private), and their contracts require the line where she tells him she wants him — blunt in the hungry register, under her breath in the escaping and cover registers.
+- **`crossed` was rejected** for this: [code/content] its own fact-type definition says it is "written by the engine at the pair's first genital contact … and never for a pair that only flirted, touched over clothes or ground against each other", and "it gates nothing". The route cannot claim it before any contact.
+- Pack `drama-core@2.0.25`, 982 entries, hash `8fa8d81de7e1520dee6ddac88ebcfbd1e2f33f426296caae935b3540163d55b6`; seeded `upgraded=4 skippedOperatorEdited=2`.
+
+**Tests.** `ProfileDrivenDivergenceTests` 10/10 (was 9/10 with the dead-end); `PackValidityTests.Pack_ManifestHash_MatchesTheEntryPayloads` green. Pre-existing reds unchanged: `PackMappingAuditTests` (`wife.realizes: unknown fact type 'thread-start'`), the `ThemeFocusActTests` theme-gating family, `PrivateRouteTests.D284_DoesNotTreatAHealthyPrivateEncounter_AsUnfinishable` (verified red at HEAD `5267d1fb` in a detached worktree).
+
+**Status.** IMPLEMENTED at content + pack; no app publish/restart, no harness session yet — acceptance is a new session on the republished build.

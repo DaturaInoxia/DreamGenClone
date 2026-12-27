@@ -72,10 +72,16 @@ public static class VerifierPromptTemplate
             the previous page's final moment" is the same kind of general clause, not a Continue: rewind: a missed one
             is class Commitment, never Continuity, even if the prose opens by repeating the previous page's closing. When the clause exists, read the
             previous page in "previousPage": the SCENE opens in the moment that page left - its action, its position
-            and its state - and moves from there. A restart is the same moment replayed - the same character re-enacting
-            the previous page's action, the scene's opening repeating or paraphrasing the previous page's opening, or the
-            scene's opening repeating, quoting or paraphrasing the previous page's closing sentence or paragraph instead
-            of moving on to the next action (the handoff paragraph is context, not a line to reproduce).
+            and its state - and moves from there. A restart is the same moment played out again, not merely recalled:
+            the same character re-enacting the previous page's action, the scene's opening repeating or paraphrasing
+            the previous page's opening action, or
+            the scene's opening repeating, quoting or paraphrasing the previous page's closing sentence or paragraph
+            as a replay of the moment that performs the previous page's ending again instead of moving on to the next
+            action (the handoff paragraph is context, not a line to reproduce). A brief bridge that recalls
+            the previous page's closing - the room, the party noise, the hand still on her breast - and then immediately
+            continues with the next new action is a continuation, not a restart: do NOT report it as a missed Continue:
+            clause, even when its wording is close to the previous page's closing sentence. Report only when the scene
+            has not advanced beyond the previous page's moment, i.e. the same action or event is played out again.
             A new character's action at the same place after the previous page's end - following through the same door
             or path, the last of a sound or movement the previous page began, the next beat's own action inside the
             situation already in motion - is a continuation, not a restart. Report the missed "Continue:" clause as

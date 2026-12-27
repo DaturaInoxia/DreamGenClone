@@ -168,6 +168,15 @@ public static class StoryletRelocations
     /// </summary>
     public const string PrivateRoom = "private-room";
 
+    /// <summary>
+    /// D-588b (operator: *"it needs to relocate to a covered area not a private one"*): the destination is a place that
+    /// AUTHORS a cover zone, not the most private place. The cover beat hides the pair behind something - a table, a
+    /// counter, the back of a sofa - so the room it needs is the room whose authored graph (cover zones, vantages,
+    /// sightlines) can hide them. When the place they are already in authors cover, the beat stays; otherwise it walks to
+    /// the best covered place. It never treats privacy as the destination.
+    /// </summary>
+    public const string Covered = "covered";
+
     /// <summary>True for the scenario-relative private destination policies.</summary>
     public static bool IsPrivatePolicy(string? relocation)
         => string.Equals(relocation, Private, StringComparison.Ordinal)
@@ -193,6 +202,7 @@ public static class StoryletRelocations
     /// <summary>True for every supported relocation policy.</summary>
     public static bool IsKnownPolicy(string? relocation)
         => IsPrivatePolicy(relocation)
+            || string.Equals(relocation, Covered, StringComparison.Ordinal)
             || string.Equals(relocation, BelievedPlace, StringComparison.Ordinal)
             || string.Equals(relocation, AnticipatedPlace, StringComparison.Ordinal);
 

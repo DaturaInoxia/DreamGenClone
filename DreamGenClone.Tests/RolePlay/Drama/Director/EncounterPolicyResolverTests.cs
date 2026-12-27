@@ -538,7 +538,7 @@ public sealed class EncounterPolicyResolverTests
         var reopened = SceneBoundary.Apply(request with
         {
             StateFacts = history,
-            StepFacts = [Fact("later-act", SceneBoundary.IntimacyStepFactType, 5, secondId,
+            StepFacts = [Fact("later-act", SceneBoundary.RouteOpenerFactType, 5, secondId,
                 ("a", "becky"), ("b", joining), ("code", "1c"))],
             RoleBindings = secondBindings, StepIndex = 5, EncounterId = secondId, PendingFrame = secondFrame,
         });
@@ -549,7 +549,7 @@ public sealed class EncounterPolicyResolverTests
         Assert.Equal(secondId, latest.EncounterId);
         Assert.Equal(2, latest.SceneNumber);
         Assert.Equal(5, latest.OpenedAtStepIndex);
-        Assert.Equal(1, latest.ActBeatsInScene);
+        Assert.Equal(0, latest.ActBeatsInScene);
         Assert.False(SceneBoundary.PairState(history, "becky", joining, 4).IsOpen);
     }
 
@@ -802,7 +802,7 @@ public sealed class EncounterPolicyResolverTests
         var id = EncounterId.ForOpening(2, 1);
         var frame = context.Open(new Dictionary<string, string> { ["wife"] = "becky", ["other"] = "dean" },
             1, "living-room", false) with { EncounterId = id, MaterialChangeSeq = 0 };
-        var step = Fact("opening-act", "intimacy-step", 2, id,
+        var step = Fact("opening-act", "slipped-away", 2, id,
             ("a", "becky"), ("b", "dean"), ("code", "1c"));
         var request = new SceneBoundaryRequest([], [step],
             state.Agents.ToDictionary(pair => pair.Key, pair => pair.Value.LocationId), [],
@@ -826,7 +826,7 @@ public sealed class EncounterPolicyResolverTests
         var repeatedRoute = request with
         {
             StateFacts = result.NewFacts.Concat(result.StepFacts).ToList(),
-            StepFacts = [Fact("repeated-route", "intimacy-step", 3, id,
+            StepFacts = [Fact("repeated-route", "slipped-away", 3, id,
                 ("a", "becky"), ("b", "dean"), ("code", "1c"))],
             StepIndex = 3,
         };

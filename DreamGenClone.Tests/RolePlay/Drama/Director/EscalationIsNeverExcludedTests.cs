@@ -175,15 +175,16 @@ public sealed class EscalationIsNeverExcludedTests
                 var chosen = outcome.Result.Storylet.Id;
                 Assert.Equal("cover.pair.take", chosen, ignoreCase: false);
 
-                // The reservation must displace AT LEAST one ordinary-pool candidate while the ladder act stays free.
+                // The reservation displaces the whole rival pool - ordinary beats AND the warm-up acts, because before the
+                // encounter opens a ladder act is a rival for the starter, not the encounter's own beat.
                 var displaced = outcome.Report.Candidates
                     .Where(candidate => !candidate.Eligible
                         && candidate.Failed.Any(failure => failure.StartsWith(
                             StoryletSelector.CoverStarterFailure, StringComparison.Ordinal)))
                     .Select(candidate => candidate.StoryletId)
                     .ToList();
-                Assert.NotEmpty(displaced);
-                Assert.DoesNotContain("act.gaze", displaced);
+                Assert.Contains("wife.socialize", displaced);
+                Assert.Contains("act.gaze", displaced);
             }
 
             /// <summary>

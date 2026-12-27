@@ -94,6 +94,52 @@ public sealed class AgentPolicyTests
     }
 
     [Fact]
+    public void ThePerManActPreference_PricesTheBoundManNotTheScenePair()
+    {
+        var input = new AgentPolicyInput(
+            Other,
+            DramaRoleNames.Other,
+            AgentGoals.ForRole(DramaRoleNames.Other),
+            [Candidate("om.pursue"), Candidate("act.kiss.other")],
+            Dimensions(("drive.pursuit", 80m), ("need.sexual", 70m), ("disposition.riskTolerance", 70m)),
+            Policy,
+            MayPreferAct: false,
+            MayPreferActByOther: new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                [Other] = true,
+                ["sam"] = false,
+            });
+
+        var proposal = AgentPolicy.Propose(input);
+
+        Assert.NotNull(proposal);
+        Assert.Equal("act.kiss.other", proposal.Candidate.Entry.Id);
+    }
+
+    [Fact]
+    public void ThePerManActPreference_DoesNotLeakFromAnotherMan()
+    {
+        var input = new AgentPolicyInput(
+            Other,
+            DramaRoleNames.Other,
+            AgentGoals.ForRole(DramaRoleNames.Other),
+            [Candidate("om.pursue"), Candidate("act.kiss.other")],
+            Dimensions(("drive.pursuit", 80m), ("need.sexual", 70m), ("disposition.riskTolerance", 70m)),
+            Policy,
+            MayPreferAct: false,
+            MayPreferActByOther: new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                [Other] = false,
+                ["sam"] = true,
+            });
+
+        var proposal = AgentPolicy.Propose(input);
+
+        Assert.NotNull(proposal);
+        Assert.Equal("om.pursue", proposal.Candidate.Entry.Id);
+    }
+
+    [Fact]
     public void TheWife_ProposesHerOwnPleasure_WhenAroused()
     {
         var input = new AgentPolicyInput(

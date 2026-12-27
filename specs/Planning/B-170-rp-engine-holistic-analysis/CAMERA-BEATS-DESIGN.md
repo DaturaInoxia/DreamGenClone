@@ -1,9 +1,10 @@
 # D-565 — Camera beats: a planted device, engine-captured footage, and a separate view beat
 
-**Status:** IMPLEMENTED at source + targeted tests (2026-12-25); design D-565, the **D-569** view-recovery fix, and the
-**D-570** anticipated-place placement; pack `drama-core@2.0.9`. Rebuild/restart + one operator session is the
-acceptance. This is the design authority for the camera family. It is separate from **D-546** (the live watcher should be
-allowed to keep hiding) and **D-564** (the watcher-interference review).
+**Status:** IMPLEMENTED at source + targeted tests (2026-12-25); design D-565, the **D-569** view-recovery fix, the
+**D-570** anticipated-place placement, and the **D-589** husband-actor/suspicion gate (2026-12-26); pack
+`drama-core@2.0.22`. Rebuild/restart + one operator session is the acceptance. This is the design authority for the
+camera family. It is separate from **D-546** (the live watcher should be allowed to keep hiding) and **D-564** (the
+watcher-interference review).
 
 **Operator confirmation (2026-12-25).** "the plant should be a beat by the voyuur watcher actor, they are anticpating an
 encounter to happen in that locaiton they do not know it will happen nor does planting the camera force an encounter to
@@ -69,14 +70,22 @@ garden; the plant now goes there instead of the living-room.
    -- (future) find / show / remove            --> their own rendered beats
 ```
 
-The plant's preconditions are the holder being present and his voyeurism; there is no requirement that an encounter is
-already open, that the pair are in the room, or that anyone has performed anything. The plant does not force, stage or
-imply an encounter; he is acting on a known plan or guessing, and the encounter may not happen at the place he chose.
+The plant's preconditions are the holder being present, his voyeurism, and that he at least suspects his wife is cheating
+(D-589): a `husband-stance` whose recorded stances are not all `unaware`, or a `suspected`, `evidence-found` or
+`discovered` fact on `{a: husband, b: wife}`. A display he merely watched (the display witness's `hides-knows` alone) is
+not enough. There is no requirement that an encounter is already open, that the pair are in the room, or that anyone has
+performed anything. The plant does not force, stage or imply an encounter; he is acting on a known plan or guessing, and
+the encounter may not happen at the place he chose.
 
 ## 3. The special code paths
 
 - **`camera_plant(holder)`** (`CelEffects`) writes the device fact at the beat's recorded place (the relocation target),
   never at the holder's pre-step room. A missing beat place fails `DRAMA-CEL-003`; there is no fallback place.
+- **The camera beat is the husband's action (D-589).** `ContractBuilder` names the bound husband as the camera's owner
+  and actor on his rendering position (`CameraSubjectClause`) and adds `CameraImpersonationProhibition`, so the other man
+  already in the room cannot take the planting — or, on `frame.camera.found*`, the viewing — from him. The authored
+  contract says "He hides a phone...", which is not anchored to the bound husband; on session `ec027a37` step 5 the page
+  gave the phone to the other man while the device fact was the husband's.
 - **`CameraPlacement.AnticipatedPlace`** + `relocation: anticipated-place` (`StoryletSelector` / `ScenePlacement`) resolves
   the target — a known Public pair plan he saw, or his own evidence note, else the room he is in — validates it as a
   declared reachable place with a surface, and moves only the husband there when it differs. The plan's `SceneLocationId`
@@ -113,10 +122,12 @@ are separate stories on top of the same facts and pass, not content changes to t
 
 ## 5. Acceptance and evidence
 
-**Operator acceptance (one fresh session on the rebuilt/restarted app):** the husband plants the camera in a room before
-the encounter; the plant creates no footage; an intimate act in that room creates footage; an act in another room does
-not; the view beat is available when the husband is at the camera and footage exists, not merely because he planted it;
-the camera does not start a watch thread; the pair's page never names the camera.
+**Operator acceptance (one fresh session on the rebuilt/restarted app):** the plant is not offered until the husband at
+least suspects the affair (D-589), and the page shows the husband, not the other man, planting and checking the device;
+the husband plants the camera in a room before the encounter; the plant creates no footage; an intimate act in that room
+creates footage; an act in another room does not; the view beat is available when the husband is at the camera and footage
+exists, not merely because he planted it; the camera does not start a watch thread; the pair's page never names the
+camera.
 
 **Tests run (2026-12-25).**
 - Camera/CEL unit run: **58 passed**, including `CelEffectsTests.CameraPlant_*`, `CelEvaluatorTests.CameraHere_*` and

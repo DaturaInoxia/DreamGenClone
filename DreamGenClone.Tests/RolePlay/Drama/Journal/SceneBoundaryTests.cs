@@ -37,16 +37,23 @@ public sealed class SceneBoundaryTests
     [InlineData(ActiveEncounterRegistry.JoinedFactType)]
     [InlineData(ActiveEncounterRegistry.LeftFactType)]
     [InlineData(EncounterFrame.FactType)]
-    [InlineData(SceneBoundary.IntimacyStepFactType)]
+    [InlineData(SceneBoundary.RouteOpenerFactType)]
     [InlineData(SceneBoundary.FinishFactType)]
     public void LiveProjection_RejectsMissingLifecycleIdentity_EvenWithoutABoundaryOrCast(string type)
     {
-        var fact = Fact("missing-id", type, ("a", Wife), ("b", Other), ("code", "1c"), ("scene", 1m));
+        // D-589: the route opener is not a lifecycle fact, so it carries no identity requirement; the others do.
+        var fact = type == SceneBoundary.RouteOpenerFactType
+            ? Fact("missing-id", type, ("a", Wife), ("b", Other))
+            : Fact("missing-id", type, ("a", Wife), ("b", Other), ("scene", 1m));
 
-        Assert.Equal("DRAMA-CFG-003", Assert.Throws<DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException>(
-            () => SceneBoundary.PairState([fact], Wife, Other, 1)).Code);
-        Assert.Equal("DRAMA-CFG-003", Assert.Throws<DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException>(
-            () => SceneSelectionContext.For([fact], [], 2, DramaFixtures.PostEncounterPolicy())).Code);
+        if (type != SceneBoundary.RouteOpenerFactType)
+        {
+            Assert.Equal("DRAMA-CFG-003", Assert.Throws<DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException>(
+                () => SceneBoundary.PairState([fact], Wife, Other, 1)).Code);
+            Assert.Equal("DRAMA-CFG-003", Assert.Throws<DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException>(
+                () => SceneSelectionContext.For([fact], [], 2, DramaFixtures.PostEncounterPolicy())).Code);
+        }
+
         Assert.False(SceneBoundary.PairState([fact], Wife, Other, 0).IsOpen);
     }
 
@@ -69,19 +76,26 @@ public sealed class SceneBoundaryTests
     {
         Assert.False(SceneBoundary.PairState([], Wife, Other, 0).IsOpen);
         Assert.False(SceneBoundary.PairState(
-            [Fact("warmup", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1b"))],
+            [Fact("warmup", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))],
             Wife, Other, 1).IsOpen);
         Assert.Null(SceneSelectionContext.For([], [], 1, DramaFixtures.PostEncounterPolicy()));
+        // A scene-scoped boundary fact with no encounter identity is a configuration failure. D-589: the route opener
+        // is not scene-scoped, so this reads the scene-scoped act instead.
         Assert.Equal("DRAMA-CFG-003", Assert.Throws<DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException>(
             () => SceneBoundary.PairState(
                 [Fact("scoped-warmup", SceneBoundary.IntimacyStepFactType,
-                    ("a", Wife), ("b", Other), ("code", "1b"), ("scene", 1m))], Wife, Other, 1)).Code);
+                    ("a", Wife), ("b", Other), ("code", "1c"), ("scene", 1m))], Wife, Other, 1)).Code);
     }
 
     [Fact]
-    public void FirstIntimacyStep_OpensOneScene_AndStampsTheFactWithIt()
+    public void FirstRouteOpener_OpensOneScene_AndStampsTheFactWithIt()
     {
-        var step = new List<Fact> { Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")) };
+        // D-589: the ROUTE beat opens the scene. The act that follows plays inside it and is stamped with it.
+        var step = new List<Fact>
+        {
+            Fact("f1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)),
+            Fact("f2", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")),
+        };
 
         var result = Apply(step);
 
@@ -92,7 +106,7 @@ public sealed class SceneBoundaryTests
         Assert.Equal(Other, open.Args["b"]);
         Assert.Equal(FactChannels.Private, open.Channel);
 
-        var stamped = Assert.Single(result.StepFacts);
+        var stamped = result.StepFacts.Single(fact => fact.FactTypeId == SceneBoundary.IntimacyStepFactType);
         Assert.Equal(1m, stamped.Args["scene"]);
     }
 
@@ -101,7 +115,7 @@ public sealed class SceneBoundaryTests
     [InlineData("  ")]
     public void PairOpening_RejectsBlankBoundAdditionalParticipant(string missingId)
     {
-        var step = new[] { Fact("act", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")) };
+        var step = new[] { Fact("act", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)) };
         var request = new SceneBoundaryRequest(
             [], step, new Dictionary<string, string?> { [Wife] = GuestRoom, [Other] = GuestRoom }, [],
             new Dictionary<string, string> { ["wife"] = Wife, ["other"] = Other, ["other2"] = missingId },
@@ -133,7 +147,7 @@ public sealed class SceneBoundaryTests
         var opened = Apply(
             [
                 Fact("group-open", SceneBoundary.GroupFactType, ("a", Wife), ("b", Other), ("c", sam)),
-                Fact("act-open", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")),
+                Fact("group-route", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)),
                 Fact(
                     "act-dean",
                     ActContinuity.InProgressFactType,
@@ -182,8 +196,8 @@ public sealed class SceneBoundaryTests
         }.ToDictionary(agent => agent.AgentId, StringComparer.Ordinal);
         var step = new List<Fact>
         {
-            Fact("dean-act", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")),
-            Fact("sam-act", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", sam), ("code", "1c")),
+            // D-589: ONE route beat opens the encounter; the additional participant joins it, it does not open a second.
+            Fact("dean-act", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)),
             Fact("dean-progress", ActContinuity.InProgressFactType,
                 ("a", Wife), ("b", Other), ("code", "kiss"), ("what", "a kiss"), ("started", 1m)),
             Fact("sam-progress", ActContinuity.InProgressFactType,
@@ -204,11 +218,14 @@ public sealed class SceneBoundaryTests
         Assert.Equal(expectedReason, close.Args["reason"]);
         Assert.Equal(new[] { Wife, Other, sam }, ActiveEncounterRegistry.ParticipantIds(open));
         Assert.Equal(ActiveEncounterRegistry.ParticipantIds(open), ActiveEncounterRegistry.ParticipantIds(close));
-        Assert.All(result.StepFacts.Take(4), fact =>
-        {
-            Assert.Equal(1m, fact.Args["scene"]);
-            Assert.Equal(id.Value, fact.Args[EncounterFrame.Args.Encounter]);
-        });
+        // D-589: the route opener is not a scene-scoped fact, so only the act-continuity facts are stamped.
+        Assert.All(
+            result.StepFacts.Where(fact => fact.FactTypeId == ActContinuity.InProgressFactType),
+            fact =>
+            {
+                Assert.Equal(1m, fact.Args["scene"]);
+                Assert.Equal(id.Value, fact.Args[EncounterFrame.Args.Encounter]);
+            });
         var history = result.NewFacts.Concat(result.StepFacts).ToList();
         var closedActs = result.NewFacts.Where(fact => fact.FactTypeId == ActContinuity.ClosedFactType).ToList();
         Assert.Equal(2, closedActs.Count);
@@ -225,9 +242,10 @@ public sealed class SceneBoundaryTests
     }
 
     [Fact]
-    public void GazeAndHandBrush_PlayButDoNotOpenTheEncounter_KissOpensIt()
+    public void Acts_PlayButNeverOpenTheEncounter_TheRouteOpenerDoes()
     {
-        // Slice 1 (operator, 2026-12-18): 1a/1b are still playable acts, but they do not open the scene.
+        // D-589 (operator, 2026-12-27): an act never opens the encounter. 1a, 1b and 1c all play; only the route
+        // opener (D-589: `slipped-away` / `cover`) opens the scene.
         var gaze = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"))]);
         Assert.Empty(gaze.NewFacts);
         Assert.Single(gaze.StepFacts);
@@ -240,7 +258,13 @@ public sealed class SceneBoundaryTests
         var kiss = Apply(
             [Fact("f3", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))],
             prior: gaze.NewFacts.Concat(gaze.StepFacts).Concat(brush.NewFacts).Concat(brush.StepFacts).ToList());
-        var open = Assert.Single(kiss.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
+        Assert.Empty(kiss.NewFacts);
+
+        var route = Apply(
+            [Fact("f4", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))],
+            prior: gaze.NewFacts.Concat(gaze.StepFacts).Concat(brush.NewFacts).Concat(brush.StepFacts)
+                .Concat(kiss.NewFacts).Concat(kiss.StepFacts).ToList());
+        var open = Assert.Single(route.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
         Assert.Equal(1m, open.Args["scene"]);
     }
 
@@ -259,7 +283,7 @@ public sealed class SceneBoundaryTests
             sceneNumber: 7,
             openSceneLocationId: Garden,
             currentLocationId: Garden);
-        var step = new List<Fact> { Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")) };
+        var step = new List<Fact> { Fact("f1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)) };
 
         var result = Apply(step, pendingFrame: frame);
 
@@ -279,7 +303,7 @@ public sealed class SceneBoundaryTests
         Assert.Equal(open.Args["scene"], written.Args[EncounterFrame.Args.Scene]);
 
         // A beat with no pending frame writes no frame fact.
-        var bare = Apply([Fact("f2", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "2a"))], prior: result.NewFacts);
+        var bare = Apply([Fact("f2", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))], prior: result.NewFacts);
         Assert.DoesNotContain(bare.NewFacts, fact => fact.FactTypeId == EncounterFrame.FactType);
     }
 
@@ -289,14 +313,13 @@ public sealed class SceneBoundaryTests
         // A failed attempt commits NOTHING, so the retry starts from the same prior facts and the fact-store guard must
         // still produce exactly one scene-open. A re-commit of the same step (the open already in state) must not open a
         // second one either: "open only when count(open for pair) == count(close for pair)".
-        var step = new List<Fact> { Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")) };
+        var step = new List<Fact> { Fact("f1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)) };
         var first = Apply(step);
         var second = Apply(step, prior: first.NewFacts);
 
         Assert.Single(first.NewFacts);
         Assert.Empty(second.NewFacts);
         Assert.Equal(1m, Assert.Single(first.NewFacts).Args["scene"]);
-        Assert.Equal(1m, Assert.Single(second.StepFacts).Args["scene"]);
     }
 
     [Fact]
@@ -304,14 +327,14 @@ public sealed class SceneBoundaryTests
     {
         var pairStep = new List<Fact>
         {
-            Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")),
+            Fact("f1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)),
         };
         var first = Apply(pairStep);
 
         // A second pair opens the NEXT global ordinal (the identity is global, the open state is pair-scoped).
         var otherPair = new List<Fact>
         {
-            Fact("f2", SceneBoundary.IntimacyStepFactType, ("a", Ken), ("b", "guest-1"), ("code", "1c")),
+            Fact("f2", SceneBoundary.RouteOpenerFactType, ("a", Ken), ("b", "guest-1")),
         };
         var bothPairs = new Dictionary<string, string?>
         {
@@ -366,7 +389,7 @@ public sealed class SceneBoundaryTests
         var satiety = ShippedSatiety();
         Assert.False(string.IsNullOrWhiteSpace(satiety));
 
-        var open = new List<Fact> { Fact("f0", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")) };
+        var open = new List<Fact> { Fact("f0", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)) };
         var sceneOpen = Apply(open).NewFacts;
 
         var notSated = Apply(
@@ -406,7 +429,7 @@ public sealed class SceneBoundaryTests
     public void AFinishInAnOpenScene_ClosesIt_EvenWhenTheSatietyDoesNotNameTheAct()
     {
         var satiety = ShippedSatiety();
-        var open = Apply([Fact("f0", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]).NewFacts;
+        var open = Apply([Fact("f0", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))]).NewFacts;
 
         var finish = Apply(
             [Fact("f1", SceneBoundary.FinishFactType, ("a", Other), ("b", Wife), ("place", "Facial Eyes Closed"), ("act", "grinding"))],
@@ -423,7 +446,7 @@ public sealed class SceneBoundaryTests
     [Fact]
     public void AnInActFinish_DoesNotCloseTheScene_ButATerminalFinishDoes()
     {
-        var opened = Apply([Fact("f0", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]).NewFacts;
+        var opened = Apply([Fact("f0", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))]).NewFacts;
 
         var inAct = Apply(
             [Fact("f1", SceneBoundary.FinishFactType, ("a", Wife), ("b", Other), ("in-act", 1m), ("place", "none"))],
@@ -504,14 +527,17 @@ public sealed class SceneBoundaryTests
     {
         var step = new List<Fact>
         {
-            Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "4a")),
+            Fact("f1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)),
             Fact("f2", SceneBoundary.FinishFactType, ("a", Other), ("b", Wife), ("place", "On Stomach"), ("act", "manual")),
         };
 
         var result = Apply(step);
 
         Assert.Equal(1m, Assert.Single(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType).Args["scene"]);
-        Assert.All(result.StepFacts, fact => Assert.Equal(1m, fact.Args["scene"]));
+        // D-589: the route opener is not a scene-scoped fact, so only the scene-scoped step facts are stamped.
+        Assert.All(
+            result.StepFacts.Where(fact => fact.FactTypeId != SceneBoundary.RouteOpenerFactType),
+            fact => Assert.Equal(1m, fact.Args["scene"]));
 
         // One climax-event for the occasion, wife first (B.2's `a` convention).
         var occasion = Assert.Single(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.ClimaxEventFactType);
@@ -527,7 +553,7 @@ public sealed class SceneBoundaryTests
         // pair (ending the scene) in the SAME step as the finish, and the old write order (close, open, stamp) stamped the
         // finish 0. The scene a step's facts belong to is the one they happened IN, so the stamp uses it and the close is
         // written after it.
-        var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "2a"))]);
+        var opened = Apply([Fact("f1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))]);
 
         var endStep = new List<Fact>
         {
@@ -548,7 +574,7 @@ public sealed class SceneBoundaryTests
         // Scene 1 opens, she asserts a boundary (stamped scene 1), the pair separate (scene 1 closes), and they resume
         // (scene 2 opens). The refusal must NOT be stamped 2: the finish gate reads the CURRENT scene, which is the whole
         // point of decision 24's "no boundary-asserted this scene".
-        var sceneOne = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "2a"))]);
+        var sceneOne = Apply([Fact("f1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))]);
         var refusal = Apply(
             [Fact("f2", SceneBoundary.BoundaryAssertedFactType, ("a", Wife), ("b", Other))],
             prior: sceneOne.NewFacts);
@@ -559,12 +585,15 @@ public sealed class SceneBoundaryTests
 
         var resumedLocations = new Dictionary<string, string?> { [Wife] = Garden, [Other] = Garden };
         var sceneTwo = Apply(
-            [Fact("f3", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "2b"))],
+            [Fact("f3", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))],
             prior: [.. sceneOne.NewFacts, refusal.StepFacts[0], .. closed.NewFacts],
             locations: resumedLocations);
 
         Assert.Equal(2m, Assert.Single(sceneTwo.NewFacts).Args["scene"]);
-        Assert.Equal(2m, Assert.Single(sceneTwo.StepFacts).Args["scene"]);
+        // D-589: the route opener is not a scene-scoped fact, so it is committed unstamped rather than dropped.
+        var opener = Assert.Single(sceneTwo.StepFacts);
+        Assert.Equal(SceneBoundary.RouteOpenerFactType, opener.FactTypeId);
+        Assert.False(opener.Args.ContainsKey("scene"));
     }
 
     /// <summary>
@@ -577,7 +606,7 @@ public sealed class SceneBoundaryTests
     [Fact]
     public void ABoundaryAssertion_ClosesTheEncounterAsDeclared()
     {
-        var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]);
+        var opened = Apply([Fact("f1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))]);
         Assert.True(opened.NewFacts.Any(fact => fact.FactTypeId == SceneBoundary.OpenFactType));
 
         // The act that opened the scene is still in progress: the close must end it too.
@@ -617,25 +646,28 @@ public sealed class SceneBoundaryTests
     [Fact]
     public void ALandedEngineActAndARefusalInOneStep_DoNotCloseTheScene() 
     {
+        // D-589: the scene is opened by the ROUTE beat, then an act lands and a refusal is committed in the same step -
+        // the refusal must not close the scene it is still inside.
+        var opened = Apply([Fact("f0", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))]);
         var landed = Apply(
             [
-                Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "7b")),
+                Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")),
                 Fact("f2", SceneBoundary.AdvanceRefusedFactType, ("a", Other), ("b", Wife), ("beat", "advance")),
-            ]);
+            ],
+            prior: opened.NewFacts);
 
-        Assert.Contains(landed.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
         Assert.DoesNotContain(landed.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
 
         var refusalOnly = Apply(
             [Fact("f3", SceneBoundary.AdvanceRefusedFactType, ("a", Other), ("b", Wife), ("beat", "advance"))],
-            prior: landed.NewFacts);
+            prior: [.. opened.NewFacts, .. landed.NewFacts]);
         var close = Assert.Single(refusalOnly.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
         Assert.Equal(SceneBoundary.DeclaredReason, close.Args["reason"]);
     }
 
     [Fact]
     public void ADiscovery_ClosesOnInterruption_AndADeclaredEndClosesAsDeclared()
-    {        var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]);
+    {        var opened = Apply([Fact("f1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))]);
 
         var discovered = Apply(
             [Fact("f2", SceneBoundary.DiscoveredFactType, ("a", Wife), ("b", Other))],
@@ -650,7 +682,7 @@ public sealed class SceneBoundaryTests
     [Fact]
     public void ANearDiscovery_ClosesOnlyWhenItIsPublicAndRecordsThatTheyWereSeen()
     {
-        var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]);
+        var opened = Apply([Fact("f1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))]);
 
         // S4 (SCENE-FRAMING DESIGN D.10): a near miss is a RISK RAISER, not an ending. Path (vii): he heard something and
         // saw nothing, the moment passes, and the pair carry on with the risk raised.
@@ -720,7 +752,7 @@ public sealed class SceneBoundaryTests
         var opened = Apply(
             [
                 Fact("group-open", SceneBoundary.GroupFactType, ("a", Wife), ("b", Other), ("c", sam)),
-                Fact("act-open", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")),
+                Fact("act-open", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)),
             ],
             locations: locations,
             agentRoles: roles);
@@ -895,6 +927,7 @@ public sealed class SceneBoundaryTests
                 ("loc", GuestRoom),
                 ("scene", 1m),
                 (EncounterFrame.Args.Encounter, "enc:1:1")),
+            // D-589: the act inside an open scene is an intimacy-step; the route fact is what OPENED it.
             Fact(
                 "act",
                 SceneBoundary.IntimacyStepFactType,
@@ -915,7 +948,7 @@ public sealed class SceneBoundaryTests
     [Theory]
     [InlineData(SceneBoundary.OpenFactType)]
     [InlineData(SceneBoundary.CloseFactType)]
-    [InlineData(SceneBoundary.IntimacyStepFactType)]
+    [InlineData(SceneBoundary.RouteOpenerFactType)]
     public void LegacyPairState_HistoricalHeadExcludesFutureBoundariesAndActs(string futureType)
     {
         var facts = new List<Fact>
@@ -1120,7 +1153,7 @@ public sealed class SceneBoundaryTests
         var factId = 0;
         var open2Step = SceneBoundary.Apply(new SceneBoundaryRequest(
             history,
-            [Fact("act-2", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "3b")) with { StepIndex = 5 }],
+            [Fact("act-2", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)) with { StepIndex = 5 }],
             locations,
             [],
             new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = Other },
@@ -1205,7 +1238,7 @@ public sealed class SceneBoundaryTests
 
         var opened = Apply(
             [
-                Fact("act-1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1f")),
+                Fact("act-1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)),
                 Fact("cover-1", ConcealmentState.DyadCoverFactType,
                     ("a", Wife), ("b", Other), ("kind", "sofa"), (FacadeCover.ScopeArg, FacadeCover.FacadeScope)),
             ],
@@ -1288,7 +1321,7 @@ public sealed class SceneBoundaryTests
         var opened = SceneBoundary.Apply(new SceneBoundaryRequest(
             [],
             [
-                Fact("act-1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1f")),
+                Fact("act-1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other)),
                 Fact("cover-3", ConcealmentState.DyadCoverFactType,
                     ("a", Wife),
                     ("b", Other),
@@ -1365,7 +1398,7 @@ public sealed class SceneBoundaryTests
     [Fact]
     public void ClosingEncounterWithNoActiveCover_EmitsNoSpuriousCoverReleaseFact()
     {
-        var opened = Apply([Fact("act-1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]);
+        var opened = Apply([Fact("act-1", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))]);
 
         var closedNoCover = Apply([], prior: [.. opened.StepFacts, .. opened.NewFacts], endsEncounter: true, stepIndex: 2);
 
@@ -1434,7 +1467,7 @@ public sealed class SceneBoundaryTests
             Fact("c-on", ConcealmentState.DyadCoverFactType, ("a", Wife), ("b", Other), ("kind", "sofa")) with { StepIndex = 1 },
             Fact("c-off", ConcealmentState.DyadCoverFactType, ("a", Wife), ("b", Other), ("kind", ConcealmentState.NoCover)) with { StepIndex = 2 },
             Fact("open-2", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("scene", 2m)) with { StepIndex = 3 },
-            Fact("act-2", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"), ("scene", 2m)) with { StepIndex = 3 },
+            Fact("act-2", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other), ("scene", 2m)) with { StepIndex = 3 },
         ];
 
         // Husband enters living-room on step 4: because CoverFact returns null for kind:"none", RoomInterruption must
@@ -1481,7 +1514,7 @@ public sealed class SceneBoundaryTests
         ];
         List<Fact> stepOpen2 =
         [
-            Fact("act-sam", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", sam), ("code", "1c")) with { StepIndex = 5 },
+            Fact("act-sam", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", sam)) with { StepIndex = 5 },
             Fact("cover-sam", ConcealmentState.DyadCoverFactType, ("a", Wife), ("b", sam), ("kind", "hedge")) with { StepIndex = 5 },
         ];
 

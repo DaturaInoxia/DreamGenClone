@@ -493,6 +493,16 @@ public static class ContractBuilder
                 AddDistinct(mustNot, HusbandWatcherSubstitutionProhibition(request));
             }
 
+            // D-589 (session ec027a37 step 5): the camera beats are the husband's action, not the other man's. The authored
+            // contract says "He hides a phone..." and with the other man present the writer gave the camera to him (Dean
+            // planted the phone in the step-5 page while the device was the husband's). Name the bound husband as the
+            // camera's owner/actor and forbid the other man from taking his part, exactly as the watcher family does.
+            if (IsHusbandCameraBeat(request.Storylet) && IsHusbandPosition(request, agentId))
+            {
+                AddDistinct(mustInclude, CameraSubjectClause(request));
+                AddDistinct(mustNot, CameraImpersonationProhibition(request));
+            }
+
             // 2026-12-02 (the b27823f8 read): A MOVEMENT/FRAME BEAT IS NOT AN ACT. Beat 15 of that night was
             // `conceal.watcher.take` and the page performed a handjob inside it, writing no rung and no act: the beat's
             // own action was the hiding. The clause names the beat's kind, so an encounter cannot be staged in a beat
@@ -3962,6 +3972,34 @@ public static class ContractBuilder
     private static bool IsHusbandWatcher(StoryletEntry storylet)
         => storylet.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal)
             && string.Equals(storylet.Payload.Initiator?.Role, DramaRoles.Husband, StringComparison.Ordinal);
+
+    /// <summary>
+    /// D-589: the camera family (the <c>content:camera</c> lane, initiated by the husband) names the bound husband as the
+    /// camera's owner and actor. The authored plant contract uses "he"; with the other man present the writer gave the
+    /// camera to the other man. The view beat is the same rule for the footage.
+    /// </summary>
+    private static bool IsHusbandCameraBeat(StoryletEntry storylet)
+        => SceneThread.IsCameraBeat(storylet)
+            && string.Equals(storylet.Payload.Initiator?.Role, DramaRoles.Husband, StringComparison.Ordinal);
+
+    private static string CameraSubjectClause(ContractRequest request)
+    {
+        var husband = NameOf(request, DramaRoles.Husband);
+        return request.Storylet.Id.StartsWith("frame.camera.found", StringComparison.Ordinal)
+            ? $"{husband} is the one who watches the footage back: he is the husband, the camera is his, and he is the one "
+                + "who goes back to it and sees what it caught. The other man present stays himself and does not watch it back."
+            : $"{husband} is the one who plants the camera: he is the husband, the camera is his, and he is the one who hides "
+                + "it and leaves it running. The other man present stays himself and does not plant, place or set up any camera.";
+    }
+
+    private static string CameraImpersonationProhibition(ContractRequest request)
+    {
+        var husband = NameOf(request, DramaRoles.Husband);
+        return request.Storylet.Id.StartsWith("frame.camera.found", StringComparison.Ordinal)
+            ? $"anyone other than {husband} watching or taking the recording (the other man taking {husband}'s part)"
+            : $"anyone other than {husband} planting, placing, setting up or handling a camera or phone in this beat "
+                + $"(the other man taking {husband}'s part)";
+    }
 
     /// <summary>
     /// D-322 (2026-12-13): the beats that put the wife back beside her husband. On a night he watched, this is where his

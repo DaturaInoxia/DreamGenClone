@@ -145,7 +145,10 @@ own engine pass: `CameraRecordingPass` runs in `StateCommitter` after the step/w
 (`recorded`) from a planted `camera-planted` device; the plant's `camera_plant` effect never writes footage. D-570 adds
 the placement: `CameraPlacement.AnticipatedPlace` + the `anticipated-place` relocation target the expected encounter
 place (a known plan or his evidence, else the room he is in), move only the husband, and `camera_plant` writes at the
-beat's `SceneLocationId`. Design: [CAMERA-BEATS-DESIGN.md](CAMERA-BEATS-DESIGN.md).
+beat's `SceneLocationId`. D-589 adds the husband-only action anchor: the plant's preconditions require a `husband-stance`
+off `unaware`, a `suspected` fact, or actual evidence on the pair, and `ContractBuilder` names the bound husband as the
+camera's actor/owner on his position (for the plant and the `found*` view) with an impersonation prohibition. Design:
+[CAMERA-BEATS-DESIGN.md](CAMERA-BEATS-DESIGN.md).
 
 ### 2.4 The CEL (the condition language)
 

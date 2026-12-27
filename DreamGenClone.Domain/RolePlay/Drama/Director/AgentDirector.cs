@@ -36,7 +36,12 @@ public sealed record AgentTurnInput(
     /// <summary>D-508: whether the pair's advance state permits preferring an act over another approach.</summary>
     bool MayPreferAct = false,
     /// <summary>Distinct committed steps already landed for <see cref="OpenActCode"/> in the current open encounter.</summary>
-    int OpenActBeats = 1);
+    int OpenActBeats = 1,
+    /// <summary>
+    /// MULTIPLE OTHER MEN (2026-12-26): the accepted-advance act preference per other man, keyed by agent id. Null for
+    /// callers that do not assemble it: the policy falls back to <see cref="MayPreferAct"/>.
+    /// </summary>
+    IReadOnlyDictionary<string, bool>? MayPreferActByOther = null);
 
 /// <summary>D-178: one candidate the manager filtered out before the proposal, with the condition it failed.</summary>
 public sealed record AgentBlocked(string AgentId, string StoryletId, string Condition);
@@ -297,6 +302,7 @@ public static class AgentDirector
                     OpenActCode: input.OpenActCode,
                     OpenActRegister: input.OpenActRegister,
                     MayPreferAct: input.MayPreferAct,
+                    MayPreferActByOther: input.MayPreferActByOther,
                     MayAnswerDisplayResponse: wifeId is not null
                         && DramaRoles.IsOtherMan(agent.Role)
                         && input.DisplayResponses?.IsOwed(wifeId, agentId) == true,

@@ -239,6 +239,20 @@ public sealed class DramaVerifierClientTests
     }
 
     [Fact]
+    public void ThePrompt_DoesNotTreatABriefClosingRecapAsARestart()
+    {
+        // D-587 (2026-12-26, operator; session 3ebc5a58 step 10:2): the scene opened by recalling the previous page's
+        // closing "The fountain splashed on..." sentence and then continued the encounter, and the verifier reported
+        // it as a Continue: restart. A brief bridge that recalls the closing and immediately advances is a continuation.
+        var prompt = VerifierPromptTemplate.SystemPrompt;
+
+        Assert.Contains("A brief bridge that recalls", prompt, StringComparison.Ordinal);
+        Assert.Contains("the previous page's closing", prompt, StringComparison.Ordinal);
+        Assert.Contains("do NOT report it as a missed Continue:", prompt, StringComparison.Ordinal);
+        Assert.Contains("has not advanced beyond the previous page's moment", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ThePrompt_TreatsAWornGarmentFallingBackIntoPlaceAsAnAdjustment()
     {
         // Session 52bf43ca step 7 (2026-12-19): the verifier reported "the black dress falling back into place" as a

@@ -10,7 +10,7 @@ using DreamGenClone.Domain.RolePlay.Drama.World;
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
 /// <summary>
-/// The scene state selection is allowed to read (SCENE-FRAMING DESIGN Â§A/Â§B; the scene loop, 2026-11-20). It is not a
+/// The scene state selection is allowed to read (SCENE-FRAMING DESIGN Ã‚Â§A/Ã‚Â§B; the scene loop, 2026-11-20). It is not a
 /// second willingness model and not a gate on the narrative: it answers two questions the measured default night
 /// needed. <see cref="IsOpen"/> + <see cref="PairTogether"/> say whether the escalation family is inside its scene, so
 /// the ordinary pool can be damped; <see cref="GapActive"/> says the previous beat closed a scene, so the escalation
@@ -23,8 +23,8 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     public static readonly SceneSelectionContext None = new(false, false, false);
 
     /// <summary>
-    /// Â§12 (ENCOUNTER-STATE-MACHINE-DESIGN): the encounter's phase, derived from committed facts in <see cref="For"/>.
-    /// The default <see cref="EncounterPhase.None"/> is the pre-Â§12 behaviour for fixtures/previews that do not assemble
+    /// Ã‚Â§12 (ENCOUNTER-STATE-MACHINE-DESIGN): the encounter's phase, derived from committed facts in <see cref="For"/>.
+    /// The default <see cref="EncounterPhase.None"/> is the pre-Ã‚Â§12 behaviour for fixtures/previews that do not assemble
     /// one; the selector's pre-scene act envelope runs only when the phase is <see cref="EncounterPhase.None"/> or the
     /// scene is open, so a finish's aftermath is never excluded.
     /// </summary>
@@ -40,7 +40,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     public int? DeferredSinceStep { get; init; }
 
     /// <summary>
-    /// D-223 (2026-12-07): THE encounter identity this beat is selected in â€” the pair's scene number, its open state, and
+    /// D-223 (2026-12-07): THE encounter identity this beat is selected in Ã¢â‚¬â€ the pair's scene number, its open state, and
     /// the night's encounter epoch (<see cref="EncounterIdentity"/>). One value replaces the old <c>SceneNumber</c> init
     /// property: a closed pair still carries the last encounter's number, so the round's walk-back is stable across a
     /// <c>scene-close</c> instead of reading "0" where the committed plan reads "N". A caller that does not assemble one
@@ -58,7 +58,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     public int BeatsInScene { get; init; }
 
     /// <summary>
-    /// COHESION STAGE 2 (2026-11-22): how far up the escalation ladder this scene has climbed â€” the ordinal of the
+    /// COHESION STAGE 2 (2026-11-22): how far up the escalation ladder this scene has climbed Ã¢â‚¬â€ the ordinal of the
     /// DEEPEST rung whose <c>intimacy-step</c> landed in it (the leading digit of the rung's code, 1-8; 0 when no rung
     /// landed yet). It is read from committed facts stamped with the open scene, never from a counter, and it is the
     /// number the escalation reservation compares with the permitted intensity ceiling (see
@@ -71,7 +71,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     /// <summary>
     /// D-158 (2026-12-01): the reason the pair's LAST scene closed (<c>separation</c>, <c>declared</c>, <c>interruption</c>,
     /// <c>satiety</c>), or null when no scene has closed. The opening gate carries the encounter's floor only across a
-    /// <c>declared</c> close â€” a separation or an interruption is a real end, and a new encounter may start over.
+    /// <c>declared</c> close Ã¢â‚¬â€ a separation or an interruption is a real end, and a new encounter may start over.
     /// </summary>
     public string? LastCloseReason { get; init; }
 
@@ -112,7 +112,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
         /// <summary>
         /// D-378 (session a0ea005b steps 15-16): the terminal finish is closed and resolved, the concealed watcher still has
         /// a sighting to return to, and his rendered return beat has not committed. While true, the watcher-return storylet
-        /// owns the next beat and <see cref="FinishReturnPending"/> is held false — a synthetic return must not fire before
+        /// owns the next beat and <see cref="FinishReturnPending"/> is held false â€” a synthetic return must not fire before
         /// the rendered one. Once the marker exists this is false and the wife's return resumes.
         /// </summary>
         public bool WatcherReturnPending { get; init; }
@@ -121,7 +121,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     public string? FinishPlace { get; init; }
 
     /// <summary>
-    /// D-142 (spec v2 Â§4/Â§5): the ACTS LANDED in the open scene â€” the count the scene kind's act budget is measured
+    /// D-142 (spec v2 Ã‚Â§4/Ã‚Â§5): the ACTS LANDED in the open scene Ã¢â‚¬â€ the count the scene kind's act budget is measured
     /// against. It is the number of <c>intimacy-step</c> facts stamped with the open scene, read by the caller from
     /// committed facts (never a counter). Zero for a caller that does not assemble one, which is the pre-budget selector:
     /// with <see cref="ActBudget"/> zero the budget never fires.
@@ -173,8 +173,8 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     /// <summary>
     /// THE FINISH FOLLOWS THE ACT (2026-11-29): the intimacy-step code of the act the scene has OPEN (the newest
     /// <c>act-in-progress</c> the caller read from committed facts), or null when no act is recorded open. While it is set,
-    /// the finish family is restricted to the finishes whose own code list ends that act â€” the operator's
-    /// <c>act.manual.him â†’ finish.manual.him</c>. A caller that does not assemble an act record (a fixture, a preview)
+    /// the finish family is restricted to the finishes whose own code list ends that act Ã¢â‚¬â€ the operator's
+    /// <c>act.manual.him Ã¢â€ â€™ finish.manual.him</c>. A caller that does not assemble an act record (a fixture, a preview)
     /// leaves it null, which is the pre-act-record selector: no finish is restricted, exactly as before.
     /// </summary>
     public string? OpenActCode { get; init; }
@@ -213,7 +213,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     public IReadOnlyDictionary<string, bool>? MayPreferActByOther { get; init; }
 
         /// <summary>
-    /// THE ENCOUNTER ENDS ON THE FINISH (2026-11-29, operator: *"the engine needs to keep the next step for the finish â€¦ it
+    /// THE ENCOUNTER ENDS ON THE FINISH (2026-11-29, operator: *"the engine needs to keep the next step for the finish Ã¢â‚¬Â¦ it
     /// needs to include the finish"*). True when the scene's act budget is spent and NO finish has landed in it, so the beat
     /// being planned is the one that must end the encounter. While it is true the selector RESERVES the beat for the his-
     /// finish that ends the open act (no theme, thread, escalation or variety competition), and the orchestrator pins the
@@ -294,7 +294,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
         // MULTIPLE OTHER MEN (2026-11-23): the scene loop used to pick "the" other man by cast order. With a pool the
         // pair the scene is about is the one whose pair state is OPEN, else the man who has an unresolved terminal
         // finish or pending finish return, else the man who is actually in her room, else the first in ordinal id
-        // order — a deterministic choice that never depends on which suitor happened to be cast last.
+        // order â€” a deterministic choice that never depends on which suitor happened to be cast last.
         others.Sort((left, right) => string.CompareOrdinal(left.AgentId, right.AgentId));
         var head = stepIndex - 1;
         // D-378: on the concealment path, the resolve makes the watcher's RENDERED return the next beat. The wife's
@@ -410,7 +410,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
             ladderDepth = LadderDepthOf(facts, pair.SceneNumber);
         }
 
-        // D-223 (2026-12-07): the night's encounter ordinal â€” the committed scene-open facts at or before this beat. It is
+        // D-223 (2026-12-07): the night's encounter ordinal Ã¢â‚¬â€ the committed scene-open facts at or before this beat. It is
         // stable across a scene-close and changes on the next open, so the one-reaction round is keyed to the ENCOUNTER,
         // never to a pair's open/closed spelling. A close ends the scene, not the night's encounter run.
         var encounterEpoch = 0;
@@ -423,7 +423,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
             }
         }
 
-        // D-158 (2026-12-01): what the beat that OPENS the next scene must remember from the one that just closed â€” the
+        // D-158 (2026-12-01): what the beat that OPENS the next scene must remember from the one that just closed Ã¢â‚¬â€ the
         // close reason (a declared close keeps the encounter's floor; a separation or interruption resets it), the deepest
         // code the closed scene reached, and the beats since his finish (the finish renderer's own refractory, applied to
         // the act that would start the next encounter).
@@ -459,7 +459,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
                 ? placeText
                 : null;
 
-        // Â§12: the phase, from the same facts the finish reservations read. The open scene wins (the finish inside it is
+        // Ã‚Â§12: the phase, from the same facts the finish reservations read. The open scene wins (the finish inside it is
         // the scene's own beat); otherwise the unresolved terminal finish is the resolve, the resolved-but-not-returned
         // is the return, and everything else is the pre-scene.
         // D-298 (2026-12-09): a DEFERRED appointment holds the approach until its minute. The current minute is the head
@@ -931,13 +931,13 @@ public sealed record SelectionRequest(
     /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the scenario's activities that are LIVE at the clock the beat is
     /// planned at, read by the caller through <see cref="ArenaSchedule.LiveAt"/>. Null/empty means the scenario declares
     /// no schedule (the campground, a fixture): no arena bias is applied and nothing else changes. It is the timetable's
-    /// only input to selection â€” what is available when â€” and it never gates a candidate.
+    /// only input to selection Ã¢â‚¬â€ what is available when Ã¢â‚¬â€ and it never gates a candidate.
     /// </summary>
     IReadOnlyList<ActivityArena>? LiveArenas = null,
     /// <summary>
     /// THE BEATS JUST PLAYED (D-048/D-049, 2026-11-26), OLDEST FIRST, read from the committed journal by the caller. This
     /// is what the alternation and principal-rotation passes read: a beat's act kind and the roles it bound. Null/empty
-    /// means the caller supplies no history (a fixture, a preview, the first beat), which turns both passes off â€” they
+    /// means the caller supplies no history (a fixture, a preview, the first beat), which turns both passes off Ã¢â‚¬â€ they
     /// have no run to measure.
     /// </summary>
     IReadOnlyList<RecentBeat>? Recent = null,
@@ -971,7 +971,7 @@ public sealed record SelectionRequest(
     IReadOnlySet<string>? DisplayConsumedFamilies = null,
     /// <summary>
     /// D-315 (2026-12-11), narrowed by D-316/P5 (operator: "no fluff"): the head step just committed a
-    /// <c>watch-response</c> and this is its value. Only a response that CHANGES THE WORLD reserves the next beat —
+    /// <c>watch-response</c> and this is its value. Only a response that CHANGES THE WORLD reserves the next beat â€”
     /// <c>join</c> (he steps in) and <c>confront</c> (the discovery). <c>watch</c> and <c>pretend</c> are his reaction,
     /// and after D-316 the act itself carries his sight (the covert) and his reaction (the private), so reserving a beat
     /// for them would only stall the pair's ladder for a re-telling. Null means no response is pending.
@@ -1018,7 +1018,7 @@ public sealed record SelectionRequest(
 /// <summary>
 /// ONE COMMITTED BEAT as the director remembers it (D-048/D-049, 2026-11-26): the kind its tags declare (null for a world
 /// beat) and the role names it bound. The caller builds these from the committed journal, oldest first, because the one
-/// thing selection could not see was a RUN â€” which family had played three times, and when the husband was last on the page.
+/// thing selection could not see was a RUN Ã¢â‚¬â€ which family had played three times, and when the husband was last on the page.
 /// </summary>
 public sealed record RecentBeat(string StoryletId, string? Kind, IReadOnlyList<string> Roles);
 
@@ -1045,7 +1045,7 @@ public sealed record SelectionResult(
     /// <summary>THEMES-IGNITE: the condition a mid-scene transforming ignition adds to the scene brief and contracts.</summary>
     string? SceneCondition = null,
     /// <summary>
-    /// D-142 spec v2 Â§5/Â§10.10: what the scene kind's act budget did on this beat (whether it was spent, whether an
+    /// D-142 spec v2 Ã‚Â§5/Ã‚Â§10.10: what the scene kind's act budget did on this beat (whether it was spent, whether an
     /// eligible finish was promoted, and whether the finish was exempted from the escalation reservation). Plan data, so a
     /// replay and the analyser read the same record the draw used. Null for a pinned beat or a caller with no scene.
     /// </summary>
@@ -1068,7 +1068,7 @@ public sealed record SelectionResult(
 public sealed record SelectionOutcome(SelectionResult? Result, EligibilityReport Report);
 
 /// <summary>
-/// D-142 spec v2 Â§4/Â§5/Â§10.10: WHAT THE ACT BUDGET DID ON THIS BEAT, journaled as plan data and emitted as the
+/// D-142 spec v2 Ã‚Â§4/Ã‚Â§5/Ã‚Â§10.10: WHAT THE ACT BUDGET DID ON THIS BEAT, journaled as plan data and emitted as the
 /// <c>budget-spent</c> / <c>budget-finish-exempt</c> debug event. It records the scene kind, the kind's budget, the acts
 /// already landed, and the two decisions the spec separates: whether the budget was SPENT (promotion allowed) and whether
 /// an eligible finish was actually promoted (finding 2: promotion is not eligibility). Nothing here can make an
@@ -1117,8 +1117,8 @@ public sealed record ThreadCandidateDecision(
 /// strength x interest x intensity-envelope fit x tendency bias), and draws a WEIGHTED candidate on
 /// <c>director.select</c>.
 /// The weighted draw is the design's variety mechanism (ARCHITECTURE-V2 line 320); salience sets the weights, it does not
-/// veto. It never reads an arc recognizer, a step count, or a turn count (I-18). When nothing is eligible â€” or nothing
-/// eligible has positive salience â€” it throws <c>DRAMA-SEL-001</c> with the eligibility report.
+/// veto. It never reads an arc recognizer, a step count, or a turn count (I-18). When nothing is eligible Ã¢â‚¬â€ or nothing
+/// eligible has positive salience Ã¢â‚¬â€ it throws <c>DRAMA-SEL-001</c> with the eligibility report.
 /// </summary>
 public static class StoryletSelector
 {
@@ -1137,13 +1137,13 @@ public static class StoryletSelector
     private const string FinishTag = "finish";
 
     /// <summary>
-    /// THE FINISH IS HIS ORGASM (2026-11-29, operator): a finish beat that writes <c>finish{a: wife, â€¦}</c> is HER peak, not
+    /// THE FINISH IS HIS ORGASM (2026-11-29, operator): a finish beat that writes <c>finish{a: wife, Ã¢â‚¬Â¦}</c> is HER peak, not
     /// the encounter's end. See <see cref="IsHisFinish"/>.
     /// </summary>
     private const string FinishHerTag = "finish-her";
 
     /// <summary>
-    /// THE GENERIC FINISH (2026-11-29): a finish that ends ANY act â€” its own precondition requires an act in progress, and
+    /// THE GENERIC FINISH (2026-11-29): a finish that ends ANY act Ã¢â‚¬â€ its own precondition requires an act in progress, and
     /// its place is derived from the act's family. It is the fallback that guarantees every encounter can end; a specific
     /// finish is preferred whenever one matches the open act (see <see cref="ApplyFinishReservation"/>).
     /// </summary>
@@ -1220,7 +1220,7 @@ public static class StoryletSelector
 
     /// <summary>
     /// The failure a between-scenes gap adds: the escalation family is INELIGIBLE for exactly the beat after a scene
-    /// closes, then free to open the next one. It is not a cooldown and reads no clock â€” the caller derives
+    /// closes, then free to open the next one. It is not a cooldown and reads no clock Ã¢â‚¬â€ the caller derives
     /// <see cref="SceneSelectionContext.GapActive"/> from committed facts and the previous step index.
     /// </summary>
     public const string SceneGapFailure = "scene-gap";
@@ -1245,7 +1245,7 @@ public static class StoryletSelector
     /// <summary>
     /// COHESION STAGE 2 (2026-11-22): how much of its interest an eligible FINISH keeps once the ladder has reached the
     /// permitted intensity ceiling (<c>ladder depth &gt;= window ceiling</c>). At that point the ladder cannot render
-    /// hotter â€” a deeper rung has the same band and the same register â€” so the finish is the only escalation the scene
+    /// hotter Ã¢â‚¬â€ a deeper rung has the same band and the same register Ã¢â‚¬â€ so the finish is the only escalation the scene
     /// still has, and without the multiplier the rung's interest (which saturates the authored 80 cap) outdraws a finish
     /// the scene's own state already admitted. Measured defect it answers: the operator's default night (seed 7, 25
     /// beats) reached 5a with ZERO finishes, and the reservation was forcing the highest-salience rung on every third
@@ -1255,7 +1255,7 @@ public static class StoryletSelector
     public const decimal FinishAtCeilingInterestMultiplier = 3m;
 
     /// <summary>
-    /// D-142 spec v2 Â§5 (Amendment 1, reviewer-required): how much MORE an eligible finish keeps on a beat whose scene
+    /// D-142 spec v2 Ã‚Â§5 (Amendment 1, reviewer-required): how much MORE an eligible finish keeps on a beat whose scene
     /// kind's act budget is spent. It multiplies <see cref="FinishAtCeilingInterestMultiplier"/>, it is never stacked with
     /// itself, and it applies BELOW the intensity ceiling as well as at it: a brief at depth 1-2 never reaches the window
     /// ceiling, so a ceiling-only term would be dead code in the promotion's primary case.
@@ -1263,7 +1263,7 @@ public static class StoryletSelector
     /// <b>I-18 (no script).</b> This is a counter that PROMOTES an already-eligible outcome; it cannot make an ineligible
     /// finish eligible (the finish's own gates are untouched) and it demands no action. Measured rationale: the audit
     /// (<c>D142-ELIGIBILITY-AUDIT.md</c>) shows the four <c>finish.*.her</c> variants are eligible a beat after the act,
-    /// while a rung's interest saturates the authored 80 cap â€” 3x alone loses that draw on the beats the reservation does
+    /// while a rung's interest saturates the authored 80 cap Ã¢â‚¬â€ 3x alone loses that draw on the beats the reservation does
     /// not own, 4.5x wins it on the beat the budget names.
     /// </para>
     /// </summary>
@@ -1319,7 +1319,7 @@ public static class StoryletSelector
     public const string FinishReturnFailure = "finish:return-reserved";
 
     /// <summary>
-    /// D-378: the tag the rendered watcher-return storylet carries. It is the content half of the watcher lifecycle —
+    /// D-378: the tag the rendered watcher-return storylet carries. It is the content half of the watcher lifecycle â€”
     /// the beat that shows him leaving the dark and getting back before the wife's return.
     /// </summary>
     public const string WatcherReturnTag = WatcherReturnFacts.WatcherReturnTag;
@@ -1384,7 +1384,7 @@ public static class StoryletSelector
 
     /// <summary>
     /// NO SILENT BEATS (D-035/D-036, 2026-11-27): the eligibility failure a storylet earns when none of its roles renders
-    /// â€” it would be a beat with no prose at all. The plan's option (b): it may not be the WHOLE of a beat while a beat
+    /// Ã¢â‚¬â€ it would be a beat with no prose at all. The plan's option (b): it may not be the WHOLE of a beat while a beat
     /// that can render one is available.
     /// </summary>
     public const string DisplayInEncounterFailure = "display:act-open";
@@ -1594,7 +1594,7 @@ public static class StoryletSelector
         }
 
         // NO SILENT BEATS (D-035/D-036, 2026-11-27). A storylet that stages nobody renders nothing, so its beat is a hole
-        // in the page: the night jumps time, journals facts and the reader gets no prose. Measured twice in real nights â€”
+        // in the page: the night jumps time, journals facts and the reader gets no prose. Measured twice in real nights Ã¢â‚¬â€
         // session 3a05e13a steps 33 (`world.gather`) and 39 (`world.arrival`), session abe001ae steps 34 (`world.gather`)
         // and 43 (`world.hot-tub-opens`). The plan's option (b): such a storylet may not be the WHOLE of a beat while a
         // beat that CAN render one is available.
@@ -1607,7 +1607,7 @@ public static class StoryletSelector
 
         // D-379 S3 (2026-12-15): STATE-AWARE EXPOSURE. An exposed act is judged on its own authored exposure requirement
         // against the LIVE place's undress cap (lifted by visible occupancy/cover), the open frame's own privacyFloor and
-        // the live committed state — never a bare slipped-away fact, never a hardcoded private/public split and never a
+        // the live committed state â€” never a bare slipped-away fact, never a hardcoded private/public split and never a
         // second router. Ineligible by named exposure reason where the place cannot host the act.
         ApplyExposureRequirement(evaluations, request);
 
@@ -1746,18 +1746,18 @@ public static class StoryletSelector
         ApplyFinishableLastAct(evaluations, request);
 
         // THE SCENE CONTINUITY PASS (2026-11-20): while a scene is open, the pair are together, and an escalation beat is
-        // actually eligible, the ordinary pool is not merely damped â€” it is not a candidate. "Runs to a finish or a real
+        // actually eligible, the ordinary pool is not merely damped Ã¢â‚¬â€ it is not a candidate. "Runs to a finish or a real
         // interruption" cannot be left to a 3-4% draw when the measured failure was the scene never forming at all; the
         // interrupted families keep full eligibility, so the scene can still be seen, heard, covered or interrupted.
         // THEMES-LIVE (2026-11-21): a live theme's own beats are exempt too when they are SEX ACTS (they write a rung or
         // are a finish). A non-act theme beat is not: session abb4649d step 43 played `reawaken.attention-lands` after an
         // act because the exemption admitted the whole theme family. Ruling B: while the act is in progress, do sex acts.
-        // Â§12 (2026-12-06): the stand-down is not only for an OPEN scene. When an act is eligible and the pair are
+        // Ã‚Â§12 (2026-12-06): the stand-down is not only for an OPEN scene. When an act is eligible and the pair are
         // together in the PRE-scene (Phase None), the seduction/world beats are not the beat: the act opens the scene
         // (session 2d7b6513 step 26: the act was eligible and the proposition was picked). The Finished/Resolved phases
         // do not run this pass, so the finish's resolve/return is never excluded.
-        // PRE-SCENE TRIGGER (2026-12-06, session 8b4584cf step 9): in the PRE-scene the trigger is the GATED act â€” the
-        // ladder/finish the encounter opens on â€” not every beat that writes a rung. A story fact that mints a rung
+        // PRE-SCENE TRIGGER (2026-12-06, session 8b4584cf step 9): in the PRE-scene the trigger is the GATED act Ã¢â‚¬â€ the
+        // ladder/finish the encounter opens on Ã¢â‚¬â€ not every beat that writes a rung. A story fact that mints a rung
         // (`fling.first-time` 2b, `affair.meets-again`, the group family) is NOT that act: the operator's own ruling
         // calls it "a story fact, not a sex act" (the LadderGate note, 2026-11-29) and the arc-content sort lists it as
         // an act violation. Nor is a display: her warm-up move must be able to be followed by his pursuit (the D-181
@@ -1947,7 +1947,7 @@ public static class StoryletSelector
 
         // LIVENESS (2026-11-22): the beat's theme counters. The running totals come from the caller (the previous beat's
         // journaled counters, threaded through ThemeState.Counters); this beat adds one ignition at most, the duds its
-        // read released, the no-act refusals its spark journal carries, and the act it drew â€” counted only while the
+        // read released, the no-act refusals its spark journal carries, and the act it drew Ã¢â‚¬â€ counted only while the
         // family is live, which is exactly the honoured-window record the milestone commits with.
         ThemeIgnitionReport? themeReport = null;
         if (ignition.Report is { } ignitionReport)
@@ -2025,7 +2025,7 @@ public static class StoryletSelector
     /// <para>
     /// <b>Why a reservation and not only interest.</b> The measured default night never gathered the three: the arrival
     /// beat is World-initiated, so its salience is interest x envelope (intention strength is 1) against a pool of
-    /// character beats whose intention strength scales to tens â€” authored at the interest ceiling of 80 it was still drawn
+    /// character beats whose intention strength scales to tens Ã¢â‚¬â€ authored at the interest ceiling of 80 it was still drawn
     /// about one beat in seven, and four beats of a seeded run missed it every time. Generous interest alone therefore made
     /// "the first beats bring them together" a dice roll that fails a third of all nights. The reservation makes it exact
     /// while keeping the rule a STATE gate, not a slot order: the content's own no-repeat fact (the beat's `scene-beat`
@@ -2040,7 +2040,7 @@ public static class StoryletSelector
     /// <summary>
     /// D-036 (2026-11-27): a storylet that stages nobody is not the whole of a beat when a beat that stages someone is
     /// available. It is refused by name (<see cref="SilentBeatFailure"/>) so the eligibility report says why, and it is
-    /// left in the pool when it is the ONLY thing the night could play â€” a hole is bad, a step that cannot select is worse.
+    /// left in the pool when it is the ONLY thing the night could play Ã¢â‚¬â€ a hole is bad, a step that cannot select is worse.
     /// </summary>
     /// <summary>
     /// D-334 (2026-12-13, session 45e7a979 step 12): a display is the invitation, not an intermission. The exhibitionism
@@ -2192,7 +2192,7 @@ public static class StoryletSelector
                 continue;
             }
 
-            // D-580: the cover/concealment family is the pair's own risk beat — taking cover DURING an act is the
+            // D-580: the cover/concealment family is the pair's own risk beat â€” taking cover DURING an act is the
             // designed continuation ("being nearly seen is what makes this better"), not the act's rival. Preserved
             // like the watcher family and the D-284/D-535 relocations.
             if (IsConcealmentBeat(evaluation.Storylet))
@@ -2224,7 +2224,7 @@ public static class StoryletSelector
         => ActRungs.CodeOf(storylet.Payload) is not null;
 
     /// <summary>
-    /// D-580: the cover/concealment family — the pair's own risk beat. A beat carrying the <c>content:concealment</c>
+    /// D-580: the cover/concealment family â€” the pair's own risk beat. A beat carrying the <c>content:concealment</c>
     /// or <c>agenda:conceal</c> tag is preserved by the open-act ownership pass instead of being zeroed.
     /// </summary>
     private static bool IsConcealmentBeat(StoryletEntry storylet)
@@ -2329,25 +2329,26 @@ public static class StoryletSelector
     /// eligible at 5-10% of the draw for four consecutive beats without ever being selected - willingness alone never
     /// converted into selection. The promotion fires only when the pair are together, no third party can see them, and no
     /// scene is open for them; the beat still has to be eligible (the display-response debt and the privacy clause still
-    /// apply), and a pinned beat is never displaced.
+    /// apply). It also survives the director's pin: a proposal for a rival beat is refused like any other, so the
+    /// reserved beat is the law rather than a tie-breaker the manager can override (session 31f5c09b steps 3-6: the
+    /// conditions held every beat, the reservation recorded no displacement, and the proposal always won the re-selection).
     /// </summary>
     private static void ApplyCoverStarterReservation(List<Evaluation> evaluations, SelectionRequest request)
     {
-        if (request.PickedStoryletId is not null)
-        {
-            return;
-        }
-
+        // The pair test reads the CEL state, never `AgentRuntime.LocationId`: the runtime copy is the cast sheet's declared
+        // place and is stale/null for a live session, while the state carries the committed location facts (session
+        // 05a30593 steps 5-8: the cover beat was eligible at 7638-8587 and the reservation never fired because the
+        // runtime location never matched).
         var wife = request.Agents.FirstOrDefault(agent => string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal));
-        if (wife?.LocationId is not { } wifePlace)
+        if (wife is null)
         {
             return;
         }
 
         var other = request.Agents.FirstOrDefault(agent =>
             agent.Role.StartsWith(DramaRoles.Other, StringComparison.Ordinal)
-            && string.Equals(agent.LocationId, wifePlace, StringComparison.Ordinal));
-        if (other is null || !CelFunctions.Together(request.State, wife.AgentId, other.AgentId))
+            && CelFunctions.Together(request.State, wife.AgentId, agent.AgentId));
+        if (other is null)
         {
             return;
         }
@@ -2392,11 +2393,24 @@ public static class StoryletSelector
                 continue;
             }
 
-            // The ladder act is the encounter's own beat and is never displaced; only the ordinary pool yields.
-            if (IsLadderActReady(evaluation.Storylet))
+            // A ladder act is the encounter's OWN beat only while the encounter is open. Before it opens the warm-up acts
+            // are rivals for the starter, not the encounter's beat, so they yield to the cover too (session b1f653e0 step
+            // 6: `act.touch.clothed.other` won the draw at 4413 against a reserved cover at 7860).
+            if (IsLadderActReady(evaluation.Storylet) && request.Scene?.IsOpen == true)
             {
                 continue;
             }
+
+            // THE ROUTE IS NOT A RIVAL (operator, 2026-12-26): the frame's own route producer - the slip-away family - is
+            // what `ApplyPlanNeededReservation` reserves once an accepted advance has no eligible act. This pass runs
+            // BEFORE it, so displacing the route here killed the brief's reserved beat before it could be reserved (the
+            // brief was working and this broke it). The route keeps its slot; the cover takes the ordinary pool and the
+            // warm-up acts that were competing to start the facade encounter.
+            if (IsFrameRouteProducer(evaluation.Storylet, "brief.slip-away"))
+            {
+                continue;
+            }
+
 
             evaluations[index] = evaluation with
             {
@@ -2599,7 +2613,7 @@ public static class StoryletSelector
     /// The cap excludes a candidate only while at least one candidate of another kind remains (the same guard the
     /// finish-variation rule uses). A night whose only drawable content is the family that has just run three times must
     /// still play something: refusing every candidate would fail the step with DRAMA-SEL-001, which is a worse night than
-    /// a fourth ladder beat â€” and the plan's own acceptance is about the run, not about dying on it.
+    /// a fourth ladder beat Ã¢â‚¬â€ and the plan's own acceptance is about the run, not about dying on it.
     /// </para>
     /// </summary>
     private static void ApplyAlternation(List<Evaluation> evaluations, SelectionRequest request)
@@ -2671,16 +2685,16 @@ public static class StoryletSelector
 
     /// <summary>
     /// PRINCIPAL ROTATION (D-049, 2026-11-26): the husband is one of the night's three principals, and the measured night
-    /// stopped binding him after beat 18 â€” twenty consecutive beats in which the page had two people in it and the engine
+    /// stopped binding him after beat 18 Ã¢â‚¬â€ twenty consecutive beats in which the page had two people in it and the engine
     /// had two roles. If the last <see cref="HusbandRotationBeats"/> beats bound no husband, and this session has an
     /// engine-controlled husband to bind, he is DUE: a candidate that does not bind him is excluded while one that does is
     /// available.
     /// <para>
-    /// Two conditions are deliberate. The husband must be ENGINE-controlled â€” an operator-controlled husband is the
+    /// Two conditions are deliberate. The husband must be ENGINE-controlled Ã¢â‚¬â€ an operator-controlled husband is the
     /// player's own character and the engine does not write him. And the rule needs a candidate that actually binds him:
     /// when the pack has nothing for him this beat, the night plays on rather than dying (the same guard as the
     /// alternation cap). "Awake" from the plan is NOT read here: nothing in the state models it, and inventing a proxy
-    /// would be the silent default this programme forbids â€” see the backlog note on D-049.
+    /// would be the silent default this programme forbids Ã¢â‚¬â€ see the backlog note on D-049.
     /// </para>
     /// </summary>
     private static void ApplyHusbandRotation(List<Evaluation> evaluations, SelectionRequest request)
@@ -2910,7 +2924,7 @@ public static class StoryletSelector
     /// sixth salience term).
     /// <para>
     /// LIVENESS (2026-11-22): before a spark is offered to the ignition pass, the selector answers the capability question
-    /// the ignition model now requires â€” can this family act? <see cref="FamilyActAvailable"/> checks the beat's own
+    /// the ignition model now requires Ã¢â‚¬â€ can this family act? <see cref="FamilyActAvailable"/> checks the beat's own
     /// evaluated acts (and, for an act whose preconditions only the ignition fact is missing, re-evaluates them against
     /// <see cref="IgnitionFactView"/>). The answer rides on the <see cref="SparkCandidate"/>; the ignition pass refuses a
     /// spark without it by the name <see cref="ThemeIgnition.NoActFailure"/>.
@@ -3008,8 +3022,8 @@ public static class StoryletSelector
                 // SPARK PRESENCE FIX (2026-11-24): a SPARK is a test, not a rendered beat. The selector's scene-placement
                 // gate is the SECOND presence gate the spark used to carry (the first was the spark's own precondition, now
                 // stripped in the pack): `presence:<role>` / `presence:scene` refuse a storylet whose bound roles are not in
-                // the beat's room. For the spark, the act's own placement is what the capability gate judges â€” an act
-                // whose only unmet condition is scene/place/tableau is Expected and may take the slot â€” so the spark
+                // the beat's room. For the spark, the act's own placement is what the capability gate judges Ã¢â‚¬â€ an act
+                // whose only unmet condition is scene/place/tableau is Expected and may take the slot Ã¢â‚¬â€ so the spark
                 // drops the placement failures and keeps every other failure (preconditions, intention, boundary, limit,
                 // cooldown). The act still has to be playable or expected; this is not a bypass of the capability gate.
                 var sparkCandidate = new SparkCandidate(
@@ -3086,13 +3100,13 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// LIVENESS (2026-11-22), SECONDARY-THEMES (2026-11-23): the capability gate's question â€” can <paramref name="family"/>
+    /// LIVENESS (2026-11-22), SECONDARY-THEMES (2026-11-23): the capability gate's question Ã¢â‚¬â€ can <paramref name="family"/>
     /// act, now or on a later beat?
     /// <para>
     /// <b>The rule.</b> <see cref="ActCapability.Now"/> when at least one storylet that is one of the family's ACTS
     /// (<see cref="ThemeArc.IsAct"/>), or would be if the family were live, is eligible with positive salience. An act the
-    /// beat evaluated as ineligible is re-evaluated against <see cref="IgnitionFactView"/> â€” the committed state plus the
-    /// <c>theme-ignited</c> fact the spark itself would write â€” and counts when that reading is eligible and drawable. That half is the "or would be within the window" of
+    /// beat evaluated as ineligible is re-evaluated against <see cref="IgnitionFactView"/> Ã¢â‚¬â€ the committed state plus the
+    /// <c>theme-ignited</c> fact the spark itself would write Ã¢â‚¬â€ and counts when that reading is eligible and drawable. That half is the "or would be within the window" of
     /// the liveness rule: the four families whose acts are gated on <c>exists(fact('theme-ignited'))</c> can never be
     /// eligible before ignition, and refusing every one of them would turn the gate into "the four families can never
     /// ignite". The probe changes nothing but that one fact, and it is the same CEL and the same bindings the act would
@@ -3100,15 +3114,15 @@ public static class StoryletSelector
     /// </para>
     /// <para>
     /// <b>The new second leg (<see cref="ActCapability.Expected"/>).</b> When no act is eligible now, but one is ineligible
-    /// for a <i>scene reason only</i> â€” the only failure the act's evaluation carries is its precondition expression, and
+    /// for a <i>scene reason only</i> Ã¢â‚¬â€ the only failure the act's evaluation carries is its precondition expression, and
     /// that expression is satisfiable by a change of scene/place/tableau state with every cast-state reading held at its
-    /// current value (<see cref="SceneTableau.MaySatisfy"/>) â€” the family is <see cref="ActCapability.Expected"/> and its
+    /// current value (<see cref="SceneTableau.MaySatisfy"/>) Ã¢â‚¬â€ the family is <see cref="ActCapability.Expected"/> and its
     /// spark may take the slot. That is the operator's decision that a higher-scoring theme must not lose to a
     /// lower-scoring one purely because its tableau is one beat later: the facade's entry act needs the evening's table,
     /// and the table used to arrive after the display that took the slot. A family whose acts are blocked by a CAST-state
     /// reading (a display the wife's disposition cannot support, or D-108's bound role in another room) stays
     /// <see cref="ActCapability.None"/> and is still refused <c>no-act-available</c>. The <c>presence:&lt;role&gt;</c>
-    /// placement failure is the cast half of that rule â€” see <see cref="OnlyThePreconditionFailed"/>.
+    /// placement failure is the cast half of that rule Ã¢â‚¬â€ see <see cref="OnlyThePreconditionFailed"/>.
     /// </para>
     /// <para>
     /// <b>Why re-evaluating is safe.</b> <see cref="Evaluate"/> is pure over the request and the state; its only writes are
@@ -3184,12 +3198,12 @@ public static class StoryletSelector
     /// <summary>
     /// SECONDARY-THEMES: true when the only conditions the probe reading left unmet are the act's own precondition
     /// expression and the SCENE-PLACEMENT clauses that expression/capability gate judges as movable. A failure of any
-    /// OTHER gate â€” intention, a boundary rule, a hard limit, a cooldown, the scene/arena placement it cannot move â€” is
+    /// OTHER gate Ã¢â‚¬â€ intention, a boundary rule, a hard limit, a cooldown, the scene/arena placement it cannot move Ã¢â‚¬â€ is
     /// not "the tableau will arrive", so the act is not counted as expected.
     /// <para>
     /// CAST IS NOT TABLEAU (D-108, 2026-12-04). <c>presence:&lt;role&gt;</c> means a bound role is not at the beat's place.
     /// A person is not a table: the scene's tableau may change, but the capability gate may not promise that a man in
-    /// another room will walk in. Treating it as movable let a theme take a slot while its family could not act â€” the
+    /// another room will walk in. Treating it as movable let a theme take a slot while its family could not act Ã¢â‚¬â€ the
     /// measured night ignited <c>public-facade</c> with the husband in the kitchen, and <c>fling</c> with the other man
     /// absent, every act refused <c>presence:...</c> on the beat it ignited and every beat after it. The Expected branch
     /// is therefore only for conditions the SCENE can supply; a <c>presence:&lt;role&gt;</c> failure disqualifies the
@@ -3222,7 +3236,7 @@ public static class StoryletSelector
                 continue;
             }
 
-            // D-108 (2026-12-04): every other presence failure is `presence:<role>` â€” a bound role away from the beat's
+            // D-108 (2026-12-04): every other presence failure is `presence:<role>` Ã¢â‚¬â€ a bound role away from the beat's
             // place. That is CAST, not tableau, so it falls through to the refusal below with every other non-scene gate.
             if (string.Equals(item, "presence:scene", StringComparison.Ordinal))
             {
@@ -3236,8 +3250,8 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// THEME-ARC (2026-11-21): a live theme's ACTS carry the live-beat bias â€” the 40% share of the theme weight,
-    /// multiplied by the slot's advance bias â€” instead of the ordinary tag sum, exactly as the retired chain's next-stage
+    /// THEME-ARC (2026-11-21): a live theme's ACTS carry the live-beat bias Ã¢â‚¬â€ the 40% share of the theme weight,
+    /// multiplied by the slot's advance bias Ã¢â‚¬â€ instead of the ordinary tag sum, exactly as the retired chain's next-stage
     /// entry used to. Only a non-chain <c>theme:&lt;family&gt;</c> entry of a live family is touched; every other
     /// candidate keeps the ordinary bias.
     /// </summary>
@@ -3294,7 +3308,7 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// THEME-ARC Â§1 (D-06): the retired theme machine leaves selection. Every <c>content:theme</c> entry that was
+    /// THEME-ARC Ã‚Â§1 (D-06): the retired theme machine leaves selection. Every <c>content:theme</c> entry that was
     /// evaluated this beat is excluded by tag with <see cref="ThemeArc.ChainRetiredFailure"/>; the entries stay in the
     /// pack (another owner's content) and never become drawable again. It runs AFTER the ignition pass, because the spark
     /// entries are the ignition vehicles and their eligibility must still be measured.
@@ -3447,7 +3461,7 @@ public static class StoryletSelector
         }
     }
     /// <summary>
-    /// POST-CROSSING (2026-12-09, `POST-CROSSING-PLAN` §3): THE CROSSING CHANGES THE ACTORS, NOT THE RULES. A pair that has
+    /// POST-CROSSING (2026-12-09, `POST-CROSSING-PLAN` Â§3): THE CROSSING CHANGES THE ACTORS, NOT THE RULES. A pair that has
     /// crossed no longer needs the seduction: his courtship moves keep existing but lose their pull, and the direct moves
     /// and her invitations gain it. It is a UTILITY shift on the existing interest (never a gate, never a removal): an
     /// ineligible or zero-salience candidate is untouched, a beat that does not bind a crossed man is untouched, and the
@@ -3525,13 +3539,13 @@ public static class StoryletSelector
     /// ladder) is checked against the LIVE place the beat would happen in:
     /// <list type="bullet">
     /// <item>the place's authored <c>undressLimit</c>, lifted by the pair's live concealment (visible-alone = hidden, a
-    /// dyad cover lifts by its own kind) — the same cap the brief prints;</item>
+    /// dyad cover lifts by its own kind) â€” the same cap the brief prints;</item>
     /// <item>the open encounter frame's frozen <c>privacyFloor</c>, when a frame is open;</item>
     /// <item>visible occupancy ignores a concealed watcher, so the pair's belief of being alone is the reading.</item>
     /// </list>
     /// The failure is named (<see cref="ExposurePolicy"/>); a place that cannot host the act is excluded, and the frame's
     /// S2 route remains the only thing that can move the pair to a place that can. The live place is the candidate's own
-    /// resolved place (the pair's current place for an act), never the frame's stored location — a world beat preserves
+    /// resolved place (the pair's current place for an act), never the frame's stored location â€” a world beat preserves
     /// the frame while exposure follows the live place and wardrobe state.
     /// </summary>
     private static void ApplyExposureRequirement(List<Evaluation> evaluations, SelectionRequest request)
@@ -3626,16 +3640,16 @@ public static class StoryletSelector
     /// <summary>
     /// COHESION STAGE 2 (2026-11-22): the thread pass. While a thread is live (<see cref="SceneThread.Read"/>):
     /// <list type="bullet">
-    /// <item>a beat of the thread's own kind keeps <see cref="SceneThread.ContinueInterestMultiplier"/>Ã— its interest, and
+    /// <item>a beat of the thread's own kind keeps <see cref="SceneThread.ContinueInterestMultiplier"/>Ãƒâ€” its interest, and
     /// that is the ONLY thing a beat of the same kind can do: it never resolves its own thread;</item>
-    /// <item>a beat whose kind RESOLVES the thread's kind keeps <see cref="SceneThread.ResolveInterestMultiplier"/>Ã— â€” it
-    /// earns the interruption by ending the thread â€” but only once the thread has served
+    /// <item>a beat whose kind RESOLVES the thread's kind keeps <see cref="SceneThread.ResolveInterestMultiplier"/>Ãƒâ€” Ã¢â‚¬â€ it
+    /// earns the interruption by ending the thread Ã¢â‚¬â€ but only once the thread has served
     /// <see cref="SceneThread.MinBeats"/>. Before that it is a candidate on the ordinary path, at its authored weight and
     /// with no resolve bonus; if it is drawn the writer starts it without resolving the young thread.</item>
-    /// <item>a world beat keeps <see cref="SceneThread.WorldInterestCap"/>Ã— (the world may interrupt, but not outdraw);</item>
+    /// <item>a world beat keeps <see cref="SceneThread.WorldInterestCap"/>Ãƒâ€” (the world may interrupt, but not outdraw);</item>
     /// <item>an ordinary beat of another kind (or an unthreaded ordinary beat) is EXCLUDED with
     /// <c>thread:&lt;live kind&gt;</c>. That now includes the escalation family: stage 1 exempted it so "the scene can
-    /// always run to its next rung", and the measured consequence was that no other thread could ever hold a beat â€” a
+    /// always run to its next rung", and the measured consequence was that no other thread could ever hold a beat Ã¢â‚¬â€ a
     /// rung interrupted every thread on the very next step. The reservation (below) is what still guarantees the ladder
     /// its share; once it stops at the band's ceiling, every family competes on its authored weight.</item>
     /// <item>a LIVE theme's beats are exempt (the theme machine's own life), and the chain entries are left to the
@@ -4042,7 +4056,7 @@ public static class StoryletSelector
     /// <summary>
     /// THE BUDGET MUST BE SPENDABLE (2026-11-29, operator). On the LAST act beat the scene's budget allows
     /// (<c>ActsLanded + 1 &gt;= ActBudget</c>), an eligible act whose code NO his-finish can end is excluded with
-    /// <c>budget:must-end-finishable</c> â€” provided a finishable act is eligible. That is what makes a short encounter
+    /// <c>budget:must-end-finishable</c> Ã¢â‚¬â€ provided a finishable act is eligible. That is what makes a short encounter
     /// climb fast instead of spending its last beat on "hands on bare skin": the beat that must be the last act is one a
     /// finish can follow, and the finish reservation then holds the next beat for it.
     /// <para>
@@ -4109,14 +4123,14 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// The rung codes at least one HIS finish can end â€” read from the finish storylets' own preconditions
+    /// The rung codes at least one HIS finish can end Ã¢â‚¬â€ read from the finish storylets' own preconditions
     /// (<see cref="FinishCodes.Of"/>), which is the same list the finish family gates itself on. A code in this set means
     /// "an encounter that reaches me can still end"; a code outside it is a warm-up the budget cannot afford to stop on.
     /// </summary>
     private static HashSet<string> FinishableCodes(SelectionRequest request)
     {
         // THE MOVE CATALOG DECIDES WHAT CAN FINISH (2026-11-30): a rung is finishable when at least one authored move lists
-        // its act family. The 1c-1f warm-ups belong to no family, so they are not finishable â€” that is the operator's design
+        // its act family. The 1c-1f warm-ups belong to no family, so they are not finishable Ã¢â‚¬â€ that is the operator's design
         // (a scene at that band must climb), and it no longer depends on a code list inside a finish beat.
         var codes = new HashSet<string>(StringComparer.Ordinal);
         if (request.FinishMoves is not { Count: > 0 } moves)
@@ -4142,7 +4156,7 @@ public static class StoryletSelector
     /// THE ENCOUNTER ENDS ON THE FINISH (2026-11-29, operator). A reserved beat: while the scene's budget is spent and no
     /// finish has landed, an eligible his-finish that ends the open act is the ONLY selectable candidate.
     /// <para>
-    /// It is the strongest form of the D-142 promotion for one beat, and it exists because a Ã—4.5 interest bonus is still a
+    /// It is the strongest form of the D-142 promotion for one beat, and it exists because a Ãƒâ€”4.5 interest bonus is still a
     /// vote in a draw: the encounter could spend its ending on a display, on party chatter, or on a finish that then failed
     /// because the prose had walked the pair into different rooms. The reservation is state-derived (budget spent + no
     /// finish), it is released the moment a finish lands, and when nothing eligible remains it does nothing at all.
@@ -4485,19 +4499,19 @@ public static class StoryletSelector
     /// D-379 S2 (2026-12-15): the private route is a SELECTED BEAT, once per open encounter, and the open frame's own
     /// route fields are the one trigger source. Two branches, both named, neither a fallback:
     /// <list type="number">
-    /// <item><b>The policy branch</b> — the frame's <c>routeRequired</c> is set and the pair's current place is below
+    /// <item><b>The policy branch</b> â€” the frame's <c>routeRequired</c> is set and the pair's current place is below
     /// the frame's own <c>privacyFloor</c>: the encounter's continuation requires the private place the policy names,
     /// so the frame's producer takes the beat. (A <c>RouteIfNeeded</c> frame never reserves: its route is the manager's
-    /// optional preference, per design §13.3.)</item>
-    /// <item><b>The stuck branch</b> — the encounter must continue and cannot: the scene is open, the budget is not
+    /// optional preference, per design Â§13.3.)</item>
+    /// <item><b>The stuck branch</b> â€” the encounter must continue and cannot: the scene is open, the budget is not
     /// spent, no finish is pending or reserved, no watcher return is pending, and NO real ladder act is eligible. The
     /// route the frame owes is then the encounter's designed continuation, and its producer takes the beat.</item>
     /// </list>
-    /// The producer is the frame's OWN named route beat — the slip-away family for a <c>Brief</c> encounter, the
-    /// private-room commitment for a <c>Private</c> one — and it must already be eligible: the pass never makes an
+    /// The producer is the frame's OWN named route beat â€” the slip-away family for a <c>Brief</c> encounter, the
+    /// private-room commitment for a <c>Private</c> one â€” and it must already be eligible: the pass never makes an
     /// ineligible route eligible and never substitutes another route. A frame whose route has completed never routes
     /// again: the producers are excluded from the ordinary draw (named, so the report says why), except when D-284's
-    /// terminal cannot-finish case owns the beat — that reservation keeps its own trigger and its own place in the
+    /// terminal cannot-finish case owns the beat â€” that reservation keeps its own trigger and its own place in the
     /// order. The pass runs after the finish/return/watcher reservations, so a beat they reserved is never beaten by
     /// the route.
     /// </summary>
@@ -4542,7 +4556,7 @@ public static class StoryletSelector
         if (frame.RouteRequired)
         {
             // The policy branch: the frame demands the private place its floor names, and the pair are not in it. The
-            // place is the pair's own current place — where the acts would stage — not a re-derivation of the frame.
+            // place is the pair's own current place â€” where the acts would stage â€” not a re-derivation of the frame.
             var pairPlace = PairPlace(request);
             routeOwesPolicy = pairPlace is not null
                 && request.Places.Require(pairPlace, "the private route's floor check").Privacy < frame.PrivacyFloor;
@@ -4551,7 +4565,7 @@ public static class StoryletSelector
         var routeOwesStuck = false;
         if (!routeOwesPolicy)
         {
-            // The stuck branch: the encounter must continue and cannot — no real ladder act is eligible, no finish is
+            // The stuck branch: the encounter must continue and cannot â€” no real ladder act is eligible, no finish is
             // pending or reserved, and the frame still owes its route. A Brief frame's cover (or its live slip) keeps
             // its private acts eligible, so this branch never forces a route the pair do not need: when the acts can
             // play where the pair are, the ladder owns the beat and this pass does nothing.
@@ -4697,7 +4711,7 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// The frame's own named route producer (design §13.2): the slip-away family is a <c>Brief</c> encounter's route
+    /// The frame's own named route producer (design Â§13.2): the slip-away family is a <c>Brief</c> encounter's route
     /// (the actor slip), the private-room commitment is a <c>Private</c> encounter's route (the actor commitment to a
     /// real room). The kinds whose cells carry no route policy (<c>CurrentOnly</c>) never reserve one.
     /// </summary>
@@ -4733,7 +4747,7 @@ public static class StoryletSelector
 
     /// <summary>
     /// D-535 (session 9f3b8f38): true when the open covered public (facade) frame cannot host an escalation the pair
-    /// are eligible for — a ladder act was excluded by `facade:no-cover` — and the frame's own route producer is
+    /// are eligible for â€” a ladder act was excluded by `facade:no-cover` â€” and the frame's own route producer is
     /// available. D-242: when the cover cannot support the next escalation, the pair slip.
     /// </summary>
     private static bool CoverBlockedEscalationNeeded(List<Evaluation> evaluations, SelectionRequest request)
@@ -4762,7 +4776,7 @@ public static class StoryletSelector
 
     /// <summary>
     /// D-284 (2026-12-09): THE SCENE'S OWN EXIT. A scene can be unable to end where it is: the budget is spent, no
-    /// his-finish is eligible, and no FINISHABLE act is eligible either — the place's cover admits only the clothed rungs
+    /// his-finish is eligible, and no FINISHABLE act is eligible either â€” the place's cover admits only the clothed rungs
     /// (the facade deadlock of session `9e544698`: `facade:no-cover` on all 18 contact acts, `finish:no-permitted-move` on
     /// the open bare-skin act). Left alone the ladder cycles the two rungs the place admits (Ruling B allows a lower rung
     /// after a higher one; only the immediate repeat is denied). The beat is then reserved for the pair's own
@@ -5035,6 +5049,15 @@ public static class StoryletSelector
 
         foreach (var evaluation in evaluations)
         {
+            if (ActRungs.CodeOf(evaluation.Storylet.Payload) is { } traceCode)
+            {
+                File.AppendAllText(
+                    @"D:\src\DreamGenClone\artifacts\tmp\dead-end-trace.txt",
+                    $"step={request.StepIndex} {evaluation.Storylet.Id} code={traceCode} "
+                    + $"eligible={evaluation.Report.Eligible} salience={evaluation.Report.Salience} "
+                    + $"failed=[{string.Join(",", evaluation.Report.Failed)}]{Environment.NewLine}");
+            }
+
             if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
             {
                 continue;
@@ -5066,7 +5089,7 @@ public static class StoryletSelector
         }
 
         // D-379 S2 (2026-12-15): the private-route reservation is the same designed transition when the open frame owes
-        // a route — the reserved producer is the one eligible relocation left, and every other candidate carries its
+        // a route â€” the reserved producer is the one eligible relocation left, and every other candidate carries its
         // named exclusion. Recognise the exact pool that pass produced, so the invariant is met by the route and the
         // beat is not thrown away as a dead ladder.
         if (request.Scene?.Frame is { } owedFrame
@@ -5091,7 +5114,7 @@ public static class StoryletSelector
         // D-315 (2026-12-11): a fresh join/confront response is the watcher's own designed one-beat transition before
         // the pair's next act/finish. The reservation already ran earlier in this method and reserved exactly the
         // matching watch.join/confront (other candidates carry watcher:response-reserved). Recognise that exact state:
-        // a pending response with no existing candidate is not enough — during an open act the reservation may be
+        // a pending response with no existing candidate is not enough â€” during an open act the reservation may be
         // deliberately skipped while the real act owns the beat, and then this guard must have no effect.
         if (request.WatchResponse is "join" or "confront"
             && ReservedWatcherBeatOwnsThePool(evaluations, "watch." + request.WatchResponse))
@@ -5323,7 +5346,7 @@ public static class StoryletSelector
     /// <summary>
     /// D-315 (2026-12-11, session 6b17084d), narrowed by D-316/P5 (2026-12-11, operator: "no fluff"): the S4 watcher
     /// pass wrote the husband's response after he witnessed the act. Only a response that CHANGES THE WORLD takes the
-    /// next beat — <c>join</c> (he steps into the act) and <c>confront</c> (the discovery) — because those cannot be
+    /// next beat â€” <c>join</c> (he steps into the act) and <c>confront</c> (the discovery) â€” because those cannot be
     /// folded into the act he watched. <c>watch</c> and <c>pretend</c> are his reaction: the act's own covert carries
     /// what he saw and its private carries how it landed, so a reserved beat for them would only stall the pair's ladder
     /// for a re-telling. The pass is one-shot: the caller sets <see cref="SelectionRequest.WatchResponse"/> only for the
@@ -5473,7 +5496,7 @@ public static class StoryletSelector
             return false;
         }
 
-        // THE RENDERER IS THE ENDING (2026-11-30): it has no code list â€” the move catalog already decided that a move is
+        // THE RENDERER IS THE ENDING (2026-11-30): it has no code list Ã¢â‚¬â€ the move catalog already decided that a move is
         // permitted for the open act (that is why it is eligible at all), so it is the reserved ending for any anchor.
         if (entry.Payload.Tags.Contains(FinishRendererTag, StringComparer.Ordinal))
         {
@@ -5484,10 +5507,10 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// D-142 spec v2 Â§5 (Amendment 1): the matching finish keeps
+    /// D-142 spec v2 Ã‚Â§5 (Amendment 1): the matching finish keeps
     /// <see cref="FinishAtCeilingInterestMultiplier"/> x <see cref="BudgetFinishBonus"/> on a budget-spent beat, below the
-    /// ceiling as well as at it. Every eligible finish already MATCHES â€” its own precondition requires the recorded
-    /// <c>intimacy-step</c> code â€” so "the matching finish family" is exactly the eligible finish family here.
+    /// ceiling as well as at it. Every eligible finish already MATCHES Ã¢â‚¬â€ its own precondition requires the recorded
+    /// <c>intimacy-step</c> code Ã¢â‚¬â€ so "the matching finish family" is exactly the eligible finish family here.
     /// </summary>
     private static bool ApplyFinishAtBudget(List<Evaluation> evaluations)
     {
@@ -5515,8 +5538,8 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// True when the storylet is a finish whose own fact names the MAN as the one who came â€” the pack's data, not the id:
-    /// his finishes carry the <c>finish-him</c> tag (they write <c>finish{a: other, b: wife, place: â€¦}</c>), hers carry
+    /// True when the storylet is a finish whose own fact names the MAN as the one who came Ã¢â‚¬â€ the pack's data, not the id:
+    /// his finishes carry the <c>finish-him</c> tag (they write <c>finish{a: other, b: wife, place: Ã¢â‚¬Â¦}</c>), hers carry
     /// <c>finish-her</c> (<c>finish{a: wife, b: other, type: clitoral}</c>). An untagged finish is treated as his, which is
     /// what every finish was before the split.
     /// </summary>
@@ -5570,7 +5593,7 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// At/above the ceiling the finish family keeps <see cref="FinishAtCeilingInterestMultiplier"/>× its interest: it is
+    /// At/above the ceiling the finish family keeps <see cref="FinishAtCeilingInterestMultiplier"/>Ã— its interest: it is
     /// the only escalation the intensity band still permits (D-518: a finish-only salience adjustment, never an act
     /// menu exclusion).
     /// </summary>
@@ -5642,10 +5665,10 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// THEME-ARC Â§2, LIVENESS (2026-11-22), SECONDARY-THEMES (2026-11-23): the act reservation. A live theme's acts own
+    /// THEME-ARC Ã‚Â§2, LIVENESS (2026-11-22), SECONDARY-THEMES (2026-11-23): the act reservation. A live theme's acts own
     /// one beat slot while the theme is live and has not acted: the window is ARMED FROM THE IGNITION BEAT and re-arms
     /// every beat (<see cref="ThemeArc.ReservationEveryBeats"/> = 1) until the theme acts or duds. The retired rule opened
-    /// it three beats after ignition and let it expire after three beats without an eligible act â€” measured over five-seed
+    /// it three beats after ignition and let it expire after three beats without an eligible act Ã¢â‚¬â€ measured over five-seed
     /// sweeps, that is why a live theme committed one act across five nights. While the window is armed and at least one
     /// of the theme's acts is eligible and drawable, every other candidate is excluded
     /// (<c>theme:reserved:&lt;family&gt;</c>) so the beat is a theme act; the act itself is still chosen by the weighted
@@ -5663,7 +5686,7 @@ public static class StoryletSelector
     /// <item>When the dominant is live and still idle but has NO eligible act on this beat, the secondary's eligible act
     /// takes the beat (<see cref="ThemeActReason.NoDominantActEligible"/>) instead of the night getting an idle
     /// dominant and an unused secondary. This is the measured case: exhibitionism held the dominant slot, its display was
-    /// playable every beat, and the secondary's own acts â€” which needed no tableau â€” were never reserved.</item>
+    /// playable every beat, and the secondary's own acts Ã¢â‚¬â€ which needed no tableau Ã¢â‚¬â€ were never reserved.</item>
     /// </list>
     /// Nothing here gives a THIRD theme an act: the reservation only ever names the dominant or the secondary slot, and
     /// every candidate that is not a reserved act is excluded by name.
@@ -5758,7 +5781,7 @@ public static class StoryletSelector
             }
         }
 
-        // 3. Nothing to reserve on this beat. The record names the theme whose window is the one being read â€” the dominant
+        // 3. Nothing to reserve on this beat. The record names the theme whose window is the one being read Ã¢â‚¬â€ the dominant
         // when there is one (a fulfilled reservation, or an armed window with no playable act), else the secondary (a
         // fixture where a secondary theme is the only live one).
         var theme = dominant;
@@ -5791,7 +5814,7 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// TABLEAU-REACH (2026-11-23): the clauses that kept a live family's acts off this beat â€” the union, in authored order
+    /// TABLEAU-REACH (2026-11-23): the clauses that kept a live family's acts off this beat Ã¢â‚¬â€ the union, in authored order
     /// and deduplicated, of every act's false top-level precondition conjuncts. Only acts that got as far as their
     /// precondition (it is the one failure they carry) and bound at least one role are read: an act that failed on its
     /// intention or its cooldown has no bindings to evaluate, and naming clauses there would be a guess.
@@ -5835,7 +5858,7 @@ public static class StoryletSelector
     /// <summary>
     /// TABLEAU-REACH (2026-11-23): the bound roles the beat deliberately keeps OUT of its room. A role qualifies when the
     /// beat binds it, does NOT render it, and its own precondition asserts <c>not together(&lt;role&gt;, &lt;other bound
-    /// role&gt;)</c> â€” the adjacent-space mode (<c>publicfacade.slip-aside</c>: "the husband stays in the party room") and
+    /// role&gt;)</c> Ã¢â‚¬â€ the adjacent-space mode (<c>publicfacade.slip-aside</c>: "the husband stays in the party room") and
     /// the concealed follower (<c>conceal.watcher.follow</c>: he is hidden and not with her). Measured: those beats were
     /// structurally unreachable, because the placement rule required every bound role to be at the beat's place and the
     /// beat's place is HER room, while the gate required the husband present and NOT with her. Nothing else is relaxed: a
@@ -5843,7 +5866,7 @@ public static class StoryletSelector
     /// </summary>
     /// <summary>
     /// The bound roles a beat deliberately keeps in another place: the precondition says <c>not together(role, other)</c>.
-    /// A non-rendering role has no position to place; a RENDERING role is still exempt (CUCKOLD COMPLETE, 2026-11-23) â€”
+    /// A non-rendering role has no position to place; a RENDERING role is still exempt (CUCKOLD COMPLETE, 2026-11-23) Ã¢â‚¬â€
     /// the husband waiting in the hall is staged by the beat, in the hall, while the scene happens in the room. The
     /// exclusion is a state, so the placement gate must not silently require the one placement the act forbids.
     /// </summary>
@@ -5913,7 +5936,7 @@ public static class StoryletSelector
         => state.LastActStep.TryGetValue(theme.Theme, out var lastAct) && lastAct >= theme.IgnitedStep;
 
     /// <summary>
-    /// The indices of the beat's evaluations that are this family's eligible, drawable ACTS â€” the candidates a reservation
+    /// The indices of the beat's evaluations that are this family's eligible, drawable ACTS Ã¢â‚¬â€ the candidates a reservation
     /// may hand the beat to.
     /// </summary>
     private static List<int> EligibleActIndices(List<Evaluation> evaluations, string family, bool ladderActsOnly = false)
@@ -6029,22 +6052,22 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// THEME-ARC Â§3: the engine effects a drawn theme act commits (its family's milestone). Empty for a non-act, so an
+    /// THEME-ARC Ã‚Â§3: the engine effects a drawn theme act commits (its family's milestone). Empty for a non-act, so an
     /// ordinary beat's effect list is unchanged.
     /// </summary>
     private static IReadOnlyList<string> ThemeActMilestoneEffects(StoryletEntry entry)
         => ThemeArc.MilestoneEffects(entry.Payload);
 
     /// <summary>
-    /// LIVENESS (2026-11-22), SECONDARY-THEMES (2026-11-23): the LIVE themes whose act this beat drew â€” the counter's "a
+    /// LIVENESS (2026-11-22), SECONDARY-THEMES (2026-11-23): the LIVE themes whose act this beat drew Ã¢â‚¬â€ the counter's "a
     /// theme acted" reading, with the slot each act came from and the reason it was allowed. It is the same predicate
     /// <see cref="ThemeWindowEffects"/> uses for <c>reservation: 'honoured'</c> (an act, tagged with a live family), so the
     /// journal, the counter and the committed record can never disagree; an act of a family that is not live is not a
     /// theme act and is not counted.
     /// <para>
     /// The reason is the reservation's own when the beat was reserved for that family (<c>dominant</c>, <c>secondary</c> or
-    /// <c>no-dominant-act-eligible</c>). An act of a live family drawn by the ORDINARY draw â€” a theme that already acted
-    /// keeps some weight on its own beats â€” is journaled by its slot's default reason (<c>dominant</c> /
+    /// <c>no-dominant-act-eligible</c>). An act of a live family drawn by the ORDINARY draw Ã¢â‚¬â€ a theme that already acted
+    /// keeps some weight on its own beats Ã¢â‚¬â€ is journaled by its slot's default reason (<c>dominant</c> /
     /// <c>secondary</c>), because it was not the reservation that handed it the beat.
     /// </para>
     /// </summary>
@@ -6488,12 +6511,12 @@ public static class StoryletSelector
         // THE FINISH FOLLOWS THE ACT (2026-11-29, operator: "act.manual.him -> finish in the next step"). While an act is
         // recorded open, only the finishes whose own code list ends THAT act are candidates. Without this the draw can end a
         // handjob with a grinding finish (measured on night 316170b2: `finish.grinding` drawn at step 13 because 1c-1g were
-        // recorded earlier in the scene, while the act open at that moment was 1d) â€” a finish that is eligible for the
+        // recorded earlier in the scene, while the act open at that moment was 1d) Ã¢â‚¬â€ a finish that is eligible for the
         // SCENE's history but not for the act on the page.
         if (request.Scene?.OpenActCode is { Length: > 0 } openCode
             && storylet.Tags.Contains(FinishTag, StringComparer.Ordinal)
             // THE RENDERER ENDS ANY ACT (2026-11-29, D-146): it carries no code list, so there is nothing to match against the
-            // open act â€” the MOVE CATALOG decides whether a landing is permitted, and `finish:no-permitted-move` closes the
+            // open act Ã¢â‚¬â€ the MOVE CATALOG decides whether a landing is permitted, and `finish:no-permitted-move` closes the
             // gate when it is not. Exempting only the retired 'finish-generic' tag meant the live renderers were refused with
             // 'finish:not-the-open-act' on every beat with an act open (measured in session 5e926fee: the renderer was never
             // selectable, so every encounter closed without a finish).
@@ -6504,7 +6527,7 @@ public static class StoryletSelector
         }
 
         // FINISH-LOCATIONS IS THE FINISH (2026-11-30): a finish-renderer beat is a candidate only when a finishing move is
-        // permitted â€” its own precondition cannot know her limits or the act family, so the move catalog decides.
+        // permitted Ã¢â‚¬â€ its own precondition cannot know her limits or the act family, so the move catalog decides.
         var boundaryIds = new List<string>();
         var intentionStrength = WorldIntentionStrength;
         string? sceneLocationId = null;
@@ -6778,7 +6801,7 @@ public static class StoryletSelector
             //
             // THE PARTY AS CONCURRENT ARENAS (2026-11-23): a storylet that declares an `arena` happens where the
             // TIMETABLE says that arena is at this minute, and the beat moves its roles there. An arena that is not live
-            // (or that this scenario does not declare) makes the candidate ineligible by the arena's own name — never a
+            // (or that this scenario does not declare) makes the candidate ineligible by the arena's own name â€” never a
             // fallback to some other room, and never a configuration failure for a scenario with no schedule.
             var arenaLocationId = storylet.Arena is null
                 ? null
@@ -6828,7 +6851,7 @@ public static class StoryletSelector
                 else
                 {
                     // TABLEAU-REACH (2026-11-23): a role the beat deliberately keeps OUT of its room does not have to be
-                    // in it. Only roles the precondition itself puts apart (`not together(<role>, <other>)`) qualify â€” the
+                    // in it. Only roles the precondition itself puts apart (`not together(<role>, <other>)`) qualify Ã¢â‚¬â€ the
                     // adjacent-space facade mode, the concealed follower, and (CUCKOLD COMPLETE, 2026-11-23) the husband
                     // waiting in the hall: the exclusion is the STATE the beat fires in, so he must not have to be in the
                     // room it happens in. Every other bound role must still be at the beat's place, exactly as before.
@@ -6918,7 +6941,7 @@ public static class StoryletSelector
 
         // THE PARTY AS CONCURRENT ARENAS (2026-11-23): a live arena is what is AVAILABLE at this minute, and the beat's
         // own place is what decides whether this candidate is in it. The draw scales the EXISTING interest term (like the
-        // scene cap and the thread bias do) â€” it is not a sixth salience term and it never excludes: a beat outside
+        // scene cap and the thread bias do) Ã¢â‚¬â€ it is not a sixth salience term and it never excludes: a beat outside
         // every arena is exactly as eligible as before.
         var arenaBias = ArenaSchedule.BiasAt(request.LiveArenas, agents, sceneLocationId, arrivedAgentIds);
         if (arenaBias != 1m)
@@ -7077,7 +7100,7 @@ public static class StoryletSelector
         //  1. prefer an assignment whose PRECONDITIONS already hold (the state is available here, before the boundary,
         //     cooldown and placement gates, exactly as the beat's own gate reads it);
         //  2. prefer the assignment whose pool men are PRESENT with the beat's anchor (the wife when bound), then the one
-        //     with the stronger wife-to-him dyad (attraction / familiarity / trust), slot by slot in role order â€” so a
+        //     with the stronger wife-to-him dyad (attraction / familiarity / trust), slot by slot in role order Ã¢â‚¬â€ so a
         //     beat binding `other` and `other2` gives the stronger suitor `other` and the second man `other2`.
         // The RNG tie-break still decides between assignments the rules cannot separate, so the draw stream is unchanged.
         // D-527 DQ-7b: during PostEncounter, prefer bindings that do not bind a participating away man so an
@@ -7462,7 +7485,7 @@ public static class StoryletSelector
     /// <summary>
     /// The between-scenes gap: when the previous beat closed a scene, the escalation family sits out exactly one beat.
     /// The rule is a fact about committed state and step indices, supplied by the caller; it is not a story-time or
-    /// wall-clock cooldown (SCENE-FRAMING Â§0.1's "the clock never decides this"). Inside an open scene it never fires,
+    /// wall-clock cooldown (SCENE-FRAMING Ã‚Â§0.1's "the clock never decides this"). Inside an open scene it never fires,
     /// which is what allows consecutive escalation beats.
     /// </summary>
     private static void EvaluateScene(StoryletEntry entry, SelectionRequest request, List<string> failed)
@@ -7542,7 +7565,7 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// The other man's approach family â€” the flirt, the pursuit, the proposition, the opportunity. The pre-scene
+    /// The other man's approach family Ã¢â‚¬â€ the flirt, the pursuit, the proposition, the opportunity. The pre-scene
     /// stand-down exists to keep the ORDINARY pool (ambient/world/social beats) from taking the beat while an escalation
     /// is eligible; the pursuer's own move is the encounter's entry, not ordinary pool (DECISIONS D-011; the D-181 shape
     /// "her display is answerable by his pursuit"). Spared exactly as the display and the watchful beats are.
@@ -7623,7 +7646,7 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// D-284 (2026-12-09): the pair's own route out of the place the scene is in — the slip-away and the private-room
+    /// D-284 (2026-12-09): the pair's own route out of the place the scene is in â€” the slip-away and the private-room
     /// commitment (the <see cref="RelocationTag"/>). It is an escalation step, not an interruption and not a competing
     /// thread, so the selector keeps it under a live escalation thread, spares it from the open-scene continuity pass, and
     /// hands it the beat when the scene cannot reach a finishable act (see <see cref="ApplySceneExitReservation"/>).
@@ -7636,7 +7659,7 @@ public static class StoryletSelector
         => entry.Payload.Tags.Contains("content:theme", StringComparer.Ordinal);
 
     /// <summary>
-    /// THEMES-LIVE (2026-11-21): a beat that belongs to a LIVE theme family â€” the stage entries (<c>content:theme</c>) AND
+    /// THEMES-LIVE (2026-11-21): a beat that belongs to a LIVE theme family Ã¢â‚¬â€ the stage entries (<c>content:theme</c>) AND
     /// the family's focus acts (tagged <c>theme:&lt;family&gt;</c>, e.g. the exhibition display acts). These are the class
     /// designed to act inside a scene, so the scene loop must not exclude them; a family that is not live is ordinary.
     /// </summary>
@@ -7920,7 +7943,7 @@ public static class StoryletSelector
     /// </para>
     /// <para>
     /// (b) FLOOR: when the pair's last scene closed as <c>declared</c> while they stay together (her refusal, a beat's own
-    /// stop point â€” not a separation), the new encounter may start at or above the deepest code that scene reached. Without
+    /// stop point Ã¢â‚¬â€ not a separation), the new encounter may start at or above the deepest code that scene reached. Without
     /// it a scene could reopen at foreplay after sex (session b08d5e8d: 2a then 1a).
     /// </para>
     /// </summary>
@@ -8089,7 +8112,7 @@ public static class StoryletSelector
         var isFinish = storylet.Tags.Contains("finish", StringComparer.Ordinal);
         // THE LADDER GATES ANY BEAT THAT WRITES A RUNG (2026-11-29, operator: "fling.first-time is not a sex act it is a
         // story fact"). Before this only the `ladder` tag was gated, so any other storylet whose effects wrote an
-        // `intimacy-step` bypassed the monotonic rule â€” session b0655892 got `2b` twice in one scene, first from
+        // `intimacy-step` bypassed the monotonic rule Ã¢â‚¬â€ session b0655892 got `2b` twice in one scene, first from
         // `act.undress` and then from `fling.first-time`.
         var isLadder = storylet.Tags.Contains("ladder", StringComparer.Ordinal);
         if (!isLadder)
@@ -8126,8 +8149,8 @@ public static class StoryletSelector
         var sceneNumber = facts.Count(fact => string.Equals(fact.FactTypeId, "scene-open", StringComparison.Ordinal));
 
         // THE FINISH IS HIS ORGASM (2026-11-29, operator: "the finish is supposed to be the male orgasm and where he
-        // cums"). The fact's `a` is the one who came â€” his finishes write `{a: other, b: wife, place: 'On Tits'}`, hers
-        // write `{a: wife, b: other, type: 'clitoral'}` â€” so only a finish that names the man closes the ladder. Her peak
+        // cums"). The fact's `a` is the one who came Ã¢â‚¬â€ his finishes write `{a: other, b: wife, place: 'On Tits'}`, hers
+        // write `{a: wife, b: other, type: 'clitoral'}` Ã¢â‚¬â€ so only a finish that names the man closes the ladder. Her peak
         // is a beat inside the encounter, not its end; before this, her `.her` finish closed the scene and the man's orgasm
         // became unreachable in it.
         var wifeId = WifeIdOf(request);

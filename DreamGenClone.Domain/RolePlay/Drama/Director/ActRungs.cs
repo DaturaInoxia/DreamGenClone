@@ -43,13 +43,27 @@ public static class ActRungs
     }
 
     /// <summary>
-    /// Slice 1 (operator, 2026-12-18): 1a gaze and 1b hand-brush still play as acts, but they do not OPEN the encounter.
-    /// The first opening rung is 1c; a finish always opens. This is the one predicate the boundary and the prospective
-    /// brief read, so the plan and the committed scene-open agree.
+    /// D-589 (operator, 2026-12-27): the ROUTE beat opens the encounter, never an act. A beat opens when it writes a route
+    /// fact - <c>slipped-away</c> (brief.slip-away) or <c>cover</c> (cover.pair.take) - or a finish. This is the one
+    /// predicate the plan, the committer and the headless simulator read, so the predicted open and the committed
+    /// scene-open agree. It replaces Slice 1's rung test (1a/1b did not open, 1c and above did), which read the act's code
+    /// as the opener and so opened the encounter one beat late (session b1f653e0 step 6).
     /// </summary>
-    public static bool OpensEncounter(string? code)
-        => !string.Equals(code, "1a", StringComparison.Ordinal)
-            && !string.Equals(code, "1b", StringComparison.Ordinal);
+    public static bool WritesRouteOpener(Storylet payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+
+        return payload.Effects
+            .Concat(payload.Checks.SelectMany(check => check.Outcomes).SelectMany(outcome => outcome.Effects))
+            .Any(WritesRouteOpenerEffect);
+    }
+
+    private static bool WritesRouteOpenerEffect(string? effect)
+        => !string.IsNullOrWhiteSpace(effect)
+            && (effect.Contains("fact('slipped-away'", StringComparison.Ordinal)
+                || effect.Contains("fact(\"slipped-away\"", StringComparison.Ordinal)
+                || effect.Contains("fact('cover'", StringComparison.Ordinal)
+                || effect.Contains("fact(\"cover\"", StringComparison.Ordinal));
 
     /// <summary>
     /// THE ORDERED LADDER, exactly one code per step: <c>1a</c> .. <c>8g</c>. D-122 change 5's "one rung above" is the next CODE in

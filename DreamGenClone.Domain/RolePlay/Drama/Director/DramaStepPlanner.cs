@@ -140,10 +140,12 @@ public static class DramaStepPlanner
         return policy.Open(bindings, sceneNumber, sceneLocationId, husbandParticipates);
     }
 
+    /// <summary>
+    /// D-589: a beat opens the encounter when it is a finish or when it writes a route fact. An act never opens.
+    /// </summary>
     public static bool MayOpenEncounter(Storylet payload)
         => payload.Tags.Contains("finish", StringComparer.Ordinal)
-            || (payload.Effects.Any(effect => effect.Contains("intimacy-step", StringComparison.Ordinal))
-                && ActRungs.OpensEncounter(ActRungs.CodeOf(payload)));
+            || ActRungs.WritesRouteOpener(payload);
 
     public static SceneSelectionContext? SceneBudget(SceneSelectionContext? scene, DramaState state,
         ScenarioSetup setup, ActSituationTable situations)
@@ -709,6 +711,7 @@ public static class DramaStepPlanner
         DisplayResponseSnapshot? displayResponse = null;
         DisplayResponseMap? displayResponses = null;
         var mayPreferAct = false;
+        IReadOnlyDictionary<string, bool>? mayPreferActByOther = null;
         if (request.Scene is { } scene)
         {
             phase = scene.Phase;
@@ -722,6 +725,7 @@ public static class DramaStepPlanner
             displayResponse = scene.DisplayResponse;
             displayResponses = scene.DisplayResponses;
             mayPreferAct = scene.MayPreferAct;
+            mayPreferActByOther = scene.MayPreferActByOther;
         }
 
         return AgentDirector.Decide(
@@ -740,6 +744,7 @@ public static class DramaStepPlanner
                 displayResponse,
                 displayResponses,
                 MayPreferAct: mayPreferAct,
+                MayPreferActByOther: mayPreferActByOther,
                 OpenActBeats: openActBeats),
             input.AgentsActedThisRound,
             displayConsumedFamilies: input.DisplayConsumedFamilies,
@@ -868,7 +873,12 @@ public static class DramaStepPlanner
     }
 
     private static bool IsReservedBeat(SelectionResult result, SelectionRequest request) =>
-        result.Storylet.Payload.Tags.Contains("content:finish-resolve", StringComparer.Ordinal)
+        // D-588: the reserved cover starter is the law. Without this the planner ran the director over a beat the
+        // selector had already reserved, the director proposed a rival, and the pinned re-selection overrode it - the
+        // reservation was decorative on every live session (31f5c09b / 4877d140: the conditions held, the beat never
+        // played, and the slip-away took the slot instead).
+        string.Equals(result.Storylet.Id, StoryletSelector.CoverStarterId, StringComparison.Ordinal)
+        || result.Storylet.Payload.Tags.Contains("content:finish-resolve", StringComparer.Ordinal)
         || result.Storylet.Payload.Tags.Contains("content:finish-return", StringComparer.Ordinal)
         || (request.Scene is { Phase: EncounterPhase.PostEncounter }
             && (result.Storylet.Payload.Tags.Contains(StoryletSelector.RealizationTag, StringComparer.Ordinal)
