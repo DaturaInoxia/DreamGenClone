@@ -173,7 +173,7 @@ public static class DramaStepPlanner
             ActBudget = frame.ActBudget,
             ActFinishAllowed = frame.FinishAllowed,
             ActsLanded = actsLanded,
-            OpenActCode = ActContinuity.Open(state.Facts, members.WifeId, other)?.Code,
+            OpenActCode = OpenActCodeInScene(state.Facts, members.WifeId, other, scene.Encounter.Number),
             OpenActRegister = ActRegisters.LatestKind(state.Facts, members.WifeId, other),
             Frame = frame,
             StartRung = frame.StartRungMode,
@@ -183,6 +183,16 @@ public static class DramaStepPlanner
                     ? members.FinishedOtherManIds.Count == 0 : members.ActiveOtherManIds.Count > 0),
         };
     }
+
+    /// <summary>
+    /// D-590: the encounter's open act is an act that landed INSIDE the encounter. Before the route beat opens the
+    /// encounter an act is a pre-encounter beat in the room, so it is not the encounter's open act: otherwise the
+    /// encounter opens already mid-act and the open-act ownership pass excludes its entry rungs while the rest are
+    /// reserved elsewhere (harness run `db827bab` step 9 - the encounter opened on <c>cover.pair.take</c> with the
+    /// step-6 <c>1f</c> still open, budget 0/2, and <c>DRAMA-SEL-002</c> dead-ended the beat).
+    /// </summary>
+    private static string? OpenActCodeInScene(IReadOnlyList<Fact> facts, string wifeId, string otherId, int sceneNumber)
+        => ActContinuity.Open(facts, wifeId, otherId) is { } open && open.Scene == sceneNumber ? open.Code : null;
 
     public static ActSituationFacts SceneSituationFacts(DramaState state, ScenarioSetup setup,
         string sceneLocation, IReadOnlyList<AgentPresence> presence, EncounterFrame? frame)
