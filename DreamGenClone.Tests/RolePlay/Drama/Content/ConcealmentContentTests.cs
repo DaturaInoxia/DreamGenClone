@@ -51,6 +51,17 @@ public sealed class ConcealmentContentTests
     }
 
     [Fact]
+    public void ThePairCoverBeat_IsTheEncounterStarter()
+    {
+        // D-586: cover.pair.take opens the facade encounter - it writes the opening intimacy-step (the boundary opens
+        // a scene on the first intimacy-step) and is gated to fire only while no scene is open for the pair.
+        var payload = Storylet("cover.pair.take");
+        Assert.Contains(payload.Effects, e => e.Contains("fact('intimacy-step'", StringComparison.Ordinal));
+        Assert.Contains("count(fact('scene-open', {a: wife, b: other})) <= count(fact('scene-close', {a: wife, b: other}))",
+            payload.Preconditions, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ThePairCoverInterest_IsDrivenByVenturesome()
     {
         // D-584: the interest formula reads the new affect.venturesome dimension, so a fully-willing (high-venturesome)
