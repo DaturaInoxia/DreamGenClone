@@ -37,6 +37,7 @@ public sealed class EscalationIsNeverExcludedTests
     private const string Wife = "becky";
     private const string Other = "dean";
     private const string Husband = "ken";
+    private const string HusbandLocation = DramaFixtures.Kitchen;
 
     /// <summary>With no scene open, a live thread of another kind must not exclude an eligible act (it may still exclude the ordinary pool).</summary>
     [Fact]
@@ -113,7 +114,9 @@ public sealed class EscalationIsNeverExcludedTests
 
                 var other = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "world.facilitate-look-away");
                 Assert.False(other.Eligible);
-                Assert.Contains("encounter:the-open-act-owns-the-beat", other.Failed);
+                // The husband watches from the kitchen, so this candidate fails its own presence gate first; the
+                // ownership pass still zeroed it, which is what this test pins.
+                Assert.Contains("presence:husband", other.Failed);
 
                 var act = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.gaze");
                 Assert.True(act.Eligible, string.Join(", ", act.Failed));
@@ -149,10 +152,154 @@ public sealed class EscalationIsNeverExcludedTests
                 var concealment = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "cover.pair.take");
                 Assert.True(concealment.Eligible, string.Join(", ", concealment.Failed));
                 Assert.DoesNotContain("encounter:the-open-act-owns-the-beat", concealment.Failed);
+                // D-588: the open act owns the beat, so the cover starter is NOT promoted while an act is open.
+                Assert.DoesNotContain(StoryletSelector.CoverStarterFailure, concealment.Failed);
 
                 var ordinary = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "wife.socialize");
                 Assert.False(ordinary.Eligible);
                 Assert.Contains("encounter:the-open-act-owns-the-beat", ordinary.Failed);
+            }
+
+            /// <summary>
+            /// D-588 (operator, 2026-12-26): a willing, unobserved pair whose encounter has not opened yet gets the cover beat
+            /// PROMOTED. The measured defect was that the actor's stats were at ceiling and the beat held 5-10% of the draw for
+            /// four beats without ever being selected, so willingness never converted into selection.
+            /// </summary>
+            [Fact]
+            public void AnUnobservedPreEncounterPair_GetTheCoverBeatPromoted()
+            {
+                var outcome = Select(themeAct: true, otherNonLadder: true, concealmentBeat: true, scene: null);
+
+                // The reservation reserves the beat: an eligible cover candidate is the chosen beat, and the ordinary
+                // pool is displaced (journaled with the named failure) rather than left to the draw.
+                var chosen = outcome.Result.Storylet.Id;
+                Assert.Equal("cover.pair.take", chosen, ignoreCase: false);
+
+                // The reservation must displace AT LEAST one ordinary-pool candidate while the ladder act stays free.
+                var displaced = outcome.Report.Candidates
+                    .Where(candidate => !candidate.Eligible
+                        && candidate.Failed.Any(failure => failure.StartsWith(
+                            StoryletSelector.CoverStarterFailure, StringComparison.Ordinal)))
+                    .Select(candidate => candidate.StoryletId)
+                    .ToList();
+                Assert.NotEmpty(displaced);
+                Assert.DoesNotContain("act.gaze", displaced);
+            }
+
+            /// <summary>
+            /// D-588 negative control: with a scene already open the starter is not promoted and the ordinary pool still plays.
+            /// </summary>
+            [Fact]
+            public void AnOpenScene_DoesNotGetTheCoverBeatPromoted()
+            {
+                var agents = new List<AgentRuntime>
+                {
+                    DramaFixtures.Agent(Wife, "wife", arousal: 70m),
+                    DramaFixtures.Agent(Other, "other"),
+                    DramaFixtures.Agent(Husband, "husband"),
+                };
+                var storylets = new List<StoryletEntry>
+                {
+                    DramaFixtures.MakeStorylet(
+                        "act.gaze",
+                        tags: ["ladder", "agenda:pursue"],
+                        roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+                        preconditions: "true",
+                        interest: "10",
+                        effects: ["fact('intimacy-step', {a: wife, b: other, code: '1c', scene: world.scene.number}, channel: 'Public')"],
+                        location: "living-room",
+                        contract: new StoryletContract([], [], "stop at the act", [])),
+                    DramaFixtures.MakeStorylet(
+                        "wife.socialize",
+                        tags: ["agenda:attention-seeking"],
+                        roles: [DramaFixtures.Role("wife")],
+                        preconditions: "true",
+                        interest: "10"),
+                    DramaFixtures.MakeStorylet(
+                        "cover.pair.take",
+                        tags: ["content:route", "agenda:conceal", "content:concealment"],
+                        roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+                        preconditions: "true",
+                        interest: "10"),
+                };
+                var state = DramaFixtures.State(
+                    agents: agents,
+                    facts: [DramaFixtures.MakeFact(
+                        "scene-open-1",
+                        "scene-open",
+                        300,
+                        ("a", "becky"),
+                        ("b", "dean"),
+                        ("scene", 1),
+                        ("encounter", EncounterId.ForOpening(16, 1).Value))]);
+                var view = DramaFixtures.View(state);
+
+                var outcome = StoryletSelector.TrySelect(new SelectionRequest(
+                    storylets,
+                    agents,
+                    IntentionCalculator.Compute(agents, storylets, view),
+                    view,
+                    new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+                    Array.Empty<BoundaryRuleEntry>(),
+                    Array.Empty<TendencyBundleEntry>(),
+                    DramaFixtures.Settings(),
+                    1m,
+                    new IntensityWindow(1, 5),
+                    DramaFixtures.ScenarioId,
+                    PickedStoryletId: null,
+                    8,
+                    42UL,
+                    0,
+                    0,
+                    LocationsWithCover(),
+                    Setup: DramaFixtures.Setup() with { MaxOtherMen = 1 },
+                    Scene: new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+                    {
+                        OpenActCode = "1c",
+                        ActKind = "facade",
+                        Frame = new EncounterFrame(
+                            EncounterNumber: 1,
+                            SceneNumber: 1,
+                            SituationKind: ActSituationKind.Facade,
+                            DurationIntent: DurationIntentKind.Urgent,
+                            PolicyId: "policy.public.covered.brief",
+                            ActBudget: 2,
+                            FinishAllowed: true,
+                            BudgetReason: "test",
+                            StartRungMode: StartRungMode.Any,
+                            LocationPolicy: EncounterLocationPolicy.CurrentOnly,
+                            RouteRequired: false,
+                            MayRouteToPrivate: true,
+                            PrivacyFloor: 0m,
+                            OpenSceneLocationId: DramaFixtures.LivingRoom,
+                            CurrentLocationId: DramaFixtures.LivingRoom,
+                            RouteDestinationId: null,
+                            RouteCompletedAtStep: null,
+                            EncounterId: EncounterId.ForOpening(16, 1),
+                            MaterialChangeSeq: 0,
+                            Axes: new EncounterAxes(
+                                EncounterSetting.Public,
+                                EncounterExposure.Covered,
+                                EncounterHusbandRole.Outsider,
+                                EncounterTime.Brief,
+                                EncounterOrigin.Spontaneous,
+                                EncounterOtherManBand.One),
+                        MaterialContext: "living-room|Public/Covered/Outsider/Brief/Spontaneous/One|bea;dean||bar",
+                        FinishPolicy: EncounterFinishPolicy.AllActiveMenMustFinish,
+                        AllowPartialDepartureContinuation: true,
+                        Disposition: EncounterDisposition.Active),
+                    },
+                    AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
+
+                // An open act owns the beat, so the cover starter is NOT promoted: nothing is displaced by it and the
+                // ladder act stays eligible.
+                Assert.Contains(
+                    outcome.Report.Candidates,
+                    candidate => candidate.StoryletId == "act.gaze" && candidate.Eligible);
+                Assert.DoesNotContain(
+                    outcome.Report.Candidates,
+                    candidate => candidate.Failed.Any(failure => failure.StartsWith(
+                        StoryletSelector.CoverStarterFailure, StringComparison.Ordinal)));
             }
 
             /// <summary>
@@ -319,6 +466,59 @@ public sealed class EscalationIsNeverExcludedTests
                         FinishPolicy: DramaFixtures.FinishPolicy()));
     }
 
+    /// <summary>
+    /// The fixture living room with an authored cover zone and the husband's vantage behind it, so a covered contact act
+    /// is drawable under a Covered/Facade frame (the D-242 cover capacity). Without it the open-scene fixture's ladder act
+    /// fails <c>facade:no-cover</c> and the encounter has no ready act.
+    /// </summary>
+    private static IReadOnlyList<LocationDefinition> LocationsWithCover()
+    {
+        var zone = new CoverZone(
+            "bar",
+            "The bar",
+            "bar",
+            "waist",
+            "opaque",
+            "fixed",
+            // A 1c/1d/1e rung is a FACE-level warm-up act (RoomGraph.FacadeFamily), so the zone must hide faces.
+            ["faces", "whole-body", "lap", "lower-body", "standing-grope"],
+            "behind the bar",
+            MaxCoveredParticipants: 2);
+
+        return
+        [
+            new LocationDefinition(
+                DramaFixtures.LivingRoom,
+                "Living room",
+                null,
+                20m,
+                [],
+                "A long low room with the good sofa at one end.",
+                UndressLimit: "none",
+                Facilities: [],
+                WalkIn: true,
+                Surfaces: ["floor", "seat", "wall"],
+                EncounterRisk: 20m,
+                RiskNote: "Fixture public room.",
+                CoverZones: [zone],
+                Vantages: [new Vantage("husband-chair", "The chair", "chair", "seated", ["husband"], "the bar", "by the fire")],
+                Sightlines: [new Sightline("chair-bar", "husband-chair", "bar", [], "partial", "the bar hides her hands")]),
+            new LocationDefinition(
+                DramaFixtures.Kitchen,
+                "Kitchen",
+                null,
+                15m,
+                [DramaFixtures.LivingRoom],
+                "Bright, tiled, bottles in ranks on the counter.",
+                UndressLimit: "none",
+                Facilities: ["water"],
+                WalkIn: true,
+                Surfaces: ["counter", "floor", "wall"],
+                EncounterRisk: 25m,
+                RiskNote: "Fixture shared kitchen."),
+        ];
+    }
+
     private static SelectionOutcome Select(
         SceneThreadState? threads = null,
         ThemeState? themes = null,
@@ -407,11 +607,13 @@ public sealed class EscalationIsNeverExcludedTests
                         interest: "10"));
                 }
 
+        // The husband watches from the kitchen so the pair are unobservable and the D-588 cover starter can be promoted;
+        // the watcher-family candidates carry their own `presence:husband` gate, which this placement does not satisfy.
         var agents = new List<AgentRuntime>
         {
             DramaFixtures.Agent(Wife, "wife", arousal: 70m),
             DramaFixtures.Agent(Other, "other"),
-            DramaFixtures.Agent(Husband, "husband"),
+            DramaFixtures.Agent(Husband, "husband", location: HusbandLocation),
         };
         var state = DramaFixtures.State(agents: agents);
         var view = DramaFixtures.View(state);

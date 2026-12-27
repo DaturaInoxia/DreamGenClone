@@ -204,6 +204,14 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     /// </summary>
     public bool MayPreferAct { get; init; }
 
+    /// <summary>
+    /// MULTIPLE OTHER MEN (2026-12-26): the accepted-advance act preference is per MAN, keyed by other-man agent id.
+    /// <see cref="MayPreferAct"/> above is the pair the scene is about; a candidate that binds another other man must
+    /// price its act against that man's own accepted advance / display-clearing overture, not the scene's pair.
+    /// Null for callers that do not assemble it (fixtures/previews): the policy then uses <see cref="MayPreferAct"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, bool>? MayPreferActByOther { get; init; }
+
         /// <summary>
     /// THE ENCOUNTER ENDS ON THE FINISH (2026-11-29, operator: *"the engine needs to keep the next step for the finish â€¦ it
     /// needs to include the finish"*). True when the scene's act budget is spent and NO finish has landed in it, so the beat
@@ -493,8 +501,15 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
             facts,
             wife.AgentId,
             others.Select(candidate => candidate.AgentId));
-                var mayPreferAct = AcceptedAdvanceGate.HasAccepted(facts, wife.AgentId, other.AgentId)
-                    || AcceptedAdvanceGate.HasDisplayClearingOvertureSinceClose(facts, wife.AgentId, other.AgentId);
+        var mayPreferActByOther = new SortedDictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var candidate in others)
+        {
+            mayPreferActByOther[candidate.AgentId] =
+                AcceptedAdvanceGate.HasAccepted(facts, wife.AgentId, candidate.AgentId)
+                || AcceptedAdvanceGate.HasDisplayClearingOvertureSinceClose(facts, wife.AgentId, candidate.AgentId);
+        }
+
+        var mayPreferAct = mayPreferActByOther[other.AgentId];
 
                 return new SceneSelectionContext(pair.IsOpen, together, gap)
         {
@@ -522,6 +537,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
                         DisplayResponse = displayResponse,
                         DisplayResponses = displayResponses,
                                     MayPreferAct = mayPreferAct,
+                                    MayPreferActByOther = mayPreferActByOther,
         };
     }
 
@@ -1196,6 +1212,12 @@ public static class StoryletSelector
     /// <summary>The near-catch storylet id.</summary>
     public const string NearCatchId = "discovery.near-catch";
 
+    /// <summary>D-588: the take-cover storylet id - the encounter's starter.</summary>
+    public const string CoverStarterId = "cover.pair.take";
+
+    /// <summary>D-588: the named refusal the promoted cover beat places on every other eligible candidate.</summary>
+    public const string CoverStarterFailure = "encounter:the-cover-starter-opens";
+
     /// <summary>
     /// The failure a between-scenes gap adds: the escalation family is INELIGIBLE for exactly the beat after a scene
     /// closes, then free to open the next one. It is not a cooldown and reads no clock â€” the caller derives
@@ -1813,6 +1835,14 @@ public static class StoryletSelector
         // immediately previous step - a beat that binds the person it names is preferred over one that does not.
         ApplyStatedIntention(evaluations, request);
 
+        // D-588 (operator, 2026-12-26): a willing, unobserved pair whose encounter has not opened yet gets the cover
+        // beat PROMOTED, not left to the lottery. The actor's stats were already at ceiling and the beat was eligible at
+        // ~5-10% of the draw for four straight beats without ever being picked; willingness alone never converted into
+        // selection. When the pair are together, no third party can see them, and no scene is open, the take-cover beat
+        // is reserved for the beat. It still has to be eligible (the display-response debt and the privacy clause still
+        // apply); a pinned beat is never displaced.
+        ApplyCoverStarterReservation(evaluations, request);
+
         // THE FINISH-VARIATION PASS (2026-11-21 night): the same finish variant may not repeat within a scene while
         // another admitted variant is available, and a repeated landing place is excluded while another place is
         // available. It runs after the continuity pass (which may already have removed ordinary candidates) and before
@@ -2292,6 +2322,95 @@ public static class StoryletSelector
     /// pass prefers a candidate that binds that agent, by the same guarded rule as the husband rotation: it never empties the
     /// pool, so a night whose only drawable content does not bind them plays on rather than dying with DRAMA-SEL-001.
     /// </summary>
+    /// <summary>
+    /// D-588 (operator, 2026-12-26): the take-cover beat is the encounter's STARTER, so a willing, unobserved pair whose
+    /// encounter has not opened yet gets it promoted rather than left to the weighted lottery. The measured defect: the
+    /// actor's stats were at ceiling (arousal/thrill/libido 100, venturesome 90.8 of a 75-95 band) and the beat was
+    /// eligible at 5-10% of the draw for four consecutive beats without ever being selected - willingness alone never
+    /// converted into selection. The promotion fires only when the pair are together, no third party can see them, and no
+    /// scene is open for them; the beat still has to be eligible (the display-response debt and the privacy clause still
+    /// apply), and a pinned beat is never displaced.
+    /// </summary>
+    private static void ApplyCoverStarterReservation(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (request.PickedStoryletId is not null)
+        {
+            return;
+        }
+
+        var wife = request.Agents.FirstOrDefault(agent => string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal));
+        if (wife?.LocationId is not { } wifePlace)
+        {
+            return;
+        }
+
+        var other = request.Agents.FirstOrDefault(agent =>
+            agent.Role.StartsWith(DramaRoles.Other, StringComparison.Ordinal)
+            && string.Equals(agent.LocationId, wifePlace, StringComparison.Ordinal));
+        if (other is null || !CelFunctions.Together(request.State, wife.AgentId, other.AgentId))
+        {
+            return;
+        }
+
+        // D-588: the reservation only fires while the encounter has NOT opened. An open act owns the beat, so with a scene
+        // open the cover beat stays an ordinary candidate and nothing is displaced.
+        if (request.Scene?.IsOpen == true)
+        {
+            return;
+        }
+
+        var reserved = -1;
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!string.Equals(evaluation.Storylet.Id, CoverStarterId, StringComparison.Ordinal)
+                || !evaluation.Report.Eligible
+                || evaluation.Report.Salience <= 0m)
+            {
+                continue;
+            }
+
+            reserved = index;
+            break;
+        }
+
+        if (reserved < 0)
+        {
+            return;
+        }
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            if (index == reserved)
+            {
+                continue;
+            }
+
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+            {
+                continue;
+            }
+
+            // The ladder act is the encounter's own beat and is never displaced; only the ordinary pool yields.
+            if (IsLadderActReady(evaluation.Storylet))
+            {
+                continue;
+            }
+
+            evaluations[index] = evaluation with
+            {
+                Report = evaluation.Report with
+                {
+                    Eligible = false,
+                    Salience = 0m,
+                    Interest = 0m,
+                    Failed = [.. evaluation.Report.Failed, CoverStarterFailure],
+                },
+            };
+        }
+    }
+
     private static void ApplyStatedIntention(List<Evaluation> evaluations, SelectionRequest request)
     {
 
@@ -6069,6 +6188,7 @@ public static class StoryletSelector
                         }
                     }
 
+                    AddIneligibleReports(evaluations, perInitiator);
                     return;
                 }
 
@@ -6090,9 +6210,23 @@ public static class StoryletSelector
                             evaluations.Add(item.Eval);
                         }
 
-                        return;
+                        break;
                     }
+
+                    AddIneligibleReports(evaluations, perInitiator);
+                    return;
                 }
+
+                // MULTIPLE OTHER MEN (2026-12-25): no initiator met the gate. Keep the unconstrained evaluation for
+                // its draw consumption, but report every man's own binding and failed clauses rather than only the
+                // single cast-order fallback row.
+                foreach (var item in perInitiator)
+                {
+                    evaluations.Add(item.Eval);
+                }
+
+                _ = Evaluate(entry, request, agents, ref tiebreakIndex, draws);
+                return;
             }
         }
         else if (entry.Payload.Initiator is { Role: { } wifeInitiatorRole, World: not true }
@@ -6191,6 +6325,7 @@ public static class StoryletSelector
                         }
                     }
 
+                    AddIneligibleReports(evaluations, perPartner);
                     return;
                 }
 
@@ -6219,13 +6354,46 @@ public static class StoryletSelector
                             evaluations.Add(item.Eval);
                         }
 
-                        return;
+                        break;
                     }
+
+                    AddIneligibleReports(evaluations, perPartner);
+                    return;
                 }
+
+                // MULTIPLE OTHER MEN (2026-12-25): no partner met the gate. Keep the unconstrained evaluation for
+                // its draw consumption, but report every partner's own binding and failed clauses rather than only
+                // the single cast-order fallback row.
+                foreach (var item in perPartner)
+                {
+                    evaluations.Add(item.Eval);
+                }
+
+                _ = Evaluate(entry, request, agents, ref tiebreakIndex, draws);
+                return;
             }
         }
 
         evaluations.Add(Evaluate(entry, request, agents, ref tiebreakIndex, draws));
+    }
+
+    /// <summary>
+    /// MULTIPLE OTHER MEN (2026-12-25): a single-other-role beat evaluated per partner/initiator must journal the
+    /// ineligible men as well as the eligible one, so the inspector can show why the second suitor failed. These
+    /// evaluations ran on local tiebreak copies; adding them to the report consumes no global draw and does not
+    /// change selection.
+    /// </summary>
+    private static void AddIneligibleReports(
+        List<Evaluation> evaluations,
+        IReadOnlyList<(AgentRuntime Man, Evaluation Eval, List<RngDraw> LocalDraws)> perMan)
+    {
+        foreach (var item in perMan)
+        {
+            if (!item.Eval.Report.Eligible)
+            {
+                evaluations.Add(item.Eval);
+            }
+        }
     }
 
     private static bool IsSingleOtherRoleStorylet(StoryletEntry entry)
