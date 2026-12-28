@@ -35,6 +35,8 @@ public sealed class SceneThreadTests
     [InlineData("om.more-time", SceneThread.Escalation)]
     [InlineData("frame.cover.take", SceneThread.Conceal)]
     [InlineData("frame.near.miss", SceneThread.Conceal)]
+    [InlineData("cover.pair.take", SceneThread.Escalation)]
+    [InlineData("cover.pair.slip", SceneThread.Conceal)]
     [InlineData("conceal.watcher.take", SceneThread.Watch)]
     [InlineData("husband.confront", SceneThread.Conflict)]
     [InlineData("husband.watchful", SceneThread.Watch)]
@@ -660,6 +662,95 @@ public sealed class SceneThreadTests
         Assert.Equal(10m, belowFinish.Interest);
     }
 
+    [Fact]
+    public void D593_LiveConcealThread_InAnOpenEncounter_DoesNotExcludeEscalationActs()
+    {
+        // D-593 (session 96fee7d5 beat 15): inside an open encounter, a live Conceal thread (e.g., from frame.near.miss
+        // or cover.pair.slip) must never lock eligible ladder acts out with `thread:conceal`.
+        var act = Synthetic(
+            "act.touch.clothed",
+            ["ladder", "agenda:intimacy"],
+            ["wife", "other"],
+            interest: "40",
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '1f', scene: world.scene.number}, channel: 'Private')"]);
+        var slip = Synthetic("cover.pair.slip", ["content:route", "agenda:conceal", "content:concealment"], ["wife", "other"], interest: "12");
+        var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+        {
+            BeatsInScene = 1,
+            ActBudget = 2,
+            ActsLanded = 0,
+            Phase = EncounterPhase.Act,
+            Frame = new EncounterFrame(
+                EncounterNumber: 1,
+                SceneNumber: 1,
+                SituationKind: ActSituationKind.Facade,
+                DurationIntent: DurationIntentKind.Urgent,
+                PolicyId: "policy.public.covered.brief",
+                ActBudget: 2,
+                FinishAllowed: true,
+                BudgetReason: "test",
+                StartRungMode: StartRungMode.Any,
+                LocationPolicy: EncounterLocationPolicy.RouteIfNeeded,
+                RouteRequired: false,
+                MayRouteToPrivate: true,
+                PrivacyFloor: 0m,
+                OpenSceneLocationId: DramaFixtures.LivingRoom,
+                CurrentLocationId: DramaFixtures.LivingRoom,
+                RouteDestinationId: null,
+                RouteCompletedAtStep: null,
+                EncounterId: EncounterId.ForOpening(14, 1),
+                MaterialChangeSeq: 0,
+                Axes: new EncounterAxes(
+                    EncounterSetting.Public,
+                    EncounterExposure.Covered,
+                    EncounterHusbandRole.Outsider,
+                    EncounterTime.Brief,
+                    EncounterOrigin.Spontaneous,
+                    EncounterOtherManBand.One),
+                MaterialContext: "living-room|Public/Covered/Outsider/Brief/Spontaneous/One|wife;other||sofa",
+                FinishPolicy: EncounterFinishPolicy.AllActiveMenMustFinish,
+                AllowPartialDepartureContinuation: true,
+                Disposition: EncounterDisposition.Active),
+        };
+
+        var outcome = Select(
+            [act, slip],
+            scene,
+            stateForThread: StateFor(SceneThread.Conceal, beat: 1),
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", arousal: 50),
+                DramaFixtures.Agent("dean", "other"),
+                DramaFixtures.Agent("ken", "husband", location: "kitchen"),
+            ],
+            setup: DramaFixtures.Setup() with { MaxOtherMen = 1 },
+            extraFacts:
+            [
+                DramaFixtures.MakeFact(
+                    "f-open",
+                    "scene-open",
+                    1200,
+                    ("a", "becky"),
+                    ("b", "dean"),
+                    ("encounter", "enc:14:1"),
+                    ("loc", DramaFixtures.LivingRoom),
+                    ("participants", "becky;dean"),
+                    ("scene", 1m)),
+                DramaFixtures.MakeFact(
+                    "f-cover",
+                    "cover",
+                    1200,
+                    ("a", "becky"),
+                    ("b", "dean"),
+                    ("kind", "table"),
+                    ("scope", "facade")),
+            ]);
+
+        var actRow = outcome.Report.Candidates.Single(c => c.StoryletId == "act.touch.clothed");
+        Assert.True(actRow.Eligible, string.Join(", ", actRow.Failed));
+        Assert.DoesNotContain("thread:conceal", actRow.Failed);
+    }
+
     [Theory]
     [InlineData("1a", 1)]
     [InlineData("5a", 5)]
@@ -873,7 +964,9 @@ public sealed class SceneThreadTests
         SceneThreadState? stateForThread = null,
         ThemeState? themes = null,
         ulong seed = 42UL,
-        IReadOnlyList<AgentRuntime>? agents = null)
+        IReadOnlyList<AgentRuntime>? agents = null,
+        ScenarioSetup? setup = null,
+        IReadOnlyList<Fact>? extraFacts = null)
     {
         var cast = agents ?? new List<AgentRuntime>
         {
@@ -884,9 +977,18 @@ public sealed class SceneThreadTests
         // D-513 fixture maintenance: these tests measure thread pricing/exclusions, not the accepted-advance gate.
         // Give the pair an established path so the D-513 response gate does not decide the outcome, and carry the
         // required authored policy so an act that does need its response evaluated has one.
+        var facts = new List<Fact>
+        {
+            DramaFixtures.MakeFact("f-crossed", "crossed", 1200, ("a", "becky"), ("b", "dean")),
+        };
+        if (extraFacts is not null)
+        {
+            facts.AddRange(extraFacts);
+        }
+
         var state = DramaFixtures.State(
             agents: cast,
-            facts: [DramaFixtures.MakeFact("f-crossed", "crossed", 1200, ("a", "becky"), ("b", "dean"))]);
+            facts: facts);
         var view = DramaFixtures.View(state);
         var intentions = IntentionCalculator.Compute(cast, storylets, view);
 
@@ -912,6 +1014,7 @@ public sealed class SceneThreadTests
             null,
             themes,
             stateForThread,
+            Setup: setup,
             AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
 }

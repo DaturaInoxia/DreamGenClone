@@ -539,7 +539,8 @@ public sealed partial class DramaStepOrchestrator
                 ArenaSchedule.LiveAt(
                     catalog.Setup.Activities,
                     ArenaSchedule.MinuteOfDay(catalog.Timeframe, plan.ClockEnd)),
-                retryNightSkip),
+                retryNightSkip,
+                Awareness: catalog.Engine.RequireAwareness()),
             acceptedProseFacts);
 
         journal.Stage = "completion";

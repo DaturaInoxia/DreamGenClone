@@ -60,7 +60,8 @@ public sealed record CommitInput(
     /// happened, the rung was not earned - and every other effect still applies. Default true keeps every older caller identical.
     /// </summary>
     bool Verified = true,
-    EncounterPolicyContext? EncounterPolicyContext = null);
+    EncounterPolicyContext? EncounterPolicyContext = null,
+    AwarenessSettings? Awareness = null);
 
 /// <summary>One entry of the ordered commit log, so the fixed ARCH-7 order is observable and testable.</summary>
 public sealed record CommitStep(string Stage, string Detail);
@@ -341,6 +342,30 @@ public static class StateCommitter
         }
 
         ctx.Absorb(CelEffects.Apply(effects, ctx.View, bindings, ctx.EffectContext, DimensionRegistry.ResolveNumericSpec));
+
+        // D-592: stamp the plan's verified observation link onto the engine-written discovery `noticed` fact.
+        if (input.Plan.DiscoveryGround is { } discoveryGround)
+        {
+            for (var i = 0; i < ctx.NewFacts.Count; i++)
+            {
+                var candidate = ctx.NewFacts[i];
+                if (string.Equals(candidate.FactTypeId, "noticed", StringComparison.Ordinal)
+                    && string.Equals(candidate.Provenance, Provenance, StringComparison.Ordinal)
+                    && candidate.Args.TryGetValue("source", out var rawSource)
+                    && string.Equals(rawSource as string, DiscoveryGround.DiscoverySourceValue, StringComparison.Ordinal))
+                {
+                    var linkedArgs = new SortedDictionary<string, object>(candidate.Args, StringComparer.Ordinal)
+                    {
+                        ["observationId"] = discoveryGround.ObservationFactId,
+                        ["other"] = discoveryGround.OtherAgentId,
+                    };
+                    ctx.NewFacts[i] = candidate with { Args = linkedArgs };
+                    ctx.Steps.Add(new CommitStep(
+                        "discovery-ground",
+                        $"{candidate.FactId}:{discoveryGround.ObservationFactId}:{discoveryGround.OtherAgentId}"));
+                }
+            }
+        }
 
         // Stage 1b: append gated extraction claims (after checking against any same-step engine stance advance).
         var (keptExtract, sameStepRejections, sameStepSteps) =
@@ -713,6 +738,31 @@ public static class StateCommitter
             }
         }
 
+        // Stage 2d-bis (D-592): record an observed wife–other-man interaction when this beat committed a Public,
+        // non-Genesis interaction with an authored spatial witness path (sightline or sound path).
+        {
+            var obsFacts = new List<Fact>(input.State.Facts.Count + ctx.NewFacts.Count);
+            obsFacts.AddRange(input.State.Facts);
+            obsFacts.AddRange(ctx.NewFacts);
+            var obsConcealment = ConcealmentState.InForce(obsFacts, input.Plan.StepIndex);
+            var observed = DiscoveryObservation.Apply(
+                input.State,
+                ctx.NewFacts,
+                input.Plan,
+                input.Storylet.Payload,
+                input.Locations,
+                ctx.WorkingLocations,
+                obsConcealment,
+                input.NextFactId);
+            foreach (var obs in observed)
+            {
+                ctx.NewFacts.Add(obs);
+                ctx.Steps.Add(new CommitStep(
+                    "discovery-observation",
+                    $"{obs.Args["a"]}:{obs.Args["how"]}:{obs.Args["kind"]}:{obs.Args["source"]}"));
+            }
+        }
+
         if (AffairSuspicion.Apply(
                 input.State,
                 ctx.NewFacts,
@@ -746,6 +796,22 @@ public static class StateCommitter
                         ? string.Empty
                         : " wrote=" + string.Join(",", ladder.Reading.FactsWritten))));
             }
+        }
+
+        // Stage 2d-ter (D-592): deterministic husband awareness gain pass (noticed + near-discovery, per-step capped).
+        if (input.Awareness is { } awarenessPolicy)
+        {
+            if (AwarenessPass.Apply(input.State, ctx.NewFacts, input.Plan, awarenessPolicy) is { } awareness)
+            {
+                ctx.DimensionUpdates.AddRange(awareness.Updates);
+                ctx.Steps.Add(new CommitStep("awareness", awareness.Detail));
+            }
+        }
+        else if (AwarenessPass.HasQualifyingTrigger(input.State, ctx.NewFacts, input.Plan))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.awareness is required; husband awareness gain policy has no code defaults.");
         }
 
         // D-565: the camera's footage is an engine fact, never a storylet effect. A planted camera catches the intimate

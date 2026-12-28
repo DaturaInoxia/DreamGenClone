@@ -260,7 +260,13 @@ Engine-wide settings: snapshot every committed step, prompt retention 20 steps, 
                      "displayMaxUtility":  1.0,
                      "urgencyMin":  0.0,
                      "urgencyMax":  1.0,
-                     "maxOpenActContinuationBeats":  1
+                     "maxOpenActContinuationBeats":  1,
+                     "recentActFamilyWindow":  8,
+                     "recentActFamilyPenalty":  0.75,
+                     "recentActFamilyPenaltyFloor":  0.40,
+                     "actBandFitSpread":  0.03,
+                     "actBandFitFloor":  0.79,
+                     "recentRouteOpenerDamping":  0.50
                  },
     "claimModes":  {
                        "attachmentCeiling":  100,
@@ -285,6 +291,14 @@ Engine-wide settings: snapshot every committed step, prompt retention 20 steps, 
                           "minWords":  20,
                           "maxWords":  80,
                           "maxSentences":  2
-                      }
+                      },
+    "awareness":  {
+                      "attentivenessPerNoticed":  5,
+                      "perceptivenessPerNoticed":  2,
+                      "attentivenessPerNearDiscovery":  3,
+                      "perceptivenessPerNearDiscovery":  1,
+                      "maxAttentivenessGainPerStep":  10,
+                      "maxPerceptivenessGainPerStep":  4
+                  }
 }
 ```

@@ -14,6 +14,15 @@ prompt consumers pass 30/30, and display-family consumers pass 27/27. `[code]` O
 effects read required dimensions from seeded agent state; the affected filter passes 199/199. These results do not
 prove a running session.
 
+`[code; test]` `ActStaging.Select` filters code `3a` to explicitly hosted positions, and `FrameBands.Positions`
+provides its surface-qualified `At His Hip` row. `ContractBuilder` continues to compose facade cover independently.
+The staging/contract/finish consumer filter passed 80/80; live acceptance remains open (D-594).
+
+`[code; test]` `ContractBuilder`'s `Continue:` clause and `SceneBrief.Render` continue the encounter from the
+previous page without requiring the same act; the selected act's own continuity clause distinguishes a continued
+act from a new one. The act/finish/scene-prompt/verifier filter passed 135/135; the corrected clause was present
+on the new-act step 21 attempt 2 committed in resumed session `1e8c835b`. Uninterrupted new-session acceptance is open.
+
 `[code]` `SceneBoundary.OpeningThirdParticipants` rejects blank present other-man bindings with `DRAMA-CFG-003`;
 an absent extra slot remains absent. `BoundaryFact` requires its caller's explicit extra-participant list.
 Boundary/registry/orchestrator/binder tests passed 110/110; source completeness and live acceptance are open.
@@ -354,3 +363,17 @@ policies/the manager; the intent doc.
 
 **The order to fix:** 1 (the envelope floor) → 3 (the intent journal) → 4 (the terms input) → 5 (the tests) → 6 (the
 content).
+
+---
+
+## 7. D-592 witness, discovery grounding, and awareness components (2026-12-28)
+
+- **`DisplayWitness`** (`Director/DisplayWitness.cs`): resolves openly-nearby husband perception/knowledge/response on
+  display beats, writes `hides-knows` only when `response == pretends`, and emits public `SceneClauses` for
+  `ContractBuilder.SceneContractFor` (shared by `DramaStepOrchestrator.BuildScenePrompt` and `RepairLoop`).
+- **`DiscoveryGround`** (`Director/DiscoveryGround.cs`): deterministically selects the most recent committed
+  `observed-interaction` at plan time for `discovery.someone-notices*`, grounds the scene contract on that interaction
+  and other man, and links the committed `noticed{source: 'discovery'}` via `observationId` in `StateCommitter`.
+- **`AwarenessPass`** (`Journal/AwarenessPass.cs`): deterministic commit pass driven by required UI-backed
+  `EngineSettings.awareness` (`attentiveness` and `perceptiveness` gains on qualifying husband→wife `noticed` and
+  `near-discovery` facts, deduplicated and capped per step).

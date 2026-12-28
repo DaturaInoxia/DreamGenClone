@@ -40,15 +40,25 @@ public static class ActRegisters
     /// The register variants (hesitant/hungry/performative) are tone choices of the same act code, not a progression,
     /// so the D-462 open-act continuation has to carry this tone as well as the code. Null when no register act has
     /// been recorded for the pair; the base acts write no act-register fact.
+    /// <para>
+    /// D-558 (2026-12-27): when <paramref name="minStepIndex"/> is supplied (the current encounter's opening step),
+    /// earlier encounters' <c>act-register</c> facts are ignored so a prior encounter's tone never leaks into a fresh
+    /// encounter.
+    /// </para>
     /// </summary>
-    public static string? LatestKind(IReadOnlyList<Fact> facts, string wifeId, string otherId)
+    public static string? LatestKind(
+        IReadOnlyList<Fact> facts,
+        string wifeId,
+        string otherId,
+        int? minStepIndex = null)
     {
         ArgumentNullException.ThrowIfNull(facts);
 
         Fact? newest = null;
         foreach (var fact in facts)
         {
-            if (!string.Equals(fact.FactTypeId, "act-register", StringComparison.Ordinal)
+            if ((minStepIndex is { } floor && fact.StepIndex < floor)
+                || !string.Equals(fact.FactTypeId, "act-register", StringComparison.Ordinal)
                 || !DyadHistory.Names(fact, wifeId, otherId))
             {
                 continue;

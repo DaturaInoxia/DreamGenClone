@@ -126,11 +126,14 @@ public static class ActStaging
         // D-293 (2026-12-10, session b7ed8b7b step 18): when a position names the CODES it is honest for, the family
         // alone is not enough. The oral family is three different contacts (5a him on her, 5b her on him, 6a mutual);
         // staging 6a in a one-way position was a contract contradiction the writer could not satisfy.
+        // D-594: 3a's mechanics require sitting or kneeling at his hip, so family-wide positions cannot stage it.
         var candidates = FrameBands.Positions
             .Where(rule => rule.HostedActs.Contains(family, StringComparer.Ordinal)
                 && FrameBands.HasAny(surfaces, rule.Surfaces)
                 && (rule.HostedCodes is null
-                    || (code is not null && rule.HostedCodes.Contains(code, StringComparer.Ordinal))))
+                    || (code is not null && rule.HostedCodes.Contains(code, StringComparer.Ordinal)))
+                && (!string.Equals(code, "3a", StringComparison.Ordinal)
+                    || rule.HostedCodes?.Contains("3a", StringComparer.Ordinal) == true))
             .ToList();
         if (candidates.Count == 0)
         {

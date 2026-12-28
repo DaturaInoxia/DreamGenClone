@@ -364,7 +364,15 @@ This is explicitly authored seed data, not a hardcoded fallback.
 
 ---
 
-## 6. Start-rung preference
+## 6. Start-rung / situation+arousal band-fit preference
+
+> **D-594 update (2026-12-27):** After D-462 removed `StartRungRanking` and D-527 replaced `ActBudgetPolicyTable` with
+> `EncounterPolicy` (setting `StartRungMode.Any`), D-226's short-urgent vs. long-lingering opening/pacing preference is
+> now active in `AgentPolicy.Propose` via `EncounterFrame.DurationIntent` (`Brief -> Urgent`, `Some -> Ordinary`,
+> `Long -> Lingering`) combined with live actor urgency/arousal (`EngineSettings.director.actBandFitSpread` and
+> `actBandFitFloor`), paired with D-459 rolling act-family variety (`recentActFamilyWindow`, `recentActFamilyPenalty`,
+> `recentActFamilyPenaltyFloor`). Both are normalized act-vs-act soft preferences (never gates, never step/act counters),
+> preserving D-462, D-519, D-522, and I-18. Plan: `D558-ACT-VARIETY-AND-PACING-PLAN.md`.
 
 The policy's `startRungMode` is a preference, not a new gate:
 

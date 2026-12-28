@@ -59,7 +59,8 @@ internal static class PreviewFixtures
             DramaFixtures.PostEncounterPolicy(),
             DramaFixtures.PrivateTargetPolicy(),
             ActSituations: DreamGenClone.Domain.RolePlay.Drama.Director.ActSituationTable.From(
-                DramaFixtures.ActSituations().ToDictionary(row => row.Id, row => row.Payload, StringComparer.Ordinal)));
+                DramaFixtures.ActSituations().ToDictionary(row => row.Id, row => row.Payload, StringComparer.Ordinal)),
+            AwarenessPolicy: DramaFixtures.AwarenessPolicy());
     }
 
     /// <summary>The pack's seeded entries projected as preview entries, with a title other than the id.</summary>

@@ -385,7 +385,10 @@ public sealed record StepPlan(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyDictionary<string, IReadOnlyList<EncounterFrame>>? MaterialChangeFrames = null,
     /// <summary>D-527: the authored advance-response deferral interval carried with the plan that may commit it.</summary>
-    int? AdvanceDeferralMinutes = null);
+    int? AdvanceDeferralMinutes = null,
+    /// <summary>D-592: plan-time observation grounding for <c>discovery.someone-notices*</c>.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    DiscoveryGround? DiscoveryGround = null);
 
 /// <summary>D-168: one agent's proposal as the journal records it.</summary>
 public sealed record AgentProposalRecord(

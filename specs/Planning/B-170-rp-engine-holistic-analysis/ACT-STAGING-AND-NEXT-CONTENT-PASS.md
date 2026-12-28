@@ -98,6 +98,14 @@ recorded. The configurable D-507 instruction is not implemented (not approved); 
 `DRAMA-VER-001` failures that could only be "fixed" by rewriting the contract; this section is the authority that
 prevents the regression.
 
+**D-594 (session `1e8c835b` step 6).** The `3a` act's authored mechanics sit or kneel at his hip; its staging must
+not say she is on her back or standing. `ActStaging.Select` restricts this code to its explicitly hosted staging rows;
+`FrameBands.Positions` supplies the staging-only `At His Hip` row for bed, floor, seat and bench. With no supported
+surface the existing no-staging result applies, not an incompatible position. Facade cover remains an independent
+must-include and hard staging verification is unchanged. `[code: ActStaging.Select, FrameBands.Positions;
+test: ActStagingTests.ManualOnHim_UsesItsOwnPosition_ForEveryRegisterAndSupportedSurface,
+SceneFrameContentTests.CoveredManualOnHim_KeepsActStagingAndFacadeCoverInTheSameContract]`
+
 ---
 
 ## 2. What landed (2026-12-02, pack `drama-core@1.9.21`)

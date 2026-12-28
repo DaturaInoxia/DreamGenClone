@@ -1009,7 +1009,8 @@ public sealed record SelectionRequest(
     AdvanceResponseSettings? AdvanceResponsePolicy = null,
     FinishSettings? FinishPolicy = null,
     string? PickedInitiatorAgentId = null,
-    string? PickedPartnerAgentId = null)
+    string? PickedPartnerAgentId = null,
+    DirectorPolicySettings? DirectorPolicy = null)
 {
     /// <summary>The scenario's declared places, the one answer existence and adjacency come from.</summary>
     public LocationMap Places { get; } = LocationMap.From(Locations);
@@ -2453,6 +2454,80 @@ public static class StoryletSelector
                 },
             };
         }
+
+        // D-595 (2026-12-28): soft route-opener variety damping. Repeating the same opener family (facade cover vs.
+        // private slip-away) is NEVER banned — multiple facade encounters remain legal — but the opener family that
+        // started the previous encounter is softly damped so both route shapes stay genuinely competitive.
+        if (request.DirectorPolicy is { } directorPolicy && request.State is StateCelView celView)
+        {
+            var damping = directorPolicy.RequireRecentRouteOpenerDamping();
+            if (damping < 1m)
+            {
+                var lastOpener = LatestRouteOpenerFamily(celView.State.Facts, wife.AgentId, other.AgentId);
+                if (lastOpener is not null)
+                {
+                    for (var index = 0; index < evaluations.Count; index++)
+                    {
+                        var evaluation = evaluations[index];
+                        if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+                        {
+                            continue;
+                        }
+
+                        var matchesLast = string.Equals(lastOpener, "cover", StringComparison.Ordinal)
+                            ? string.Equals(evaluation.Storylet.Id, CoverStarterId, StringComparison.Ordinal)
+                            : IsFrameRouteProducer(evaluation.Storylet, "brief.slip-away");
+                        if (!matchesLast)
+                        {
+                            continue;
+                        }
+
+                        evaluations[index] = evaluation with
+                        {
+                            Report = evaluation.Report with
+                            {
+                                Salience = evaluation.Report.Salience * damping,
+                            },
+                        };
+                    }
+                }
+            }
+        }
+    }
+
+    private static string? LatestRouteOpenerFamily(IReadOnlyList<Fact> facts, string wifeId, string otherId)
+    {
+        Fact? newest = null;
+        string? family = null;
+        for (var index = 0; index < facts.Count; index++)
+        {
+            var fact = facts[index];
+            if (!fact.Truth || !DyadHistory.Names(fact, wifeId, otherId))
+            {
+                continue;
+            }
+
+            string? candidateFamily = null;
+            if (string.Equals(fact.FactTypeId, "cover", StringComparison.Ordinal)
+                && fact.Args.TryGetValue("kind", out var rawKind)
+                && rawKind is string kind
+                && !string.Equals(kind, "none", StringComparison.OrdinalIgnoreCase))
+            {
+                candidateFamily = "cover";
+            }
+            else if (string.Equals(fact.FactTypeId, "slipped-away", StringComparison.Ordinal))
+            {
+                candidateFamily = "slip";
+            }
+
+            if (candidateFamily is not null && (newest is null || fact.StepIndex >= newest.StepIndex))
+            {
+                newest = fact;
+                family = candidateFamily;
+            }
+        }
+
+        return family;
     }
 
     private static void ApplyStatedIntention(List<Evaluation> evaluations, SelectionRequest request)
@@ -3834,15 +3909,19 @@ public static class StoryletSelector
             }
 
             // THE LADDER MUST BE ABLE TO OPEN ITS FIRST SCENE (D-142 night 368f2886, 2026-11-29): with NO scene open, an
-            // escalation beat is never excluded by the thread. The Stage 2 rule below is right INSIDE a scene - the
-            // every-third-beat escalation reservation then guarantees the ladder its share - but the reservation only runs
-            // in an open scene, and no scene can open without a first act. The measured night: 40 beats, all 29 acts
-            // evaluated every beat, the ladder excluded by `thread:exposure` on the beats where it fit, ZERO acts drawn,
-            // so no scene, so no finish, all night.
-            if (request.Scene is not { IsOpen: true } && IsEscalation(evaluation.Storylet))
+            // escalation beat is never excluded by the thread. D-593 (2026-12-27, session 96fee7d5 beat 15): inside an
+            // open scene, a live Conceal thread (near miss / cover slip) must likewise never lock ladder acts out of the
+            // open encounter — concealment is risk texture around the act, not a substitute for the encounter's acts.
+            if (IsEscalation(evaluation.Storylet)
+                && (request.Scene is not { IsOpen: true }
+                    || string.Equals(live.Kind, SceneThread.Conceal, StringComparison.Ordinal)))
             {
-                row.Decision = "pre-scene-escalation";
-                row.Reason = "no scene open; an escalation beat is not thread-excluded";
+                row.Decision = request.Scene is not { IsOpen: true }
+                    ? "pre-scene-escalation"
+                    : "open-scene-escalation-under-conceal";
+                row.Reason = request.Scene is not { IsOpen: true }
+                    ? "no scene open; an escalation beat is not thread-excluded"
+                    : "open scene; a live conceal thread does not exclude escalation acts";
                 survivors++;
                 continue;
             }
@@ -5926,31 +6005,58 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// D-306 (2026-12-11): THE NEAR-CATCH IS LIKELIER WHEN THE HUSBAND IS ONE ROOM AWAY. A selection preference, not a
-    /// gate: when his place is adjacent to the pair's place (the room graph's `Adjacent`), the near-catch's interest term
-    /// gains <see cref="NearCatchAdjacencyInterestBonus"/>. Nothing is excluded and no family is retired; a far husband
-    /// leaves the beat exactly as eligible.
+    /// D-306 (2026-12-11) &amp; D-592 (2026-12-27): near-catch requires an actually OPEN act between the bound wife and
+    /// other man (<see cref="ActContinuity.Open"/> — a closed historical <c>act-in-progress</c> does not qualify) AND an
+    /// authored audible sound path from the pair's room to the husband's adjacent room
+    /// (<see cref="DiscoveryObservation.HasAudibleActPath"/>). When eligible, the adjacent-room interest bonus still applies.
     /// </summary>
     private static void ApplyNearCatchAdjacency(List<Evaluation> evaluations, SelectionRequest request)
     {
-        var wife = request.Agents.FirstOrDefault(agent => string.Equals(agent.Role, "wife", StringComparison.Ordinal));
-        var husband = request.Agents.FirstOrDefault(agent => string.Equals(agent.Role, "husband", StringComparison.Ordinal));
-        if (wife?.LocationId is not { } pairPlace
-            || husband?.LocationId is not { } husbandPlace
-            || string.Equals(pairPlace, husbandPlace, StringComparison.Ordinal)
-            || !request.Places.Exists(husbandPlace)
-            || !request.Places.Exists(pairPlace)
-            || !request.Places.Adjacent(husbandPlace, "the near-catch").Contains(pairPlace, StringComparer.Ordinal))
-        {
-            return;
-        }
-
+        var allFacts = request.State.AllFacts();
         for (var index = 0; index < evaluations.Count; index++)
         {
-            if (string.Equals(evaluations[index].Storylet.Id, NearCatchId, StringComparison.Ordinal))
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible
+                || !string.Equals(evaluation.Storylet.Id, NearCatchId, StringComparison.Ordinal))
             {
-                ScaleInterest(evaluations, index, NearCatchAdjacencyInterestBonus);
+                continue;
             }
+
+            if (!evaluation.Bindings.TryGetValue(DramaRoles.Wife, out var wifeId)
+                || !evaluation.Bindings.TryGetValue(DramaRoles.Other, out var otherId)
+                || !evaluation.Bindings.TryGetValue(DramaRoles.Husband, out var husbandId))
+            {
+                Exclude(evaluations, index, "near-catch:missing-roles");
+                continue;
+            }
+
+            var openAct = ActContinuity.Open(allFacts, wifeId, otherId);
+            if (openAct is null)
+            {
+                Exclude(evaluations, index, "near-catch:no-open-act");
+                continue;
+            }
+
+            var wife = request.Agents.FirstOrDefault(agent => string.Equals(agent.AgentId, wifeId, StringComparison.Ordinal));
+            var husband = request.Agents.FirstOrDefault(agent => string.Equals(agent.AgentId, husbandId, StringComparison.Ordinal));
+            if (wife?.LocationId is not { } pairPlace
+                || husband?.LocationId is not { } husbandPlace)
+            {
+                Exclude(evaluations, index, "near-catch:no-sound-path");
+                continue;
+            }
+
+            decimal? dyadNoise = request.State.TryDyadDimension(wifeId, otherId, "noise", out var noise)
+                ? noise
+                : null;
+            if (ActRungs.BandOf(openAct.Code) is not { } rung
+                || !DiscoveryObservation.HasAudibleActPath(request.Places, husbandPlace, pairPlace, dyadNoise, rung))
+            {
+                Exclude(evaluations, index, "near-catch:no-sound-path");
+                continue;
+            }
+
+            ScaleInterest(evaluations, index, NearCatchAdjacencyInterestBonus);
         }
     }
 

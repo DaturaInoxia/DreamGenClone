@@ -174,7 +174,7 @@ public static class DramaStepPlanner
             ActFinishAllowed = frame.FinishAllowed,
             ActsLanded = actsLanded,
             OpenActCode = OpenActCodeInScene(state.Facts, members.WifeId, other, scene.Encounter.Number),
-            OpenActRegister = ActRegisters.LatestKind(state.Facts, members.WifeId, other),
+            OpenActRegister = ActRegisters.LatestKind(state.Facts, members.WifeId, other, id.OpenedAtStep),
             Frame = frame,
             StartRung = frame.StartRungMode,
             FinishPending = frame.FinishAllowed && frame.ActBudget > 0
@@ -296,6 +296,7 @@ public static class DramaStepPlanner
         {
             Agents = participants,
             Setup = input.Setup,
+            DirectorPolicy = input.DirectorPolicy,
         };
         var activeFrame = request.Scene?.Frame;
         var outcome = StoryletSelector.TrySelect(request);
@@ -722,6 +723,7 @@ public static class DramaStepPlanner
         DisplayResponseMap? displayResponses = null;
         var mayPreferAct = false;
         IReadOnlyDictionary<string, bool>? mayPreferActByOther = null;
+        DurationIntentKind? durationIntent = null;
         if (request.Scene is { } scene)
         {
             phase = scene.Phase;
@@ -736,7 +738,12 @@ public static class DramaStepPlanner
             displayResponses = scene.DisplayResponses;
             mayPreferAct = scene.MayPreferAct;
             mayPreferActByOther = scene.MayPreferActByOther;
+            durationIntent = scene.Frame?.DurationIntent;
         }
+
+        var recentActFamilyCounts = CountRecentActFamilies(
+            view.State.Facts,
+            directorPolicy.RequireRecentActFamilyWindow());
 
         return AgentDirector.Decide(
             new AgentTurnInput(
@@ -755,10 +762,62 @@ public static class DramaStepPlanner
                 displayResponses,
                 MayPreferAct: mayPreferAct,
                 MayPreferActByOther: mayPreferActByOther,
-                OpenActBeats: openActBeats),
+                OpenActBeats: openActBeats,
+                DurationIntent: durationIntent,
+                RecentActFamilyCounts: recentActFamilyCounts),
             input.AgentsActedThisRound,
             displayConsumedFamilies: input.DisplayConsumedFamilies,
             agentTiebreaks: tiebreaks);
+    }
+
+    private static IReadOnlyDictionary<string, int> CountRecentActFamilies(
+        IReadOnlyList<Fact> facts,
+        int window)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (window <= 0)
+        {
+            return counts;
+        }
+
+        // D-459 / D-558: rolling last-N committed intimacy-step beats across encounters, newest first.
+        var recentByStep = new SortedDictionary<int, string>();
+        for (var index = 0; index < facts.Count; index++)
+        {
+            var fact = facts[index];
+            if (!fact.Truth
+                || !string.Equals(fact.Provenance, StateCommitter.Provenance, StringComparison.Ordinal)
+                || !string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal)
+                || !fact.Args.TryGetValue("code", out var rawCode)
+                || rawCode is not string code
+                || AgentPolicy.ActFamilyKey(code) is not { } familyKey)
+            {
+                continue;
+            }
+
+            recentByStep[fact.StepIndex] = familyKey;
+        }
+
+        var seen = 0;
+        foreach (var entry in recentByStep.Reverse())
+        {
+            if (seen >= window)
+            {
+                break;
+            }
+
+            if (counts.TryGetValue(entry.Value, out var existing))
+            {
+                counts[entry.Value] = existing + 1;
+            }
+            else
+            {
+                counts[entry.Value] = 1;
+            }
+            seen++;
+        }
+
+        return counts;
     }
 
     private static int CountOpenActBeats(

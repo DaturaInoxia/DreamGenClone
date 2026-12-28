@@ -325,6 +325,15 @@ public static class SceneThread
     {
         ArgumentNullException.ThrowIfNull(storylet);
 
+        // D-593 (2026-12-27, session 96fee7d5 beats 14-15): cover.pair.take is the facade encounter's route opener
+        // (D-588/D-590), parallel to brief.slip-away (content:relocation -> Escalation, D-284). Mapping it to Conceal
+        // started a live conceal thread on the opening beat, which then excluded every eligible ladder act on beat N+1
+        // with `thread:conceal` and left cover.pair.slip as the sole agent proposal (killing the encounter with 0 acts).
+        if (string.Equals(entryId, StoryletSelector.CoverStarterId, StringComparison.Ordinal))
+        {
+            return Escalation;
+        }
+
         if (string.Equals(entryId, "frame.near.miss", StringComparison.Ordinal)
             || entryId.StartsWith("frame.cover.", StringComparison.Ordinal)
             || entryId.StartsWith("cover.pair.", StringComparison.Ordinal))

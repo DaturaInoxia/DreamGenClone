@@ -265,7 +265,9 @@ public sealed record ContractRequest(
     /// carries explicit non-null <see cref="BeatContract.PrivateWordTarget"/> and
     /// <see cref="BeatContract.PrivateSentenceTarget"/> values (preserving return and watcher-POV overrides).
     /// </summary>
-    PrivateTargetSettings? PrivateTarget = null);
+    PrivateTargetSettings? PrivateTarget = null,
+    /// <summary>D-592: plan-time observation grounding for <c>discovery.someone-notices*</c>.</summary>
+    DiscoveryGround? DiscoveryGround = null);
 
 /// <summary>The positions of one step, ordered by the storylet's role order.</summary>
 public sealed record ContractSet(
@@ -871,6 +873,18 @@ public static class ContractBuilder
                 {
                     AddDistinct(mustNot, clause);
                 }
+            }
+
+            if (request.DiscoveryGround is { } discoveryGround)
+            {
+                var wifeName = request.AgentDisplayNames is not null
+                    && request.AgentDisplayNames.TryGetValue(discoveryGround.WifeAgentId, out var resolvedWife)
+                    && !string.IsNullOrWhiteSpace(resolvedWife)
+                    ? resolvedWife
+                    : discoveryGround.WifeAgentId;
+                var (groundInclude, groundMustNot) = DiscoveryGround.ContractClauses(discoveryGround, wifeName);
+                AddDistinct(mustInclude, groundInclude);
+                AddDistinct(mustNot, groundMustNot);
             }
 
             // D-446: the engine answered the advance from the target's state. The writer renders that answer (not the
@@ -3591,7 +3605,7 @@ public static class ContractBuilder
     public const string ContinueClausePrefix = "Continue:";
 
     public const string ContinueEncounterClause =
-        ContinueClausePrefix + " the encounter already open is this beat's scene - the next part of the same act, not a cut back to "
+        ContinueClausePrefix + " the encounter already open is this beat's scene - continue from the previous page, not a cut back to "
         + "the party and not a restart of the moment.";
 
     /// <summary>
@@ -4733,6 +4747,63 @@ public static class ContractBuilder
 
         throw ConfigError($"Kind='Storylet', EntryId='{storylet.Id}' field 'checks': no check '{check.CheckId}'.");
     }
+
+    /// <summary>
+    /// Shared scene-contract builder used by both the scene writer (<c>DramaStepOrchestrator.BuildScenePrompt</c>) and
+    /// the verifier (<c>RepairLoop.BuildVerifierRequest</c>). Drops private-thought-only clauses and appends the
+    /// resolved public <see cref="DisplayWitness"/> outcome clauses when a display witness is present.
+    /// </summary>
+    public static BeatContract SceneContractFor(StepPlan plan, WordRange sceneBand)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (plan.Positions.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Step '{plan.StepId}' has no position; the scene contract requires a planned position.");
+        }
+
+        return SceneContractFor(plan.Positions[0].Contract, sceneBand, plan.DisplayWitness);
+    }
+
+    public static BeatContract SceneContractFor(
+        BeatContract positionContract,
+        WordRange sceneBand,
+        DisplayWitnessDecision? displayWitness = null)
+    {
+        ArgumentNullException.ThrowIfNull(positionContract);
+
+        var mustInclude = positionContract.MustInclude
+            .Where(clause => !IsPrivateThoughtClause(clause))
+            .ToList();
+        var mustNot = new List<string>(positionContract.MustNot);
+        if (!mustInclude.SequenceEqual(positionContract.MustInclude, StringComparer.Ordinal))
+        {
+            mustNot.Add(
+                "her private thought or interiority in the shared scene: the scene is what the room sees, and her thought "
+                + "is for her own render");
+        }
+
+        if (displayWitness is not null)
+        {
+            var (witnessInclude, witnessMustNot) = DisplayWitness.SceneClauses(displayWitness);
+            foreach (var clause in witnessInclude)
+            {
+                AddDistinct(mustInclude, clause);
+            }
+
+            foreach (var clause in witnessMustNot)
+            {
+                AddDistinct(mustNot, clause);
+            }
+        }
+
+        return positionContract with { MustInclude = mustInclude, MustNot = mustNot, WordTarget = sceneBand };
+    }
+
+    private static bool IsPrivateThoughtClause(string clause)
+        => clause.StartsWith("Her private thought", StringComparison.OrdinalIgnoreCase)
+            || clause.StartsWith("The duality is the beat", StringComparison.OrdinalIgnoreCase);
 
     private static int CompareRoles(StoryletRole left, StoryletRole right)
     {

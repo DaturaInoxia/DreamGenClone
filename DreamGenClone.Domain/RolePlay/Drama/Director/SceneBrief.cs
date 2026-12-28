@@ -379,7 +379,7 @@ public sealed record SceneBrief(
             // this beat is more of it. The clause is guidance here and an enforceable must-include in the contract
             // (ContractBuilder.ContinueEncounterClause); it is not a gate on what the beat may be.
             text.AppendLine(
-                "This encounter is already open: this beat is the next part of the same act, not a cut back to the "
+                "This encounter is already open: this beat continues the encounter, not a cut back to the "
                 + "party and not a restart of the moment. Continue from what just happened; do not skip time forward.");
         }
         else if (SceneOpens)

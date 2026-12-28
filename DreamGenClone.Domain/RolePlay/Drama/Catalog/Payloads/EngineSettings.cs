@@ -109,7 +109,9 @@ public sealed record EngineSettings(
     /// <summary>D-527 Phase 4: authored post-encounter window bounds.</summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PostEncounterSettings? PostEncounter = null,
     /// <summary>D-527 Phase 5: authored default private-channel word and sentence bounds.</summary>
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PrivateTargetSettings? PrivateTarget = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PrivateTargetSettings? PrivateTarget = null,
+    /// <summary>D-592: authored husband awareness gains (attentiveness and perceptiveness) and per-step caps.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AwarenessSettings? Awareness = null)
 {
     public FinishSettings RequireFinish()
         => Finish ?? throw new DramaConfigurationException(
@@ -145,7 +147,24 @@ public sealed record EngineSettings(
         => Placement ?? throw new DramaConfigurationException(
             "DRAMA-CFG-002",
             "EngineSettings.placement is required; affair placement house multipliers have no code defaults.");
+
+    public AwarenessSettings RequireAwareness()
+        => Awareness ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.awareness is required; husband awareness gain policy has no code defaults.");
 }
+
+/// <summary>
+/// D-592 (2026-12-27): authored awareness gains when the husband notices a sign or experiences a near-discovery,
+/// with per-step caps. Required on EngineSettings; missing or invalid values fail DRAMA-CFG-002 with no code defaults.
+/// </summary>
+public sealed record AwarenessSettings(
+    [property: JsonRequired] decimal AttentivenessPerNoticed,
+    [property: JsonRequired] decimal PerceptivenessPerNoticed,
+    [property: JsonRequired] decimal AttentivenessPerNearDiscovery,
+    [property: JsonRequired] decimal PerceptivenessPerNearDiscovery,
+    [property: JsonRequired] decimal MaxAttentivenessGainPerStep,
+    [property: JsonRequired] decimal MaxPerceptivenessGainPerStep);
 
 /// <summary>
 /// D-513: the authored per-band advance-response table. Each row names one act band's accept/compromise/defer floors on
@@ -257,7 +276,7 @@ public sealed record AdvanceResponseSettings(
     }
 }
 
-/// <summary>D-527 Phase 3: persisted agent-policy utilities and urgency bounds.</summary>
+/// <summary>D-527 Phase 3 / D-558: persisted agent-policy utilities, urgency bounds, recent-use variety, and band-fit pacing.</summary>
 public sealed record DirectorPolicySettings(
     [property: JsonRequired] decimal HusbandAlignedUtility,
     [property: JsonRequired] decimal HusbandUnalignedUtility,
@@ -267,7 +286,13 @@ public sealed record DirectorPolicySettings(
     [property: JsonRequired] decimal DisplayMaxUtility,
     [property: JsonRequired] decimal UrgencyMin,
     [property: JsonRequired] decimal UrgencyMax,
-    [property: JsonRequired] int? MaxOpenActContinuationBeats = null)
+    [property: JsonRequired] int? MaxOpenActContinuationBeats = null,
+    [property: JsonRequired] int? RecentActFamilyWindow = null,
+    [property: JsonRequired] decimal? RecentActFamilyPenalty = null,
+    [property: JsonRequired] decimal? RecentActFamilyPenaltyFloor = null,
+    [property: JsonRequired] decimal? ActBandFitSpread = null,
+    [property: JsonRequired] decimal? ActBandFitFloor = null,
+    [property: JsonRequired] decimal? RecentRouteOpenerDamping = null)
 {
     public int RequireMaxOpenActContinuationBeats()
         => MaxOpenActContinuationBeats is { } value && value >= 0
@@ -275,6 +300,51 @@ public sealed record DirectorPolicySettings(
             : throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
                 "EngineSettings.director.maxOpenActContinuationBeats is required and must be non-negative; open-act continuation has no code default.");
+
+    public int RequireRecentActFamilyWindow()
+        => RecentActFamilyWindow is { } value && value >= 0
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.director.recentActFamilyWindow is required and must be non-negative; recent-use act variety has no code default.");
+
+    public decimal RequireRecentActFamilyPenalty()
+        => RecentActFamilyPenalty is { } value && value > 0m && value <= 1m
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.director.recentActFamilyPenalty is required and must be in (0, 1]; recent-use act variety has no code default.");
+
+    public decimal RequireRecentActFamilyPenaltyFloor()
+    {
+        var penalty = RequireRecentActFamilyPenalty();
+        return RecentActFamilyPenaltyFloor is { } value && value > 0m && value <= penalty
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.director.recentActFamilyPenaltyFloor is required and must be in (0, recentActFamilyPenalty]; recent-use act variety has no code default.");
+    }
+
+    public decimal RequireActBandFitSpread()
+        => ActBandFitSpread is { } value && value >= 0m && value <= 0.25m
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.director.actBandFitSpread is required and must be in [0, 0.25]; situation/arousal band-fit has no code default.");
+
+    public decimal RequireActBandFitFloor()
+        => ActBandFitFloor is { } value && value > 0m && value <= 1m
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.director.actBandFitFloor is required and must be in (0, 1]; situation/arousal band-fit has no code default.");
+
+    public decimal RequireRecentRouteOpenerDamping()
+        => RecentRouteOpenerDamping is { } value && value > 0m && value <= 1m
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.director.recentRouteOpenerDamping is required and must be in (0, 1]; route-opener variety damping has no code default.");
 }
 
 /// <summary>D-527 Phase 3: persisted claim-mode ceiling, theme/husband bonuses, and arrangement weights.</summary>

@@ -1905,7 +1905,7 @@ private const decimal ShrinkFloor = 0.5m;
             sceneText.Length > 0
                 ? new VerifierScene(
                     sceneText,
-                    request.Plan.Positions[0].Contract with { WordTarget = SceneWordBand(request) })
+                    ContractBuilder.SceneContractFor(request.Plan, SceneWordBand(request)))
                 : null,
             request.Wardrobe,
             // D-307 (2026-12-11): the previous page's tail and the placement, so the model can judge a rewind and a place

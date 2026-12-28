@@ -153,10 +153,29 @@ public static class HusbandAcceptance
     /// <summary>
     /// The evidence reading of a fact list: <see cref="KnowsShocked"/> when a discovery is present, <see cref="Suspects"/>
     /// when only a near miss / hidden sighting is, 0 when nothing is. This is where <c>watched</c> is consumed.
+    /// <para>
+    /// D-592 (2026-12-27): general <c>noticed</c> signs raise awareness only and never move acceptance; only a
+    /// discovery-linked <c>noticed</c> (<c>source == 'discovery'</c> with an <c>observationId</c> matching a committed
+    /// <c>observed-interaction</c> for this husband and wife) qualifies. Similarly, ungrounded prose-extracted
+    /// <c>suspected</c> facts do not move acceptance; engine-authored suspicion (<c>AffairSuspicion</c> / planned
+    /// effects) still qualifies.
+    /// </para>
     /// </summary>
     public static decimal EvidenceRung(IEnumerable<Fact> facts, string husbandId, string wifeId)
     {
         ArgumentNullException.ThrowIfNull(facts);
+        var list = facts is IReadOnlyList<Fact> ready ? ready : facts.ToList();
+        return EvidenceRung(list, husbandId, wifeId, ObservationIdsFor(list, husbandId, wifeId));
+    }
+
+    public static decimal EvidenceRung(
+        IEnumerable<Fact> facts,
+        string husbandId,
+        string wifeId,
+        IReadOnlySet<string> validObservationIds)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        ArgumentNullException.ThrowIfNull(validObservationIds);
 
         var nearMiss = false;
         var discovery = false;
@@ -174,7 +193,19 @@ public static class HusbandAcceptance
                     discovery = true;
                     break;
                 case "noticed":
+                    if (IsVerifiedDiscoveryNotice(fact, validObservationIds))
+                    {
+                        nearMiss = true;
+                    }
+
+                    break;
                 case "suspected":
+                    if (string.Equals(fact.Provenance, StateCommitter.Provenance, StringComparison.Ordinal))
+                    {
+                        nearMiss = true;
+                    }
+
+                    break;
                 case WatchedFactType:
                 case HidesKnowsFactType:
                     nearMiss = true;
@@ -194,6 +225,41 @@ public static class HusbandAcceptance
 
         return 0m;
     }
+
+    public static IReadOnlySet<string> ObservationIdsFor(
+        IEnumerable<Fact> facts,
+        string husbandId,
+        string wifeId)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var fact in facts)
+        {
+            if (fact.Truth
+                && string.Equals(fact.FactTypeId, DiscoveryObservation.FactTypeId, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("a", out var rawA)
+                && rawA is string a
+                && string.Equals(a, husbandId, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("b", out var rawB)
+                && rawB is string b
+                && string.Equals(b, wifeId, StringComparison.Ordinal))
+            {
+                ids.Add(fact.FactId);
+            }
+        }
+
+        return ids;
+    }
+
+    private static bool IsVerifiedDiscoveryNotice(Fact fact, IReadOnlySet<string> validObservationIds)
+        => fact.Truth
+            && fact.Args.TryGetValue("source", out var rawSource)
+            && rawSource is string source
+            && string.Equals(source, DiscoveryGround.DiscoverySourceValue, StringComparison.Ordinal)
+            && fact.Args.TryGetValue("observationId", out var rawObsId)
+            && rawObsId is string observationId
+            && !string.IsNullOrWhiteSpace(observationId)
+            && validObservationIds.Contains(observationId);
 
     /// <summary>
     /// One beat's ladder move. <paramref name="newEvidenceRung"/> is the reading of the facts committed THIS beat,
@@ -367,13 +433,14 @@ public static class HusbandAcceptancePass
         var compersion = Dim(husband, "disposition.compersion");
         var discretion = Dim(husband, "disposition.discretion");
 
-        var priorRung = HusbandAcceptance.EvidenceRung(state.Facts, husbandId, wifeId);
-        var newRung = HusbandAcceptance.EvidenceRung(newFacts, husbandId, wifeId);
-        var after = HusbandAcceptance.Next(current, newRung, priorRung, jealousy, compersion);
-
         var allFacts = new List<Fact>(state.Facts.Count + newFacts.Count);
         allFacts.AddRange(state.Facts);
         allFacts.AddRange(newFacts);
+        var validObservationIds = HusbandAcceptance.ObservationIdsFor(allFacts, husbandId, wifeId);
+
+        var priorRung = HusbandAcceptance.EvidenceRung(state.Facts, husbandId, wifeId, validObservationIds);
+        var newRung = HusbandAcceptance.EvidenceRung(newFacts, husbandId, wifeId, validObservationIds);
+        var after = HusbandAcceptance.Next(current, newRung, priorRung, jealousy, compersion);
         var hasHidesKnows = Has(allFacts, HusbandAcceptance.HidesKnowsFactType, husbandId, wifeId);
         var hasEncouragementKnown = Has(allFacts, HusbandAcceptance.EncouragementKnownFactType, husbandId, wifeId);
         var hasAccepted = Has(allFacts, HusbandAcceptance.AcceptedFactType, husbandId, wifeId);

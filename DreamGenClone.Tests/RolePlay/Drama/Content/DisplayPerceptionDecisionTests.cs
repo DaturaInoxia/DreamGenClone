@@ -42,37 +42,118 @@ public sealed class DisplayPerceptionDecisionTests
     }
 
     [Fact]
-    public void AThrillShapedHusband_GetsTheThrillResponse()
+    public void AThrillShapedHusband_GetsTheThrillResponse_WithoutForcingHidesKnows()
     {
         var state = State(
             husbandLocation: DramaFixtures.LivingRoom,
             voyeurism: 90m,
             riskTolerance: 90m);
-        var decision = Resolve("display.kneel", state, seed: 0);
+        var decision = Resolve("display.kneel", state, seed: SeedBelow(0.80m));
 
         Assert.NotNull(decision);
-        Assert.Equal(DisplayWitness.Thrills, decision!.Response);
-        Assert.Contains(decision.Effects, effect => effect.Contains(
-            "fact('hides-knows', {a: 'ken', b: 'becky'}",
+        Assert.Equal(DisplayWitness.PerceptionSees, decision!.Perception);
+        Assert.Equal(DisplayWitness.Thrills, decision.Response);
+        Assert.DoesNotContain(decision.Effects, effect => effect.Contains(
+            "fact('hides-knows'",
             StringComparison.Ordinal));
     }
 
     [Fact]
-    public void AHighAcceptanceLowJealousyHusband_KnowsAndDoesNotCare_WithoutConfrontation()
+    public void AHighAcceptanceLowJealousyHusband_KnowsAndDoesNotCare_WithoutConfrontationOrHidesKnows()
     {
         var state = State(
             husbandLocation: DramaFixtures.LivingRoom,
             acceptance: 90m,
             jealousy: 0m);
-        var decision = Resolve("display.kneel", state, seed: 0);
+        var decision = Resolve("display.kneel", state, seed: SeedBelow(0.80m));
 
         Assert.NotNull(decision);
-        Assert.Equal(DisplayWitness.DoesNotCare, decision!.Response);
+        Assert.Equal(DisplayWitness.PerceptionSees, decision!.Perception);
+        Assert.Equal(DisplayWitness.DoesNotCare, decision.Response);
         Assert.Contains(decision.MustNot, clause =>
             clause.Contains("a confrontation or a grant of permission", StringComparison.Ordinal));
-        Assert.Contains(decision.Effects, effect => effect.Contains(
-            "fact('hides-knows', {a: 'ken', b: 'becky'}",
+        Assert.DoesNotContain(decision.Effects, effect => effect.Contains(
+            "fact('hides-knows'",
             StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("display.reach-up")]
+    [InlineData("display.kneel")]
+    public void OrdinaryDisplays_UseAwarenessDraw_AndCanMissWhenHusbandIsLowAwareness(string storyletId)
+    {
+        var storylet = Load(storyletId);
+        Assert.DoesNotContain(DisplayWitness.KnowsSheDoesNotTag, storylet.Tags);
+
+        var state = State(
+            husbandLocation: DramaFixtures.LivingRoom,
+            perceptiveness: 10m,
+            attentiveness: 10m);
+        var decision = Resolve(storyletId, state, seed: SeedAtOrAbove(0.10m));
+
+        Assert.NotNull(decision);
+        Assert.Equal("auto", decision!.KnowledgeMode);
+        Assert.Equal(DisplayWitness.PerceptionMiss, decision.Perception);
+        Assert.Equal(DisplayWitness.Misses, decision.Response);
+        Assert.NotNull(decision.Draw);
+        Assert.DoesNotContain(decision.Effects, effect => effect.Contains("fact('hides-knows'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ExplicitKnowsSheDoesNotRow_WritesKnowsSheDoesNot_WhenResponseDoesNotConceal()
+    {
+        var state = State(
+            husbandLocation: DramaFixtures.LivingRoom,
+            voyeurism: 90m,
+            riskTolerance: 90m);
+        var decision = Resolve("display.knows-she-does-not", state, seed: 0);
+
+        Assert.NotNull(decision);
+        Assert.Equal(DisplayWitness.Thrills, decision!.Response);
+        Assert.DoesNotContain(decision.Effects, effect => effect.Contains("fact('hides-knows'", StringComparison.Ordinal));
+        Assert.Contains(decision.Effects, effect => effect.Contains(
+            "fact('knows-she-does-not', {a: 'ken', b: 'becky'}",
+            StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SharedSceneContract_IncludesPublicWitnessOutcome_ForBothWriterAndVerifier()
+    {
+        var state = State(
+            husbandLocation: DramaFixtures.LivingRoom,
+            perceptiveness: 10m,
+            attentiveness: 10m);
+        var decision = Resolve("display.reach-up", state, seed: SeedAtOrAbove(0.10m));
+        Assert.NotNull(decision);
+
+        var positions = Contract("display.reach-up", state, decision!);
+        var plan = new StepPlan(
+            "s:1",
+            1,
+            120,
+            130,
+            "display.reach-up",
+            1,
+            DramaFixtures.LivingRoom,
+            [],
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = WifeId,
+                ["other"] = OtherId,
+                ["husband"] = HusbandId,
+            },
+            [],
+            positions,
+            1,
+            "tempo.steady",
+            [],
+            DisplayWitness: decision);
+
+        var sceneContract = ContractBuilder.SceneContractFor(plan, new WordRange(150, 300));
+        Assert.Contains(sceneContract.MustInclude, clause =>
+            clause.Contains("does not register or react to the display", StringComparison.Ordinal));
+        Assert.Contains(sceneContract.MustNot, clause =>
+            clause.Contains("the husband seeing, registering or answering the display", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -256,6 +337,22 @@ public sealed class DisplayPerceptionDecisionTests
         }
 
         throw new InvalidOperationException("No display-witness seed below the requested bound.");
+    }
+
+    private static ulong SeedAtOrAbove(decimal bound)
+    {
+        for (ulong seed = 0; seed < 1000; seed++)
+        {
+            var value = RandomStreams.Uniform(RandomStreams.Draw(
+                RandomStreams.StreamSeed(seed, DisplayWitness.DrawStream),
+                0));
+            if (value >= bound)
+            {
+                return seed;
+            }
+        }
+
+        throw new InvalidOperationException("No display-witness seed at or above the requested bound.");
     }
 
     private static Storylet Load(string id)

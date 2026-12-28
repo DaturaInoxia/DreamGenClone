@@ -1283,6 +1283,18 @@ public static class PayloadSchemaValidator
             throw Invalid(kind, entryId, "director.urgencyMin", "must not exceed director.urgencyMax.");
         if (p.Director.MaxOpenActContinuationBeats is not { } maxOpenActContinuationBeats || maxOpenActContinuationBeats < 0)
             throw Invalid(kind, entryId, "director.maxOpenActContinuationBeats", "is required and must be non-negative.");
+        if (p.Director.RecentActFamilyWindow is not { } recentActFamilyWindow || recentActFamilyWindow < 0)
+            throw Invalid(kind, entryId, "director.recentActFamilyWindow", "is required and must be non-negative.");
+        if (p.Director.RecentActFamilyPenalty is not { } recentActFamilyPenalty || recentActFamilyPenalty <= 0m || recentActFamilyPenalty > 1m)
+            throw Invalid(kind, entryId, "director.recentActFamilyPenalty", "is required and must be in (0, 1].");
+        if (p.Director.RecentActFamilyPenaltyFloor is not { } recentActFamilyPenaltyFloor || recentActFamilyPenaltyFloor <= 0m || recentActFamilyPenaltyFloor > recentActFamilyPenalty)
+            throw Invalid(kind, entryId, "director.recentActFamilyPenaltyFloor", "is required and must be in (0, director.recentActFamilyPenalty].");
+        if (p.Director.ActBandFitSpread is not { } actBandFitSpread || actBandFitSpread < 0m || actBandFitSpread > 0.25m)
+            throw Invalid(kind, entryId, "director.actBandFitSpread", "is required and must be in [0, 0.25].");
+        if (p.Director.ActBandFitFloor is not { } actBandFitFloor || actBandFitFloor <= 0m || actBandFitFloor > 1m)
+            throw Invalid(kind, entryId, "director.actBandFitFloor", "is required and must be in (0, 1].");
+        if (p.Director.RecentRouteOpenerDamping is not { } recentRouteOpenerDamping || recentRouteOpenerDamping <= 0m || recentRouteOpenerDamping > 1m)
+            throw Invalid(kind, entryId, "director.recentRouteOpenerDamping", "is required and must be in (0, 1].");
 
         if (p.ClaimModes is null)
             throw Invalid(kind, entryId, "claimModes", "is required; claim-mode weights and bonuses have no code defaults.");
@@ -1326,6 +1338,15 @@ public static class PayloadSchemaValidator
             throw Invalid(kind, entryId, "privateTarget.maxWords", "must be at least privateTarget.minWords.");
         if (p.PrivateTarget.MaxSentences < 1)
             throw Invalid(kind, entryId, "privateTarget.maxSentences", "must be at least 1.");
+
+        if (p.Awareness is null)
+            throw Invalid(kind, entryId, "awareness", "is required; husband awareness gain policy has no code defaults.");
+        RequireBoundedDecimal(kind, entryId, "awareness.attentivenessPerNoticed", p.Awareness.AttentivenessPerNoticed, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "awareness.perceptivenessPerNoticed", p.Awareness.PerceptivenessPerNoticed, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "awareness.attentivenessPerNearDiscovery", p.Awareness.AttentivenessPerNearDiscovery, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "awareness.perceptivenessPerNearDiscovery", p.Awareness.PerceptivenessPerNearDiscovery, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "awareness.maxAttentivenessGainPerStep", p.Awareness.MaxAttentivenessGainPerStep, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "awareness.maxPerceptivenessGainPerStep", p.Awareness.MaxPerceptivenessGainPerStep, 0m, 100m);
 
         RequireExposureRiskPresence(entryId, payloadJson);
 

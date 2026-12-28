@@ -5801,3 +5801,160 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 **Validation [harness: f0ba0e67].** Same seed and presets, one session. Step 6 `act.touch.clothed` writes `intimacy-step code=1f scene=0` — a pre-encounter beat. Step 8 `cover.pair.take` writes `cover {encounter: enc:8:1, scene: 1}` plus `scene-open` and the frame: Public / Covered / Absent / **Facade** / Spontaneous / One, policy `policy.public.covered.brief`, budget 2, `situation: "Facade"`. Step 9 writes the successor frame with `materialChangeSeq: 1` and the table in its material context. The night runs on past the route (steps 9-11: `frame.camera.plant`, `conceal.watcher.follow`, `display.upskirt.daring`) with no `DRAMA-SEL-002`.
 
 **Observed harness defect (not this change's).** The run stopped at 11 of 14 steps on `JsonReaderException: '0x0A' is invalid within a JSON string … BytePositionInLine: 67170` while the report was being assembled. No step column, session column or state snapshot in the session carries a raw newline, so the reader is hitting something built in memory by the harness report path. The engine steps and facts are all committed and readable; the transcript ends on a complete page.
+
+## D-592 - discovery requires an observed wife–other-man interaction proved by authored spatial data (operator, 2026-12-27)
+
+**Operator rulings (session `96fee7d5` beats 3 and 4).**
+1. A directed public wife–other-man exchange with response (e.g. banter/courting and answer) qualifies without physical contact; private, backstory, genesis, presence-only (`seen`), and ungrounded facts never qualify.
+2. Husband awareness (`perceptiveness`/`attentiveness`) determines whether he notices subtle evidence (`discovery.someone-notices*`).
+3. Physical traces (`discovery.evidence-appears*` and `AffairSuspicion`'s `evidence-found`) may only corroborate an already established observed interaction; they cannot trigger discovery alone.
+4. `discovery.near-catch` stays distinct and unseen (`how: heard`, `mustNot: him actually seeing them`), eligible only when an act is **currently open** (`ActContinuity.Open`) and an authored adjacent sound path carries it (`FrameBands.Audibility == SoundBand.Carries`).
+5. Observation must be proved from existing authored spatial data (`RoomGraph` sightlines for visual cues; `FrameBands.Audibility` / `LocationDefinition.Sound` for spoken/audible paths) — never co-location or adjacency alone.
+
+**Implementation [code; content; pack 2.0.27].**
+- New `FactType` `observed-interaction` (`Engine`, `Backstory` channel, `Interpretive` observability; args `a`, `b`, `c`, `how`, `source`, `kind`).
+- New `DiscoveryObservation` (`DreamGenClone.Domain/RolePlay/Drama/Journal/DiscoveryObservation.cs`), wired once in `StateCommitter.ApplyWatcherAndKnowledge` before `AffairSuspicion.Apply`.
+- New qualifying pre-encounter storylet `om.public-banter` (`observable:public-exchange` tag; `om.flirt` and `wife.flirt` keep their "husband does not hear it" contracts untouched).
+- All 7 noticing/evidence/question discovery storylets require `exists(fact('observed-interaction', {a: husband, b: wife}))` while preserving their distinct awareness and corroboration rules.
+- `AffairSuspicion` keeps `suspected` tracking but gates `evidence-found` on `DiscoveryObservation.HasObservedInteraction`.
+- `StoryletSelector.ApplyNearCatchAdjacency` gates `discovery.near-catch` on `ActContinuity.Open` (`near-catch:no-open-act`) and `DiscoveryObservation.HasAudibleActPath` (`near-catch:no-sound-path`).
+- Pack `drama-core@2.0.27` (984 entries, hash `056da3f53819d126dc196775e2c14ccaeb053a1a8e5d6a2a58e0eba7c2812f07`).
+
+**Tests.** `DiscoveryObservationTests` (8/8), `DiscoveryChainTests`, `DiscoveryAfterWatchTests`, `AffairFlingCompleteTests`, `ThemeFocusActTests.ABranchAct_IsEligibleWithNoThemeIgnited_AndTheNoticeIsItsOwnGate`, `PublicFacadeActTests`, `Phase3FinalBatchTests`, `SceneBoundaryTests`, `StagCompleteTests`, `CuckoldCompleteTests`, `PackValidityTests`: **107/107 passed** (33 unrelated pre-existing `ThemeFocusActTests` theme-act fixture reds unchanged).
+
+**Status.** IMPLEMENTED at source + content + pack + tests; no app publish/restart, no dev-DB seed, no harness run. Acceptance is a new session on the republished build.
+
+## D-593 - `cover.pair.take` opens an Escalation thread with facade-scoped cover; `cover.pair.slip` requires a landed act (operator, 2026-12-27)
+
+**Operator ruling (session `96fee7d5` beats 14–15).** *"do all the proposed fixes as you see fit"* after tracing why `cover.pair.slip` fired on the very next beat after `cover.pair.take` and closed `enc:14:1` with 0 acts landed.
+
+**Root cause [journal: `96fee7d5` beats 14–15; code].**
+1. `SceneThread.KindOf` mapped `cover.pair.take` to `Conceal` (unlike `brief.slip-away`, which maps to `Escalation` via `content:relocation`). Because `cover.pair.take` now opens the encounter (D-590, `IsOpen == true`), on beat 15 `StoryletSelector.ApplyLadderOwnsTheOpenAct` preserved `cover.pair.slip` (D-580), and then `ApplyThread` excluded all 8 eligible ladder acts (`act.kiss*`, `act.touch.clothed*`) with `thread:conceal` (its escalation exemption was gated on `IsOpen != true`) while giving `cover.pair.slip` 3x salience — leaving `cover.pair.slip` as the director's sole proposal (`utility: 0.60`), whose exposure contract triggered Public `near-discovery {how: "saw"}` and closed `enc:14:1` as `interruption` with 0 acts.
+2. `cover.pair.take` wrote `cover {kind: 'table'}` without `scope: 'facade'`, so `ActSituationDerivation` flipped beat 15 from `Facade` to `Brief` (breaking D-588c and unlocking `penetrative` in the living room).
+3. `cover.pair.slip` required only `exists(fact('cover', ...))` with no landed-act gate, and `cover.pair.take`'s `mustNot` did not explicitly forbid kissing or hands under clothing / sexual touching.
+
+**Implementation [code; content; pack 2.0.28].**
+- `SceneThread.KindOf(Storylet, string)` maps `cover.pair.take` (`StoryletSelector.CoverStarterId`) to `SceneThread.Escalation`; `cover.pair.slip`, `frame.cover.*`, and `frame.near.miss` stay `Conceal`.
+- `StoryletSelector.ApplyThread` exempts `IsEscalation` beats when `live.Kind == SceneThread.Conceal` inside an open scene (defense-in-depth so a mid-encounter near-miss/slip can never lock ladder acts out).
+- `content/drama/Storylet/cover.pair.slip.md` preconditions add `and exists(fact('intimacy-step', {a: wife, b: other, scene: world.scene.number}))`.
+- `content/drama/Storylet/cover.pair.take.md` adds `scope: 'facade'` to its `cover` and `cover-change` effects (preserving `Facade` per D-523/D-588c, activating `FacadeVoice` per D-568, and enabling `ReleaseFacadeCoverOnRoute` per D-540) and adds `"a kiss"` and `"hands under clothing or sexual touching"` to `mustNot`.
+- Pack `drama-core@2.0.28` (984 entries, hash `3fd9a58ec3045b8b715ed1bea7cad646368e42369b3d119179176b09b8094b50`), seeded into dev DB (`inserted=2 upgraded=9 skippedOperatorEdited=2 unchanged=971`).
+
+**Tests.** `ConcealmentContentTests` (including new `D593_ThePairCoverTakeBeat_IsFacadeScoped_AndForbidsKissAndSexualTouching`, `D593_ThePairCoverSlipBeat_RequiresALandedActInTheCurrentScene`), `SceneThreadTests.MappingTable_DerivesTheKindFromTagsAndTheFrameIdPrefixes` + new `D593_LiveConcealThread_InAnOpenEncounter_DoesNotExcludeEscalationActs`, `FacadeCoverTests`, `EscalationIsNeverExcludedTests`, `PackValidityTests`: **83/83 passed** (the 5 pre-existing `SceneThreadTests` D-513 fixture reds remain separate and unchanged).
+
+**Status.** IMPLEMENTED at source + content + pack + dev-DB seed + targeted tests; no app publish/restart, no harness run. Acceptance is a new session on the republished build showing `cover.pair.take` -> facade ladder act on beat N+1 while staying in `Facade`.
+
+## D-594 - encounter-scoped register, D-459 rolling act-family variety, and D-226 situation+arousal band-fit pacing (operator, 2026-12-27)
+
+**Operator rulings (session `d5d7bda7` encounter `enc:22:4`).**
+1. Keep D-462's menu (no hard ladder or rung-order gate) and D-519's `maxOpenActContinuationBeats = 1`, while fixing the flat-tie repetition (`4c -> 4c -> 2e -> 2e` — 4 grind beats of 5).
+2. Implement D-459 as a **rolling last-N beats** act-family soft penalty (across encounters for greater variety), keyed by act family (`FinishMoveSelector.ActFamilyOf(code) ?? code`) so `1g`/`2e`/`4c` all share `"grinding"`.
+3. Restore D-226's situation + character-arousal opening/pacing preference via `EngineSettings.director` (one global formula over `DurationIntent` + live actor urgency/arousal — no step/act counters, honoring I-18): the first act is NOT always the lowest band; a 2-beat urgent quickie opens high while a 5–8-beat lingering encounter starts lower when cool and opens higher when characters are already heated.
+4. Fix the cross-encounter `act-register` leak by scoping `ActRegisters.LatestKind` to `scene.EncounterId?.OpenedAtStep`.
+
+**Implementation [code; content; pack 2.0.29].**
+- Plan persisted at `specs/Planning/B-170-rp-engine-holistic-analysis/D558-ACT-VARIETY-AND-PACING-PLAN.md`.
+- `EncounterId.OpenedAtStep` computed from canonical `enc:<openedAtStep>:<sceneNumber>`; `ActRegisters.LatestKind` accepts `minStepIndex` and both live callers (`DramaStepPlanner.cs:177` and `DramaStepOrchestrator.cs:4759-4767`) pass it.
+- `DirectorPolicySettings` (`EngineSettings.director`) adds 5 required UI-backed fields validated by `PayloadSchemaValidator` and exposed in `DramaKindDescriptors`: `recentActFamilyWindow` (`8`), `recentActFamilyPenalty` (`0.75`), `recentActFamilyPenaltyFloor` (`0.40`), `actBandFitSpread` (`0.03`), `actBandFitFloor` (`0.79`).
+- `DramaStepPlanner` passes `DurationIntent` (from `scene.Frame?.DurationIntent`) and rolling `RecentActFamilyCounts` (last N committed `intimacy-step` beats) through `AgentDirector` to `AgentPolicy.Propose`.
+- `AgentPolicy.Propose` computes `rawActPreference = bandFit * recentFactor` and normalizes by `maxActPreference` across eligible acts when `continuation == 1m`, so act-vs-act variety and situation/arousal band-fit work without depressing the best legal act below a non-act or overriding D-519 active continuation / D-522 display protection.
+- Pack `drama-core@2.0.29` (984 entries, hash `f2961579e0af96d74ca800fb4fe96c91076b9c73b29a43e399a42ae3059739c7`), seeded into dev DB (`upgraded=1`, `unchanged=981`).
+
+**Tests.** Targeted `AgentPolicyTests` (including new D-459 family variety, D-459 active continuation preservation, D-226 urgent vs. lingering cool vs. lingering heated, and encounter-scoped `ActRegisters`), `AgentDirectorTests`, `DramaStepPlannerTests`, `PayloadSchemaValidatorTests` (9 new bounds cases), `DramaKindDescriptorsTests`, `PurposeBuiltEditorWiringTests`: **280/280 passed**; `PackValidityTests` **14/14 passed**; build 0 errors.
+
+**Status.** IMPLEMENTED at source + content + pack + dev-DB seed + targeted tests; no app publish/restart, no harness run. Acceptance is a new operator session on the republished build.
+
+## D-595 - rebalance `cover.pair.take` vs. `brief.slip-away*` on the 0–100 scale + soft route-opener variety damping (operator, 2026-12-28)
+
+**Operator ruling (session `3378374a`).** *"I needs to be rebalanced, slip away was set like this attempting to make it work and be selected but that was not what the issue was, i do not want there to be only one facade encounter in the session but it will need something else so that slip away can be selected evean after the rebalance."*
+
+**Evidence [journal: `3378374a`; code].** At steps 3 and 14, `ApplyCoverStarterReservation` (D-588) left only `cover.pair.take` and `brief.slip-away*` in the weighted draw, where D-584's cap-720 `cover.pair.take` scored salience `6,362` / `41,916` vs. `brief.slip-away.hungry` `1,182` / `1,204` (~35:1) — locking every encounter into `policy.public.covered.brief` behind the living-room lap cover, where `oral`/`penetrative` are `facade:no-cover` and only `1f`/grinding/`act.manual.her` are legal.
+
+**Implementation [code; content; pack 2.0.31].**
+- Rebalanced `cover.pair.take` interest cap `720 -> 100` (proportional scaling, `affect.venturesome` retained) and `brief.slip-away` / `.hungry` / `.escaping` caps `34/40 -> 96-100` with `arousal`/`libido`/`crossed` lift and `max(1 + need.*, affect.arousal)` intention strength on base/hungry.
+- Added required UI-backed `EngineSettings.director.recentRouteOpenerDamping` (`0.50`) in `EngineSettings.cs`, `PayloadSchemaValidator.cs`, `DramaKindDescriptors.cs`, and `engine.md`.
+- `SelectionRequest.DirectorPolicy` wired from `DramaStepPlanner.PlanStep`; `StoryletSelector.ApplyCoverStarterReservation` softly scales the salience of whichever opener family (`cover` vs. `slipped-away`) opened the previous encounter by `recentRouteOpenerDamping` (`0.50x`). Multiple facade encounters remain legal; private `brief.slip-away` encounters are now genuinely competitive.
+- Pack `drama-core@2.0.31` (984 entries, hash `db435dbf806b5251e05fe1cc5cf5b518a892d366d9b46f7da466c07fb63b45bc`), seeded into dev DB (`upgraded=5`, `unchanged=977`).
+
+**Tests.** `ConcealmentContentTests` (updated `cover.pair.take` 80–100 bound + new `D595_BriefSlipAway_CompetesOnTheSameScaleAsCoverPairTake_AndLiftsAfterCrossed`), `EscalationIsNeverExcludedTests`, `AgentPolicyTests`, `DramaStepPlannerTests`, `PayloadSchemaValidatorTests` (+2 bounds cases), `DramaKindDescriptorsTests`, `PurposeBuiltEditorWiringTests`: **276/276 passed**; `PackValidityTests` **14/14 passed**; build 0 errors.
+
+**Status.** IMPLEMENTED at source + content + pack + dev-DB seed + targeted tests; no app publish/restart, no harness run. Acceptance is a new operator session on the republished build.
+
+
+## D-592 clarification — general signs versus affair knowledge (operator, 2026-12-27)
+
+The operator chose: "Keep general noticing, but prevent it from becoming affair-specific suspicion or knowledge"
+before an actual, plausibly observable wife–other-man interaction. The shared `noticed` fact can still describe a
+generic sign; it must not by itself establish affair-specific knowledge. This ruling is not yet implemented.
+Session `1e8c835b` step 3 also exposed a display-witness knowledge decision that contradicts the page; the witness
+path and affected consumers need a scoped plan before code changes.
+
+The operator further directed that noticed signs influence the husband's future awareness. The persisted,
+configurable mechanism and how it relates to general noticing versus affair-specific knowledge remain to be designed
+and approved; no such change has been implemented here.
+
+## D-592 clarification - general signs and linked discovery (operator, 2026-12-27)
+
+General signs raise awareness only; explicitly linked discovery outcomes can affect affair acceptance. A discovery
+outcome must be linked to a qualifying interaction, rather than attributed to an unrelated or private fact.
+
+## D-592 follow-up - display witness alignment, plan-time discovery grounding, and husband awareness pass (operator, 2026-12-28)
+
+**Operator rulings (session `1e8c835b` steps 3 & 10; plan `D592-DISPLAY-WITNESS-AWARENESS-PLAN.md`).**
+1. Ordinary two-role displays (`display.reach-up`, `display.kneel`) use the awareness-based `DisplayWitness` draw
+   rather than forcing `sees`/`knows`. Concealment (`hides-knows`) depends on the actor's resolved response/disposition
+   (`response == pretends`); explicit `display.knows-she-does-not` preserves non-concealment knowledge via
+   `knows-she-does-not` when the response does not conceal.
+2. Both the scene writer (`DramaStepOrchestrator.BuildScenePrompt`) and verifier (`RepairLoop.BuildVerifierRequest`)
+   read one shared `ContractBuilder.SceneContractFor(StepPlan, WordRange)` carrying public `DisplayWitness.SceneClauses`
+   without leaking private interiority.
+3. Plan-time `DiscoveryGround.Resolve` deterministically selects the most recent committed `observed-interaction` for
+   `discovery.someone-notices*` (once per husband–wife couple, failing fast with `DRAMA-CFG-002` if missing), grounds
+   the scene contract on that specific interaction and other man, and `StateCommitter` stamps `observationId` and
+   `other` onto the engine-written `noticed{source: 'discovery'}` fact. `DiscoveryObservation.Apply` also suppresses
+   `observed-interaction` when a resolved `DisplayWitness` missed the display.
+4. `HusbandAcceptance.EvidenceRung` counts `noticed` only when `source == 'discovery'` and `observationId` matches a
+   committed `observed-interaction` for the couple, and counts `suspected` only when engine-authored (`Provenance ==
+   'Engine'`). Generic prose `noticed`/`suspected` facts no longer block `discovery.someone-notices*` or move acceptance.
+5. Required UI-backed `EngineSettings.awareness` (`attentivenessPerNoticed: 5`, `perceptivenessPerNoticed: 2`,
+   `attentivenessPerNearDiscovery: 3`, `perceptivenessPerNearDiscovery: 1`, `maxAttentivenessGainPerStep: 10`,
+   `maxPerceptivenessGainPerStep: 4`) drives deterministic `AwarenessPass` in `StateCommitter`, wired through
+   `DramaStepOrchestrator`, `DramaStepOrchestrator.Retry`, and `HeadlessSimulator`, with deduplication, per-step caps,
+   `0..100` bounds, schema validation, and guided editor fields (`DramaKindDescriptors`).
+
+**Verification [code; content; pack 2.0.30].** Build 0 errors (`DreamGenClone.Tests` + `DreamGenClone.SessionHarness`);
+targeted union **299/299 passed**; zero new findings in `DramaFolders_HaveNoFallbacks` (5 pre-existing dirty-worktree
+findings in `DramaRoomGraphEditing.cs` and unrelated lines of `DramaStepOrchestrator*.cs` reported separately). Pack
+`drama-core@2.0.30` (984 entries, hash `4af953617c9af85704cacb65fbf8f6599d5e2322999e7894e8fda96328dc02aa`) seeded into
+dev DB (`upgraded=7`, `unchanged=975`). No app publish/restart and no harness run. Acceptance requires a new
+app-visible session with an observant, non-voyeur husband.
+
+
+
+
+## D-595 - a remark about the garden is not the page's opening place (operator, 2026-12-28)
+
+**Operator.** Asked why the last beats of session `3378374a-6daf-4d3c-aa7b-706ff7d224fc` failed and what was confusing
+the locations; approved the place-probe fix with a targeted test.
+
+**Evidence [journal; code].** Step 15 `act.touch.clothed` planned in `living-room` failed all three attempts on
+`locationDrift: the page opens in 'Garden', but the beat is in 'Living and Dining Room'`; the state at step 14 has the
+cast in `living-room`, and the prose stays in the living room. The only "garden" is in the page's first sentence,
+copied from step 14's closing sentence: "another remark about the garden". `DeterministicVerifier.CheckScenePlace`
+reads the first sentence outside quotes, and `IsBackgroundPlaceMention` did not recognize a place named as the content
+of a remark/thought: the 4-word window `another remark about the` held no introducer/entity the rule knew, so the garden
+probe became the opening place. Pre-existing class (D-452 `toward`, D-380 `the deck light`).
+
+**Fix [code].** `IsBackgroundPlaceMention` now also treats a place as background when the 4-word window holds both an
+about-ish preposition (`about`/`regarding`/`concerning`/`of`/`on`) and a communication/thought noun (`remark(s)`,
+`comment(s)`, `mention(s)`, `word(s)`, `story/stories`, `question(s)`, `answer(s)`, `thought(s)`, `talk(s)`,
+`conversation(s)`, `discussion(s)`, `news`, `rumor/rumour(s)`, `gossip`, `joke(s)`, `tale(s)`, `report(s)`,
+`memory/memories`). A bare "walked about the garden" stays a drift.
+
+**Tests.** New `DeterministicVerifierTests.ARemarkAboutTheGarden_IsNotThePagesOpeningPlace`, plus
+`AGardenOpening_WithNoRemark_IsStillADrift` and `AWalkAboutTheGarden_IsStillADrift`; targeted
+`DeterministicVerifierTests` **61/61 passed**; build 0 errors. No content/pack change.
+
+**Status.** code; no app publish/restart, no seed, no harness run. Acceptance: rebuild + retry step 15 or a new session;
+a real opening in another room is still rejected. The writer's verbatim copy of the previous closing sentence (D-503/
+D-587) remains a separate contributing issue.

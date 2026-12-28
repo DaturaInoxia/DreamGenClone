@@ -1915,7 +1915,8 @@ public sealed class DramaStepOrchestratorTests
             DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
             Placement: DramaFixtures.PlacementPolicy(),
             PostEncounter: DramaFixtures.PostEncounterPolicy(),
-            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
+            Awareness: DramaFixtures.AwarenessPolicy());
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(

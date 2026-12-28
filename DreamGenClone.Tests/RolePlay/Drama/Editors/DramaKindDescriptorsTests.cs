@@ -53,9 +53,17 @@ public sealed class DramaKindDescriptorsTests
         Assert.Equal(DramaFieldEditor.Json, director.Editor);
         Assert.True(director.Required);
         Assert.Contains("maxOpenActContinuationBeats", director.Help, StringComparison.Ordinal);
+        Assert.Contains("recentActFamilyWindow", director.Help, StringComparison.Ordinal);
+        Assert.Contains("actBandFitSpread", director.Help, StringComparison.Ordinal);
         var directorExample = JsonSerializer.Deserialize<DirectorPolicySettings>(director.Example, DramaJson.Options);
         Assert.NotNull(directorExample);
         Assert.Equal(1, directorExample!.RequireMaxOpenActContinuationBeats());
+        Assert.Equal(8, directorExample.RequireRecentActFamilyWindow());
+        Assert.Equal(0.75m, directorExample.RequireRecentActFamilyPenalty());
+        Assert.Equal(0.40m, directorExample.RequireRecentActFamilyPenaltyFloor());
+        Assert.Equal(0.03m, directorExample.RequireActBandFitSpread());
+        Assert.Equal(0.79m, directorExample.RequireActBandFitFloor());
+        Assert.Equal(0.50m, directorExample.RequireRecentRouteOpenerDamping());
 
         var claimModes = Assert.Contains("claimModes", fields);
         Assert.Equal(DramaFieldEditor.Json, claimModes.Editor);

@@ -41,7 +41,11 @@ public sealed record AgentTurnInput(
     /// MULTIPLE OTHER MEN (2026-12-26): the accepted-advance act preference per other man, keyed by agent id. Null for
     /// callers that do not assemble it: the policy falls back to <see cref="MayPreferAct"/>.
     /// </summary>
-    IReadOnlyDictionary<string, bool>? MayPreferActByOther = null);
+    IReadOnlyDictionary<string, bool>? MayPreferActByOther = null,
+    /// <summary>D-226 / D-558: the open encounter frame's duration intent, or null when no encounter frame is open.</summary>
+    DurationIntentKind? DurationIntent = null,
+    /// <summary>D-459 / D-558: rolling recent act-family hit counts across the configured recent-use window.</summary>
+    IReadOnlyDictionary<string, int>? RecentActFamilyCounts = null);
 
 /// <summary>D-178: one candidate the manager filtered out before the proposal, with the condition it failed.</summary>
 public sealed record AgentBlocked(string AgentId, string StoryletId, string Condition);
@@ -306,7 +310,9 @@ public static class AgentDirector
                     MayAnswerDisplayResponse: wifeId is not null
                         && DramaRoles.IsOtherMan(agent.Role)
                         && input.DisplayResponses?.IsOwed(wifeId, agentId) == true,
-                    OpenActBeats: input.OpenActBeats),
+                    OpenActBeats: input.OpenActBeats,
+                    DurationIntent: input.DurationIntent,
+                    RecentActFamilyCounts: input.RecentActFamilyCounts),
                 managerBias);
             if (proposal is not null)
             {

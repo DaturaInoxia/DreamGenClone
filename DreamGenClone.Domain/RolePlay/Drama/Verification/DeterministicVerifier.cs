@@ -1444,7 +1444,9 @@ public static class DeterministicVerifier
     /// D-380: the other place is a BACKGROUND mention when (a) the place is a modifier of an object/light/sound/party
     /// ("the deck light", "the kitchen doorway", "the living room wall") or (b) it belongs to a background subject
     /// ("the party in the living room", "the light from the deck") or is an origin/path ("from/beyond/through/across the
-    /// deck"). The plan's own place is found by the same probe, so the page stays judged by where it opens.
+    /// deck"). D-595 (2026-12-28, session `3378374a` step 15): a place that is the CONTENT of a remark/thought
+    /// ("another remark about the garden") is not the page's setting either. The plan's own place is found by the same
+    /// probe, so the page stays judged by where it opens.
     /// </summary>
     private static bool IsBackgroundPlaceMention(string text, int index, int length)
     {
@@ -1455,7 +1457,15 @@ public static class DeterministicVerifier
         }
 
         var preceding = PrecedingWords(text, index, 4);
-        return preceding.Any(word => BackgroundPlaceIntroducers.Contains(word) || BackgroundPlaceEntities.Contains(word));
+        if (preceding.Any(word => BackgroundPlaceIntroducers.Contains(word) || BackgroundPlaceEntities.Contains(word)))
+        {
+            return true;
+        }
+
+        // D-595: a content-of-speech/thought mention needs BOTH an about-ish preposition and a communication/thought
+        // noun in the window. A bare "walked about the garden" stays a real drift.
+        return preceding.Any(word => BackgroundPlaceContentIntroducers.Contains(word))
+            && preceding.Any(word => BackgroundPlaceContentNouns.Contains(word));
     }
 
     private static IReadOnlyList<string> FollowingWords(string text, int start, int max)
@@ -1546,6 +1556,22 @@ public static class DeterministicVerifier
         "noises", "light", "lights", "lamp", "lamps", "glow", "shadow", "shadows", "fire", "smoke", "smell", "smells",
         "scent", "scents", "air", "wind", "echo", "echoes", "din", "racket", "crowd", "guests", "people", "woman", "man",
         "men", "women", "girl", "boy", "child", "children",
+    };
+
+    // D-595 (2026-12-28, session `3378374a` step 15): "another remark about the garden" is a place as the CONTENT of a
+    // remark/thought, not the page's setting. Both the preposition and the communication/thought noun must be in the
+    // same 4-word window so a bare "walked about the garden" is still a real drift.
+    private static readonly HashSet<string> BackgroundPlaceContentIntroducers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "about", "regarding", "concerning", "of", "on",
+    };
+
+    private static readonly HashSet<string> BackgroundPlaceContentNouns = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "remark", "remarks", "comment", "comments", "mention", "mentions", "word", "words", "story", "stories",
+        "question", "questions", "answer", "answers", "thought", "thoughts", "talk", "talks", "conversation",
+        "conversations", "discussion", "discussions", "news", "rumor", "rumors", "rumour", "rumours", "gossip", "joke",
+        "jokes", "tale", "tales", "report", "reports", "memory", "memories",
     };
 
     private static IEnumerable<string> PlaceProbes(string? label)

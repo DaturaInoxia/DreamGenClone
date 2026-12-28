@@ -16,6 +16,26 @@ what was built is what produced the drift this ledger exists to stop.
 
 ## Open issues — D-527 second-pass verification (2026-12-21)
 
+- **IMPLEMENTATION BUG — open-encounter continuation contradicts an act change:** `[journal]` session
+  `1e8c835b-fb91-4c75-a492-3900673875c3` step 21 required a new act and "the next part of the same act" in the
+  same contract. `[code]` `ContractBuilder` emits the latter for every landed ladder/finish in an open scene;
+  `SceneBrief.Render` repeats it. `ENCOUNTER-ENGINE-REFERENCE.md` section 6.1 and section 9's rewind rule require
+  continuity from the previous page without replay, not an instruction that blocks the selected new act. Operator
+  approved a scoped wording correction, targeted consumer tests and one same-session continuation. Both clauses now
+  describe encounter continuity, not same-act continuity; the verifier remains unchanged. Four cases failed before
+  the edit and the act/finish/prompt/verifier filter passed 135/135 afterward. After operator re-pin to active
+  EngineSettings v16, `1e8c835b` step 21 attempt 2 committed a different act with the corrected continuation clause;
+  the resumed run reached step 30 with replay matching. Uninterrupted new-session acceptance remains open.
+
+- **IMPLEMENTATION BUG — D-594 manual-act staging:** `[journal]` session
+  `1e8c835b-fb91-4c75-a492-3900673875c3` step 6 composed the act's seated-or-kneeling mechanics beside a hard
+  on-her-back staging clause. `ACT-STAGING-AND-NEXT-CONTENT-PASS.md` section 1b forbids staging that contradicts the
+  act. `[code]` `ActStaging.ChooseForAct` does not identify this 3a posture before register/table ordering.
+  Approved: correct that selection, preserve facade cover and hard verification, test the affected consumers, and
+  resume this same session. `[journal]` The resumed step 6 committed with `At His Hip` and the pair behind the
+  couch, passing verification on its second render attempt; step 21 then failed a separate continuity finding.
+  Replay matched through step 20. The resumed night is partial evidence; uninterrupted new-session acceptance is open.
+
 - **IMPLEMENTATION BUG / DESIGN GAP — boundary participant completeness:** `[code]` all four
   `SceneBoundary.BoundaryFact` callers pass an explicit list for additional participants; the callee now requires that
   list instead of substituting an empty one. The boundary/registry/orchestrator/binder filter passed 110/110 afterward.

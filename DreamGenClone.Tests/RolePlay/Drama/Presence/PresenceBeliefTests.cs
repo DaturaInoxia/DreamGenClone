@@ -912,7 +912,8 @@ public sealed class PresenceBeliefTests
                 DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
                 Placement: DramaFixtures.PlacementPolicy(),
                 PostEncounter: DramaFixtures.PostEncounterPolicy(),
-                PrivateTarget: DramaFixtures.PrivateTargetPolicy()),
+                PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
+                Awareness: DramaFixtures.AwarenessPolicy()),
             new WritingStyle(["plain"], "third limited", "past", ["purple"]),
             new IntensityRung(
                 3,

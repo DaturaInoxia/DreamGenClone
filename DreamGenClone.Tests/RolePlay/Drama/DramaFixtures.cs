@@ -68,6 +68,9 @@ internal static class DramaFixtures
     internal static PrivateTargetSettings PrivateTargetPolicy()
         => PackEngineSettings().RequirePrivateTarget();
 
+    internal static AwarenessSettings AwarenessPolicy()
+        => PackEngineSettings().RequireAwareness();
+
     internal static IReadOnlyList<(string Id, EncounterPolicy Payload)> EncounterPolicies()
     {
         var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "EncounterPolicy");

@@ -160,7 +160,11 @@ public static class AffairSuspicion
         var threshold = Believed(facts, wifeId, husbandId, alibi.ClockMinute)
             ? PatternThreshold - 1
             : PatternThreshold;
-        if (!hasEvidence && count >= threshold)
+        // D-592: physical traces / alibi patterns corroborate an already observed interaction; they cannot open
+        // discovery (`evidence-found`) on their own without a committed `observed-interaction`.
+        if (!hasEvidence
+            && count >= threshold
+            && DiscoveryObservation.HasObservedInteraction(facts, husbandId, wifeId))
         {
             written.Add(MakeFact(
                 nextFactId(),

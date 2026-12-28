@@ -97,7 +97,7 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.EngineSettings,
-            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50,"speech":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[{"role":"DramaRender","temperature":0.7,"topP":0.9,"maxTokens":2048,"thinking":"on"}],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true,"exposureRisk":{"wifeWillingness":{"weights":{"disposition.exhibitionism":25,"sex.libido":20,"affect.arousal":20,"affect.thrill":15,"disposition.receptivity":10,"disposition.boundaryFirmness":-10},"tierThresholds":{"freed":20,"bare":45,"undressed":70}},"stateBonus":{"maxTiers":1,"threshold":65,"weights":{"affect.arousal":40,"affect.thrill":35,"need.climax":25}},"husbandCaution":{"watchfulFloor":40,"nearWatchfulCap":2,"nearObliviousCap":3,"believedFarCap":3,"unknownCap":2},"otherMan":{"weights":{"disposition.assertiveness":15,"drive.pursuit":15,"disposition.discretion":-15},"maxTierDelta":1},"hardCeilings":{"visibleBystanderCap":0,"walkInUnlockedCap":0,"highTrafficCap":0,"nearbyPeopleCap":0}},"advanceResponse":{"bands":[{"band":1,"acceptFloor":0.55,"compromiseFloor":0.35,"deferFloor":0.20},{"band":2,"acceptFloor":0.65,"compromiseFloor":0.45,"deferFloor":0.30}],"formula":{"baseScore":0.5,"differenceScale":1.15,"libidoWeight":0.45,"arousalWeight":0.35,"attractionWeight":0.2,"conscienceWeight":0.4,"boundaryWeight":0.25,"privacyWeight":0.2,"guiltWeight":0.15,"wifeReceptivityWeight":0.15,"wifeAttentionWeight":0.1,"wifeMarriageDissatisfactionWeight":0.2,"otherPursuitWeight":0.2,"otherTrustWeight":0.15,"otherStakesWeight":0.1,"otherAttentionWeight":0.05},"deferralMinutes":60,"nonActBand":1},"finish":{"intenseWifeHeatThreshold":0.65,"refractoryBase":9,"refractoryRecoverySlope":0.07,"refractoryMinBeats":2,"refractoryMaxBeats":8},"postEncounter":{"maxBeats":10,"worldBeatsBeforeRealization":2},"director":{"husbandAlignedUtility":0.80,"husbandUnalignedUtility":0.20,"displayBaseUtility":0.70,"displayExhibitionismScale":0.30,"displayMinUtility":0.70,"displayMaxUtility":1.0,"urgencyMin":0.0,"urgencyMax":1.0,"maxOpenActContinuationBeats":1},"claimModes":{"attachmentCeiling":100,"facadeThemeBonus":40,"stagThemeBonus":40,"husbandJoinsBonus":70,"husbandWatchesBonus":20,"permittedArrangementWeight":40,"permittedNoArrangementWeight":1},"displayRisk":{"knownAttentiveFloor":40,"attentiveNearRisk":1.0,"obliviousNearRisk":0.5,"believedNearThrillBonus":1.0},"placement":{"quietHouseMultiplier":0.8,"normalHouseMultiplier":1.0},"privateTarget":{"minWords":20,"maxWords":80,"maxSentences":2}}""",
+            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50,"speech":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[{"role":"DramaRender","temperature":0.7,"topP":0.9,"maxTokens":2048,"thinking":"on"}],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true,"exposureRisk":{"wifeWillingness":{"weights":{"disposition.exhibitionism":25,"sex.libido":20,"affect.arousal":20,"affect.thrill":15,"disposition.receptivity":10,"disposition.boundaryFirmness":-10},"tierThresholds":{"freed":20,"bare":45,"undressed":70}},"stateBonus":{"maxTiers":1,"threshold":65,"weights":{"affect.arousal":40,"affect.thrill":35,"need.climax":25}},"husbandCaution":{"watchfulFloor":40,"nearWatchfulCap":2,"nearObliviousCap":3,"believedFarCap":3,"unknownCap":2},"otherMan":{"weights":{"disposition.assertiveness":15,"drive.pursuit":15,"disposition.discretion":-15},"maxTierDelta":1},"hardCeilings":{"visibleBystanderCap":0,"walkInUnlockedCap":0,"highTrafficCap":0,"nearbyPeopleCap":0}},"advanceResponse":{"bands":[{"band":1,"acceptFloor":0.55,"compromiseFloor":0.35,"deferFloor":0.20},{"band":2,"acceptFloor":0.65,"compromiseFloor":0.45,"deferFloor":0.30}],"formula":{"baseScore":0.5,"differenceScale":1.15,"libidoWeight":0.45,"arousalWeight":0.35,"attractionWeight":0.2,"conscienceWeight":0.4,"boundaryWeight":0.25,"privacyWeight":0.2,"guiltWeight":0.15,"wifeReceptivityWeight":0.15,"wifeAttentionWeight":0.1,"wifeMarriageDissatisfactionWeight":0.2,"otherPursuitWeight":0.2,"otherTrustWeight":0.15,"otherStakesWeight":0.1,"otherAttentionWeight":0.05},"deferralMinutes":60,"nonActBand":1},"finish":{"intenseWifeHeatThreshold":0.65,"refractoryBase":9,"refractoryRecoverySlope":0.07,"refractoryMinBeats":2,"refractoryMaxBeats":8},"postEncounter":{"maxBeats":10,"worldBeatsBeforeRealization":2},"director":{"husbandAlignedUtility":0.80,"husbandUnalignedUtility":0.20,"displayBaseUtility":0.70,"displayExhibitionismScale":0.30,"displayMinUtility":0.70,"displayMaxUtility":1.0,"urgencyMin":0.0,"urgencyMax":1.0,"maxOpenActContinuationBeats":1,"recentActFamilyWindow":8,"recentActFamilyPenalty":0.75,"recentActFamilyPenaltyFloor":0.40,"actBandFitSpread":0.03,"actBandFitFloor":0.79,"recentRouteOpenerDamping":0.50},"claimModes":{"attachmentCeiling":100,"facadeThemeBonus":40,"stagThemeBonus":40,"husbandJoinsBonus":70,"husbandWatchesBonus":20,"permittedArrangementWeight":40,"permittedNoArrangementWeight":1},"displayRisk":{"knownAttentiveFloor":40,"attentiveNearRisk":1.0,"obliviousNearRisk":0.5,"believedNearThrillBonus":1.0},"placement":{"quietHouseMultiplier":0.8,"normalHouseMultiplier":1.0},"privateTarget":{"minWords":20,"maxWords":80,"maxSentences":2},"awareness":{"attentivenessPerNoticed":5,"perceptivenessPerNoticed":2,"attentivenessPerNearDiscovery":3,"perceptivenessPerNearDiscovery":1,"maxAttentivenessGainPerStep":10,"maxPerceptivenessGainPerStep":4}}""",
             """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":1.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true,"exposureRisk":{"wifeWillingness":{"weights":{"disposition.exhibitionism":25,"sex.libido":20,"affect.arousal":20,"affect.thrill":15,"disposition.receptivity":10,"disposition.boundaryFirmness":-10},"tierThresholds":{"freed":20,"bare":45,"undressed":70}},"stateBonus":{"maxTiers":1,"threshold":65,"weights":{"affect.arousal":40,"affect.thrill":35,"need.climax":25}},"husbandCaution":{"watchfulFloor":40,"nearWatchfulCap":2,"nearObliviousCap":3,"believedFarCap":3,"unknownCap":2},"otherMan":{"weights":{"disposition.assertiveness":15,"drive.pursuit":15,"disposition.discretion":-15},"maxTierDelta":1},"hardCeilings":{"visibleBystanderCap":0,"walkInUnlockedCap":0,"highTrafficCap":0,"nearbyPeopleCap":0}}}""",
         };
         yield return new object[]
@@ -745,6 +745,28 @@ public sealed class PayloadSchemaValidatorTests
     }
 
     [Theory]
+    [InlineData("recentActFamilyWindow", -1)]
+    [InlineData("recentActFamilyPenalty", 0)]
+    [InlineData("recentActFamilyPenalty", 1.1)]
+    [InlineData("recentActFamilyPenaltyFloor", 0)]
+    [InlineData("recentActFamilyPenaltyFloor", 0.90)]
+    [InlineData("actBandFitSpread", -0.01)]
+    [InlineData("actBandFitSpread", 0.30)]
+    [InlineData("actBandFitFloor", 0)]
+    [InlineData("actBandFitFloor", 1.1)]
+    [InlineData("recentRouteOpenerDamping", 0)]
+    [InlineData("recentRouteOpenerDamping", 1.1)]
+    public void EngineSettings_DirectorVarietyAndBandFitFields_ValidateBounds(string field, double value)
+    {
+        var json = EngineSettingsJson();
+        json["director"]![field] = field == "recentActFamilyWindow" ? (int)value : (decimal)value;
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains($"director.{field}", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("finish", "refractoryBase", 0)]
     [InlineData("finish", "refractoryBase", -1)]
     [InlineData("finish", "refractoryRecoverySlope", -0.01)]
@@ -861,6 +883,53 @@ public sealed class PayloadSchemaValidatorTests
             () => (valid with { PrivateTarget = null }).RequirePrivateTarget());
         Assert.Equal("DRAMA-CFG-002", cfgError.Code);
         Assert.Contains("EngineSettings.privateTarget", cfgError.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("attentivenessPerNoticed", -1)]
+    [InlineData("attentivenessPerNoticed", 101)]
+    [InlineData("perceptivenessPerNoticed", -1)]
+    [InlineData("attentivenessPerNearDiscovery", -1)]
+    [InlineData("perceptivenessPerNearDiscovery", 101)]
+    [InlineData("maxAttentivenessGainPerStep", -1)]
+    [InlineData("maxPerceptivenessGainPerStep", 101)]
+    public void EngineSettings_AwarenessFieldOutOfBounds_FailsExplicitly(string field, double value)
+    {
+        var json = EngineSettingsJson();
+        json["awareness"]![field] = (decimal)value;
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+
+        Assert.Equal("DRAMA-SEED-001", error.Code);
+        Assert.Contains($"awareness.{field}", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EngineSettings_MissingAwarenessBlock_AndRequireHelper_FailExplicitly()
+    {
+        var json = EngineSettingsJson();
+        json.Remove("awareness");
+
+        var schemaError = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", json.ToJsonString()));
+        Assert.Equal("DRAMA-SEED-001", schemaError.Code);
+        Assert.Contains("Field='awareness'", schemaError.Message, StringComparison.Ordinal);
+
+        var valid = Assert.IsType<EngineSettings>(
+            PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine.test", EngineSettingsJson().ToJsonString()));
+        var awareness = valid.RequireAwareness();
+        Assert.Equal(5m, awareness.AttentivenessPerNoticed);
+        Assert.Equal(2m, awareness.PerceptivenessPerNoticed);
+        Assert.Equal(3m, awareness.AttentivenessPerNearDiscovery);
+        Assert.Equal(1m, awareness.PerceptivenessPerNearDiscovery);
+        Assert.Equal(10m, awareness.MaxAttentivenessGainPerStep);
+        Assert.Equal(4m, awareness.MaxPerceptivenessGainPerStep);
+
+        var cfgError = Assert.Throws<DramaConfigurationException>(
+            () => (valid with { Awareness = null }).RequireAwareness());
+        Assert.Equal("DRAMA-CFG-002", cfgError.Code);
+        Assert.Contains("EngineSettings.awareness", cfgError.Message, StringComparison.Ordinal);
     }
 
     private static JsonObject EngineSettingsJson()

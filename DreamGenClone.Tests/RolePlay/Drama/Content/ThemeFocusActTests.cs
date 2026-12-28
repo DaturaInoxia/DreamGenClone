@@ -205,16 +205,19 @@ public sealed class ThemeFocusActTests
     [Fact]
     public void ABranchAct_IsEligibleWithNoThemeIgnited_AndTheNoticeIsItsOwnGate()
     {
-        // The branch act needs no theme: no `theme-ignited` fact is committed and the notice is selectable on its own
-        // state. That is the executable form of "discovery belongs to whichever theme is running".
-        var outcome = Select([Load("discovery.someone-notices")], familyIgnited: false, prerequisite: null);
+        // D-592: discovery requires an observed wife–other-man interaction; without one, noticing is ineligible even
+        // when husband and wife are together.
+        var ungrounded = Select([Load("discovery.someone-notices")], familyIgnited: false, prerequisite: null);
+        Assert.False(ungrounded.Report.Candidates.Single().Eligible);
+
+        // With an observed interaction and NO theme ignited, the notice is selectable on its own state.
+        var outcome = Select([Load("discovery.someone-notices")], familyIgnited: false, prerequisite: "observed-interaction");
         var row = outcome.Report.Candidates.Single();
         Assert.True(row.Eligible, "discovery.someone-notices failed " + string.Join(",", row.Failed));
         Assert.Equal("discovery.someone-notices", outcome.Result!.Storylet.Id);
 
-        // The second branch act needs the first (or evidence), exactly as the chain did — the gate moved from a theme to
-        // the branch's own facts.
-        var later = Select([Load("discovery.the-question")], familyIgnited: false, prerequisite: null);
+        // The second branch act still needs the first (or evidence) in addition to the observed interaction.
+        var later = Select([Load("discovery.the-question")], familyIgnited: false, prerequisite: "observed-interaction");
         Assert.False(later.Report.Candidates.Single().Eligible);
     }
 
@@ -372,6 +375,11 @@ public sealed class ThemeFocusActTests
                 ("deniability", (object)"deniable"), ("aim", (object)"incidental"),
             ],
             "near-discovery" => [("a", (object)Husband), ("b", (object)Wife), ("how", (object)"heard")],
+            "observed-interaction" =>
+            [
+                ("a", (object)Husband), ("b", (object)Wife), ("c", (object)Other),
+                ("how", (object)"saw"), ("source", (object)"f1:1"), ("kind", (object)"courted"),
+            ],
             "noticed" or "evidence-found" => [("a", (object)Husband), ("b", (object)Wife)],
             "lying-to-husband" => [("a", (object)Wife), ("b", (object)Husband)],
             _ => [("a", (object)Wife), ("b", (object)Other)],
@@ -388,7 +396,7 @@ public sealed class ThemeFocusActTests
             // Read by the Awakening family's spark (the reservation test puts it in the pool), and by the other families'
             // halves that the ignition pass evaluates even when their spark is not in the pool.
             "disposition.guiltProneness", "disposition.standards", "need.climax", "need.attentionDeficit",
-            "sex.oralSkill", "sex.sexualConfidence", "disposition.attentiveness",
+            "sex.oralSkill", "sex.sexualConfidence", "disposition.attentiveness", "disposition.perceptiveness",
             "drive.pursuit", "disposition.receptivity",
         })
         {

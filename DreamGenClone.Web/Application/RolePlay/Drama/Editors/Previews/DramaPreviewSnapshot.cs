@@ -61,7 +61,8 @@ public sealed record DramaPreviewSnapshot(
     PostEncounterSettings PostEncounterPolicy,
     PrivateTargetSettings PrivateTarget,
     ActSituationTable? ActSituations = null,
-    ActBudgetPolicyTable? ActBudgetPolicies = null)
+    ActBudgetPolicyTable? ActBudgetPolicies = null,
+    AwarenessSettings? AwarenessPolicy = null)
 {
     /// <summary>The read adapter the selector, the checks, and the evaluator run against.</summary>
     public StateCelView View() => new(State, Settings, LocationPrivacy, Recent);

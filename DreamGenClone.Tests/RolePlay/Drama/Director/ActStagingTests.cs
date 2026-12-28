@@ -536,6 +536,35 @@ public sealed class ActStagingTests
         Assert.Contains("on her back", staging.Hint, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("act.manual.him", null)]
+    [InlineData("act.manual.him.hesitant", "hesitant")]
+    [InlineData("act.manual.him.hungry", "hungry")]
+    [InlineData("act.manual.him.performative", "performative")]
+    public void ManualOnHim_UsesItsOwnPosition_ForEveryRegisterAndSupportedSurface(string id, string? register)
+    {
+        var payload = Payload(id);
+        Assert.Contains("sits or kneels at his hip", payload.Mechanics!.Body!, StringComparison.OrdinalIgnoreCase);
+
+        foreach (var surface in new[] { "floor", "seat", "bench", "bed" })
+        {
+            var staging = ActStaging.Select(payload, [surface], "full", register, entryId: id);
+            Assert.NotNull(staging);
+            Assert.Equal("At His Hip", staging!.Position);
+            Assert.Contains("sits or kneels at his hip", staging.Hint, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("on her back", staging.Hint, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void ManualOnHim_WithoutASupportedSurface_DoesNotStageAContradictoryPosition()
+    {
+        var staging = ActStaging.Select(Payload("act.manual.him"), ["wall"], "full", "hesitant",
+            entryId: "act.manual.him");
+
+        Assert.Null(staging);
+    }
+
     /// <summary>
     /// D-293 (2026-12-10, session `b7ed8b7b` step 18): `act.oral.mutual`'s body says "one over the other, or both of them
     /// on their sides, mouths busy at once"; the family-level table chose "Seated Braced" (him in front of her between her

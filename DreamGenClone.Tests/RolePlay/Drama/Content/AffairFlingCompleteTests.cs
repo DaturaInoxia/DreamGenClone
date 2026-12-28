@@ -56,8 +56,24 @@ public sealed class AffairFlingCompleteTests
         Assert.Contains("alibi", Act("affair.near-miss").Preconditions, StringComparison.Ordinal);
 
         // Three consecutive contradictions, each on a different kind of evidence: the near-miss's own doubt, his
-        // question, and a near-catch. Each writes a `suspected`; the third is the pattern.
+        // question, and a near-catch. Each writes a `suspected`; D-592: without an `observed-interaction`, the pattern
+        // still records `suspected` but cannot open `evidence-found` alone.
+        var ungroundedFacts = AffairNight(doubted: false);
+        var u1 = RunSuspicion(ungroundedFacts, [("alibi-doubted", [("a", Husband), ("b", Wife)])], clock: 420, step: 4);
+        var u2 = RunSuspicion([.. ungroundedFacts, .. Tuples(u1!.Facts)], [("asked", [("a", Husband), ("b", Wife)])], clock: 430, step: 5);
+        var u3 = RunSuspicion(
+            [.. ungroundedFacts, .. Tuples(u1.Facts), .. Tuples(u2!.Facts)],
+            [("near-discovery", [("a", Husband), ("b", Wife), ("how", "heard")])],
+            clock: 440,
+            step: 6);
+        Assert.NotNull(u3);
+        Assert.Equal(3, u3!.SuspicionCount);
+        Assert.False(u3.PatternOpened, "D-592: alibi contradictions alone cannot write evidence-found without an observed interaction");
+        Assert.DoesNotContain(u3.Facts, fact => fact.FactTypeId == "evidence-found");
+
+        // With an observed interaction on the journal, the third contradiction corroborates it and opens `evidence-found`.
         var facts = AffairNight(doubted: false);
+        facts.Add(("observed-interaction", [("a", Husband), ("b", Wife), ("c", Other), ("how", "saw"), ("source", "f1:1"), ("kind", "courted")]));
 
         var first = RunSuspicion(facts, [("alibi-doubted", [("a", Husband), ("b", Wife)])], clock: 420, step: 4);
         Assert.NotNull(first);
@@ -92,6 +108,7 @@ public sealed class AffairFlingCompleteTests
         // A story he had already BELIEVED costs him one fewer contradiction: the pass reads `alibi-believed`, so the same
         // evidence opens the pattern at 2 (the fact's consumer outside the near-miss act that writes it).
         var believed = AffairNight(doubted: false);
+        believed.Add(("observed-interaction", [("a", Husband), ("b", Wife), ("c", Other), ("how", "saw"), ("source", "f1:1"), ("kind", "courted")]));
         believed.Add(("alibi-believed", [("a", Husband), ("b", Wife)]));
         var believedFirst = RunSuspicion(believed, [("asked", [("a", Husband), ("b", Wife)])], clock: 420, step: 4);
         Assert.NotNull(believedFirst);
@@ -254,7 +271,13 @@ public sealed class AffairFlingCompleteTests
             var state = GateState(history: historyPresent, act: notice);
             Assert.True(Evaluate(Act(notice).Preconditions, state), notice + " must be the branch's first step");
 
-            Assert.True(Evaluate(Act("discovery.someone-notices").Preconditions, state));
+            // D-592: discovery.someone-notices requires a committed observed-interaction.
+            Assert.False(Evaluate(Act("discovery.someone-notices").Preconditions, state));
+
+            var observed = WithFacts(
+                state,
+                [("observed-interaction", [("a", Husband), ("b", Wife), ("c", Other), ("how", "saw"), ("source", "f1:1"), ("kind", "courted")])]);
+            Assert.True(Evaluate(Act("discovery.someone-notices").Preconditions, observed));
         }
 
         // His side moves ACROSS the branch: suspicion (what the alibi tests write) moves the acceptance ladder, and the

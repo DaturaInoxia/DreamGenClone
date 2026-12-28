@@ -381,7 +381,8 @@ public sealed class NoScriptChecksTests
             PlacementPolicy: DramaFixtures.PlacementPolicy(),
             FinishPolicy: DramaFixtures.FinishPolicy(),
             PostEncounterPolicy: DramaFixtures.PostEncounterPolicy(),
-            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
+            AwarenessPolicy: DramaFixtures.AwarenessPolicy());
 
     private static List<StoryletEntry> OpenStorylets()
         => Pack.Storylets.Where(entry => entry.Payload.ClosesBasins is null).ToList();

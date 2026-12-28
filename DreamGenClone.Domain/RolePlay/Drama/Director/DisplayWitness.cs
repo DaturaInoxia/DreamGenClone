@@ -190,6 +190,7 @@ public static class DisplayWitness
             storylet.Id,
             husband.AgentId,
             wifeId,
+            mode,
             perception,
             knowledge,
             response,
@@ -431,10 +432,56 @@ public static class DisplayWitness
         return (include, mustNot);
     }
 
+    /// <summary>
+    /// D-592 (2026-12-27): public, observable witness outcome clauses for the shared scene contract. Both the scene
+    /// writer and the verifier receive these exact clauses so the page cannot contradict the resolved witness decision
+    /// (e.g., writing him missing when the plan resolved sees) without leaking private interiority into public prose.
+    /// </summary>
+    public static (IReadOnlyList<string> MustInclude, IReadOnlyList<string> MustNot) SceneClauses(
+        DisplayWitnessDecision witness)
+    {
+        ArgumentNullException.ThrowIfNull(witness);
+
+        var include = new List<string>(2);
+        var mustNot = new List<string>(witness.MustNot);
+
+        switch (witness.Response)
+        {
+            case Misses:
+                include.Add("The husband is in the room but does not register or react to the display.");
+                break;
+            case ExplainsAway:
+                include.Add("The husband catches a glance of the movement in the room without treating it as meant for the other man.");
+                break;
+            case Pretends:
+                include.Add("The husband sees the display and gives no outward sign at all; she does not notice him looking.");
+                break;
+            case Thrills:
+                include.Add("The husband sees the display from inside the room without confronting her or joining in this beat.");
+                break;
+            case DoesNotCare:
+                include.Add("The husband sees the display without confronting her or granting permission in this beat.");
+                break;
+            case ConfrontLater:
+                include.Add("The husband sees the display without confronting her in this beat.");
+                break;
+            case ParticipateLater:
+                include.Add("The husband sees the display without joining in this beat.");
+                break;
+            default:
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Display witness: unknown response '{witness.Response}'.");
+        }
+
+        return (include, mustNot);
+    }
+
     private static IReadOnlyList<string> EffectsOf(
         string displayId,
         string husbandId,
         string wifeId,
+        string? mode,
         string perception,
         string knowledge,
         string response,
@@ -451,10 +498,21 @@ public static class DisplayWitness
                 + Number(risk.ThrillBonus) + "}, channel: 'Private')",
         };
 
+        // D-592: concealment (`hides-knows`) depends on the actor's resolved response/disposition, never an
+        // unconditional write whenever `knowledge == knows`. Explicit `display:knowledge-knows-she-does-not` rows
+        // whose response is non-pretending preserve knowledge via `knows-she-does-not` without forcing concealment.
         if (knowledge == KnowledgeKnows)
         {
-            effects.Add("fact('hides-knows', {a: '" + husbandId + "', b: '" + wifeId
-                + "'}, channel: 'Backstory')");
+            if (string.Equals(response, Pretends, StringComparison.Ordinal))
+            {
+                effects.Add("fact('hides-knows', {a: '" + husbandId + "', b: '" + wifeId
+                    + "'}, channel: 'Backstory')");
+            }
+            else if (string.Equals(mode, KnowsSheDoesNotTag, StringComparison.Ordinal))
+            {
+                effects.Add("fact('knows-she-does-not', {a: '" + husbandId + "', b: '" + wifeId
+                    + "'}, channel: 'Backstory')");
+            }
         }
 
         switch (response)

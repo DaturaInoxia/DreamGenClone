@@ -109,7 +109,20 @@ public sealed record AgentPolicyInput(
     /// MULTIPLE OTHER MEN (2026-12-26): the accepted-advance act preference per other man, keyed by agent id; null for
     /// callers that do not assemble it (fixtures/previews), which then use <see cref="MayPreferAct"/> for every man.
     /// </summary>
-    IReadOnlyDictionary<string, bool>? MayPreferActByOther = null);
+    IReadOnlyDictionary<string, bool>? MayPreferActByOther = null,
+    /// <summary>
+    /// D-226 / D-558: the open encounter frame's duration intent (<see cref="DurationIntentKind.Urgent"/> for a brief
+    /// quickie, <see cref="DurationIntentKind.Ordinary"/> for some time, <see cref="DurationIntentKind.Lingering"/> for
+    /// a long encounter), or null when no encounter frame is open. Combined with live urgency/arousal to prefer the
+    /// right act band without restoring a hard ladder.
+    /// </summary>
+    DurationIntentKind? DurationIntent = null,
+    /// <summary>
+    /// D-459 / D-558: counts of recently landed act families (<see cref="AgentPolicy.ActFamilyKey"/>) in the rolling
+    /// <see cref="DirectorPolicySettings.RecentActFamilyWindow"/> window. Penalizes recently played families when not
+    /// in an active D-519 continuation beat so multi-code families (e.g. grinding 1g/2e/4c) do not loop.
+    /// </summary>
+    IReadOnlyDictionary<string, int>? RecentActFamilyCounts = null);
 
 /// <summary>What an agent decided: one storylet, its utility and urgency, and the goal it served.</summary>
 public sealed record AgentProposal(
@@ -180,6 +193,11 @@ public static class AgentPolicy
         }
 
         var maxContinuationBeats = input.Policy.RequireMaxOpenActContinuationBeats();
+        var recentActFamilyWindow = input.Policy.RequireRecentActFamilyWindow();
+        var recentActFamilyPenalty = input.Policy.RequireRecentActFamilyPenalty();
+        var recentActFamilyPenaltyFloor = input.Policy.RequireRecentActFamilyPenaltyFloor();
+        var actBandFitSpread = input.Policy.RequireActBandFitSpread();
+        var actBandFitFloor = input.Policy.RequireActBandFitFloor();
 
         if (input.Candidates.Count == 0)
         {
@@ -187,6 +205,7 @@ public static class AgentPolicy
         }
 
         var urgency = Urgency(input);
+        var targetBand = TargetBand(input.DurationIntent, urgency);
         var tied = new List<(AgentCandidate Candidate, decimal Utility, decimal Urgency)>();
         var candidates = input.MayAnswerDisplayResponse
             ? input.Candidates.Where(candidate =>
@@ -227,6 +246,7 @@ public static class AgentPolicy
         var bestNonAct = 0m;
         var maxActInterest = 0m;
         var maxActPartnerArousal = 0m;
+        var maxActPreference = 0m;
         var maxNonActPartnerArousalByStorylet = new Dictionary<string, decimal>(StringComparer.Ordinal);
         var isWife = string.Equals(input.Role, DramaRoles.Wife, StringComparison.Ordinal);
         foreach (var item in priced)
@@ -236,6 +256,20 @@ public static class AgentPolicy
                 if (item.Candidate.Interest > maxActInterest)
                 {
                     maxActInterest = item.Candidate.Interest;
+                }
+
+                var pref = RawActPreference(
+                    ActRungs.CodeOf(item.Candidate.Entry.Payload),
+                    targetBand,
+                    actBandFitSpread,
+                    actBandFitFloor,
+                    recentActFamilyWindow,
+                    recentActFamilyPenalty,
+                    recentActFamilyPenaltyFloor,
+                    input.RecentActFamilyCounts);
+                if (pref > maxActPreference)
+                {
+                    maxActPreference = pref;
                 }
 
                 if (isWife
@@ -345,7 +379,28 @@ public static class AgentPolicy
                 }
             }
 
-            var utility = item.BaseUtility * continuation * registerContinuation * interestFactor * partnerArousalFactor * candidate.CrossingBias;
+            var actPreferenceFactor = 1m;
+            if (isAct && continuation == 1m && maxActPreference > 0m)
+            {
+                var rawPreference = RawActPreference(
+                    candidateCode,
+                    targetBand,
+                    actBandFitSpread,
+                    actBandFitFloor,
+                    recentActFamilyWindow,
+                    recentActFamilyPenalty,
+                    recentActFamilyPenaltyFloor,
+                    input.RecentActFamilyCounts);
+                actPreferenceFactor = rawPreference / maxActPreference;
+            }
+
+            var utility = item.BaseUtility
+                * continuation
+                * registerContinuation
+                * interestFactor
+                * partnerArousalFactor
+                * actPreferenceFactor
+                * candidate.CrossingBias;
             if (tied.Count == 0 || utility > tied[0].Utility)
             {
                 tied.Clear();
@@ -468,6 +523,91 @@ public static class AgentPolicy
             policy.DisplayBaseUtility + (policy.DisplayExhibitionismScale * (exhibitionism / 100m)),
             policy.DisplayMinUtility,
             policy.DisplayMaxUtility);
+    }
+
+    /// <summary>
+    /// D-459 / D-558: canonical act-family key for recent-use variety. Multi-code families share one key
+    /// (<c>1g/2e/4c -> "grinding"</c>, <c>3a/3b/3c -> "manual"</c>, <c>5a/5b/6a -> "oral"</c>,
+    /// <c>6b..8g -> "penetrative"</c>); warm-up codes with no finish family keep their own code.
+    /// </summary>
+    public static string? ActFamilyKey(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return null;
+        }
+
+        if (FinishMoveSelector.ActFamilyOf(code) is { Length: > 0 } family)
+        {
+            return family;
+        }
+
+        return code;
+    }
+
+    private static decimal? ActBandOf(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return null;
+        }
+
+        var digit = code[0];
+        return digit is >= '1' and <= '8' ? (decimal)(digit - '0') : null;
+    }
+
+    /// <summary>
+    /// D-226 / D-558: soft target act band (1..8) from encounter duration intent + live actor urgency/arousal.
+    /// Pure state and authored frame only — no step/turn/act counters (I-18).
+    /// </summary>
+    private static decimal TargetBand(DurationIntentKind? durationIntent, decimal urgency)
+    {
+        var heat = Clamp(urgency, 0m, 1m);
+        var raw = durationIntent switch
+        {
+            DurationIntentKind.Urgent => 6.5m + (3.0m * heat),
+            DurationIntentKind.Ordinary => 3.5m + (3.5m * heat),
+            DurationIntentKind.Lingering => 1.5m + (4.5m * heat),
+            _ => 1.0m + (7.0m * heat),
+        };
+        return Clamp(raw, 1m, 8m);
+    }
+
+    private static decimal RawActPreference(
+        string? candidateCode,
+        decimal targetBand,
+        decimal actBandFitSpread,
+        decimal actBandFitFloor,
+        int recentActFamilyWindow,
+        decimal recentActFamilyPenalty,
+        decimal recentActFamilyPenaltyFloor,
+        IReadOnlyDictionary<string, int>? recentActFamilyCounts)
+    {
+        var bandFit = 1m;
+        if (actBandFitSpread > 0m && ActBandOf(candidateCode) is { } actBand)
+        {
+            var distance = Math.Abs(actBand - targetBand);
+            bandFit = Clamp(1m - (actBandFitSpread * distance), actBandFitFloor, 1m);
+        }
+
+        var recentFactor = 1m;
+        if (recentActFamilyWindow > 0
+            && recentActFamilyPenalty < 1m
+            && recentActFamilyCounts is { Count: > 0 } recentCounts
+            && ActFamilyKey(candidateCode) is { } familyKey
+            && recentCounts.TryGetValue(familyKey, out var recentHits)
+            && recentHits > 0)
+        {
+            var compounded = 1m;
+            for (var hit = 0; hit < recentHits; hit++)
+            {
+                compounded *= recentActFamilyPenalty;
+            }
+
+            recentFactor = Clamp(compounded, recentActFamilyPenaltyFloor, 1m);
+        }
+
+        return bandFit * recentFactor;
     }
 
     private static decimal Urgency(AgentPolicyInput input)

@@ -132,7 +132,8 @@ public sealed class HeadlessWhatIfPreview
             PlacementPolicy: snapshot.PlacementPolicy,
             FinishPolicy: snapshot.FinishPolicy,
             PostEncounterPolicy: snapshot.PostEncounterPolicy,
-            PrivateTarget: snapshot.PrivateTarget);
+            PrivateTarget: snapshot.PrivateTarget,
+            AwarenessPolicy: snapshot.AwarenessPolicy);
 
     /// <summary>The snapshot's storylets with the edited entry in place of the saved one (an edited application only).</summary>
     private static IReadOnlyList<StoryletEntry> Replace(IReadOnlyList<StoryletEntry> storylets, StoryletEntry edited)

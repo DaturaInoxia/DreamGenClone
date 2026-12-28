@@ -1212,6 +1212,13 @@ public sealed partial class DramaStepOrchestrator
             bindings[DramaRoles.Husband] = displayWitness.HusbandAgentId;
         }
 
+        // D-592: plan-time observation grounding for discovery.someone-notices*.
+        var discoveryGround = DiscoveryGround.Resolve(
+            storylet,
+            bindings,
+            driftState,
+            AgentDisplayNames(driftState));
+
         // COHESION STAGE 1 (2026-11-22): the thread facts this beat commits (thread-start / thread-continue /
         // thread-resolve). Computed AFTER the checks because a ladder rung whose crossing LANDED changes the thread it
         // belongs to (pressure -> intimacy); committed with the beat so the thread is journaled and replayable, and read
@@ -1801,7 +1808,8 @@ public sealed partial class DramaStepOrchestrator
             SpeechBands: speechBands,
             // D-527 Phase 5: persisted default private-channel word and sentence bounds; every rendered/verified
             // position contract carries explicit targets with no runtime fallback.
-            PrivateTarget: catalog.Engine.RequirePrivateTarget()));
+            PrivateTarget: catalog.Engine.RequirePrivateTarget(),
+            DiscoveryGround: discoveryGround));
 
         // Q5/A3: the staging's declared garment transitions become engine facts. They are built here, before the render
         // and the verifier, and committed with the prose (same commit), so the verifier judges the page against the
@@ -1939,7 +1947,8 @@ public sealed partial class DramaStepOrchestrator
             EncounterId: currentEncounterId,
             MaxOtherMen: currentEncounterId is null ? null : catalog.Setup.MaxOtherMen,
             MaterialChangeFrames: null,
-            AdvanceDeferralMinutes: RequireAdvanceResponsePolicy(catalog.Engine).RequireDeferralMinutes());
+            AdvanceDeferralMinutes: RequireAdvanceResponsePolicy(catalog.Engine).RequireDeferralMinutes(),
+            DiscoveryGround: discoveryGround);
         journal.Plan = plan;
 
         foreach (var check in checks.Checks)
@@ -2520,7 +2529,8 @@ public sealed partial class DramaStepOrchestrator
                 nightSkip,
                 // D-122 change 4: the last attempt's verification record, so the rung is earned rather than assumed.
                 Verified: rungEarned,
-                EncounterPolicyContext: PolicyContext(catalog, driftState, settings, recent)),
+                EncounterPolicyContext: PolicyContext(catalog, driftState, settings, recent),
+                Awareness: catalog.Engine.RequireAwareness()),
             acceptedProseFacts);
 
         // THE ACT CHAIN, emitted after the commit so the record carries the rung's verdict and the encounter's number.
@@ -3662,7 +3672,7 @@ public sealed partial class DramaStepOrchestrator
         var sceneBand = ContractBuilder.SceneWordBand(
             plan.Positions,
             catalog.Policy.Deterministic.WordBandTolerancePercent);
-        var sceneContract = SceneContractFor(plan.Positions[0].Contract, sceneBand);
+        var sceneContract = ContractBuilder.SceneContractFor(plan, sceneBand);
 
         // D-135 section 3.5: what each present character is recorded wearing. Folded from the committed facts (this
         // step's garment facts do not exist yet), so the writer can never be told about clothing the state lacks.
@@ -4754,13 +4764,14 @@ public sealed partial class DramaStepOrchestrator
         // D-476: the open act's tone is carried beside its code, so continuing the act continues the register instead
         // of letting the D-458 tiebreak flip hungry to hesitant. Null when the open act is a base act (no act-register).
         string? openActRegister = null;
+        var registerFloor = scene.EncounterId?.OpenedAtStep;
         if (openActMan is not null)
         {
-            openActRegister = ActRegisters.LatestKind(state.Facts, wife, openActMan);
+            openActRegister = ActRegisters.LatestKind(state.Facts, wife, openActMan, registerFloor);
         }
         else if (activeOtherMen.Count > 0)
         {
-            openActRegister = ActRegisters.LatestKind(state.Facts, wife, activeOtherMen[0]);
+            openActRegister = ActRegisters.LatestKind(state.Facts, wife, activeOtherMen[0], registerFloor);
         }
 
         // THE KIND'S BUDGET COUNTS THE KIND'S ACTS (2026-12-10, session 6b17084d step 8). The scene can change kind
@@ -4879,32 +4890,7 @@ public sealed partial class DramaStepOrchestrator
     /// render; the scene drops it and states the leak rule instead.
     /// </summary>
     internal static BeatContract SceneContractFor(BeatContract positionContract, WordRange sceneBand)
-    {
-        ArgumentNullException.ThrowIfNull(positionContract);
-
-        var mustInclude = positionContract.MustInclude
-            .Where(clause => !IsPrivateThoughtClause(clause))
-            .ToList();
-        var mustNot = new List<string>(positionContract.MustNot);
-        if (!mustInclude.SequenceEqual(positionContract.MustInclude, StringComparer.Ordinal))
-        {
-            mustNot.Add(
-                "her private thought or interiority in the shared scene: the scene is what the room sees, and her thought "
-                + "is for her own render");
-        }
-
-        return positionContract with { MustInclude = mustInclude, MustNot = mustNot, WordTarget = sceneBand };
-    }
-
-    /// <summary>
-    /// A clause that is ONLY her private interiority. The return beats carry one (the duality); it belongs to her
-    /// position's private render. The check is a prefix rather than a substring: the OLDER pinned content (pack 1.9.58)
-    /// bundled the return's surface and the private thought into one clause that starts with the surface, and dropping it
-    /// there would lose the return's action from the scene - a pinned session must keep playing as it did.
-    /// </summary>
-    private static bool IsPrivateThoughtClause(string clause)
-        => clause.StartsWith("Her private thought", StringComparison.OrdinalIgnoreCase)
-            || clause.StartsWith("The duality is the beat", StringComparison.OrdinalIgnoreCase);
+        => ContractBuilder.SceneContractFor(positionContract, sceneBand);
 
     /// <summary>
     /// D-231 (2026-12-08, operator: the continuation change is "to only target the sex acts in an encounter, so a sexual

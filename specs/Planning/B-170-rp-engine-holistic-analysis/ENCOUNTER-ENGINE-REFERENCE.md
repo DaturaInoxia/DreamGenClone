@@ -740,6 +740,13 @@ concrete `Staged:` + stay clause. An off-body landing (face, mouth, body) may ne
 stages that move. Tests: `FinishContractDirectnessTests.AnInsideFinish_InheritsTheOpenActsStaging_AndAnOffBodyFinishDoesNot`;
 `FinishStagingInheritanceTests`; `[code: `DramaStepOrchestrator.OpenActStagingHint`, `ContractBuilder`, `ActStaging`]
 
+**Act-compatible staging (D-594).** `ActStaging.Select` admits only explicitly `3a`-hosted position rows for the
+manual-on-him act; `FrameBands.Positions` supplies `At His Hip` for bed, floor, seat and bench. An unsupported surface
+does not fall through to a family-wide incompatible position. `ContractBuilder` still composes the covered-facade
+location clause alongside staging. `[code: ActStaging.Select, FrameBands.Positions, ContractBuilder;
+test: ActStagingTests, SceneFrameContentTests.CoveredManualOnHim_KeepsActStagingAndFacadeCoverInTheSameContract;
+journal: 1e8c835b step 6]`
+
 **Continuing in the same staging (D-505, session cfaf5d9f step 5).** When an act is already open and the previous
 committed page's plan staged the pair in the position this beat selects (`PreviousStagingPosition` equals
 `StagingChoice.Position`), `ActStaging.Clauses(..., continuesInStaging: true)` replaces the move-into-staging clause
@@ -750,6 +757,15 @@ previous staging keeps the entry clause. Tests: `ActStagingTests`,
 `ContractBuilderTests.Build_AContinuingActInTheSameStaging_ContinuesInIt_InsteadOfAskingForTheMove`,
 `FinishStagingInheritanceTests.PreviousStagingPosition_ReadsThePreviousPlansPosition_OrNull`.
 `[code: `ActStaging.Clauses`, `ContractBuilder`, `DramaStepOrchestrator.PreviousStagingPosition`]
+
+**Encounter continuity versus act identity (session 1e8c835b step 21).** The open-encounter `Continue:` clause and
+`SceneBrief.Render` require continuation from the previous page, not continuation of the same act. The selected act's
+`ContinuityClauseBody` or `EscalatedContinuityClauseBody` supplies the act-specific instruction. The verifier still
+rejects an actual replay; a brief bridge that immediately advances is not a replay. The affected act, finish, scene
+prompt and verifier tests passed 135/135. Resumed session `1e8c835b` step 21 attempt 2 committed a different selected
+act with the corrected continuation clause; uninterrupted new-session acceptance remains open. `[code: ContractBuilder.Build,
+SceneBrief.Render, VerifierPromptTemplate; test: D142ActSituationTests, SceneFrameContentTests,
+VerifierOutputParserTests, DramaVerifierClientTests, DramaScenePromptBuilderTests, FinishContractDirectnessTests]`
 
 ### 6.2 Resolve
 
@@ -1571,3 +1587,29 @@ the same predicate. `[code: StoryletSelector.ApplyClosedPairRouteReservation/IsS
 `StoryletSelectorTests.OpenEncounter_AnotherSuitorsRouteIsNotEligible`,
 `SelectionAlternationTests.HusbandRotation_DoesNotUseAWorldBeatAsTheHusbandAlternativeInAnOpenEncounter`,
 `ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene`]
+
+### 7.5 Observable discovery grounding and near-catch witness path (D-592, 2026-12-27)
+
+Discovery never fires from bare co-presence, private/backstory/genesis facts, or ungrounded physical traces. One commit-time
+pass — `DiscoveryObservation.Apply` (called in `StateCommitter.ApplyWatcherAndKnowledge` before `AffairSuspicion.Apply`) —
+writes `observed-interaction {a: husband, b: wife, c: other, how, source, kind}` (`Engine`/`Backstory`) only when this step
+committed a `Public`, non-`Genesis` wife–other-man interaction (`courted` from an `observable:public-exchange` storylet such as
+`om.public-banter`, or public `intimacy-step`/`act-in-progress`/`sexual-contact`/`facade-held`) AND an authored spatial witness
+path proves the husband could observe it:
+- **Visual (`saw`)**: same room, mutual concealment perception (`ConcealmentState.Perceives`), complete `RoomGraph`, and an
+  authored husband vantage with a `clear`/`partial` sightline specifically to the beat's `activeCoverZoneId` or to an
+  authored `wife`/`other` vantage in that room (never `blocked`, and never an unrelated sightline).
+- **Audible (`heard`)**: same room with authored `Sound` in `{Muffled, Carries}` (for `observable:public-exchange`), or
+  adjacent room (`LocationDefinition.Adjacent`) with `FrameBands.Audibility == SoundBand.Carries`.
+
+The three discovery lanes stay distinct:
+- **Noticing (`discovery.someone-notices*`)** requires `observed-interaction` + husband awareness (`perceptiveness >= 45` and
+  `attentiveness >= 45`).
+- **Evidence/certainty (`discovery.evidence-appears*`, `discovery.the-question`, `AffairSuspicion` `evidence-found`)** requires
+  `observed-interaction`, so physical traces and alibi-contradiction patterns corroborate only and never trigger discovery alone.
+- **Near-catch (`discovery.near-catch`)** stays unseen (`how: heard`) and is gated in `StoryletSelector.ApplyNearCatchAdjacency`
+  on an actually open act (`ActContinuity.Open != null`, failure `near-catch:no-open-act`) and an authored adjacent sound path
+  (`DiscoveryObservation.HasAudibleActPath`, failure `near-catch:no-sound-path`).
+`[code: DiscoveryObservation.cs; StateCommitter.cs; AffairSuspicion.cs; StoryletSelector.cs; pack drama-core@2.0.27;
+tests: DiscoveryObservationTests, AffairFlingCompleteTests, ThemeFocusActTests, DiscoveryChainTests]`
+

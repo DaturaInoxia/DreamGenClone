@@ -140,6 +140,10 @@ the selector's cover reading use the same room-graph audience roles (D-536), and
 Exposure legality and any route decision are resolved before the director's pick. An unsafe act is not selected and
 then replaced by a route; the director chooses among legal acts and route beats, and the chosen beat is committed.
 
+The act's own physical mechanics and its staging must agree; a covered facade also keeps the pair at its authored
+cover. Neither the position nor cover requirement excuses the other. `[code: ActStaging.Select,
+ContractBuilder.FacadeCoverClause; test: SceneFrameContentTests.CoveredManualOnHim_KeepsActStagingAndFacadeCoverInTheSameContract]`
+
 The room's **real cover counts for the pair** (D-463): the garden bench under the wisteria pergola is a pair cover read from
 the room graph's own `garden.pergola`/`garden.bench`, not only a cover fact the pair chose; the path still sees the bench, so
 the band is partly, not hidden. The concealed watcher's cover names the residue he actually sees (D-464): on the facial eat
@@ -170,6 +174,12 @@ authored action; absent content is an explicit configuration error, not a generi
 - Exposure treats the complete active encounter inner circle as participants, not outsiders to hide from. Every visible
   principal outside that circle remains in the contact audience (mapped through the room's authored vantage model);
   the same participant set is projected to candidate route destinations before selection.
+- **Discovery is grounded in an observed interaction (D-592).** The husband cannot notice subtle evidence or manufacture
+  certainty from a physical trace before an actual, `Public`, non-`Genesis` wife–other-man interaction (a directed public
+  exchange with response, or a public intimacy/contact fact) has been plausibly observed along an authored room sightline or
+  sound path (`observed-interaction`). Husband awareness governs whether he notices subtle signs; physical traces and alibi
+  contradictions corroborate an already observed interaction and never trigger discovery alone; `discovery.near-catch` stays
+  unseen and requires an actually open act (`ActContinuity.Open`) plus an authored adjacent sound path.
 
 ## The writer gets wants, not the selector's table
 
@@ -192,13 +202,20 @@ raises her desire and lowers her resistance; more becomes possible.** Oral follo
   the state/place/consent gates are the mechanism that opens them;
 - a low-drive wife gives the handjob **unenthusiastically** — the register carries the reluctance, never a refusal;
 - **the state must be able to move**: a cold wife can be warmed across the night to a participating encounter;
+- An open encounter continues from the previous page, but the selected beat may move to a new act; encounter
+  continuity must not order the previous act to continue or replay the previous moment.
 - the same act can repeat, vary or escalate (her hand on him, his stronger touch); the agent may continue the open act,
-  but **D-518 (2026-12-20, session `9dedd982`) removes any direct utility preference for the exact open act code or
-  its register**. There is no forced every-third-beat rung either: `ApplyBudgetAllocation` only records the authored
-  budget and promotes an already-eligible finish. The actor's state/place/consent gates and the manager's pick choose
-  from the whole legal menu. The rung codes that remain are act identity/history for finish/staging/visibility until
-  their removal; they do not order the choice. The finish gate does not derive an unused set of codes from the
-  entire candidate catalog.
+  and **D-519 (2026-12-20)** keeps the bounded `OpenActContinuation` (`1.25×`) and `RegisterContinuation` (`1.10×`)
+  preferences up to `EngineSettings.director.maxOpenActContinuationBeats`, while **D-522** ensures continuation never
+  lifts an act over a better-aligned non-act (display/approach). **D-594 (2026-12-27, reconciling D-226, D-459, D-462,
+  D-519 and D-558)** adds two soft, normalized act-vs-act preferences in `AgentPolicy.Propose` (applied only when
+  `continuation == 1m`, never as gates, never reading step/act counters): (a) **D-459 rolling act-family variety**
+  (`recentActFamilyWindow`/`recentActFamilyPenalty`/`recentActFamilyPenaltyFloor`) keyed by `AgentPolicy.ActFamilyKey`
+  so multi-code families like grinding (`1g`/`2e`/`4c`) do not loop, and (b) **D-226 situation + character-arousal
+  band-fit** (`actBandFitSpread`/`actBandFitFloor`) reading `EncounterFrame.DurationIntent` + live actor urgency/arousal
+  so a 2-beat urgent quickie prefers high state-admitted bands while a 5–8-beat lingering encounter starts lower when
+  cool and higher when heated. `ActRegisters.LatestKind` is scoped to the current encounter's `OpenedAtStep` so tones
+  never bleed across encounters. `[code: AgentPolicy.Propose, ActRegisters.LatestKind, DramaStepPlanner, EngineSettings.director]`
 
 ## The manager decides; the pick is the law
 
@@ -285,3 +302,14 @@ under a live watch, and only while the debt exists. The rule is the D-508 gate, 
 -> his own answer -> contact, with the husband's watch concurrent rather than a replacement for either beat.
 Targeted **269/269** plus pack 960 validates the scheduling/fixture work; a new operator session is the acceptance.
 `[code; test; journal: 9d5555aa]`
+
+### D-592 (2026-12-27 / 2026-12-28) - observable discovery grounding, display witness alignment, and awareness policy
+
+Affair discovery requires an actual, plausibly observable wife–other-man interaction (`observed-interaction` from a
+public non-genesis interaction along an authored sightline or sound path; a resolved display-witness miss suppresses
+observation). General signs (`noticed`, `near-discovery`) raise the husband's future awareness through the required,
+UI-backed `EngineSettings.awareness` policy (`AwarenessPass`) without becoming affair knowledge. Only a plan-time
+grounded discovery outcome (`DiscoveryGround` stamping `observationId` onto `noticed{source: 'discovery'}`) or
+engine-authored suspicion moves `HusbandAcceptance`, and display concealment (`hides-knows`) follows the husband's
+resolved response rather than an unconditional write. Both writer and verifier share `ContractBuilder.SceneContractFor`.
+`[code: DisplayWitness, DiscoveryGround, ContractBuilder, DiscoveryObservation, HusbandAcceptance, AwarenessPass]`

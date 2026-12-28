@@ -11,6 +11,9 @@ public sealed record EncounterId
 
     public string Value { get; }
 
+    /// <summary>The committed step index at which this encounter opened (from canonical <c>enc:&lt;openedAtStep&gt;:&lt;sceneNumber&gt;</c>).</summary>
+    public int OpenedAtStep => int.Parse(Value.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture);
+
     public bool IsOpenedAtStep(int stepIndex)
         => Value.StartsWith(
             $"enc:{stepIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)}:",

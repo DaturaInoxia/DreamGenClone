@@ -448,7 +448,8 @@ internal static class FirstRunFixture
             DisplayRisk: DramaFixtures.DisplayRiskPolicy(),
             Placement: DramaFixtures.PlacementPolicy(),
             PostEncounter: DramaFixtures.PostEncounterPolicy(),
-            PrivateTarget: DramaFixtures.PrivateTargetPolicy());
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
+            Awareness: DramaFixtures.AwarenessPolicy());
 
     private static WritingStyle WritingStyle()
         => new(["keep the prose tactile"], "third", "past", ["purple prose"]);

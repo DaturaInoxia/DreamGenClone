@@ -509,7 +509,13 @@ public sealed class AgentPolicyTests
             DisplayMaxUtility: 0.80m,
             UrgencyMin: 0.20m,
             UrgencyMax: 0.60m,
-            MaxOpenActContinuationBeats: 1);
+            MaxOpenActContinuationBeats: 1,
+            RecentActFamilyWindow: 8,
+            RecentActFamilyPenalty: 0.75m,
+            RecentActFamilyPenaltyFloor: 0.40m,
+            ActBandFitSpread: 0.03m,
+            ActBandFitFloor: 0.79m,
+            RecentRouteOpenerDamping: 0.50m);
 
         var husbandAligned = AgentPolicy.Propose(new AgentPolicyInput(
             Husband,
@@ -560,6 +566,111 @@ public sealed class AgentPolicyTests
 
         Assert.Equal("DRAMA-CFG-002", error.Code);
         Assert.Contains(missing, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void D459_RecentActFamilyPenalty_SteersAwayFromAnotherGrindCode_AfterContinuationEnds()
+    {
+        var dimensions = Dimensions(("affect.arousal", 70m), ("need.climax", 60m), ("disposition.riskTolerance", 70m));
+        var candidates = new[]
+        {
+            Candidate("act.grind.bare"),         // 2e -> grinding
+            Candidate("act.grind.through-cloth"), // 1g -> grinding
+            Candidate("act.oral.him"),            // 5b -> oral
+        };
+
+        var proposal = AgentPolicy.Propose(new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            candidates,
+            dimensions,
+            Policy,
+            OpenActCode: "4c",
+            OpenActBeats: 2,
+            DurationIntent: DurationIntentKind.Lingering,
+            RecentActFamilyCounts: new Dictionary<string, int>(StringComparer.Ordinal) { ["grinding"] = 2 }));
+
+        Assert.NotNull(proposal);
+        Assert.Equal("act.oral.him", proposal!.Candidate.Entry.Id);
+    }
+
+    [Fact]
+    public void D459_ActiveContinuation_StillWinsOverRecentFamilyPenalty()
+    {
+        var dimensions = Dimensions(("affect.arousal", 70m), ("need.climax", 60m), ("disposition.riskTolerance", 70m));
+        var candidates = new[]
+        {
+            Candidate("act.grind.her"), // 4c -> active open act
+            Candidate("act.oral.him"),  // 5b -> unplayed
+        };
+
+        var proposal = AgentPolicy.Propose(new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            candidates,
+            dimensions,
+            Policy,
+            OpenActCode: "4c",
+            OpenActBeats: 1,
+            DurationIntent: DurationIntentKind.Lingering,
+            RecentActFamilyCounts: new Dictionary<string, int>(StringComparer.Ordinal) { ["grinding"] = 1 }));
+
+        Assert.NotNull(proposal);
+        Assert.Equal("act.grind.her", proposal!.Candidate.Entry.Id);
+    }
+
+    [Fact]
+    public void D226_UrgentQuickie_OpensHigh_WhileLingeringCool_OpensLower_AndLingeringHeated_OpensHigher()
+    {
+        var candidates = new[]
+        {
+            Candidate("act.kiss"),                   // 1c -> band 1
+            Candidate("act.manual.him"),             // 3a -> band 3
+            Candidate("act.oral.him"),               // 5b -> band 5
+            Candidate("act.penetrative.missionary"), // 6b -> band 6
+        };
+
+        var cool = Dimensions(("affect.arousal", 30m), ("need.climax", 20m), ("disposition.riskTolerance", 70m));
+        var heated = Dimensions(("affect.arousal", 95m), ("need.climax", 90m), ("disposition.riskTolerance", 70m));
+
+        var urgent = AgentPolicy.Propose(new AgentPolicyInput(
+            Wife, DramaRoleNames.Wife, AgentGoals.ForRole(DramaRoleNames.Wife),
+            candidates, cool, Policy, DurationIntent: DurationIntentKind.Urgent));
+        var lingeringCool = AgentPolicy.Propose(new AgentPolicyInput(
+            Wife, DramaRoleNames.Wife, AgentGoals.ForRole(DramaRoleNames.Wife),
+            candidates, cool, Policy, DurationIntent: DurationIntentKind.Lingering));
+        var lingeringHeated = AgentPolicy.Propose(new AgentPolicyInput(
+            Wife, DramaRoleNames.Wife, AgentGoals.ForRole(DramaRoleNames.Wife),
+            candidates, heated, Policy, DurationIntent: DurationIntentKind.Lingering));
+
+        Assert.Equal("act.penetrative.missionary", urgent!.Candidate.Entry.Id);
+        Assert.Equal("act.manual.him", lingeringCool!.Candidate.Entry.Id);
+        Assert.Equal("act.penetrative.missionary", lingeringHeated!.Candidate.Entry.Id);
+    }
+
+    [Fact]
+    public void D558_ActRegistersLatestKind_IgnoresPriorEncounterRegister_WhenScopedToEncounterOpenStep()
+    {
+        var facts = new[]
+        {
+            new DreamGenClone.Domain.RolePlay.Drama.State.Fact(
+                "f1",
+                "act-register",
+                new SortedDictionary<string, object>(StringComparer.Ordinal) { ["a"] = Wife, ["b"] = Other, ["kind"] = "hesitant" },
+                "engine", "Private", true, 13, 13, false, null, null),
+            new DreamGenClone.Domain.RolePlay.Drama.State.Fact(
+                "f2",
+                "act-register",
+                new SortedDictionary<string, object>(StringComparer.Ordinal) { ["a"] = Wife, ["b"] = Other, ["kind"] = "hungry" },
+                "engine", "Private", true, 25, 25, false, null, null),
+        };
+
+        var encounterAt22 = EncounterId.ForOpening(22, 4);
+        Assert.Equal(22, encounterAt22.OpenedAtStep);
+        Assert.Null(ActRegisters.LatestKind([facts[0]], Wife, Other, encounterAt22.OpenedAtStep));
+        Assert.Equal("hungry", ActRegisters.LatestKind(facts, Wife, Other, encounterAt22.OpenedAtStep));
     }
 
     [Fact]

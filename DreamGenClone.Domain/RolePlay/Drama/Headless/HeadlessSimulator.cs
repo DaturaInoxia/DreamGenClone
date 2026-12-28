@@ -132,7 +132,8 @@ public sealed record HeadlessRunConfig(
     FinishSettings? FinishPolicy = null,
     PostEncounterSettings? PostEncounterPolicy = null,
     PrivateTargetSettings? PrivateTarget = null,
-    IReadOnlyList<FinishMove>? FinishMoves = null);
+    IReadOnlyList<FinishMove>? FinishMoves = null,
+    AwarenessSettings? AwarenessPolicy = null);
 
 /// <summary>
 /// B-170 T-S2-44 / A-44: the headless simulator. It runs Layers 1-2 of the Drama Engine (world advance, drift,
@@ -560,6 +561,12 @@ public static class HeadlessSimulator
                 draws.Add(finishDraw);
             }
 
+            var discoveryGround = DiscoveryGround.Resolve(
+                chosen.Storylet,
+                chosen.Bindings,
+                state,
+                displayNames);
+
             var contracts = ContractBuilder.Build(new ContractRequest(
                 chosen.Storylet,
                 chosen.Bindings,
@@ -584,7 +591,8 @@ public static class HeadlessSimulator
                 // THE CHEATING GRADIENT (2026-11-23): her highest betrayal weight and the act, so a confession or a
                 // discovery beat names what happened instead of the binary "cheated".
                 Betrayal: BetrayalHistory.Of(state, chosen.Bindings),
-                PrivateTarget: config.PrivateTarget));
+                PrivateTarget: config.PrivateTarget,
+                DiscoveryGround: discoveryGround));
 
             draws.AddRange(chosen.Draws);
             draws.AddRange(checks.Draws);
@@ -642,7 +650,8 @@ public static class HeadlessSimulator
                     && relocationApplied
                     && !StoryletRelocations.IsActThatNeverMoves(chosen.Storylet.Payload),
                 EncounterId: encounterId,
-                MaxOtherMen: encounterId is null ? null : config.Setup.MaxOtherMen);
+                MaxOtherMen: encounterId is null ? null : config.Setup.MaxOtherMen,
+                DiscoveryGround: discoveryGround);
 
             var commit = DramaStepPlanner.PrepareCommit(stepPlan.CommitPreparation, new CommitInput(
                 state,
@@ -662,7 +671,8 @@ public static class HeadlessSimulator
                 ExtraEffects: [.. chosen.IgnitionEffects, .. threadEffects, .. finishEffects],
                 LiveArenas: liveArenas,
                 NightSkipMinutes: nightSkip,
-                EncounterPolicyContext: policyContext));
+                EncounterPolicyContext: policyContext,
+                Awareness: config.AwarenessPolicy));
 
             var milestones = new List<HeadlessMilestone>(commit.Milestones.Count);
             foreach (var milestone in commit.Milestones)
@@ -779,6 +789,8 @@ public static class HeadlessSimulator
             throw ConfigError("EngineSettings.postEncounter is required for headless simulation; post-encounter window bounds have no code defaults.");
         if (config.PrivateTarget is null)
             throw ConfigError("EngineSettings.privateTarget is required for headless simulation; private-channel word and sentence bounds have no code defaults.");
+        if (config.AwarenessPolicy is null)
+            throw ConfigError("EngineSettings.awareness is required for headless simulation; husband awareness gain policy has no code defaults.");
         ArgumentException.ThrowIfNullOrWhiteSpace(config.SessionId);
         ArgumentException.ThrowIfNullOrWhiteSpace(config.ScenarioId);
         ArgumentException.ThrowIfNullOrWhiteSpace(config.OpeningTempoId);

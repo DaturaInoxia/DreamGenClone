@@ -627,6 +627,43 @@ public sealed class SceneFrameContentTests
     }
 
     [Fact]
+    public void CoveredManualOnHim_KeepsActStagingAndFacadeCoverInTheSameContract()
+    {
+        var brief = BuildBrief() with
+        {
+            PlaceSurfaces = ["floor", "seat", "wall"],
+            EncounterSituation = new ActSituation(ActSituationKind.Facade, 3, true, 0),
+            FacadeSightline = new RoomSightline(
+                "living-room.chair", "the chair", "living-room.couch-back", "the couch back",
+                "sofa", "partial", "heads above the couch, hands hidden behind it"),
+            ContactAct = true,
+        };
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            LoadStorylet("act.manual.him"),
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky", ["other"] = "dean", ["husband"] = "ken",
+            },
+            [], [], new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady", 1, [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine, ["dean"] = AgentControl.Engine, ["ken"] = AgentControl.Engine,
+            },
+            Brief: brief, Knowledge: KnowledgeState.Open, Stance: SceneStance.Hidden));
+
+        Assert.Equal(2, contracts.Positions.Count);
+        foreach (var position in contracts.Positions)
+        {
+            var clauses = position.Contract.MustInclude;
+            Assert.Contains(clauses, clause => clause.Contains("sits or kneels at his hip", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(clauses, clause => clause.StartsWith("Staged: she sits or kneels at his hip", StringComparison.Ordinal));
+            Assert.Contains(clauses, clause => clause.Contains("the couch back is where the act happens", StringComparison.Ordinal));
+            Assert.DoesNotContain(clauses, clause => clause.StartsWith("Staged: on her back", StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [Fact]
     public void AnUncoveredFacadeContact_StillUsesTheWatchFrame()
     {
         // D-534/D-544: an ordinary facade with no authored cover has no sightline hiding the pair; the watch frame and
@@ -986,6 +1023,31 @@ public sealed class SceneFrameContentTests
             position => Assert.DoesNotContain(ContractBuilder.ContinueEncounterClause, position.Contract.MustInclude));
     }
 
+    [Fact]
+    public void FinishInOpenEncounter_ContinuesWithoutRequiringTheSameAct()
+    {
+        var storylet = LoadStorylet("finish.him");
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife"] = "becky",
+            ["other"] = "dean",
+        };
+        var controls = new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+        {
+            ["becky"] = AgentControl.Engine,
+            ["dean"] = AgentControl.Engine,
+        };
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            storylet, bindings, [], [], new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady", 3, [], controls, Brief: BuildBrief()));
+
+        Assert.All(contracts.Positions, position => Assert.Contains(
+            position.Contract.MustInclude,
+            clause => clause.StartsWith(ContractBuilder.ContinueClausePrefix, StringComparison.Ordinal)
+                && !clause.Contains("same act", StringComparison.OrdinalIgnoreCase)
+                && clause.Contains("not a restart", StringComparison.Ordinal)));
+    }
+
     // ── D-157: the scene identity is THREE states, not `SceneNumber > 0` ──────────────────────────────────
 
     [Fact]
@@ -994,6 +1056,8 @@ public sealed class SceneFrameContentTests
         var open = BuildBrief();
         Assert.True(open.SceneOpen);
         Assert.Contains("This encounter is already open", open.Render(), StringComparison.Ordinal);
+        Assert.DoesNotContain("next part of the same act", open.Render(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("not a restart", open.Render(), StringComparison.Ordinal);
         Assert.Contains("The scene: number 1, beat", open.Render(), StringComparison.Ordinal);
 
         // The first beat of the NEXT scene: no scene is open, this beat opens one. The closed pair carries the LAST

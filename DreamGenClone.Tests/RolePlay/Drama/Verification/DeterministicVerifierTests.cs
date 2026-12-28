@@ -585,6 +585,57 @@ public sealed class DeterministicVerifierTests
     }
 
     /// <summary>
+    /// D-595 (2026-12-28, session 3378374a step 15): the living-room page opens on the previous page's closing sentence,
+    /// which carries "another remark about the garden". The garden is the CONTENT of Graham's remark, not the page's
+    /// setting, so the deterministic place probe must not read it as the opening place.
+    /// </summary>
+    [Fact]
+    public void ARemarkAboutTheGarden_IsNotThePagesOpeningPlace()
+    {
+        const string scene =
+            "They remained there together, careful and quiet, the alcove's stone cool against her shoulder while the "
+            + "party's flow carried on unaware beyond the barrier, Graham's attentive voice drifting clearly with another "
+            + "remark about the garden as the fire popped once more and the amber evening light deepened through the "
+            + "front window.";
+
+        var violations = VerifySceneWithLabels("living-room", scene);
+
+        Assert.DoesNotContain(
+            violations,
+            violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// D-595 guard: the content-of-speech rule must not excuse a page that genuinely opens in the other place.
+    /// </summary>
+    [Fact]
+    public void AGardenOpening_WithNoRemark_IsStillADrift()
+    {
+        var violations = VerifySceneWithLabels(
+            "living-room",
+            "The garden was cold and dark and the hedge threw long shadows across the wet grass.");
+
+        Assert.Contains(
+            violations,
+            violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// D-595 guard: a bare "about" is not enough; "walked about the garden" is still a page in the garden.
+    /// </summary>
+    [Fact]
+    public void AWalkAboutTheGarden_IsStillADrift()
+    {
+        var violations = VerifySceneWithLabels(
+            "living-room",
+            "She walked about the garden in the dark, the hedge a wall of black at her shoulder.");
+
+        Assert.Contains(
+            violations,
+            violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// D-381 (2026-12-15, session 3ff90c7b step 8): "Becky and Dean sat across from each other in the steaming water of
     /// the hot tub on the cedar deck" is the ordinary preposition "across", not the other location's "Across the Hall".
     /// A direction word in a multiword label must not be a probe.

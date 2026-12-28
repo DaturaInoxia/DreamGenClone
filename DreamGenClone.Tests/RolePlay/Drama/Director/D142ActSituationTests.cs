@@ -249,6 +249,23 @@ public sealed class D142ActSituationTests
         Assert.Contains(same.MustInclude, clause => clause.Contains("her hand on him", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("2b", true)]
+    [InlineData("3a", false)]
+    public void OpenEncounter_ContinueClause_AllowsTheSelectedAct(string openCode, bool changesAct)
+    {
+        var brief = BriefWith("muffled") with { SceneOpen = true, SceneNumber = 1 };
+        var open = new OpenAct(Wife, Other, openCode, "the current act", StartedStep: 2, Scene: 1);
+        var contract = Build(ActStorylet(), open, brief).Positions.Single(position => position.AgentId == Wife).Contract;
+
+        Assert.Contains(contract.MustInclude, clause => clause.StartsWith(ContractBuilder.ContinueClausePrefix, StringComparison.Ordinal)
+            && !clause.Contains("same act", StringComparison.OrdinalIgnoreCase)
+            && clause.Contains("not a restart", StringComparison.Ordinal));
+        Assert.Contains(contract.MustInclude, clause => clause.StartsWith(
+            changesAct ? ContractBuilder.EscalatedContinuityClauseBody : ContractBuilder.ContinuityClauseBody,
+            StringComparison.Ordinal));
+    }
+
     /// <summary>
     /// §10.6 <c>HusbandPosition_NeverReceivesTheNamedAct</c>: the husband's position carries the soft clause and never the
     /// act's name or its mechanics. A facade beat binds him, so this is the position that must not be told what he cannot

@@ -94,8 +94,41 @@ public sealed class ConcealmentContentTests
         var hesitant = Interest(0m);
 
         Assert.True(willing > hesitant, $"venturesome must raise the interest: willing={willing}, hesitant={hesitant}");
-        Assert.InRange(willing, 600m, 720m);
+        Assert.InRange(willing, 80m, 100m);
         Assert.Contains("affect.venturesome", Storylet("cover.pair.take").Interest, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void D595_BriefSlipAway_CompetesOnTheSameScaleAsCoverPairTake_AndLiftsAfterCrossed()
+    {
+        var coverExpr = CelParser.Parse(Storylet("cover.pair.take").Interest);
+        var slipExpr = CelParser.Parse(Storylet("brief.slip-away.hungry").Interest);
+        var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal) { ["wife"] = "becky", ["other"] = "dean" };
+
+        decimal Eval(CelExpression expr, bool crossed)
+        {
+            var state = State("living-room", privacy: 25m);
+            state.SetAgentDimension("becky", "affect.arousal", 80m);
+            state.SetAgentDimension("becky", "need.sexual", 80m);
+            state.SetAgentDimension("becky", "affect.venturesome", 85m);
+            state.SetAgentDimension("becky", "affect.thrill", 75m);
+            state.SetAgentDimension("becky", "sex.libido", 85m);
+            if (crossed)
+            {
+                state.AddFact("crossed", new() { ["a"] = "becky", ["b"] = "dean" }, 5);
+            }
+
+            return (decimal)CelEvaluator.Evaluate(expr, state, bindings)!;
+        }
+
+        var cover = Eval(coverExpr, crossed: false);
+        var slipBefore = Eval(slipExpr, crossed: false);
+        var slipAfter = Eval(slipExpr, crossed: true);
+
+        Assert.InRange(cover, 70m, 100m);
+        Assert.InRange(slipBefore, 60m, 100m);
+        Assert.True(slipAfter > slipBefore, $"crossed must lift brief.slip-away.hungry: before={slipBefore}, after={slipAfter}");
+        Assert.InRange(slipAfter, 85m, 100m);
     }
 
     [Fact]
@@ -122,6 +155,56 @@ public sealed class ConcealmentContentTests
         Assert.Contains("kind: 'none'", effects, StringComparison.Ordinal);
         Assert.Contains("exists(fact('cover', {a: wife, b: other}))", payload.Preconditions, StringComparison.Ordinal);
         AssertExpression(payload.Preconditions, "wife", "other");
+    }
+
+    [Fact]
+    public void D593_ThePairCoverTakeBeat_IsFacadeScoped_AndForbidsKissAndSexualTouching()
+    {
+        // D-593 (session 96fee7d5 beats 14-15): cover.pair.take opens a PUBLIC+COVERED Facade encounter, so its cover
+        // must carry scope: 'facade' (D-523/D-588c: stays Facade instead of flipping to Brief on beat N+1, activates
+        // FacadeVoice D-568, and releases on a later route D-540). Its mustNot forbids kissing and sexual touching so
+        // the route stays an opener and leaves the first contact act to beat N+1.
+        var payload = Storylet("cover.pair.take");
+        var cover = payload.Effects.Single(e => e.Contains("fact('cover'", StringComparison.Ordinal));
+        var change = payload.Effects.Single(e => e.Contains("fact('cover-change'", StringComparison.Ordinal));
+
+        Assert.Contains("scope: 'facade'", cover, StringComparison.Ordinal);
+        Assert.Contains("scope: 'facade'", change, StringComparison.Ordinal);
+        Assert.Contains("a kiss", payload.Contract.MustNot);
+        Assert.Contains("hands under clothing or sexual touching", payload.Contract.MustNot);
+    }
+
+    [Fact]
+    public void D593_ThePairCoverSlipBeat_RequiresALandedActInTheCurrentScene()
+    {
+        // D-593 (session 96fee7d5 beat 15): cover.pair.slip must not fire on the very beat after cover.pair.take with
+        // 0 acts landed in the scene. It becomes eligible once an intimacy-step has landed in the current scene.
+        var payload = Storylet("cover.pair.slip");
+        Assert.Contains(
+            "exists(fact('intimacy-step', {a: wife, b: other, scene: world.scene.number}))",
+            payload.Preconditions,
+            StringComparison.Ordinal);
+
+        var expression = CelParser.Parse(payload.Preconditions);
+        var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["wife"] = "becky",
+            ["other"] = "dean",
+        };
+
+        var beforeAct = State("living-room", privacy: 20m, withIntimacyStep: false);
+        beforeAct.AddFact("scene-open",
+            new SortedDictionary<string, object>(StringComparer.Ordinal) { ["a"] = "becky", ["b"] = "dean", ["scene"] = 1m },
+            100);
+        beforeAct.AddFact("cover",
+            new SortedDictionary<string, object>(StringComparer.Ordinal) { ["a"] = "becky", ["b"] = "dean", ["kind"] = "table", ["scope"] = "facade" },
+            100);
+        Assert.Equal(false, CelEvaluator.Evaluate(expression, beforeAct, bindings));
+
+        beforeAct.AddFact("intimacy-step",
+            new SortedDictionary<string, object>(StringComparer.Ordinal) { ["a"] = "becky", ["b"] = "dean", ["code"] = "1f", ["scene"] = 1m },
+            110);
+        Assert.Equal(true, CelEvaluator.Evaluate(expression, beforeAct, bindings));
     }
 
     [Fact]
