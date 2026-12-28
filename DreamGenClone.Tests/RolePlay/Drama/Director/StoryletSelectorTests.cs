@@ -1680,6 +1680,225 @@ public sealed class StoryletSelectorTests
         Assert.Equal(first.Report.Candidates.Select(row => row.Salience), second.Report.Candidates.Select(row => row.Salience));
     }
 
+    [Fact]
+    public void ClosedPair_AfterAnEncounter_ReservesTheEligibleRouteAndDisplacesRivals()
+    {
+        var route = DramaFixtures.MakeStorylet(
+            "brief.slip-away.hungry",
+            tags: ["content:route", "agenda:conceal", "content:relocation"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            preconditions: "true",
+            interest: "10");
+        var ordinary = DramaFixtures.MakeStorylet(
+            "wife.socialize",
+            tags: ["agenda:attention-seeking"],
+            roles: [DramaFixtures.Role("wife")],
+            preconditions: "true",
+            interest: "999");
+
+                var outcome = ClosedPairSelect([route, ordinary]);
+
+                Assert.NotNull(outcome.Result);
+                Assert.Equal("brief.slip-away.hungry", outcome.Result!.Storylet.Id);
+        Assert.Contains(
+            outcome.Report.Candidates,
+            candidate => candidate.StoryletId == "wife.socialize"
+                && candidate.Failed.Contains(StoryletSelector.RouteReservedFailure, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void ClosedPair_BeforeAnyEncounter_DoesNotReserveTheRoute()
+    {
+        var route = DramaFixtures.MakeStorylet(
+            "brief.slip-away.hungry",
+            tags: ["content:route", "agenda:conceal", "content:relocation"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            preconditions: "true",
+            interest: "10");
+        var ordinary = DramaFixtures.MakeStorylet(
+            "wife.socialize",
+            tags: ["agenda:attention-seeking"],
+            roles: [DramaFixtures.Role("wife")],
+            preconditions: "true",
+            interest: "999");
+
+        var outcome = ClosedPairSelect([route, ordinary], hasPriorEncounter: false);
+
+        Assert.DoesNotContain(
+            outcome.Report.Candidates,
+            candidate => candidate.Failed.Contains(StoryletSelector.RouteReservedFailure, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void ClosedPair_WhenRouteIsIneligible_DoesNotPromoteIt()
+    {
+        var route = DramaFixtures.MakeStorylet(
+            "brief.slip-away.hungry",
+            tags: ["content:route", "agenda:conceal", "content:relocation"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            preconditions: "false",
+            interest: "10");
+        var ordinary = DramaFixtures.MakeStorylet(
+            "wife.socialize",
+            tags: ["agenda:attention-seeking"],
+            roles: [DramaFixtures.Role("wife")],
+            preconditions: "true",
+            interest: "10");
+
+        var outcome = ClosedPairSelect([route, ordinary]);
+
+        Assert.DoesNotContain(
+            outcome.Report.Candidates,
+            candidate => candidate.Failed.Contains(StoryletSelector.RouteReservedFailure, StringComparer.Ordinal));
+        Assert.Contains(
+            outcome.Report.Candidates,
+            candidate => candidate.StoryletId == "brief.slip-away.hungry" && !candidate.Eligible);
+    }
+
+    [Fact]
+        public void ClosedPair_WhenCoverIsEligible_D588OwnsTheBeat_AndTheClosedPairReservationDoesNotStealIt()
+    {
+        var cover = DramaFixtures.MakeStorylet(
+            "cover.pair.take",
+            tags: ["content:route", "agenda:conceal", "content:concealment"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            preconditions: "true",
+            interest: "10");
+        var ordinary = DramaFixtures.MakeStorylet(
+            "wife.socialize",
+            tags: ["agenda:attention-seeking"],
+            roles: [DramaFixtures.Role("wife")],
+            preconditions: "true",
+            interest: "10");
+
+        var outcome = ClosedPairSelect([cover, ordinary]);
+
+        Assert.NotNull(outcome.Result);
+        Assert.Equal("cover.pair.take", outcome.Result!.Storylet.Id);
+        Assert.Contains(
+            outcome.Report.Candidates,
+            candidate => candidate.StoryletId == "wife.socialize"
+                        && candidate.Failed.Contains(StoryletSelector.CoverStarterFailure, StringComparer.Ordinal));
+                Assert.DoesNotContain(
+                    outcome.Report.Candidates,
+                    candidate => candidate.Failed.Contains(StoryletSelector.RouteReservedFailure, StringComparer.Ordinal));
+    }
+
+    [Fact]
+        public void OpenEncounter_AnotherSuitorsRouteIsNotEligible()
+        {
+            var openAct = DramaFixtures.MakeStorylet(
+                "act.gaze",
+                tags: ["ladder", "agenda:pursue"],
+                roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+                preconditions: "true",
+                interest: "10",
+                effects: ["fact('intimacy-step', {a: wife, b: other, code: '1a', scene: world.scene.number})"],
+                contract: new StoryletContract([], [], "stop at the act", []));
+            var otherRoute = DramaFixtures.MakeStorylet(
+                "brief.slip-away.escaping",
+                tags: ["content:route", "agenda:conceal", "content:relocation"],
+                roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", "agent(other).affect.arousal >= 50", order: 1)],
+                preconditions: "true",
+                interest: "999",
+                effects: ["fact('slipped-away', {a: wife, b: other, how: 'unnoticed'}, channel: 'Public')"]);
+            var agents = new List<AgentRuntime>
+        {
+                DramaFixtures.Agent("becky", "wife"),
+                DramaFixtures.Agent("dean", "other", arousal: 0m),
+                DramaFixtures.Agent("sam", "other2", arousal: 100m),
+                DramaFixtures.Agent("ken", "husband", control: AgentControl.Operator),
+            };
+            var state = DramaFixtures.State(agents: agents);
+            var view = DramaFixtures.View(state);
+            var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+            {
+                Encounter = new EncounterIdentity(1, true, 1),
+                OtherAgentId = "dean",
+                ActKind = "private",
+                ActBudget = 0,
+                ActsLanded = 1,
+                OpenActCode = null,
+            };
+
+            var outcome = StoryletSelector.TrySelect(
+                Request([openAct, otherRoute], agents) with { Scene = scene });
+
+            Assert.True(
+                outcome.Report.Candidates.Any(candidate =>
+                    candidate.StoryletId == "brief.slip-away.escaping"
+                    && !candidate.Eligible
+                    && candidate.Failed.Contains("route:not-the-open-pair", StringComparer.Ordinal)),
+                string.Join("\n", outcome.Report.Candidates.Select(candidate =>
+                    $"{candidate.StoryletId}: eligible={candidate.Eligible} bindings=[{string.Join(",", candidate.Bindings.Select(pair => $"{pair.Key}={pair.Value}"))}] failed=[{string.Join(",", candidate.Failed)}]")));
+        }
+
+        [Fact]
+        public void ClosedPair_WhenTwoOtherMenArePresent_ReservesOnlyTheScenePairsRoute()
+        {
+            var sceneRoute = DramaFixtures.MakeStorylet(
+                "brief.slip-away",
+                tags: ["content:route", "agenda:conceal", "content:relocation"],
+                roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+                preconditions: "true",
+                interest: "10");
+            var otherRoute = DramaFixtures.MakeStorylet(
+                "brief.slip-away.escaping",
+                tags: ["content:route", "agenda:conceal", "content:relocation"],
+                roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other2", order: 1)],
+                preconditions: "true",
+                interest: "999");
+            var ordinary = DramaFixtures.MakeStorylet(
+                "wife.socialize",
+                tags: ["agenda:attention-seeking"],
+                roles: [DramaFixtures.Role("wife")],
+                preconditions: "true",
+                interest: "10");
+            var agents = new List<AgentRuntime>
+            {
+                DramaFixtures.Agent("becky", "wife"),
+                DramaFixtures.Agent("dean", "other"),
+                DramaFixtures.Agent("sam", "other2"),
+                DramaFixtures.Agent("ken", "husband", control: AgentControl.Operator),
+            };
+
+            var outcome = ClosedPairSelect(
+                [sceneRoute, otherRoute, ordinary],
+                agents: agents,
+                otherAgentId: "dean");
+
+            Assert.True(
+                            outcome.Report.Candidates.Any(candidate =>
+                                candidate.StoryletId == "brief.slip-away"
+                                && candidate.Bindings.TryGetValue("other", out var otherId)
+                                && string.Equals(otherId, "dean", StringComparison.Ordinal)),
+                            string.Join("\n", outcome.Report.Candidates.Select(candidate =>
+                                $"{candidate.StoryletId}: eligible={candidate.Eligible} bindings=[{string.Join(",", candidate.Bindings.Select(pair => $"{pair.Key}={pair.Value}"))}] failed=[{string.Join(",", candidate.Failed)}]")));
+            Assert.Contains(
+                outcome.Report.Candidates,
+                candidate => candidate.StoryletId == "brief.slip-away.escaping"
+                    && !candidate.Failed.Contains(StoryletSelector.RouteReservedFailure, StringComparer.Ordinal)
+                    && candidate.Eligible);
+        }
+
+        private static SelectionOutcome ClosedPairSelect(
+        IReadOnlyList<StoryletEntry> storylets,
+            bool hasPriorEncounter = true,
+            IReadOnlyList<AgentRuntime>? agents = null,
+            string? otherAgentId = null)
+    {
+            agents ??= DramaFixtures.DefaultAgents();
+        var state = DramaFixtures.State(agents: agents);
+        var view = DramaFixtures.View(state);
+        var scene = new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false)
+        {
+            Encounter = hasPriorEncounter ? new EncounterIdentity(1, false, 1) : EncounterIdentity.None,
+                OtherAgentId = otherAgentId,
+        };
+
+        return StoryletSelector.TrySelect(Request(storylets, agents) with { Scene = scene });
+    }
+
     private static IReadOnlyList<AgentRuntime> AgentsWithIntimacy(decimal intimacy)
     {
         var wife = DramaFixtures.Agent("becky", "wife");

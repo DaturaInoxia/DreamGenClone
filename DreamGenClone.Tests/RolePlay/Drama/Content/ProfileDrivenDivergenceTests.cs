@@ -85,10 +85,13 @@ public sealed class ProfileDrivenDivergenceTests
     /// <summary>
     /// B1's mid-scene horizon: enough ordinary beats for every profile to be inside an open encounter past its opening
     /// at the same night beat. Twelve is too short (the window is empty — the bases open their first encounter at beat
-    /// 10, the others at beats 5/6); twenty-four carries the three runs past the first encounter's close and gives the
-    /// four-beat window the baseline records (beats 14–17).
+    /// 10, the others at beats 5/6). D-590 moved the baseline: the route now opens the next encounter after a close, so
+        /// the baseline's late second encounter (steps 13-22), the Sam detour (24-25) and its fourth encounter (26+) all
+        /// play. At 24 beats the baseline's fourth encounter opens on the last beat and is still at beat 2, leaving no
+    /// shared mid-scene window; 30 carries all three runs into mid-scene (baseline beats 28-30) without changing the
+    /// window rule. The assertion's own instruction is to increase the horizon rather than weaken that rule.
     /// </summary>
-    private const int MidSceneBeats = 24;
+    private const int MidSceneBeats = 30;
 
     /// <summary>The first beat of a derived scene that counts as MID-SCENE: the opening beat is 1, so beat 3 is the
     /// first one after the scene's establishing beats.</summary>

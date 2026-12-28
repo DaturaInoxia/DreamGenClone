@@ -1,4 +1,4 @@
-using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+﻿using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Random;
@@ -888,6 +888,7 @@ public static class DramaStepPlanner
         // reservation was decorative on every live session (31f5c09b / 4877d140: the conditions held, the beat never
         // played, and the slip-away took the slot instead).
         string.Equals(result.Storylet.Id, StoryletSelector.CoverStarterId, StringComparison.Ordinal)
+        || IsClosedPairRouteReservation(result)
         || result.Storylet.Payload.Tags.Contains("content:finish-resolve", StringComparer.Ordinal)
         || result.Storylet.Payload.Tags.Contains("content:finish-return", StringComparer.Ordinal)
         || (request.Scene is { Phase: EncounterPhase.PostEncounter }
@@ -895,6 +896,22 @@ public static class DramaStepPlanner
                 || result.Storylet.Payload.Tags.Contains(StoryletSelector.ReturnSettleTag, StringComparer.Ordinal)
                 || SceneThread.IsWorldBeat(result.Storylet.Payload)));
 
+    private static bool IsClosedPairRouteReservation(SelectionResult result)
+    {
+        // D-590: the closed-pair route reservation is proven by its named exclusion on every other eligible candidate.
+        // A route merely eligible beside rivals is not reserved; the director must still be allowed to propose normally.
+        foreach (var candidate in result.Report.Candidates)
+        {
+            if (candidate.Failed.Contains(StoryletSelector.RouteReservedFailure, StringComparer.Ordinal))
+            {
+                return string.Equals(result.Storylet.Id, "brief.slip-away", StringComparison.Ordinal)
+                    || result.Storylet.Id.StartsWith("brief.slip-away.", StringComparison.Ordinal)
+                    || string.Equals(result.Storylet.Id, StoryletSelector.CoverStarterId, StringComparison.Ordinal);
+            }
+        }
+
+        return false;
+    }
     private static bool IsOpeningArrival(SelectionResult result, SelectionRequest request) =>
         request.StepIndex <= 2
         && result.Storylet.Payload.Tags.Contains("content:arrival", StringComparer.Ordinal);

@@ -1548,3 +1548,26 @@ The composer's clause sources and the finite conflict matrix are in
 - The `ContractContradictionGuard` (`DRAMA-CFG-006`) fails the known contradictory pairs before the contract is emitted.
   Tests: `ContractBuilderTests` (route, touch private, grind, four guard throws), `ActStagingTests`,
   `ActAgencyContentTests`, `AdvanceResponseTests`.
+
+
+### 7.4 The closed-pair route reservation and the open-encounter action predicate (D-590f, 2026-12-27)
+
+After a pair's encounter closes, the route is still the only beat that opens the next one. `ApplyClosedPairRouteReservation`
+therefore reserves an already-eligible `brief.slip-away*` or `cover.pair.take` candidate when the night has an encounter
+(`Encounter.Epoch > 0`), the scene is closed, the pair are together, no beat is pinned, and no earlier designed
+reservation owns the pool (`route:reserved-after-close`). It never makes an ineligible producer eligible and never
+opens a different suitor's pair: `IsScenePairRoute` compares the bound other man to `Scene.OtherAgentId`, and
+`EvaluateScene` refuses a route bound to another suitor while an encounter is open (`route:not-the-open-pair`).
+`DramaStepPlanner.IsReservedBeat` uses the named failure to preserve the reservation through the director.
+
+**Do not use a raw `Eligible` flag as "a legal encounter action" in coverage passes.** `closing.arc.*` are world beats
+that bind the husband, so `ApplyHusbandRotation` and `ApplyRecentRepeatExclusion` must use
+`IsOpenEncounterActionCandidate` for their alternative test. The predicate excludes `SceneThread.IsWorldBeat`, then
+accepts `AdvanceResponse.Act`, a ladder act, a finish, the D-443 entry acts (`act.gaze*`, `act.hand-brush*`, which are
+`content:flirt` with no rung code), and the live thread's own non-world continuation. The open-encounter guard reads
+the same predicate. `[code: StoryletSelector.ApplyClosedPairRouteReservation/IsScenePairRoute`;
+`StoryletSelector.IsOpenEncounterActionCandidate/ApplyHusbandRotation/ApplyRecentRepeatExclusion/EnforceOpenEncounterHasAction`;
+`DramaStepPlanner.IsReservedBeat`; tests: `StoryletSelectorTests.ClosedPair_*`,
+`StoryletSelectorTests.OpenEncounter_AnotherSuitorsRouteIsNotEligible`,
+`SelectionAlternationTests.HusbandRotation_DoesNotUseAWorldBeatAsTheHusbandAlternativeInAnOpenEncounter`,
+`ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene`]

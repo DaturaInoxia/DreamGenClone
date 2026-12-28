@@ -736,3 +736,15 @@ The approved targeted filter plus `AgentDirectorTests` passed **184/184** (`Adva
 finish selection/outcome tests). `[test]` This is targeted proof, not a real-night acceptance. Full
 `EncounterParticipantSet` projection through exposure routing and the join-refusal lifecycle are still open; do not
 mark the full D-527 Phase 3 handoff accepted until those are verified.
+
+
+## D-590f addendum (2026-12-27) - the route reopens the encounter, and coverage passes cannot empty it
+
+`[code]` A closed pair's route is reserved after the night's first encounter; `IsOpenEncounterActionCandidate` is the
+one predicate for an open encounter's legal action, used by `EnforceOpenEncounterHasAction`, husband rotation and the
+recent-repeat exclusion. This forbids a world/closing beat from satisfying a coverage pass and removing the pair's
+entry acts, and it makes the D-443 `act.gaze`/`act.hand-brush` family count as the encounter action it is. `[test]`
+`ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene`, the new
+`SelectionAlternationTests.HusbandRotation_DoesNotUseAWorldBeatAsTheHusbandAlternativeInAnOpenEncounter`, and the
+81-test D-590 union prove the selector path; `[journal]` baseline divergence trace opens `enc:13:2`, `enc:24:3`, and
+`enc:26:4`. [journal: 96fee7d5-ed8b-4c1d-b785-2dee12f73c03] Route beats open `enc:14:1` (step 14) and, after the step-15 close, `enc:16:2` (step 16). The run fails at step 29 on a separate `DRAMA-VER-001` placement/prose miss and does not complete; no route is committed after the step-21 close, so the post-close re-route is not night-proven.

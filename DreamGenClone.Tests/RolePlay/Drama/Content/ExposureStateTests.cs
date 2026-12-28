@@ -236,14 +236,16 @@ public sealed class ExposureStateTests
         var agents = new List<AgentRuntime>
         {
             WarmWife("living-room"),
-            DramaFixtures.Agent(Other, "other", location: "living-room"),
+            WarmOther("living-room"),
             DramaFixtures.Agent(Husband, "husband", location: "living-room"),
         };
         var facts = new List<Fact>
         {
             DramaFixtures.MakeFact("slip", "slipped-away", 55, ("a", Wife), ("b", Other), ("how", "unnoticed")),
         };
-        var outcome = SelectActs(["act.undress"], Locations, agents, facts, frame: frame);
+        // D-590: an open encounter must never be left with no act available, so the pair carry a live contact act beside
+        // the refused one. The assertion below stays about `act.undress` and the frame, not about the dead end.
+        var outcome = SelectActs(["act.undress", "act.kiss"], Locations, agents, facts, frame: frame);
         var undress = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.undress");
         Assert.False(undress.Eligible, string.Join(",", undress.Failed));
 
@@ -824,6 +826,20 @@ public sealed class ExposureStateTests
         wife.Dims["disposition.boundaryFirmness"] = 30m;
         wife.Dims["need.climax"] = 50m;
         return wife;
+    }
+
+    /// <summary>
+    /// D-590: the other man of an encounter whose beat must stay playable. A plain default-dims other man yields a
+    /// <c>compromise</c> verdict at the contact band, which withholds the act and leaves the open encounter with no act
+    /// available - the dead-end guard then fires on a fixture that was never about the dead end.
+    /// </summary>
+    private static AgentRuntime WarmOther(string location)
+    {
+        var other = DramaFixtures.Agent(Other, "other", arousal: 80m, location: location);
+        other.Dims["sex.libido"] = 80m;
+        other.Dims["affect.confidence"] = 80m;
+        other.Dims["disposition.assertiveness"] = 70m;
+        return other;
     }
 
     private static StoryletEntry LoadStorylet(string id)

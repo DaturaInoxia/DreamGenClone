@@ -1295,3 +1295,9 @@ nights. Open decisions put to the operator: D1 files-vs-rows-vs-register, D2 act
 - Unproven: no new night; no row status changed. The 3-man rows need a third other man (DQ-14=A) and `maxOtherMen >= 3` (The Party is 2) [code].
 - Next: run the closure rows under the assigned casts; the paired flips are the row-18 suite per DQ-17=A.
 - Rulings needed: none (DQ-14..18 already ruled 2026-12-23).
+
+### 2026-12-27 - D-590f selector re-gate: route reopens after close and the coverage passes keep the entry acts
+- Done: closed-pair route reservation (`ApplyClosedPairRouteReservation`, `route:reserved-after-close`, scene-pair guard and `route:not-the-open-pair`) and the shared open-encounter action predicate (`IsOpenEncounterActionCandidate`) used by the open-encounter guard, husband rotation, and recent-repeat exclusion; the D-443 entry acts now count as encounter actions. `ProfileDrivenDivergenceTests.DoseResponse_MidScene` passes at the 30-beat horizon, the new rotation regression passes, D-590 union 81/81, pack 2.0.26/hash unchanged and valid [code; test].
+- Evidence: baseline divergence trace opens route encounters at `enc:13:2`, `enc:24:3`, `enc:26:4`; the mid-scene instrument now finds baseline beats 28-30; `SelectionAlternationTests` three unrelated reds reproduced on detached HEAD and are not this change [journal; test].
+- Unproven: one opt-in 30-step fresh-genesis night (`96fee7d5-ed8b-4c1d-b785-2dee12f73c03`) ran. Route beats open `enc:14:1` (step 14) and, after the step-15 close, `enc:16:2` (step 16, hot-tub). The night fails at step 29 on a separate `DRAMA-VER-001` placement/prose miss and did not complete; no route was committed after the step-21 close. The route-opener is live-proven; the post-close re-route remains unit/instrument-proven. No app publish/restart; no second night.
+- Next: operator acceptance on a clean night; the step-29 `om.follow-her` placement/verifier failure is a separate item.

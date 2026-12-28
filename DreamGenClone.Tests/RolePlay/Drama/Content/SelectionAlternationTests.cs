@@ -172,6 +172,71 @@ public sealed class SelectionAlternationTests
     }
 
     [Fact]
+        public void HusbandRotation_DoesNotUseAWorldBeatAsTheHusbandAlternativeInAnOpenEncounter()
+        {
+            // D-590: the closing arcs are world beats that bind a husband role. The open-encounter guard rejects them, so
+            // rotation must not count one as the husband's available beat and exclude the only legal entry act.
+            var cast = Agents();
+            var state = DramaFixtures.State(agents: cast);
+            var view = DramaFixtures.View(state);
+            var entryAct = Storylet("act.gaze", tags: ["agenda:opportunity", "content:flirt"], roles: ["wife", "other"]);
+            var closing = DramaFixtures.MakeStorylet(
+                "closing.arc.affair.feelings",
+                initiatorRole: null,
+                world: true,
+                tags: ["content:closing", "closing:feelings"],
+                roles:
+                [
+                    DramaFixtures.Role("wife", order: 0),
+                    DramaFixtures.Role("other", order: 1),
+                    DramaFixtures.Role("husband", order: 2),
+                ],
+                location: DramaFixtures.LivingRoom);
+            var storylets = new[] { entryAct, closing };
+            var intentions = IntentionCalculator.Compute(cast, storylets, view);
+            var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+        {
+                OtherAgentId = Other,
+                ActBudget = 2,
+                ActsLanded = 0,
+                OpenActCode = null,
+            };
+
+            var outcome = StoryletSelector.TrySelect(new SelectionRequest(
+                storylets,
+                cast,
+                intentions,
+                view,
+                new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+                Array.Empty<BoundaryRuleEntry>(),
+                Array.Empty<TendencyBundleEntry>(),
+                DramaFixtures.Settings(),
+                1m,
+                new IntensityWindow(1, 5),
+                DramaFixtures.ScenarioId,
+                null,
+                2,
+                11L,
+                0,
+                0,
+                DramaFixtures.Locations(),
+                scene,
+                null,
+                null,
+                null,
+                null,
+                SoloBeats(StoryletSelector.HusbandRotationBeats),
+                AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+                FinishPolicy: DramaFixtures.FinishPolicy()));
+
+            Assert.NotNull(outcome.Result);
+            Assert.Equal("act.gaze", outcome.Result!.Storylet.Id);
+            var act = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "act.gaze");
+            Assert.True(act.Eligible);
+            Assert.DoesNotContain(StoryletSelector.HusbandDueFailure, act.Failed);
+        }
+
+        [Fact]
     public void StatedIntention_KeepsTheOnlyBeatThereIs()
     {
         // Nothing available binds the person the intention names: the night plays on rather than dying with DRAMA-SEL-001.

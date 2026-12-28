@@ -5912,3 +5912,21 @@ The committed wife private follows it: "What I've found through the cloth is lon
 **Tests.** `ProfileDrivenDivergenceTests` 10/10; `PackValidityTests.Pack_ManifestHash_MatchesTheEntryPayloads` green. Pack `drama-core@2.0.25` (982 entries, hash `8fa8d81de7e1520dee6ddac88ebcfbd1e2f33f426296caae935b3540163d55b6`), seeded `upgraded=4`.
 
 **Status.** FIXED at content + pack; acceptance owed — a new session where the encounter the route opens can be played by the ladder on its first beat.
+
+
+## D-590f - closed-pair route reservation and open-encounter action predicate (2026-12-27, code + tests; harness acceptance in flight)
+
+**Evidence [journal].** `ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene` had no shared mid-scene window: the baseline closed at beat 11, middle opened at 19, far at 21. The route beat (`brief.slip-away.*`) was eligible after the close but never drawn. At the 30-beat diagnostic horizon the baseline then opened `enc:24:3`/`enc:26:4`; at beat 27 and, after the first fixes, beat 29, selection threw `DRAMA-SEL-002`.
+
+**Root causes [code].**
+- `ReserveRouteAfterClose` was unreachable: it returned on any eligible candidate and then searched only eligible candidates. It also hung off a null frame rather than specifically a closed scene.
+- `StoryletSelector.ApplyHusbandRotation` and `ApplyRecentRepeatExclusion` counted `closing.arc.*` **world** beats (which bind husband) as valid alternatives, excluding the pair's only entry acts. `EnforceOpenEncounterHasAction` then saw no action.
+- The guard could not see `act.gaze` / `act.hand-brush`: D-443 reclassified them to `content:flirt`, so `AdvanceResponse.KindOf` is null and `IsLadderActReady` is false.
+
+**Fix [code; tests].**
+- `ApplyClosedPairRouteReservation` promotes an already-eligible route producer after a close, when `Encounter.Epoch > 0`, `Phase == None`, pair together, no pinned beat and no earlier reservation (`route:reserved-after-close`). It handles the `brief.slip-away` family and `cover.pair.take`; `IsScenePairRoute` restricts it to the scene pair and `EvaluateScene` rejects another suitor's route while an encounter is open (`route:not-the-open-pair`). `DramaStepPlanner.IsReservedBeat` recognizes the reservation.
+- `IsOpenEncounterActionCandidate` is the one predicate for "a candidate the open encounter can play": world beats are out; the reclassified entry acts (`act.gaze*`, `act.hand-brush*`), ladder acts, finishes and the live thread's continuation are in. Rotation, the repeat exclusion and `EnforceOpenEncounterHasAction` all read it.
+
+**Proof [test].** `ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene` and `SelectionAlternationTests.HusbandRotation_DoesNotUseAWorldBeatAsTheHusbandAlternativeInAnOpenEncounter` pass **2/2**; the targeted D-590 union passes **81/81**; `PackValidityTests` passes **14/14** with `drama-core@2.0.26` and unchanged manifest hash `0ae4d45006a1527b9d3751c2a2a939eface911b2335a042d0149f4ec98290242`. `SelectionAlternationTests` has three other red tests, all verified red on detached `HEAD` 44cbbfc3 in a clean worktree (`NoLiveIntention_ChangesNothing`, `Alternation_KeepsTheFourthBeat_WhenItIsTheOnlyKindThereIs`, `StatedIntention_KeepsTheOnlyBeatThereIs`, each missing `AdvanceResponsePolicy` on the fixture request); the new test is the 9th passing test in that class. The full Drama namespace was not run.
+
+**Acceptance [journal].** One opt-in 30-step fresh-genesis session was run at seed `1226205786142561938`: `96fee7d5-ed8b-4c1d-b785-2dee12f73c03`. `cover.pair.take` opens `enc:14:1` at step 14 (closed step 15, interruption); `brief.slip-away` opens `enc:16:2` at step 16 in the hot-tub (closed step 21, satiety). The run failed at step 29 on a separate `DRAMA-VER-001` placement/prose miss (Dean enters from outside while placed at the hot-tub) and did not complete 30 steps. No route was committed after the step-21 close, so the post-close re-route path remains unit/instrument-proven, not night-proven. No app publish/restart and no second harness run.
