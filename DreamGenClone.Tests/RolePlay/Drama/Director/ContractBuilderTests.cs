@@ -1267,6 +1267,99 @@ public sealed class ContractBuilderTests
         Assert.DoesNotContain("AdditionalFinishes", json, StringComparison.Ordinal);
     }
 
+    // D-532 (session 9f3b8f38 step 17): a mouth landing from an open act that is not already her mouth on him is a
+    // cross-family landing and carries the transition clause; 5b/6a already have her mouth on him, so they do not.
+    [Theory]
+    [InlineData("5a", true)]
+    [InlineData("3a", true)]
+    [InlineData("5b", false)]
+    [InlineData("6a", false)]
+    public void Finish_MouthLanding_FromACrossFamilyOpenAct_CarriesTheTransitionClause(string openActCode, bool expected)
+    {
+        var storylet = LoadStorylet("finish.him");
+        var finish = new FinishChoice(
+            new FinishMove(
+                "finish-locations",
+                "In Mouth Swallow",
+                ["manual", "oral", "penetrative", "grinding"],
+                "nothing",
+                3,
+                false,
+                "Leads",
+                null,
+                null),
+            "oral",
+            "willing",
+            "Leads",
+            "eager",
+            null,
+            true,
+            false);
+        var openAct = new OpenAct("becky", "dean", openActCode, "his mouth on her", 5, 1);
+
+        var positions = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            Bindings,
+            [],
+            [],
+            DramaFixtures.Tempo(),
+            "tempo.steady",
+            5,
+            [],
+            DramaFixtures.Settings().AgentControl,
+            Finish: finish,
+            ActInProgress: openAct,
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy())).Positions;
+
+        var wife = positions.Single(position => position.AgentId == "becky");
+        Assert.Equal(expected, wife.Contract.MustInclude.Contains(ContractBuilder.MouthLandingTransitionClause));
+        Assert.Equal(expected, wife.Contract.MustNot.Contains(ContractBuilder.MouthLandingSimultaneityProhibition));
+    }
+
+    // D-532 (session 9f3b8f38 steps 17-18): a finish/resolve beat has no rung code, so the watch frame never composes;
+    // a watching husband who is not bound still gets his watcher position instead of free dialogue.
+    [Fact]
+    public void FinishBeat_WithAWatchingUnboundHusband_AppendsTheWatcherPosition()
+    {
+        var storylet = LoadStorylet("finish.him");
+
+        var positions = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            Bindings,
+            [],
+            [],
+            DramaFixtures.Tempo(),
+            "tempo.steady",
+            5,
+            [],
+            DramaFixtures.Settings().AgentControl,
+            WatcherAgentId: "ken",
+            WatcherControl: AgentControl.Engine,
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy())).Positions;
+
+        var watcher = positions.Single(position => position.AgentId == "ken");
+        Assert.Equal(PositionKind.Watcher, watcher.Kind);
+        Assert.Contains(watcher.Contract.MustInclude, clause => clause.Contains("he is not spoken to", StringComparison.Ordinal));
+    }
+
+    // D-532: the return beats' private-thought clause no longer sits in the scene must-includes (it was dead weight the
+    // scene contract dropped and the husband's position never rendered); the public-disclosure prohibition replaces it.
+    [Theory]
+    [InlineData("finishresolve.return")]
+    [InlineData("brief.return-composed")]
+    public void ReturnBeat_SceneClauseIsPublicOnly_AndCarriesThePublicDisclosureProhibition(string entryId)
+    {
+        var storylet = LoadStorylet(entryId);
+
+        Assert.DoesNotContain(
+            storylet.Payload.Contract.MustInclude,
+            clause => clause.StartsWith("Her private thought", StringComparison.Ordinal)
+                || clause.StartsWith("The duality is the beat", StringComparison.Ordinal));
+        Assert.Contains(
+            storylet.Payload.Contract.MustNot,
+            clause => clause.Contains("named in the room's words or dialogue", StringComparison.Ordinal));
+    }
+
     private static StoryletEntry LoadStorylet(string entryId)
     {
         var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", entryId + ".md");

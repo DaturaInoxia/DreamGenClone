@@ -228,7 +228,7 @@ public sealed class AgentPolicyTests
                 ("need.climax", 60m),
                 ("disposition.exhibitionism", 0m),
                 ("disposition.riskTolerance", 90m)),
-            Policy,
+            Policy with { MaxOpenActContinuationBeats = 1 },
             OpenActCode: "1c");
 
         var proposal = AgentPolicy.Propose(input);
@@ -256,7 +256,7 @@ public sealed class AgentPolicyTests
                 ("affect.arousal", 60m),
                 ("need.climax", 60m),
                 ("disposition.riskTolerance", 60m)),
-            Policy,
+            Policy with { MaxOpenActContinuationBeats = 1 },
             OpenActCode: "1f");
 
         var openAct = AgentPolicy.Propose(input);
@@ -293,7 +293,7 @@ public sealed class AgentPolicyTests
                 ("affect.arousal", 60m),
                 ("need.sexual", 60m),
                 ("disposition.riskTolerance", 60m)),
-            Policy,
+            Policy with { MaxOpenActContinuationBeats = 1 },
             OpenActCode: "1f",
             OpenActRegister: "hungry");
 
@@ -515,7 +515,8 @@ public sealed class AgentPolicyTests
             RecentActFamilyPenaltyFloor: 0.40m,
             ActBandFitSpread: 0.03m,
             ActBandFitFloor: 0.79m,
-            RecentRouteOpenerDamping: 0.50m);
+            RecentRouteOpenerDamping: 0.50m,
+            HesitantMaxWifeArousal: 70m);
 
         var husbandAligned = AgentPolicy.Propose(new AgentPolicyInput(
             Husband,
@@ -611,7 +612,7 @@ public sealed class AgentPolicyTests
             AgentGoals.ForRole(DramaRoleNames.Wife),
             candidates,
             dimensions,
-            Policy,
+            Policy with { MaxOpenActContinuationBeats = 1 },
             OpenActCode: "4c",
             OpenActBeats: 1,
             DurationIntent: DurationIntentKind.Lingering,
@@ -619,6 +620,38 @@ public sealed class AgentPolicyTests
 
         Assert.NotNull(proposal);
         Assert.Equal("act.grind.her", proposal!.Candidate.Entry.Id);
+    }
+
+    [Fact]
+    public void D597_PenetrativePositions_UsePerPositionKeys_SoPen1CanFlowToPen2_WhileGrindingRemainsGrouped()
+    {
+        Assert.Equal("grinding", AgentPolicy.ActFamilyKey("4c"));
+        Assert.Equal("grinding", AgentPolicy.ActFamilyKey("2e"));
+        Assert.Equal("oral", AgentPolicy.ActFamilyKey("5b"));
+        Assert.Equal("oral", AgentPolicy.ActFamilyKey("5a"));
+        Assert.Equal("6b", AgentPolicy.ActFamilyKey("6b"));
+        Assert.Equal("7a", AgentPolicy.ActFamilyKey("7a"));
+
+        var dimensions = Dimensions(("drive.pursuit", 85m), ("affect.arousal", 85m), ("need.sexual", 85m), ("disposition.riskTolerance", 80m));
+        var candidates = new[]
+        {
+            Candidate("act.penetrative.missionary"), // 6b -> already landed
+            Candidate("act.penetrative.behind"),     // 7a -> fresh position
+        };
+
+        var proposal = AgentPolicy.Propose(new AgentPolicyInput(
+            Other,
+            DramaRoleNames.Other,
+            AgentGoals.ForRole(DramaRoleNames.Other),
+            candidates,
+            dimensions,
+            Policy,
+            MayPreferAct: true,
+            DurationIntent: DurationIntentKind.Lingering,
+            RecentActFamilyCounts: new Dictionary<string, int>(StringComparer.Ordinal) { ["6b"] = 1 }));
+
+        Assert.NotNull(proposal);
+        Assert.Equal("act.penetrative.behind", proposal!.Candidate.Entry.Id);
     }
 
     [Fact]

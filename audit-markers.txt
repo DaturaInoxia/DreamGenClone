@@ -1,0 +1,171 @@
+﻿act.penetrative.ride.hesitant.md :: she wants
+act.penetrative.ride.hesitant.md :: he wants
+act.penetrative.ride.hungry.md :: she wants
+act.penetrative.ride.hungry.md :: he wants
+act.penetrative.ride.md :: she wants
+act.penetrative.ride.md :: he wants
+act.penetrative.ride.other.hesitant.md :: she wants
+act.penetrative.ride.other.hesitant.md :: he wants
+act.penetrative.ride.other.hungry.md :: she wants
+act.penetrative.ride.other.hungry.md :: he wants
+act.penetrative.ride.other.md :: she wants
+act.penetrative.ride.other.md :: he wants
+act.penetrative.ride.other.performative.md :: she wants
+act.penetrative.ride.other.performative.md :: he wants
+act.penetrative.ride.performative.md :: she wants
+act.penetrative.ride.performative.md :: he wants
+affair.cover-story.practised.md :: she is sure
+affair.cover-story.practised.md :: he is sure
+after.glad.md :: he is glad
+after.justifies.md :: her own voice
+after.justifies.only-a-handjob.md :: tells herself
+after.justifies.only-a-handjob.md :: her own voice
+after.justifies.only-a-handjob.md :: she knows
+after.justifies.only-a-handjob.md :: he knows
+awaken.asks-for-it.ashamed.md :: her own voice
+awaken.asks-for-it.ashamed.md :: she wants
+awaken.asks-for-it.ashamed.md :: he wants
+awaken.asks-for-it.certain.md :: she wants
+awaken.asks-for-it.certain.md :: he wants
+awaken.asks-for-it.md :: she wants
+awaken.asks-for-it.md :: he wants
+awaken.directs-him.tender.md :: she wants
+awaken.directs-him.tender.md :: he wants
+awaken.initiates.md :: she knows
+awaken.initiates.md :: he knows
+awaken.offers-to-give.md :: she wants
+awaken.offers-to-give.md :: he wants
+awaken.seeks-a-stranger.md :: she wants
+awaken.seeks-a-stranger.md :: he wants
+brief.slip-away.escaping.md :: she wants
+brief.slip-away.escaping.md :: he wants
+brief.slip-away.hungry.md :: she wants
+brief.slip-away.hungry.md :: he wants
+brief.slip-away.md :: she wants
+brief.slip-away.md :: he wants
+collect.favourite.md :: tells herself
+collect.favourite.md :: her actually thinking
+collect.favourite.md :: she knows
+collect.favourite.md :: he knows
+collect.keeps-them-apart.guilty.md :: tells herself
+collect.keeps-them-apart.guilty.md :: her actually thinking
+collect.keeps-them-apart.md :: tells herself
+collect.keeps-them-apart.md :: her actually thinking
+collect.keeps-them-apart.practised.md :: tells herself
+collect.keeps-them-apart.practised.md :: her actually thinking
+collect.near-meet.md :: tells herself
+collect.near-meet.md :: her actually thinking
+collect.one-finds-out.md :: tells herself
+collect.one-finds-out.md :: her actually thinking
+collect.plays-them.cruel.md :: tells herself
+collect.plays-them.cruel.md :: her actually thinking
+collect.plays-them.md :: tells herself
+collect.plays-them.md :: her actually thinking
+collect.plays-them.md :: she knows
+collect.plays-them.md :: he knows
+collect.plays-them.playful.md :: tells herself
+collect.plays-them.playful.md :: her actually thinking
+collect.sees-one-then-the-other.md :: tells herself
+collect.sees-one-then-the-other.md :: her actually thinking
+compete.compare.ashamed.md :: her own head
+compete.compare.confident.md :: her own head
+compete.compare.md :: her own head
+compete.courted-again.md :: he knows
+conceal.watcher.follow.ashamed.md :: he knows
+conceal.watcher.return.md :: he knows
+conceal.watcher.take.predatory.md :: he wants
+conceal.watcher.take.reluctant.md :: he is ashamed
+cover.pair.take.md :: she wants
+cover.pair.take.md :: he wants
+discovery.someone-notices.wounded.md :: what he feels
+display.kneel.daring.md :: she knows
+display.kneel.daring.md :: he knows
+display.kneel.daring.md :: she wants
+display.kneel.daring.md :: he wants
+display.kneel.unaware.md :: she knows
+display.kneel.unaware.md :: he knows
+display.knows-she-does-not.md :: she knows
+display.knows-she-does-not.md :: he knows
+display.upskirt.daring.md :: she knows
+display.upskirt.daring.md :: he knows
+display.upskirt.showpussy.md :: he knows
+facade.almost-seen.composed.md :: she knows
+facade.almost-seen.composed.md :: he knows
+facade.almost-seen.md :: she knows
+facade.almost-seen.md :: he knows
+facilitate.ask-for-it.md :: he wants
+facilitate.give-the-room.eager.md :: what he feels
+facilitate.give-the-room.eager.md :: he wants
+facilitate.give-the-room.eager.md :: he is glad
+facilitate.look-away.eager.md :: he is glad
+finish.him.md :: he wants
+finishresolve.body.leave.md :: means to her
+finishresolve.facial.feed.md :: her own voice
+finishresolve.pussy.hold.md :: means to her
+fling.approach.md :: she wants
+fling.approach.md :: he wants
+fling.first-time.md :: she knows
+fling.first-time.md :: he knows
+frame.camera.found.glad.md :: what he feels
+frame.camera.found.glad.md :: he is glad
+frame.camera.plant.proving.md :: he wants
+frame.camera.plant.watching.md :: he wants
+frame.cover.fail.mortified.md :: her first thought
+frame.near.miss.shaken.md :: what she feels
+group.gathers-them.hesitant.md :: tells herself
+group.gathers-them.hesitant.md :: her actually thinking
+group.gathers-them.hungry.md :: tells herself
+group.gathers-them.hungry.md :: her actually thinking
+group.gathers-them.hungry.md :: she wants
+group.gathers-them.hungry.md :: he wants
+group.gathers-them.md :: tells herself
+group.gathers-them.md :: her actually thinking
+humiliate.admit-it.md :: he wants
+humiliate.compare.ashamed.md :: her own voice
+humiliate.listen-at-the-door.md :: she knows
+humiliate.listen-at-the-door.md :: he knows
+humiliate.tell-him.md :: he knows
+humiliate.tell-him.md :: she wants
+humiliate.tell-him.md :: he wants
+humiliate.told-blind.md :: he knows
+husband.covers.md :: he knows
+husband.keeps-it-secret.md :: he knows
+husband.listens.md :: he knows
+husband.reads.md :: he knows
+husband.reveals.md :: he knows
+om.asks-again.md :: she wants
+om.asks-again.md :: he wants
+om.assumes.md :: he knows
+om.claim.tender.md :: he wants
+om.hovers.md :: she wants
+om.hovers.md :: he wants
+publicfacade.composure.md :: he knows
+publicfacade.knows-she-does-not.md :: she knows
+publicfacade.knows-she-does-not.md :: he knows
+reawaken.attention-lands.md :: he wants
+reawaken.first-admission.md :: her own knowledge
+reawaken.first-admission.md :: she wants
+reawaken.first-admission.md :: he wants
+stag.after.md :: he is glad
+stag.ask-her.md :: he wants
+stag.joins.md :: he is glad
+stag.other-offers.md :: she wants
+stag.other-offers.md :: he wants
+stag.propose.md :: he wants
+stag.watches.md :: she knows
+stag.watches.md :: he knows
+watch.pretend.md :: he knows
+wife.guilty.md :: her own voice
+wife.invites.md :: her own mind
+wife.invites.md :: she knows
+wife.invites.md :: he knows
+wife.keep-distance.md :: she wants
+wife.keep-distance.md :: he wants
+wife.keep-distance.witnessed.md :: she wants
+wife.keep-distance.witnessed.md :: he wants
+wife.leading-question.md :: he wants
+wife.performs-for-him.md :: he knows
+wife.realizes.md :: he knows
+wife.waiting.md :: she wants
+wife.waiting.md :: he wants
+world.movement.wife-husband-probe.md :: he knows

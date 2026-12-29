@@ -207,4 +207,17 @@ public interface IDramaSessionService
         CancellationToken cancellationToken = default)
         => throw new NotSupportedException(
             "This IDramaSessionService implementation does not support mid-session cast admission.");
+
+    /// <summary>
+    /// GROK-PROSE-FIRST (2026-12-28): saves the session's verification profile from the session-settings popup. The
+    /// selection is stored with the session only (a new settings revision); committed history, the shared catalog and
+    /// the in-flight beat are untouched, and saving never invokes a model or retries a failed draft. The profile must
+    /// name an active catalog entry; a missing or invalid selection fails by name.
+    /// </summary>
+    Task<SessionSettings> SaveVerificationProfileAsync(
+        string sessionId,
+        string verificationProfileId,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            "This IDramaSessionService implementation does not support mid-session settings saves.");
 }

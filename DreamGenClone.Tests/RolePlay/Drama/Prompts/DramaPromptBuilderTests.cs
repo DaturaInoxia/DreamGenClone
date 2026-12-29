@@ -17,6 +17,13 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Prompts;
 /// </summary>
 public sealed class DramaPromptBuilderTests
 {
+    [Fact]
+    public void ThePrivateWordTarget_IsAdvisoryRatherThanARejectionThreat()
+    {
+        var prompt = DramaPromptBuilder.Build(Request(View("becky"), Contract("becky")));
+        Assert.Contains("a length miss never rejects the beat", prompt.SystemText, StringComparison.Ordinal);
+        Assert.DoesNotContain("over 80 words is rejected", prompt.SystemText, StringComparison.Ordinal);
+    }
     /// <summary>
     /// The headings the USER message carries. SYSTEM is deliberately absent: the system block is the system message, and
     /// repeating it in the user message sent the model its own instructions twice (fixed 2026-11-06).

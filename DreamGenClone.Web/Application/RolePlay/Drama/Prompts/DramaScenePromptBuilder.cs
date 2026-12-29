@@ -6,6 +6,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.Verification;
 using DreamGenClone.Web.Application.RolePlay.Drama.Genesis;
 
 namespace DreamGenClone.Web.Application.RolePlay.Drama.Prompts;
@@ -111,7 +112,8 @@ public sealed record ScenePromptRequest(
     /// the other man's line full only after the crossing, the husband's full always. Unlike the CHARACTERS block this is
     /// her knowledge (for her spoken lines), not the narrator's reference. Null/empty renders no block.
     /// </summary>
-    string? WifeCharacterKnowledge = null);
+    string? WifeCharacterKnowledge = null,
+    SceneNarrationContext? Narration = null);
 
 /// <summary>
 /// The most recent committed prose, for continuity. <see cref="Scene"/> is what the previous scene established and
@@ -137,14 +139,14 @@ public sealed record SceneMemory(
 /// </summary>
 public static class DramaScenePromptBuilder
 {
-    /// <summary>The scene render's role: one shared moment, prose only, no interiority of any single character.</summary>
+    /// <summary>The scene render's role: one shared moment, prose only, with the selected narration authority.</summary>
     public const string SceneTemplate =
         // 2026-12-04 (operator: "the first thing ... is the System prompt and section that describes what the sections
         // are for at the top"): the legacy preamble — identity, the no-same-sex HARD CONSTRAINT, the build/release
         // guidance, and the section-priority legend that tells the writer what each labeled section is for.
         "You are an expert creative writer specializing in immersive erotic fiction.\n\n"
         + "Write the scene in the third person, as the room experiences it. Never break the scene, never write any one "
-        + "character's interior, and stay in the moment.\n\n"
+        + "character's future, and stay in the moment. {{NARRATION_RULE}}\n\n"
         + "HARD CONSTRAINT — No same-sex content. All sexual and romantic content is strictly heterosexual. Male characters "
         + "never engage in sexual, romantic, or homoerotic contact with each other. Physical contact between male characters "
         + "is limited to non-sexual, platonic gestures only.\n\n"
@@ -158,15 +160,15 @@ public static class DramaScenePromptBuilder
         + "- STYLE — prose quality, voice, heat and the word target. Match it.\n"
         + "- OUTPUT FORMAT — the return.\n\n"
         + "You write one moment of a live drama as a single scene that everyone present experiences together.\n"
-        + "You are not writing any one character's interior. You write what happens: who moves, who speaks, what is said, "
-        + "what the room does. Interior thoughts belong to the character renders and must not appear here.\n\n"
+        + "You write what happens: who moves, who speaks, what is said, what the room does. The narration rule determines "
+        + "whether participant feelings may color this shared scene; character private channels remain separate.\n\n"
         + "Rules:\n"
         + "- Only the people in the PRESENT section are in this scene. Anyone else is elsewhere; do not name them, do not "
         + "have them act, and do not mention them even in dialogue.\n"
         + "- Deliver every must-include clause as an event on the page. If a clause names words a character must say, that "
         + "character says them, in this scene, before it ends. Hinting is not delivering.\n"
         + "- Obey every must-not clause and every boundary without exception.\n"
-        + "- Meet the word target. Its minimum is a floor: a scene under it is rejected, however good the prose.\n"
+        + "- Aim for the word target; length is advisory, never a rejection cause. End when the beat is complete; do not pad.\n"
         + "- Write plain prose. No markdown, no emphasis, no headings.\n"
         + "- {{INTERACTION_RULE}}\n"
         + "- {{OPENING_RULE}}\n"
@@ -179,6 +181,15 @@ public static class DramaScenePromptBuilder
         + "character has no recorded clothing at all, dress them in ONE plainly stated garment in this scene and name it, "
         + "so the state can record it; never leave them dressed by implication.\n"
         + "- Return only the channel segment the OUTPUT FORMAT section defines.";
+
+    public const string ExternalNarrationRule =
+        "Narrate observable events only, never any character's interior. Interior thoughts belong to character renders.";
+
+    public const string ParticipantNarrationRule =
+        "The NARRATION AUTHORITY lists the active participants whose supplied feelings may color this scene. "
+        + "Use only that supplied state. Narrator access is not character knowledge: do not invent consent, decisions, "
+        + "discovery, disclosure, off-screen actions or completed acts, and never transfer another person's private "
+        + "knowledge to a character. Outsiders' hidden thoughts and knowledge stay outside this narration.";
 
     /// <summary>The ordinary scene rule: people interact, while a beat's stop clause remains the boundary.</summary>
     public const string InteractiveSceneRule =
@@ -215,13 +226,13 @@ public static class DramaScenePromptBuilder
 
     /// <summary>
     /// THE ENCOUNTER ACT'S OPENING (D-231, operator 2026-12-08: the change is for the SEX ACTS in an encounter, so the
-    /// encounter flows): the scene opens mid-moment, continuing the previous page's last sentence; it does not
+    /// encounter flows): the scene opens mid-moment, after the previous page's ending; it does not
     /// re-establish the room/position/clothes. Applied only to the ladder acts, the finish and the finish resolve - not to
     /// every beat, where a cold open is the right shape.
     /// </summary>
     public const string SceneContinuationRule =
-        "CONTINUE FROM THE LAST SENTENCE. The scene opens mid-moment, the first sentence continuing the last one of the "
-        + "previous page with the next action after it - never a repeat, quote or paraphrase of the previous page's "
+        "CONTINUE AFTER THE LAST MOMENT. The previous page's ending has already happened. Begin with this beat's "
+        + "next action, including its required staging transition - never a repeat, quote or paraphrase of the previous page's "
         + "closing sentence or paragraph. Do not re-establish the room, the people, the position or the clothes; do not "
         + "open with \"In the <room>...\"; the previous page ends where this one begins.";
 
@@ -374,6 +385,10 @@ public static class DramaScenePromptBuilder
         var pairHandoffApplies = pairHandoff is not null;
 
         var system = new StringBuilder(SceneTemplate
+            .Replace(
+                "{{NARRATION_RULE}}",
+                request.Narration is null ? ExternalNarrationRule : ParticipantNarrationRule,
+                StringComparison.Ordinal)
             .Replace(
                 "{{INTERACTION_RULE}}",
                 silent ? SilentSceneRule : InteractiveSceneRule,
@@ -923,6 +938,15 @@ public static class DramaScenePromptBuilder
         // verifier actually enforces (1050-3354). The writer aimed at 750-1250, wrote 759-802 on seven attempts, and every one
         // was rejected for missing a number it had never been given. The scene's length is stated ONCE, in the style section,
         // from the band the verifier reads - so the contract is rendered here without its word line.
+        if (request.Narration is not null)
+        {
+            sections.Add(new PromptSection(
+                DramaPromptSection.Contract,
+                "NARRATION AUTHORITY",
+                System.Text.Json.JsonSerializer.Serialize(request.Narration, DramaJson.Options),
+                request.Settings.SectionBudgets.Contract));
+        }
+
         var contractText = ContractBuilder.Render(request.Contract, includeWordTarget: false).TrimEnd()
             + Environment.NewLine
             + (silent
@@ -933,7 +957,7 @@ public static class DramaScenePromptBuilder
                     ? "the scene opens at the same moment the previous page ended with the next action after it, never a "
                       + "repeat or paraphrase of the closing paragraph - it does not re-establish the room, the "
                       + "position or the clothes."
-                    : "the scene opens by continuing the previous page's last sentence with the next action after it, "
+                    : "the previous page's ending has already happened; the scene opens with this beat's next action, "
                       + "never a repeat or paraphrase of the closing paragraph - it does not re-establish the room, "
                       + "the position or the clothes."
                 : "the scene opens by establishing, in one clause, who is present and where they are.");
@@ -980,7 +1004,7 @@ public static class DramaScenePromptBuilder
         // authoritative copy in SystemText; the user message carries only the labeled context/contract sections.
         var userSections = sections.Where(section => section.Section != DramaPromptSection.System);
         return new ScenePrompt(sections, string.Join("\n\n", userSections.Select(section =>
-            "## " + section.Heading + "\n" + section.Body)));
+            "## " + section.Heading + "\n" + section.Body)), request.Narration);
     }
 
     /// <summary>
@@ -1427,13 +1451,14 @@ public static class DramaScenePromptBuilder
     /// <summary>
     /// D-415 (operator 2026-12-17): the shared <see cref="WritingStyle"/> directive list is also printed by the character
     /// renders, where "Stay inside this character's perceptions" is correct and "Move between locations" serves the
-    /// story. The shared SCENE writer is third-person with no interiority and is bound to the plan's single place, so
+    /// story. The shared SCENE writer is third-person with explicit narration authority and is bound to the plan's single place, so
     /// those two directives contradict the scene prompt's own rules. The character prompts keep the unfiltered list.
     /// </summary>
-    private static IEnumerable<string> SceneStyleDirectives(WritingStyle style, int rung)
+    private static IEnumerable<string> SceneStyleDirectives(WritingStyle style, int rung, bool continues)
         => style.DirectivesFor(rung).Where(directive =>
             !directive.Contains("Stay inside this character's perceptions", StringComparison.Ordinal)
-            && !directive.Contains("Move between locations", StringComparison.Ordinal));
+            && !directive.Contains("Move between locations", StringComparison.Ordinal)
+            && !(continues && directive.Contains("before anything explicit happens", StringComparison.OrdinalIgnoreCase)));
 
     private static string FormatStyle(
         WritingStyle style,
@@ -1472,7 +1497,7 @@ public static class DramaScenePromptBuilder
                     ? "Continue at the same moment the previous page ended: open with the next action, never repeat or "
                       + "paraphrase the previous page's closing; no establishing clause, no re-description of the room, "
                       + "the position or the clothes."
-                    : "Continue from the previous page's last sentence: open with the next action, never repeat or "
+                    : "The previous page's ending has already happened: open with this beat's next action, never repeat or "
                       + "paraphrase the previous page's closing; no establishing clause, no re-description of the room, "
                       + "the position or the clothes."
                 : "Open the scene by establishing, in one clause, who is present and where they are (one clause, not a "
@@ -1509,7 +1534,7 @@ public static class DramaScenePromptBuilder
             body.Append("Heat avoid: ").Append(string.Join(" | ", rung.Avoid)).AppendLine();
         }
 
-        foreach (var directive in SceneStyleDirectives(style, rung.Rung))
+        foreach (var directive in SceneStyleDirectives(style, rung.Rung, continueFromPreviousPage))
         {
             body.Append("- ").Append(directive).AppendLine();
         }
@@ -1576,7 +1601,10 @@ public static class DramaScenePromptBuilder
 }
 
 /// <summary>The composed scene prompt: its sections and the ordered text sent to the model.</summary>
-public sealed record ScenePrompt(IReadOnlyList<PromptSection> Sections, string Text)
+public sealed record ScenePrompt(
+    IReadOnlyList<PromptSection> Sections,
+    string Text,
+    SceneNarrationContext? Narration = null)
 {
     /// <summary>
     /// D-506: the one authoritative scene system message (the SCENE section's body). The user <see cref="Text"/> no

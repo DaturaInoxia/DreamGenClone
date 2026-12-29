@@ -59,6 +59,11 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
         ArgumentNullException.ThrowIfNull(request.Checks);
         ArgumentNullException.ThrowIfNull(request.FactTypes);
 
+        if (request.ExcludedScenePassages is { Count: > 0 } passages)
+        {
+            request = request with { SceneText = LiteraryEvidence.WithoutPassages(request.SceneText, passages) };
+        }
+
         if (request.Positions.Count == 0)
         {
             throw new DramaConfigurationException(
@@ -83,6 +88,7 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
         var parsed = ExtractionOutputParser.Parse(first.Content, context, out var error);
         if (parsed is not null)
         {
+            parsed = WithoutLiteraryFacts(parsed, request.ExcludedScenePassages, request.SceneText);
             var confirmed = await ConfirmProseOriginatedAsync(request, resolved, parsed, calls, cancellationToken);
             return new ExtractionCallResult(confirmed.Facts, calls, 1, confirmed.Discarded);
         }
@@ -119,7 +125,18 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
                     + "(ARCHITECTURE-V2 section 14, amended 2026-11-10)."));
         }
 
+        repairedParse = WithoutLiteraryFacts(repairedParse, request.ExcludedScenePassages, request.SceneText);
         return new ExtractionCallResult(repairedParse.Facts, calls, 2, repairedParse.Discarded);
+    }
+
+    private static ExtractionParseResult WithoutLiteraryFacts(
+        ExtractionParseResult parsed, IReadOnlyList<string>? passages, string newSceneText)
+    {
+        if (passages is not { Count: > 0 })
+            return parsed;
+        var discards = new List<ExtractionDiscard>(parsed.Discarded);
+        var facts = LiteraryEvidence.KeepNewFacts(parsed.Facts, passages, discards, newSceneText);
+        return new ExtractionParseResult(facts, discards);
     }
 
     private static ExtractionParseContext BuildContext(ExtractionRequest request)

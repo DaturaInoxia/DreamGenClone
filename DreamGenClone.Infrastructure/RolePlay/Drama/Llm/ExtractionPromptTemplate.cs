@@ -71,6 +71,9 @@ public static class ExtractionPromptTemplate
           discarded <public> segment is not prose the reader saw and is never evidence.
         - "confidence" is 0..1. "evidenceSpan" is required: the shortest verbatim passage that states the fact.
         - Report one fact per distinct event; do not restate the same fact per position.
+        - Blanked passages in the scene are accepted literary replay or participant emotional color, not new events.
+          Never recover those passages from a character's private text or use them to confirm a planned check.
+          Only newly depicted actions and actual dialogue commitments can earn new state; mood alone cannot.
         - A prologue step lists the aspects its scene must establish. For each one the prose actually establishes, report
           a "prologue-aspect" fact with args {"code": "<the declared aspect code>"}. Never report an aspect the prose does
           not establish; a missing aspect is reported by its absence.

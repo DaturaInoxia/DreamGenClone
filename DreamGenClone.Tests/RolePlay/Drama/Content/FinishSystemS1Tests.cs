@@ -387,9 +387,11 @@ public sealed class FinishSystemS1Tests
 
         var ret = ReadStorylet("finishresolve.return");
         Assert.Contains("content:finish-return", ret.Tags);
+        // D-532: the return beat's scene clause is the public surface holding over the residue (carried, not spoken);
+        // the "what just happened" naming lives in the wife's private via the engine's finish-residue clause.
         Assert.Contains(
             ret.Contract.MustInclude,
-            clause => clause.Contains("what just happened", StringComparison.OrdinalIgnoreCase));
+            clause => clause.Contains("carried, not spoken", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(ret.Effects, effect => effect.Contains("'aftermath'", StringComparison.Ordinal));
 
         var factPath = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "FactType", "finish-resolved.md");

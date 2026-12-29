@@ -21,11 +21,34 @@ public sealed record DeterministicVerifierSettings(
     bool MustNotTermCheck = true);
 
 /// <summary>
+/// GROK-PROSE-FIRST (2026-12-28): the PROSE-FIRST profile's advisory distinction. A profile that carries this block is a
+/// prose-first profile; a policy without it is Strict and its acceptance behaviour is exactly the per-class map alone.
+/// Both flags are required whenever the block is present (a missing flag is a named validation error, never a silent
+/// false): <see cref="AdvisoryReplay"/> makes a replay of an already-played, demonstrably non-state-changing action a
+/// journaled warning instead of a blocking continuity violation, and <see cref="AdvisoryRecap"/> does the same for a
+/// harmless recap or a repeated closing passage. A finding the classifier cannot establish as literary-only stays
+/// blocking with its uncertainty visible.
+/// </summary>
+public sealed record ProseFirstSettings(
+    bool? AdvisoryReplay,
+    bool? AdvisoryRecap,
+    ProseFirstNarrationSettings? Narration = null);
+
+/// <summary>An explicit opt-in extension; older pinned profiles without it retain external-only narration.</summary>
+public sealed record ProseFirstNarrationSettings(bool? AllowParticipantInteriority);
+
+/// <summary>
 /// B-170 DATA-MODEL 3.2 <c>VerifierPolicy</c>: repair limit and the per-class acceptance policy.
 /// <see cref="PerClass"/> is keyed by the <see cref="DreamGenClone.Domain.RolePlay.Drama.Verification.VerificationClass"/>
 /// names; every class must have an explicit policy (D-394).
+/// <para>
+/// GROK-PROSE-FIRST (2026-12-28): <see cref="ProseFirst"/> is null on a Strict policy (the acceptance behaviour is the
+/// per-class map alone, unchanged) and carries the advisory distinction on a prose-first profile. The profile's repair
+/// budget is <see cref="MaxRepairs"/> itself: the authored prose-first entry configures one repair round.
+/// </para>
 /// </summary>
 public sealed record VerifierPolicy(
     int MaxRepairs,
     SortedDictionary<string, VerifierAction> PerClass,
-    DeterministicVerifierSettings Deterministic);
+    DeterministicVerifierSettings Deterministic,
+    ProseFirstSettings? ProseFirst = null);

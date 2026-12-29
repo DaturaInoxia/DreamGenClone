@@ -17,7 +17,10 @@ public sealed record VerifierPosition(string AgentId, BeatContract Contract, str
 /// condition (Tempo), and its boundaries. The engine positions are interiority only and are judged for perception and
 /// containment, never for delivering the beat.
 /// </summary>
-public sealed record VerifierScene(string RenderText, BeatContract Contract);
+public sealed record VerifierScene(
+    string RenderText,
+    BeatContract Contract,
+    SceneNarrationContext? Narration = null);
 
 /// <summary>
 /// B-170 ARCHITECTURE-V2 section 13: one batched verification request for a step. <see cref="Checks"/> are the plan's

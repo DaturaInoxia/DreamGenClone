@@ -237,6 +237,313 @@ public sealed class SelectionAlternationTests
         }
 
         [Fact]
+        public void Alternation_DoesNotUseACoverSlipAsTheAlternativeInAnOpenEncounter()
+        {
+            // D-600 (session 1c4895ea step 8): open facade encounter at budget 1/2, open act 3b, expired escalation
+            // thread, 3 consecutive escalation beats (cover.pair.take + 2 ladder beats), finishable act + warm-up act +
+            // cover.pair.slip (preserved by D-580). ApplyFinishableLastAct removes the warm-up; ApplyAlternation must
+            // NOT count cover.pair.slip as an open-encounter alternative and exclude the remaining finishable act,
+            // because EnforceOpenEncounterHasAction rejects cover.pair.slip when no live conceal thread exists.
+            var cast = AcceptingCast();
+            var state = DramaFixtures.State(
+                agents: cast,
+                facts:
+                [
+                    DramaFixtures.MakeFact(
+                        "open",
+                        "scene-open",
+                        clockMinute: 100,
+                        args:
+                        [
+                            ("a", (object)Wife),
+                            ("b", (object)Other),
+                            ("scene", (object)1m),
+                            ("encounter", (object)"enc:5:1"),
+                            ("participants", (object)$"{Wife};{Other}"),
+                        ]),
+                    DramaFixtures.MakeFact("cover", "cover", clockMinute: 100, args: [("a", (object)Wife), ("b", (object)Other), ("kind", (object)"table"), ("scope", (object)"facade")]),
+                ]);
+            var view = DramaFixtures.View(state);
+            var warmUp = DramaFixtures.MakeStorylet(
+                "act.bare-skin",
+                initiatorRole: "wife",
+                tags: ["ladder", "agenda:intimacy"],
+                roles: [DramaFixtures.Role("wife", order: 0), DramaFixtures.Role("other", order: 1)],
+                effects: ["fact('intimacy-step', {a: wife, b: other, code: '2a', scene: world.scene.number}, channel: 'Public')"],
+                location: DramaFixtures.LivingRoom);
+            var finishable = DramaFixtures.MakeStorylet(
+                "act.manual.him",
+                initiatorRole: "wife",
+                tags: ["ladder", "agenda:intimacy"],
+                roles: [DramaFixtures.Role("wife", order: 0), DramaFixtures.Role("other", order: 1)],
+                effects: ["fact('intimacy-step', {a: wife, b: other, code: '3c', scene: world.scene.number}, channel: 'Public')"],
+                location: DramaFixtures.LivingRoom);
+            var coverSlip = DramaFixtures.MakeStorylet(
+                "cover.pair.slip",
+                initiatorRole: "wife",
+                tags: ["content:route", "agenda:conceal", "content:concealment"],
+                roles: [DramaFixtures.Role("wife", order: 0), DramaFixtures.Role("other", order: 1)],
+                location: DramaFixtures.LivingRoom);
+            var storylets = new[] { warmUp, finishable, coverSlip };
+            var intentions = IntentionCalculator.Compute(cast, storylets, view);
+            var scene = OpenFacadeScene();
+            var recent = new[]
+            {
+                new RecentBeat("cover.pair.take", SceneThread.Escalation, ["wife", "other"]),
+                new RecentBeat("act.manual.her", SceneThread.Escalation, ["wife", "other"]),
+                new RecentBeat("act.grind.her", SceneThread.Escalation, ["wife", "other"]),
+            };
+
+            var outcome = StoryletSelector.TrySelect(new SelectionRequest(
+                storylets,
+                cast,
+                intentions,
+                view,
+                new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+                Array.Empty<BoundaryRuleEntry>(),
+                Array.Empty<TendencyBundleEntry>(),
+                DramaFixtures.Settings(),
+                1m,
+                new IntensityWindow(1, 5),
+                DramaFixtures.ScenarioId,
+                null,
+                8,
+                11L,
+                0,
+                0,
+                LocationsWithCover(),
+                scene,
+                null,
+                null,
+                SceneThreadState.None,
+                null,
+                recent,
+                FinishMoves:
+                [
+                    new FinishMove("finish-locations", "On Tits", ["manual"], "nothing", 2, false, "him", null, null),
+                ],
+                Setup: DramaFixtures.Setup() with { MaxOtherMen = 1 },
+                AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+                FinishPolicy: DramaFixtures.FinishPolicy()));
+
+            Assert.NotNull(outcome.Result);
+            var manualHim = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "act.manual.him");
+            Assert.True(manualHim.Eligible, string.Join(", ", manualHim.Failed));
+            Assert.DoesNotContain(StoryletSelector.AlternationFailurePrefix + SceneThread.Escalation, manualHim.Failed);
+            var bareSkin = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "act.bare-skin");
+            Assert.False(bareSkin.Eligible);
+            Assert.Contains("budget:must-end-finishable", bareSkin.Failed);
+        }
+
+        [Fact]
+        public void Alternation_StillAlternatesInAnOpenEncounter_WhenAnAdmissibleActionOfAnotherKindExists()
+        {
+            // Positive control for D-600: when a different-kind candidate IS an admissible open-encounter action
+            // (here a live conceal thread continuation), alternation still caps the 3-beat escalation run.
+            var cast = AcceptingCast();
+            var state = DramaFixtures.State(
+                agents: cast,
+                facts:
+                [
+                    DramaFixtures.MakeFact(
+                        "open",
+                        "scene-open",
+                        clockMinute: 100,
+                        args:
+                        [
+                            ("a", (object)Wife),
+                            ("b", (object)Other),
+                            ("scene", (object)1m),
+                            ("encounter", (object)"enc:5:1"),
+                            ("participants", (object)$"{Wife};{Other}"),
+                        ]),
+                    DramaFixtures.MakeFact("cover", "cover", clockMinute: 100, args: [("a", (object)Wife), ("b", (object)Other), ("kind", (object)"table"), ("scope", (object)"facade")]),
+                ]);
+            var view = DramaFixtures.View(state);
+            var finishable = DramaFixtures.MakeStorylet(
+                "act.manual.him",
+                initiatorRole: "wife",
+                tags: ["ladder", "agenda:intimacy"],
+                roles: [DramaFixtures.Role("wife", order: 0), DramaFixtures.Role("other", order: 1)],
+                effects: ["fact('intimacy-step', {a: wife, b: other, code: '3c', scene: world.scene.number}, channel: 'Public')"],
+                location: DramaFixtures.LivingRoom);
+            var coverSlip = DramaFixtures.MakeStorylet(
+                "cover.pair.slip",
+                initiatorRole: "wife",
+                tags: ["content:route", "agenda:conceal", "content:concealment"],
+                roles: [DramaFixtures.Role("wife", order: 0), DramaFixtures.Role("other", order: 1)],
+                location: DramaFixtures.LivingRoom);
+            var storylets = new[] { finishable, coverSlip };
+            var intentions = IntentionCalculator.Compute(cast, storylets, view);
+            var scene = OpenFacadeScene();
+            var liveConceal = SceneThreadState.WithLive(
+                new LiveSceneThread(SceneThread.Conceal, 1, Wife, Other, null, StartedAtStep: 7, BeatsInThread: 1));
+
+            var outcome = StoryletSelector.TrySelect(new SelectionRequest(
+                storylets,
+                cast,
+                intentions,
+                view,
+                new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+                Array.Empty<BoundaryRuleEntry>(),
+                Array.Empty<TendencyBundleEntry>(),
+                DramaFixtures.Settings(),
+                1m,
+                new IntensityWindow(1, 5),
+                DramaFixtures.ScenarioId,
+                null,
+                8,
+                11L,
+                0,
+                0,
+                LocationsWithCover(),
+                scene,
+                null,
+                null,
+                liveConceal,
+                null,
+                Recent(StoryletSelector.AlternationRun, SceneThread.Escalation),
+                FinishMoves:
+                [
+                    new FinishMove("finish-locations", "On Tits", ["manual"], "nothing", 2, false, "him", null, null),
+                ],
+                Setup: DramaFixtures.Setup() with { MaxOtherMen = 1 },
+                AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+                FinishPolicy: DramaFixtures.FinishPolicy()));
+
+            var chosen = Assert.IsType<SelectionResult>(outcome.Result);
+            Assert.Equal("cover.pair.slip", chosen.Storylet.Id);
+            var manualHim = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "act.manual.him");
+            Assert.False(manualHim.Eligible);
+            Assert.Contains(StoryletSelector.AlternationFailurePrefix + SceneThread.Escalation, manualHim.Failed);
+        }
+
+        [Fact]
+        public void Alternation_StillAlternatesOutsideAnOpenEncounter()
+        {
+            var cast = Agents();
+            var state = DramaFixtures.State(agents: cast);
+            var view = DramaFixtures.View(state);
+            var escalation = Storylet("om.pursue.probe", tags: ["agenda:pursue"], roles: ["wife", "other"]);
+            var social = Storylet("couple.social.probe", tags: ["agenda:socialize"], roles: ["wife", "husband"]);
+            var storylets = new[] { escalation, social };
+            var intentions = IntentionCalculator.Compute(cast, storylets, view);
+
+            var outcome = StoryletSelector.TrySelect(new SelectionRequest(
+                storylets,
+                cast,
+                intentions,
+                view,
+                new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+                Array.Empty<BoundaryRuleEntry>(),
+                Array.Empty<TendencyBundleEntry>(),
+                DramaFixtures.Settings(),
+                1m,
+                new IntensityWindow(1, 5),
+                DramaFixtures.ScenarioId,
+                null,
+                5,
+                11L,
+                0,
+                0,
+                DramaFixtures.Locations(),
+                SceneSelectionContext.None,
+                null,
+                null,
+                null,
+                null,
+                Recent(StoryletSelector.AlternationRun, SceneThread.Escalation),
+                AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+                FinishPolicy: DramaFixtures.FinishPolicy()));
+
+            var chosen = Assert.IsType<SelectionResult>(outcome.Result);
+            Assert.Equal("couple.social.probe", chosen.Storylet.Id);
+            var capped = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "om.pursue.probe");
+            Assert.False(capped.Eligible);
+            Assert.Contains(StoryletSelector.AlternationFailurePrefix + SceneThread.Escalation, capped.Failed);
+        }
+
+        [Fact]
+        public void StatedIntention_DoesNotUseAWorldBeatAsTheAlternativeInAnOpenEncounter()
+        {
+            // D-600 sister guard: StatedIntention must read the same IsOpenEncounterActionCandidate predicate while
+            // an encounter is open, so a world/closing beat binding the promised husband cannot exclude the pair's
+            // only legal entry act and trigger DRAMA-SEL-002.
+            var cast = Agents();
+            var state = DramaFixtures.State(
+                agents: cast,
+                facts:
+                [
+                    DramaFixtures.MakeFact(
+                        "test:intention",
+                        StoryletSelector.IntentionFactType,
+                        clockMinute: 10,
+                        args:
+                        [
+                            ("a", (object)Wife),
+                            ("b", (object)Husband),
+                            ("what", (object)"she said she would talk to him next"),
+                        ]),
+                ]);
+            var view = DramaFixtures.View(state);
+            var entryAct = Storylet("act.gaze", tags: ["agenda:opportunity", "content:flirt"], roles: ["wife", "other"]);
+            var closing = DramaFixtures.MakeStorylet(
+                "closing.arc.affair.feelings",
+                initiatorRole: null,
+                world: true,
+                tags: ["content:closing", "closing:feelings"],
+                roles:
+                [
+                    DramaFixtures.Role("wife", order: 0),
+                    DramaFixtures.Role("other", order: 1),
+                    DramaFixtures.Role("husband", order: 2),
+                ],
+                location: DramaFixtures.LivingRoom);
+            var storylets = new[] { entryAct, closing };
+            var intentions = IntentionCalculator.Compute(cast, storylets, view);
+            var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+            {
+                OtherAgentId = Other,
+                ActBudget = 2,
+                ActsLanded = 0,
+                OpenActCode = null,
+            };
+
+            var outcome = StoryletSelector.TrySelect(new SelectionRequest(
+                storylets,
+                cast,
+                intentions,
+                view,
+                new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+                Array.Empty<BoundaryRuleEntry>(),
+                Array.Empty<TendencyBundleEntry>(),
+                DramaFixtures.Settings(),
+                1m,
+                new IntensityWindow(1, 5),
+                DramaFixtures.ScenarioId,
+                null,
+                2,
+                11L,
+                0,
+                0,
+                DramaFixtures.Locations(),
+                scene,
+                null,
+                null,
+                null,
+                null,
+                Recent(1, SceneThread.Social),
+                AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+                FinishPolicy: DramaFixtures.FinishPolicy()));
+
+            var chosen = Assert.IsType<SelectionResult>(outcome.Result);
+            Assert.Equal("act.gaze", chosen.Storylet.Id);
+            var act = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "act.gaze");
+            Assert.True(act.Eligible);
+            Assert.DoesNotContain(StoryletSelector.IntentionFailure, act.Failed);
+        }
+
+        [Fact]
     public void StatedIntention_KeepsTheOnlyBeatThereIs()
     {
         // Nothing available binds the person the intention names: the night plays on rather than dying with DRAMA-SEL-001.
@@ -394,4 +701,117 @@ public sealed class SelectionAlternationTests
         DramaFixtures.Agent(Other, "other", location: DramaFixtures.LivingRoom),
         DramaFixtures.Agent(Husband, "husband", location: DramaFixtures.LivingRoom, control: husbandControl),
     ];
+
+    private static IReadOnlyList<AgentRuntime> AcceptingCast()
+    {
+        var target = DramaFixtures.Agent(Other, "other", location: DramaFixtures.LivingRoom);
+        target = target with
+        {
+            Dims = new SortedDictionary<string, decimal>(target.Dims, StringComparer.Ordinal)
+            {
+                ["sex.libido"] = 100m,
+                ["affect.arousal"] = 100m,
+                ["disposition.conscience"] = 0m,
+                ["disposition.boundaryFirmness"] = 0m,
+                ["affect.guilt"] = 0m,
+            },
+        };
+        return
+        [
+            DramaFixtures.Agent(Wife, "wife", arousal: 80m, location: DramaFixtures.LivingRoom),
+            target,
+            DramaFixtures.Agent(Husband, "husband", location: DramaFixtures.LivingRoom),
+        ];
+    }
+
+    private static SceneSelectionContext OpenFacadeScene() =>
+        new(IsOpen: true, PairTogether: true, GapActive: false)
+        {
+            Encounter = new EncounterIdentity(1, true, 1),
+            OtherAgentId = Other,
+            ActBudget = 2,
+            ActsLanded = 1,
+            BeatsInScene = 3,
+            OpenActCode = "3b",
+            ActKind = "facade",
+            ActFinishAllowed = true,
+            Frame = new EncounterFrame(
+                EncounterNumber: 1,
+                SceneNumber: 1,
+                SituationKind: ActSituationKind.Facade,
+                DurationIntent: DurationIntentKind.Urgent,
+                PolicyId: "policy.public.covered.brief",
+                ActBudget: 2,
+                FinishAllowed: true,
+                BudgetReason: "test",
+                StartRungMode: StartRungMode.Any,
+                LocationPolicy: EncounterLocationPolicy.CurrentOnly,
+                RouteRequired: false,
+                MayRouteToPrivate: true,
+                PrivacyFloor: 0m,
+                OpenSceneLocationId: DramaFixtures.LivingRoom,
+                CurrentLocationId: DramaFixtures.LivingRoom,
+                RouteDestinationId: null,
+                RouteCompletedAtStep: null,
+                EncounterId: EncounterId.ForOpening(5, 1),
+                MaterialChangeSeq: 0,
+                Axes: new EncounterAxes(
+                    EncounterSetting.Public,
+                    EncounterExposure.Covered,
+                    EncounterHusbandRole.Outsider,
+                    EncounterTime.Brief,
+                    EncounterOrigin.Spontaneous,
+                    EncounterOtherManBand.One),
+                MaterialContext: "living-room|Public/Covered/Outsider/Brief/Spontaneous/One|becky;dean||table",
+                FinishPolicy: EncounterFinishPolicy.AllActiveMenMustFinish,
+                AllowPartialDepartureContinuation: true,
+                Disposition: EncounterDisposition.Active),
+        };
+
+    private static IReadOnlyList<LocationDefinition> LocationsWithCover()
+    {
+        var zone = new CoverZone(
+            "bar",
+            "The bar",
+            "bar",
+            "waist",
+            "opaque",
+            "fixed",
+            ["faces", "whole-body", "lap", "lower-body", "standing-grope"],
+            "behind the bar",
+            MaxCoveredParticipants: 2);
+
+        return
+        [
+            new LocationDefinition(
+                DramaFixtures.LivingRoom,
+                "Living room",
+                null,
+                20m,
+                [],
+                "A long low room with the good sofa at one end.",
+                UndressLimit: "none",
+                Facilities: [],
+                WalkIn: true,
+                Surfaces: ["floor", "seat", "wall"],
+                EncounterRisk: 20m,
+                RiskNote: "Fixture public room.",
+                CoverZones: [zone],
+                Vantages: [new Vantage("husband-chair", "The chair", "chair", "seated", ["husband"], "the bar", "by the fire")],
+                Sightlines: [new Sightline("chair-bar", "husband-chair", "bar", [], "partial", "the bar hides her hands")]),
+            new LocationDefinition(
+                DramaFixtures.Kitchen,
+                "Kitchen",
+                null,
+                15m,
+                [DramaFixtures.LivingRoom],
+                "Bright, tiled, bottles in ranks on the counter.",
+                UndressLimit: "none",
+                Facilities: ["water"],
+                WalkIn: true,
+                Surfaces: ["counter", "floor", "wall"],
+                EncounterRisk: 25m,
+                RiskNote: "Fixture shared kitchen."),
+        ];
+    }
 }

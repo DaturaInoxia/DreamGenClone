@@ -17,6 +17,28 @@ and the texture; it is never a substitute for the encounter.
 
 ## The people drive
 
+**D-599 verification acceptance contract (2026-12-28 correction).** The session's explicitly selected
+verification profile owns literary acceptance. Under Prose-first, a replay/recap quote matched to the previous
+committed page is advisory according to that profile's authored flags, independent of the verifier's explanatory
+wording. Place/frame contradictions and wrong required acts remain blocking. Word-count findings in any channel
+are deviations, never rejection causes or reasons to buy a repair. A rejection summary identifies only effective
+blocking findings; the attempt journal preserves all warnings. `[code: ProseFirstAdvisory, RepairLoop.EffectiveAction,
+RepairLoop.BuildRejectionMessage; tests: ProseFirstVerificationTests, RepairLoopTests; live acceptance still open]`
+
+**D-599 narration and state-evidence contract (approved follow-up).** Prose-first's explicitly authored
+`proseFirst.narration.allowParticipantInteriority` extension may narrate active participants' supplied feelings,
+never invented consent, decisions, discovery, disclosure or completed acts. Narrator access is not character access;
+outsiders' hidden state stays outside the scope. Older pinned profiles without the extension remain external-only;
+missing required fields in a present extension fail explicitly. Writer and verifier receive one scope derived from
+the plan's non-watcher participants and supplied state. Temporal handoff starts after the previous ending; repairs
+preserve events, not defective sentences. Precisely attributed literary replay/interiority remains readable but cannot
+confirm a new public fact/check or repeat its effects. Independent new events and covert evidence remain eligible.
+On an advisory pass, every public claim needs grounding in the remaining new-event scene, including planned checks;
+an extractor's invented or removed evidence does not earn credit. Passes without exclusions retain existing behavior.
+`[code: DramaStepOrchestrator.BuildScenePrompt/RunProseGateAsync, ProseFirstAdvisory.Classify, LiteraryEvidence,
+DramaExtractionClient; tests: ProseFirstPolicyResolutionTests, DramaExtractionClientTests, StateCommitterTests;
+source verified, new operator session still owed]`
+
 **D-527 policy-source contract (2026-12-21).** The encounter's actual participating cast and visible outside audience
 determine its authored policy; a hidden observer is not outside company. Time uses the existing narrowed
 place/environment opportunity (`Open` folds into `Long`), not a new pacing threshold or script. Material changes
@@ -214,8 +236,12 @@ raises her desire and lowers her resistance; more becomes possible.** Oral follo
   so multi-code families like grinding (`1g`/`2e`/`4c`) do not loop, and (b) **D-226 situation + character-arousal
   band-fit** (`actBandFitSpread`/`actBandFitFloor`) reading `EncounterFrame.DurationIntent` + live actor urgency/arousal
   so a 2-beat urgent quickie prefers high state-admitted bands while a 5–8-beat lingering encounter starts lower when
-  cool and higher when heated. `ActRegisters.LatestKind` is scoped to the current encounter's `OpenedAtStep` so tones
-  never bleed across encounters. `[code: AgentPolicy.Propose, ActRegisters.LatestKind, DramaStepPlanner, EngineSettings.director]`
+  cool and higher when heated.   `ActRegisters.LatestKind` is scoped to the current encounter's `OpenedAtStep` so tones never bleed across encounters.
+  **D-597 (2026-12-28)** sets `maxOpenActContinuationBeats = 0` (no forced back-to-back same-act repeat), keys
+  penetrative positions individually in `AgentPolicy.ActFamilyKey` so `pen pos 1 -> pen pos 2` flows cleanly while
+  `grinding`/`manual`/`oral` remain family-grouped, and adds `StoryletSelector.ApplyRegisterProgression` (with
+  UI-backed `hesitantMaxWifeArousal = 70`) so `.hesitant` never follows normal/hungry or fires at high arousal.
+  `[code: AgentPolicy.Propose, StoryletSelector.ApplyRegisterProgression, ActRegisters.LatestKind, DramaStepPlanner, EngineSettings.director]`
 
 ## The manager decides; the pick is the law
 

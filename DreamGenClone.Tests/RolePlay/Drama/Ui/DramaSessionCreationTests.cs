@@ -178,6 +178,78 @@ public sealed class DramaSessionCreationTests
     }
 
     [Fact]
+    public async Task BuildSettings_WithoutAProfileChoice_DefaultsToStrict()
+    {
+        // GROK-PROSE-FIRST (2026-12-28): the creation step selects Strict initially; a caller that states no profile
+        // gets the explicit Strict profile, never a missing policy.
+        var options = await DramaSessionCreation.LoadOptionsAsync(SeedStore(), Scenario());
+
+        var settings = DramaSessionCreation.BuildSettings(
+            options,
+            tendencyInfluence: 0.5m,
+            crossingPropensityScale: 1m,
+            intensityFloor: 2,
+            intensityCeiling: 5,
+            intensityPin: null,
+            tendencies: options.Tendencies,
+            castControl: options.AgentControl,
+            personaAgentId: null,
+            arrangement: "none",
+            genesisMode: GenesisMode.Review,
+            autoPlay: false);
+
+        Assert.Equal("verifier.default", settings.VerificationProfileId);
+        Assert.Equal(0, settings.SettingsRevision);
+    }
+
+    [Fact]
+    public async Task BuildSettings_PersistsTheExplicitProfileChoice()
+    {
+        var options = await DramaSessionCreation.LoadOptionsAsync(SeedStore(), Scenario());
+
+        var settings = DramaSessionCreation.BuildSettings(
+            options,
+            tendencyInfluence: 0.5m,
+            crossingPropensityScale: 1m,
+            intensityFloor: 2,
+            intensityCeiling: 5,
+            intensityPin: null,
+            tendencies: options.Tendencies,
+            castControl: options.AgentControl,
+            personaAgentId: null,
+            arrangement: "none",
+            genesisMode: GenesisMode.Review,
+            autoPlay: false,
+            verificationProfileId: "verifier.prose-first");
+
+        Assert.Equal("verifier.prose-first", settings.VerificationProfileId);
+    }
+
+    [Fact]
+    public async Task BuildSettings_RejectsABlankProfileChoice()
+    {
+        var options = await DramaSessionCreation.LoadOptionsAsync(SeedStore(), Scenario());
+
+        var ex = Assert.Throws<DramaConfigurationException>(() => DramaSessionCreation.BuildSettings(
+            options,
+            tendencyInfluence: 0.5m,
+            crossingPropensityScale: 1m,
+            intensityFloor: 2,
+            intensityCeiling: 5,
+            intensityPin: null,
+            tendencies: options.Tendencies,
+            castControl: options.AgentControl,
+            personaAgentId: null,
+            arrangement: "none",
+            genesisMode: GenesisMode.Review,
+            autoPlay: false,
+            verificationProfileId: " "));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("verificationProfile", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task BuildSettings_PersonaSelectionHasNoControlEffect()
     {
         var options = await DramaSessionCreation.LoadOptionsAsync(SeedStore(), Scenario());

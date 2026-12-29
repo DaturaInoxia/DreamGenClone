@@ -292,7 +292,8 @@ public sealed record DirectorPolicySettings(
     [property: JsonRequired] decimal? RecentActFamilyPenaltyFloor = null,
     [property: JsonRequired] decimal? ActBandFitSpread = null,
     [property: JsonRequired] decimal? ActBandFitFloor = null,
-    [property: JsonRequired] decimal? RecentRouteOpenerDamping = null)
+    [property: JsonRequired] decimal? RecentRouteOpenerDamping = null,
+    [property: JsonRequired] decimal? HesitantMaxWifeArousal = null)
 {
     public int RequireMaxOpenActContinuationBeats()
         => MaxOpenActContinuationBeats is { } value && value >= 0
@@ -345,6 +346,13 @@ public sealed record DirectorPolicySettings(
             : throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
                 "EngineSettings.director.recentRouteOpenerDamping is required and must be in (0, 1]; route-opener variety damping has no code default.");
+
+    public decimal RequireHesitantMaxWifeArousal()
+        => HesitantMaxWifeArousal is { } value && value >= 0m && value <= 100m
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.director.hesitantMaxWifeArousal is required and must be in [0, 100]; hesitant register progression ceiling has no code default.");
 }
 
 /// <summary>D-527 Phase 3: persisted claim-mode ceiling, theme/husband bonuses, and arrangement weights.</summary>

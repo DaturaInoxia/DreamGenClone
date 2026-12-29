@@ -79,6 +79,31 @@ public sealed class PackValidityTests
     }
 
     [Fact]
+    public void Pack_VerifierProseFirst_CarriesTheOneRoundBudgetAndTheAdvisoryFlags()
+    {
+        // GROK-PROSE-FIRST (2026-12-28): the Prose-first profile is authored content: one repair round after the
+        // initial draft, and both advisory flags on. The default policy stays Strict (no proseFirst block).
+        var packDir = Path.Combine(TestRepositoryRoot.Find(), PackRelativePath);
+        var entry = ContentPackFormat.ReadEntry(
+            File.ReadAllText(Path.Combine(packDir, "VerifierPolicy", "verifier.prose-first.md")));
+        var policy = Assert.IsType<VerifierPolicy>(
+            PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+
+        Assert.Equal(1, policy.MaxRepairs);
+        Assert.NotNull(policy.ProseFirst);
+        Assert.True(policy.ProseFirst.AdvisoryReplay);
+        Assert.True(policy.ProseFirst.AdvisoryRecap);
+        Assert.NotNull(policy.ProseFirst.Narration);
+        Assert.True(policy.ProseFirst.Narration.AllowParticipantInteriority);
+
+        var defaultEntry = ContentPackFormat.ReadEntry(
+            File.ReadAllText(Path.Combine(packDir, "VerifierPolicy", "verifier.default.md")));
+        var defaultPolicy = Assert.IsType<VerifierPolicy>(
+            PayloadSchemaValidator.Validate(defaultEntry.Kind, defaultEntry.EntryId, defaultEntry.PayloadJson));
+        Assert.Null(defaultPolicy.ProseFirst);
+    }
+
+    [Fact]
     public void Pack_EngineSpeech_CarriesTheAuthoredFacadeValues()
     {
         // D-568: the pack's engine entry authors the four facade-voice speech values; a regenerated pack that omits

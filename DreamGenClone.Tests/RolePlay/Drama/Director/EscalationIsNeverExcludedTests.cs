@@ -328,6 +328,97 @@ public sealed class EscalationIsNeverExcludedTests
                 Assert.Contains("3/8", ex.Message, StringComparison.Ordinal);
             }
 
+            [Fact]
+            public void D598_ProseExtractedCourtedAtStep2_DoesNotUnlockRouteOpeners_AndLeavesPreEncounterEligible()
+            {
+                var storylets = new[] { "cover.pair.take", "brief.slip-away", "display.kneel", "om.flirt" }
+                    .Select(Load)
+                    .ToList();
+                var wifeBase = DramaFixtures.Agent(Wife, "wife", arousal: 60m, location: DramaFixtures.LivingRoom);
+                var otherBase = DramaFixtures.Agent(Other, "other", arousal: 60m, location: DramaFixtures.LivingRoom);
+                var agents = new List<AgentRuntime>
+                {
+                    wifeBase with
+                    {
+                        Dims = new SortedDictionary<string, decimal>(wifeBase.Dims, StringComparer.Ordinal)
+                        {
+                            ["need.novelty"] = 50m,
+                            ["need.attention"] = 50m,
+                            ["affect.thrill"] = 50m,
+                            ["disposition.exhibitionism"] = 60m,
+                            ["disposition.receptivity"] = 60m,
+                            ["sex.libido"] = 70m,
+                        },
+                    },
+                    otherBase with
+                    {
+                        Dims = new SortedDictionary<string, decimal>(otherBase.Dims, StringComparer.Ordinal)
+                        {
+                            ["need.attention"] = 50m,
+                            ["sex.libido"] = 70m,
+                            ["sex.sexualConfidence"] = 70m,
+                            ["disposition.assertiveness"] = 60m,
+                            ["drive.pursuit"] = 65m,
+                        },
+                    },
+                    DramaFixtures.Agent(Husband, "husband", location: DramaFixtures.LivingRoom),
+                };
+
+                var dyads = new List<DyadRuntime>
+                {
+                    new(Wife, Other, null, new SortedDictionary<string, decimal>(StringComparer.Ordinal) { ["trust"] = 40m, ["attraction"] = 70m, ["access"] = 50m, ["concealment"] = 20m }),
+                    new(Other, Wife, null, new SortedDictionary<string, decimal>(StringComparer.Ordinal) { ["trust"] = 40m, ["attraction"] = 70m, ["access"] = 50m, ["concealment"] = 20m }),
+                };
+
+                // Exact df82e9a6 step 2: Genesis wife-desire-other + Prose courted from world.join-the-party.
+                var proseFacts = new List<Fact>
+                {
+                    new("f0", "wife-desire-other", new(StringComparer.Ordinal) { ["a"] = Wife, ["b"] = Other }, "Genesis", "Backstory", true, 0, 0, false, null, null),
+                    new("f2", "courted", new(StringComparer.Ordinal) { ["a"] = Other, ["b"] = Wife, ["what"] = "lingering look" }, "Prose", "Public", true, 2, 25, false, null, null),
+                };
+                var locations = LocationsWithCover();
+                var blockedOutcome = TrySelectReal(storylets, agents, DramaFixtures.State(agents: agents, dyads: dyads, facts: proseFacts), new SceneSelectionContext(false, true, false), locations);
+                Assert.Contains(StoryletSelector.RoutePreEncounterRequiredFailure,
+                    blockedOutcome.Report.Candidates.Single(c => c.StoryletId == "cover.pair.take").Failed);
+                Assert.Contains(StoryletSelector.RoutePreEncounterRequiredFailure,
+                    blockedOutcome.Report.Candidates.Single(c => c.StoryletId == "brief.slip-away").Failed);
+                Assert.True(blockedOutcome.Report.Candidates.Single(c => c.StoryletId == "display.kneel").Eligible);
+                Assert.True(blockedOutcome.Report.Candidates.Single(c => c.StoryletId == "om.flirt").Eligible);
+
+                // Display debt owed: route openers stay blocked with route:display-response-owed.
+                var debtMap = new DisplayResponseMap([
+                    new DisplayResponseEntry(Wife, Other, new DisplayResponseSnapshot(Owed: true, AnswerStep: 3, OvertureStep: null)),
+                ]);
+                var engineFacts = new List<Fact>(proseFacts)
+                {
+                    new("f3", "advance-started", new(StringComparer.Ordinal) { ["a"] = Other, ["b"] = Wife, ["kind"] = "overture", ["beat"] = "om.flirt" }, "Engine", "Private", true, 3, 35, false, null, null),
+                };
+                var owedOutcome = TrySelectReal(storylets, agents, DramaFixtures.State(agents: agents, dyads: dyads, facts: engineFacts),
+                    new SceneSelectionContext(false, true, false) { DisplayResponses = debtMap }, locations);
+                Assert.Contains(StoryletSelector.RouteDisplayResponseOwedFailure,
+                    owedOutcome.Report.Candidates.Single(c => c.StoryletId == "cover.pair.take").Failed);
+                Assert.Contains(StoryletSelector.RouteDisplayResponseOwedFailure,
+                    owedOutcome.Report.Candidates.Single(c => c.StoryletId == "brief.slip-away").Failed);
+
+                // Engine advance-started with no display debt: both route openers unlock.
+                var unlockedOutcome = TrySelectReal(storylets, agents, DramaFixtures.State(agents: agents, dyads: dyads, facts: engineFacts),
+                    new SceneSelectionContext(false, true, false), locations);
+                Assert.True(unlockedOutcome.Report.Candidates.Single(c => c.StoryletId == "cover.pair.take").Eligible);
+                Assert.True(unlockedOutcome.Report.Candidates.Single(c => c.StoryletId == "brief.slip-away").Eligible);
+
+                // After scene-close at step 8, Encounter 2 again requires a fresh Engine pre-encounter move.
+                var postCloseFacts = new List<Fact>(engineFacts)
+                {
+                    new("f8", "scene-close", new(StringComparer.Ordinal) { ["a"] = Wife, ["b"] = Other, ["scene"] = 1m }, "Engine", "Private", true, 8, 80, false, null, null),
+                };
+                var resetOutcome = TrySelectReal(storylets, agents, DramaFixtures.State(agents: agents, dyads: dyads, facts: postCloseFacts),
+                    new SceneSelectionContext(false, true, false), locations);
+                Assert.Contains(StoryletSelector.RoutePreEncounterRequiredFailure,
+                    resetOutcome.Report.Candidates.Single(c => c.StoryletId == "cover.pair.take").Failed);
+                Assert.Contains(StoryletSelector.RoutePreEncounterRequiredFailure,
+                    resetOutcome.Report.Candidates.Single(c => c.StoryletId == "brief.slip-away").Failed);
+            }
+
             /// <summary>
             /// D-372 (2026-12-14, session a83efe65 step 11): the ladder stays dynamic. The state is the real one from
             /// step 10 after act.grind.her (4c) and HER in-act finish. With the terminal release correctly skipped, the
@@ -440,7 +531,8 @@ public sealed class EscalationIsNeverExcludedTests
         IReadOnlyList<StoryletEntry> storylets,
         IReadOnlyList<AgentRuntime> agents,
         DramaState state,
-        SceneSelectionContext scene)
+        SceneSelectionContext scene,
+        IReadOnlyList<LocationDefinition>? locations = null)
     {
         var view = DramaFixtures.View(state);
         return StoryletSelector.TrySelect(new SelectionRequest(
@@ -460,8 +552,9 @@ public sealed class EscalationIsNeverExcludedTests
             SessionSeed: 42UL,
             SelectDrawIndex: 0,
             TiebreakDrawIndex: 0,
-            Locations: DramaFixtures.Locations(),
+            Locations: locations ?? DramaFixtures.Locations(),
             Scene: scene,
+                        Affair: new DreamGenClone.Domain.RolePlay.Drama.World.AffairContext(Placement: DramaFixtures.PlacementPolicy()),
                         FinishMoves: RealFinishMoves(),
                         AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
                         FinishPolicy: DramaFixtures.FinishPolicy()));
@@ -616,7 +709,20 @@ public sealed class EscalationIsNeverExcludedTests
             DramaFixtures.Agent(Other, "other"),
             DramaFixtures.Agent(Husband, "husband", location: HusbandLocation),
         };
-        var state = DramaFixtures.State(agents: agents);
+        // D-598: when a fixture tests pre-encounter cover promotion, seed an Engine pre-encounter move so the route
+        // opener gate is satisfied (prose-only / bare arrival never unlocks route openers).
+        var seedFacts = concealmentBeat && scene?.IsOpen != true
+            ? new List<Fact>
+            {
+                new("f-adv", "advance-started",
+                    new SortedDictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["a"] = Other, ["b"] = Wife, ["kind"] = "overture", ["beat"] = "om.flirt",
+                    },
+                    "Engine", "Private", true, 3, 30, false, null, null),
+            }
+            : null;
+        var state = DramaFixtures.State(agents: agents, facts: seedFacts);
         var view = DramaFixtures.View(state);
 
         return StoryletSelector.TrySelect(new SelectionRequest(

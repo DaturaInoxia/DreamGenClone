@@ -1632,6 +1632,7 @@ public static class StoryletSelector
         // other pass failures, and it runs before the theme pass so a theme's family capability sees the truth.
         ApplyFacadeCover(evaluations, request);
         ApplyExposedContactGate(evaluations, request);
+        ApplyRegisterProgression(evaluations, request);
 
         // THE SITUATION MODEL (D-271): the SHAPE of the encounter is the scene's, not a theme's. A shape-exclusive act whose
         // shape is not this beat's shape is not a candidate - a brief's quickie does not play in a long night's room, and the
@@ -1835,6 +1836,12 @@ public static class StoryletSelector
         // intention is now a committed `intention` fact (pack: FactType/intention), and while it is live - committed on the
         // immediately previous step - a beat that binds the person it names is preferred over one that does not.
         ApplyStatedIntention(evaluations, request);
+
+        // D-598 (operator, 2026-12-28, session df82e9a6 step 2-3): the ONE authoritative Engine-proven pre-encounter
+        // gate for encounter route openers (`cover.pair.take` and `brief.slip-away*`). Prose-extracted `courted` on
+        // `world.join-the-party` or step-0 Genesis facts can never unlock a route opener; an actual Engine-authored
+        // pre-encounter beat since the last scene-close (with no unpaid display debt) must land first.
+        ApplyRouteOpenerPreEncounterGate(evaluations, request);
 
         // D-588 (operator, 2026-12-26): a willing, unobserved pair whose encounter has not opened yet gets the cover
         // beat PROMOTED, not left to the lottery. The actor's stats were already at ceiling and the beat was eligible at
@@ -2364,6 +2371,230 @@ public static class StoryletSelector
     /// reserved beat is the law rather than a tie-breaker the manager can override (session 31f5c09b steps 3-6: the
     /// conditions held every beat, the reservation recorded no displacement, and the proposal always won the re-selection).
     /// </summary>
+    /// <summary>D-597: hesitant register variant is superseded once wife arousal exceeds the authored ceiling or a non-hesitant act has already landed in the encounter.</summary>
+    public const string HesitantSupersededFailure = "register:hesitant-superseded";
+
+    private static void ApplyRegisterProgression(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (request.DirectorPolicy is not { } directorPolicy || request.State is not StateCelView celView)
+        {
+            return;
+        }
+
+        var maxArousal = directorPolicy.RequireHesitantMaxWifeArousal();
+        var wife = request.Agents.FirstOrDefault(agent => string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal));
+        if (wife is null)
+        {
+            return;
+        }
+
+        var arousalSuperseded = wife.Dims.TryGetValue("affect.arousal", out var wifeArousal) && wifeArousal > maxArousal;
+        var encounterSuperseded = false;
+        if (!arousalSuperseded && request.Scene is { IsOpen: true, EncounterId: { } encounterId })
+        {
+            var openStep = encounterId.OpenedAtStep;
+            var hesitantSteps = new HashSet<int>();
+            for (var i = 0; i < celView.State.Facts.Count; i++)
+            {
+                var fact = celView.State.Facts[i];
+                if (fact.Truth
+                    && fact.StepIndex >= openStep
+                    && string.Equals(fact.FactTypeId, "act-register", StringComparison.Ordinal)
+                    && fact.Args.TryGetValue("kind", out var rawKind)
+                    && rawKind is string kind
+                    && string.Equals(kind, "hesitant", StringComparison.Ordinal))
+                {
+                    hesitantSteps.Add(fact.StepIndex);
+                }
+            }
+
+            for (var i = 0; i < celView.State.Facts.Count; i++)
+            {
+                var fact = celView.State.Facts[i];
+                if (fact.Truth
+                    && fact.StepIndex >= openStep
+                    && string.Equals(fact.Provenance, StateCommitter.Provenance, StringComparison.Ordinal)
+                    && string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal)
+                    && !hesitantSteps.Contains(fact.StepIndex))
+                {
+                    encounterSuperseded = true;
+                    break;
+                }
+            }
+        }
+
+        if (!arousalSuperseded && !encounterSuperseded)
+        {
+            return;
+        }
+
+        // Guard: never empty the eligible act pool.
+        var hasNonHesitantAct = false;
+        for (var i = 0; i < evaluations.Count; i++)
+        {
+            var evaluation = evaluations[i];
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+            {
+                continue;
+            }
+
+            if (IsLadderActReady(evaluation.Storylet)
+                && !string.Equals(ContractBuilder.RegisterKindOf(evaluation.Storylet.Payload), "hesitant", StringComparison.Ordinal))
+            {
+                hasNonHesitantAct = true;
+                break;
+            }
+        }
+
+        if (!hasNonHesitantAct)
+        {
+            return;
+        }
+
+        for (var i = 0; i < evaluations.Count; i++)
+        {
+            var evaluation = evaluations[i];
+            if (!evaluation.Report.Eligible)
+            {
+                continue;
+            }
+
+            if (IsLadderActReady(evaluation.Storylet)
+                && string.Equals(ContractBuilder.RegisterKindOf(evaluation.Storylet.Payload), "hesitant", StringComparison.Ordinal))
+            {
+                Exclude(evaluations, i, HesitantSupersededFailure);
+            }
+        }
+    }
+
+    /// <summary>D-598: an encounter route opener cannot fire while a taken display still owes the other man's overture.</summary>
+    public const string RouteDisplayResponseOwedFailure = "route:display-response-owed";
+
+    /// <summary>D-598: an encounter route opener requires an Engine-committed pre-encounter step since the last scene close.</summary>
+    public const string RoutePreEncounterRequiredFailure = "route:pre-encounter-required";
+
+    private static void ApplyRouteOpenerPreEncounterGate(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (request.Scene?.IsOpen == true
+            || request.PickedStoryletId is not null
+            || request.State is not StateCelView celView)
+        {
+            return;
+        }
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+            {
+                continue;
+            }
+
+            var isRouteOpener = string.Equals(evaluation.Storylet.Id, CoverStarterId, StringComparison.Ordinal)
+                || IsFrameRouteProducer(evaluation.Storylet, "brief.slip-away");
+            if (!isRouteOpener)
+            {
+                continue;
+            }
+
+            if (!evaluation.Bindings.TryGetValue(DramaRoles.Wife, out var wifeId))
+            {
+                continue;
+            }
+
+            string? otherId = null;
+            foreach (var pair in evaluation.Bindings)
+            {
+                if (DramaRoles.IsOtherMan(pair.Key))
+                {
+                    otherId = pair.Value;
+                    break;
+                }
+            }
+
+            if (otherId is null)
+            {
+                continue;
+            }
+
+            var displayDebtOwed = request.Scene?.DisplayResponses?.IsOwed(wifeId, otherId) == true
+                || (request.Scene?.DisplayResponses is null
+                    && request.Scene?.DisplayResponse is { Owed: true }
+                    && (request.Scene.OtherAgentId is null
+                        || string.Equals(request.Scene.OtherAgentId, otherId, StringComparison.Ordinal)));
+            if (displayDebtOwed)
+            {
+                Exclude(evaluations, index, RouteDisplayResponseOwedFailure);
+                continue;
+            }
+
+            if (!HasEnginePreEncounterStepSinceClose(celView.State.Facts, request.Recent, wifeId, otherId))
+            {
+                Exclude(evaluations, index, RoutePreEncounterRequiredFailure);
+            }
+        }
+    }
+
+    private static bool HasEnginePreEncounterStepSinceClose(
+        IReadOnlyList<Fact> facts,
+        IReadOnlyList<RecentBeat>? recent,
+        string wifeId,
+        string otherId)
+    {
+        var lastCloseStep = 0;
+        for (var i = 0; i < facts.Count; i++)
+        {
+            var fact = facts[i];
+            if (fact.Truth
+                && string.Equals(fact.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal)
+                && DyadHistory.Names(fact, wifeId, otherId)
+                && fact.StepIndex > lastCloseStep)
+            {
+                lastCloseStep = fact.StepIndex;
+            }
+        }
+
+        for (var i = 0; i < facts.Count; i++)
+        {
+            var fact = facts[i];
+            if (!fact.Truth
+                || fact.StepIndex <= lastCloseStep
+                || !string.Equals(fact.Provenance, StateCommitter.Provenance, StringComparison.Ordinal)
+                || !DyadHistory.Names(fact, wifeId, otherId))
+            {
+                continue;
+            }
+
+            if (fact.FactTypeId is "advance-started" or "asked" or "secret-meeting" or "courted" or "desire-spoken" or "wife-desire-other")
+            {
+                return true;
+            }
+        }
+
+        // Direct post-crossed move `om.assumes` writes stat deltas only (no fact); recognize it when played after the
+        // last post-encounter / finish beat.
+        if (recent is { Count: > 0 })
+        {
+            for (var i = recent.Count - 1; i >= 0; i--)
+            {
+                var id = recent[i].StoryletId;
+                if (string.Equals(id, "om.assumes", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                if (id.StartsWith("finish", StringComparison.Ordinal)
+                    || string.Equals(id, "wife.composes", StringComparison.Ordinal)
+                    || string.Equals(id, "wife.realizes", StringComparison.Ordinal))
+                {
+                    break;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private static void ApplyCoverStarterReservation(List<Evaluation> evaluations, SelectionRequest request)
     {
         // The pair test reads the CEL state, never `AgentRuntime.LocationId`: the runtime copy is the cast sheet's declared
@@ -2549,12 +2780,16 @@ public static class StoryletSelector
 
         // D-161 T0.3: the commitment is addressed only by a beat that binds EVERYONE it names - the declarer and the
         // person it was promised to. Binding the declarer alone is not a discharge (session 9373e52d step 10).
+        // D-600: while an encounter is open, the alternative that justifies excluding every other candidate must also
+        // be a candidate the open encounter can legally play (matching ApplyHusbandRotation / ApplyRecentRepeatExclusion).
+        var encounterIsOpen = request.Scene is { IsOpen: true };
         var alternative = false;
         foreach (var evaluation in evaluations)
         {
             if (evaluation.Report.Eligible
                 && evaluation.Report.Salience > 0m
-                && StatedIntention.Addresses(commitment, evaluation.Bindings.Values))
+                && StatedIntention.Addresses(commitment, evaluation.Bindings.Values)
+                && (!encounterIsOpen || IsOpenEncounterActionCandidate(evaluation, request)))
             {
                 alternative = true;
                 break;
@@ -2771,6 +3006,12 @@ public static class StoryletSelector
         }
 
         // A candidate of another kind must remain; otherwise the cap would empty the pool.
+        // D-600 (session 1c4895ea step 8): while an encounter is open, that alternative must also be a candidate the
+        // open encounter can legally play (IsOpenEncounterActionCandidate, matching ApplyHusbandRotation and
+        // ApplyRecentRepeatExclusion). A preserved concealment beat like `cover.pair.slip` (D-580) or a world beat is
+        // report-eligible, but when no matching live thread exists EnforceOpenEncounterHasAction refuses it; counting
+        // it here excluded the encounter's remaining finishable acts as `alternation:escalation` and threw DRAMA-SEL-002.
+        var encounterIsOpen = request.Scene is { IsOpen: true };
         var alternative = false;
         foreach (var evaluation in evaluations)
         {
@@ -2779,7 +3020,8 @@ public static class StoryletSelector
                 continue;
             }
 
-            if (!string.Equals(SceneThread.KindOf(evaluation.Storylet), runKind, StringComparison.Ordinal))
+            if (!string.Equals(SceneThread.KindOf(evaluation.Storylet), runKind, StringComparison.Ordinal)
+                && (!encounterIsOpen || IsOpenEncounterActionCandidate(evaluation, request)))
             {
                 alternative = true;
                 break;

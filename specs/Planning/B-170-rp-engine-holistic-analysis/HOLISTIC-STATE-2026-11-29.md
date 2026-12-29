@@ -35,10 +35,52 @@ state ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â is downstream of that chain and is 
 
 ## 2. What landed this week (code + content)
 
+**D-600 open-encounter alternation & stated-intention guard (2026-12-28):** reproduced `1c4895ea` step 8
+`DRAMA-SEL-002` in `SelectionAlternationTests` and aligned `StoryletSelector.ApplyAlternation` and
+`ApplyStatedIntention` with `IsOpenEncounterActionCandidate` (matching D-590f's `ApplyHusbandRotation`,
+`ApplyRecentRepeatExclusion`, and `EnforceOpenEncounterHasAction`). Targeted selector tests **54/54** passed
+(pre-existing unrelated fixture reds reported separately). No content/pack/DB/app change; **publication and live
+acceptance remain owed.** Evidence: D-600 backlog ledger and `VERIFICATION-LOG.md`.
+
+**D-599 live correction (2026-12-28):** `df82e9a6` step `4:2` used Prose-first revision 1 but failed on a
+replayed closing quote whose explanatory wording the classifier did not recognize. Quote extraction now accepts
+paired straight/typographic double quotes independent of that wording, while retaining previous-page matching
+and place/frame guards. Failure summaries exclude non-blocking word warnings; journals retain them.
+`ProseFirstVerificationTests` + `RepairLoopTests` **41/41** after rebuild (five new regressions red before fix).
+No policy/pack/DB change. **Operator acceptance on rebuilt app remains open.** Evidence and next action: D-599
+backlog correction and plan section 10.
+
+**D-599 further acceptance failure (2026-12-28):** `1c4895ea:step:6:1` used Prose-first but failed on
+replay plus two Perception findings. The quote parser selected the quoted contract instruction rather than the
+later prose quote; Perception remains blocking by policy. The earlier source correction does not close live
+acceptance. Next: multi-quote attribution correction proposal and a separate ruling on literary interiority.
+Evidence: D-599 backlog follow-up and plan section 11. No implementation changes during this diagnosis.
+
+**D-599 root-prompt follow-up (2026-12-28, original planning):** operator selected limited active-pair interiority without
+invented off-screen/knowledge/disclosure/completed-event changes. Actual saved prompts contain stale length
+rejection threats and external-only narration; verifier scene authority and repair preservation need alignment.
+Plan section 12 adds writer/verifier scope, continuation/repair wording and state-evidence proof. Implementation,
+pinned-profile compatibility and live acceptance remain open. Decision and journal evidence: D-599 ledger and
+appended decision; no engine/catalog/app/DB mutation or paid calls.
+
+**D-599 approved implementation:** section 12 executed after "implement it". Explicit narration opt-in preserves
+old pins; writer/verifier share active-participant supplied-state authority; length threats and literal-ending
+handoff/repair conflicts are corrected. Exact advisory public passages cannot mint facts or confirm old effects;
+independent covert evidence/new actions remain eligible. Affected classes **483/483**, real-pack **15/15**;
+manifest-only `drama-core@2.0.36` (985). No DB seed, publish/restart, paid call or night. Next: separately approved
+publication/deployment and a new operator session. Evidence: D-599 implementation ledger, plan section 12.6 and
+named tests in the verification log; no live acceptance claim.
+Final advisory-pass evidence-grounding review (including planned public checks) passed the combined rebuilt
+**498/498** filter, zero failed/skipped; absent/invented evidence is discarded without changing passes with no exclusions.
+
 | change | what it does | where | status |
 |---|---|---|---|
+| **D-599 session-level prose-first verification (2026-12-28, plan `GROK-PROSE-FIRST-VERIFICATION-PLAN.md`)** | Per-session Strict/Prose-first profile through one path; one settings form for creation (Strict initial) and mid-session save. Exact replay/recap and explicitly enabled supplied participant feelings can be warnings without rewriting. Advisory public passages cannot mint new facts/check effects; new public evidence is grounded in the remaining scene. Consequential defects remain blocking. One configured repair round; profile/revision stay journaled. | `VerifierPolicy.ProseFirst` + validator/editor, policy content, `SessionSettings`, catalog/resolution, shared narration context + verifier parser/record, `RepairLoop`/`ProseFirstAdvisory`, `DramaStepOrchestrator`(.Retry), `LiteraryEvidence`/`DramaExtractionClient`, shared settings UI/service | Final targeted combined rebuild **498/498**, zero failed/skipped; manifest-only `drama-core@2.0.36` (985), not seeded/published here. Older pins retain external-only narration. Original unrelated converter red is outside these selectors. **Separately approved publication/deployment + new operator session is acceptance**. |
 | **D-595 content-of-speech place probe (2026-12-28, session `3378374a` step 15)** | A place named as the content of a remark/thought ("another remark about the garden") is a background mention, not the page's opening place, when an about-ish preposition and a communication/thought noun share the 4-word window; a bare "walked about the garden" still drifts. | `DeterministicVerifier.IsBackgroundPlaceMention` | targeted `DeterministicVerifierTests` **61/61**; build **0 errors**; no content/pack change; **rebuild + retry/new session is acceptance** |
 | **D-594 act-compatible manual staging (2026-12-27)** | Selects the `3a` act's explicitly hosted seated/kneeling position rather than a contradictory family-wide position; retains covered-facade placement. Step 21's separate open-encounter continuation wording now permits the selected new act without weakening rewind verification. | `ActStaging.Select`, `FrameBands.Positions`, `ContractBuilder`, `SceneBrief` | Staging union **80/80**; step 6 committed. Continuation cases failed before correction; affected union **135/135** after it. After operator re-pin, `1e8c835b` step 21 attempt 2 committed with a different selected act and the corrected clause; ten beats committed through step 30 and replay matched. Uninterrupted new-session acceptance remains open. |
+| **D-598 Engine-only pre-encounter gate for route openers (2026-12-28, session `df82e9a6` beats 2–3)** | Adds `StoryletSelector.ApplyRouteOpenerPreEncounterGate` directly before `ApplyCoverStarterReservation` requiring an Engine-committed (`Provenance == "Engine"`, `StepIndex > lastSceneCloseStep`) pre-encounter move and no unpaid display debt (`route:pre-encounter-required` / `route:display-response-owed`), so prose-extracted `courted` during `world.join-the-party` can never unlock `cover.pair.take` or `brief.slip-away*` on beat 3. | `StoryletSelector`, `cover.pair.take.md`, `brief.slip-away*.md` | targeted union **59/59** (`ConcealmentContentTests`, `EscalationIsNeverExcludedTests`, `DisplayResponseSelectionTests`, `PackValidityTests`); build **0 errors**; pack `drama-core@2.0.34` (`e70bf9a3…`) seeded into dev DB (`upgraded=4`); **new session on republished build is acceptance** |
+| **D-597 no back-to-back act repeat (`maxOpenActContinuationBeats = 0`), per-position penetrative keys & `.hesitant` register progression guard (2026-12-28, session `8a766ef2`)** | Sets `maxOpenActContinuationBeats = 0` so D-459 variety runs on every beat; keys penetrative positions individually (`6b`–`8g`) in `AgentPolicy.ActFamilyKey` so `pen 1 -> pen 2` flows cleanly while `grinding`/`manual`/`oral` remain grouped; restores `interestFactor` on all acts; adds UI-backed `hesitantMaxWifeArousal = 70` + `StoryletSelector.ApplyRegisterProgression` (`register:hesitant-superseded`) so `.hesitant` never follows normal/hungry or fires at high arousal. | `AgentPolicy`, `StoryletSelector`, `EngineSettings`, `PayloadSchemaValidator`, `DramaKindDescriptors`, `engine.md` | targeted union **293/293** (incl. `PackValidityTests`); build **0 errors**; pack `drama-core@2.0.33` (`054766ba…`) seeded into dev DB (`upgraded=1`); **new session on republished build is acceptance** |
+| **D-596 encounter route openers require a played pre-encounter step (2026-12-28, session `8a766ef2` beat 3)** | Gates all four route openers (`brief.slip-away`, `.hungry`, `.escaping`, `cover.pair.take`) on at least one played pre-encounter fact (`displayed`, `courted`, `advance-started`, `desire-spoken`, `crossed`, or `intimacy-step` — not bare presence or genesis `wife-desire-other`), preventing beat-3 jumps straight into an encounter. | `brief.slip-away*.md`, `cover.pair.take.md` | targeted union **44/44** (`ConcealmentContentTests`, `EscalationIsNeverExcludedTests`, `PackValidityTests`); pack `drama-core@2.0.32` (`a336b0cb…`) seeded into dev DB (`upgraded=4`); **new session on republished build is acceptance** |
 | **D-595 route-opener rebalance (`cover.pair.take` vs. `brief.slip-away*`) & soft route-opener variety damping (2026-12-28, session `3378374a`)** | Rebalances `cover.pair.take` (`720 -> 100`) and `brief.slip-away*` (`34/40 -> 96-100` with `arousal`/`crossed` lift) onto the same 0–100 scale, and adds UI-backed `EngineSettings.director.recentRouteOpenerDamping` (`0.50`) in `StoryletSelector.ApplyCoverStarterReservation` so repeating the prior encounter's opener family (`cover` vs. `slipped-away`) is softly damped without banning multiple facade encounters. | `StoryletSelector`, `DramaStepPlanner`, `EngineSettings`, `PayloadSchemaValidator`, `DramaKindDescriptors`, `cover.pair.take.md`, `brief.slip-away*.md`, `engine.md` | targeted union **276/276** + `PackValidityTests` **14/14**; build **0 errors**; pack `drama-core@2.0.31` (`db435dbf…`) seeded into dev DB (`upgraded=5`); **new session on republished build is acceptance** |
 | **D-594 / D-558 / D-459 / D-226 act variety, encounter-scoped register & situation+arousal pacing (2026-12-27, session `d5d7bda7`)** | Scopes `ActRegisters.LatestKind` to `EncounterId.OpenedAtStep` (both `DramaStepPlanner` and `DramaStepOrchestrator`), adds D-459 rolling last-8-beats act-family soft penalty (`1g`/`2e`/`4c` = `"grinding"`), and restores D-226 situation (`DurationIntent`) + live urgency/arousal band-fit as a normalized act-vs-act preference when `continuation == 1m` (5 required UI-backed `EngineSettings.director` fields, no ladder/counters, D-519/D-522 preserved). Plan: `D558-ACT-VARIETY-AND-PACING-PLAN.md`. | `AgentPolicy`, `AgentDirector`, `DramaStepPlanner`, `DramaStepOrchestrator`, `ActRegisters`, `EncounterIdentity`, `EngineSettings`, `PayloadSchemaValidator`, `DramaKindDescriptors`, `content/drama/EngineSettings/engine.md` | targeted union **280/280** + `PackValidityTests` **14/14**; build **0 errors**; pack `drama-core@2.0.29` (`f2961579…`) seeded into dev DB (`upgraded=1`); **new session on republished build is acceptance** |
 | **D-593 take-cover thread, open-scene conceal immunity, slip act gate & facade-scoped cover (2026-12-27, session `96fee7d5` beats 14–15)** | Maps `cover.pair.take` to `Escalation` (parallel to `brief.slip-away`), exempts `IsEscalation` beats from `thread:conceal` inside open encounters, gates `cover.pair.slip` on a landed `intimacy-step` in the current scene, adds `scope: 'facade'` to `cover.pair.take`'s `cover`/`cover-change` (stopping the `Facade`→`Brief` flip on beat N+1), and forbids kissing / hands under clothing in `cover.pair.take` `mustNot`. | `SceneThread.KindOf`, `StoryletSelector.ApplyThread`, `content/drama/Storylet/cover.pair.take.md`, `cover.pair.slip.md` | targeted union **83/83** (5 pre-existing `SceneThreadTests` D-513 fixture reds separate); pack `drama-core@2.0.28` (`3fd9a58e…`) seeded into dev DB; **new session on republished build is acceptance** |
@@ -243,6 +285,25 @@ inside an open encounter is an operator decision.
    Phase C1 (D-137).** C1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“C6, D1, E, F, G unproven until run.
 
 ## 4. The backlog, organised
+
+**D-600 (FIXED at source + tests; publication and acceptance owed):** `ApplyAlternation` and `ApplyStatedIntention`
+now require `IsOpenEncounterActionCandidate` for their alternative check while an encounter is open (targeted
+**54/54** passed; pre-existing unrelated fixture reds reported separately). Keep budgets, verification profiles and
+the loud `DRAMA-SEL-002` guard unchanged; republish and verify in a live operator session.
+
+**D-599:** source correction for `df82e9a6:step:4:2` verified with the two affected verification classes
+(41/41); the operator's rebuilt-app retry/new session is still required. See the live item correction for
+quote-parsing and non-blocking-warning evidence; do not infer live acceptance from the original implementation row.
+
+Further `1c4895ea` failure: quote attribution remains incomplete, and perception acceptance needs a separate
+decision. D-599 remains open for live acceptance; plan section 11 names the next actions.
+
+D-599 plan section 12 now owns the requested prompt-root correction and confirmed limited-interiority ruling.
+It is implemented and targeted-verified: explicit opt-in compatibility, shared narration authority, robust replay
+attribution, event-preserving repair and state-safe public evidence admission. Next: separately approve content
+publication/app deployment for a new operator session; old pinned semantics remain unchanged.
+Source tests (**483/483** + pack **15/15**) are not live acceptance.
+Final combined proof after grounding review is **498/498**; publication and live acceptance are still owed.
 
 **D-594 staging / D-592:** `1e8c835b` committed corrected staging at step 6; step 21's conflicting encounter
 continuation is corrected and targeted-tested; after operator re-pin, step 21 committed with a different selected
@@ -2385,7 +2446,7 @@ No provider retry was added. D-530 code still requires a rebuild. Evidence:
 `artifacts/tmp/d531-basalt-provider-20261224/` and `artifacts/tmp/d531-qwen4-thinking-control-20261224/`.
 
 
-## Section 2/4 re-stamp (2026-12-24) - D-532 qwen4 prose/context audit (open, no change)
+## Section 2/4 re-stamp (2026-12-24; FIXED 2026-12-28) - D-532 qwen4 prose/context audit
 
 **Context:** qwen4 has 262,144 context; the app's qwen4 render prompts in session 9f3b8f38 steps 16-19 are
 59,845-65,440 chars, the verifier prompts 97,066-148,758 chars, and the largest logged app prompt is 148,758 chars
@@ -2409,10 +2470,16 @@ needs the transition. (3) finish/resolve steps drop Ken's Watcher position while
 gives him dialogue. The Commitment policy AcceptWithDeviation commits both DS Flash and qwen4 with verifier pass
 false; the same private-thought scene failure was stored false for DS Flash step 9 too.
 
-**No change made:** no model swap, no content/prompt edit, no new session. Options are in the backlog D-532 and
-`artifacts/analysis/9f3b8f38-beat-by-beat-notes.md`: A hybrid DS Flash render / qwen4 extraction+verifier; B fix
-the prompt/contract defects and keep qwen4; C both, A/B on new sessions. Evidence:
-`artifacts/tmp/d532-qwen4-prose-ab-20261224/` and the analysis note.
+**Fixed 2026-12-28 (option B, the prompt/contract defects; full record in DECISIONS.md D-532 fix):** (1) the return
+beats' private-thought scene clause is now public-only with a public-disclosure must-not, and `brief.return-composed`
+gets the wife's residue private via the orchestrator's extended `finishMemory` gate; (2) `finish.him`'s mouth landing
+from a cross-family open act (not 5b/6a) carries `MouthLandingTransitionClause` + the simultaneity must-not; (3) the
+open-watcher position is appended on a finish/resolve beat for a watching unbound husband. Pack `drama-core@2.0.32`
+(984, `31272ab1...`), seeded upgraded=2. New/updated tests green (targeted union 231; `PackValidityTests` 14/14);
+pre-existing red reported separately (`WatcherPovContractTests.AClothedTouchOfHisCock_...`, other-initiated vs D-578's
+wife-initiator gate). No model swap, no app publish/restart, no harness run. Acceptance: a new operator session.
+Original audit evidence: `artifacts/tmp/d532-qwen4-prose-ab-20261224/` and
+`artifacts/analysis/9f3b8f38-beat-by-beat-notes.md`.
 
 
 ## Section 2/4 re-stamp (2026-12-24) - D-533 transient transport retry (fixed; rebuild needed)

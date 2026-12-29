@@ -272,6 +272,65 @@ public sealed class RepairLoopTests
     }
 
     [Fact]
+    public async Task Run_PrivateChannelWordBandMiss_NeverFailsTheTurnEvenWhenStyleIsRejectStep()
+    {
+        // Operator ruling (session 8a766ef2 step 11:1, finishresolve.return): "wordBandMisses should never fail the
+        // turn, any and all channels." The step failed after three attempts because the running build predated D-587;
+        // this pins the guarantee for the PRIVATE channel at the return beat's 180-word target - the exact shape that
+        // failed (244 words in the private channel over its 180-word target) - even with Style configured RejectStep.
+        var contract = DramaVerifyFixtures.Contract(
+            "becky",
+            privateWordTarget: new WordRange(80, 180),
+            privateSentenceTarget: new WordRange(3, 6));
+        var render = new ScriptedRenderClient(
+            "<public>placeholder</public>\n<private>" + DramaVerifyFixtures.Words(244) + "</private>");
+        var verifier = new ScriptedVerifierClient(NoViolations);
+        var sink = new RecordingDebugSink();
+        var loop = new RepairLoop(render, verifier, sink);
+
+        var outcome = await loop.RunAsync(Request(
+            contract,
+            DramaVerifyFixtures.Policy(maxRepairs: 2, style: VerifierAction.RejectStep),
+            new RepairPosition.Engine(DramaVerifyFixtures.Position("becky", contract), Prompt())));
+
+        var accepted = Assert.IsType<RepairOutcome.AcceptedWithDeviation>(outcome);
+        Assert.Equal(1, render.Calls);
+        Assert.Single(accepted.Attempts);
+        var violation = Assert.Single(accepted.Violations);
+        Assert.Equal(VerificationClass.Style, violation.Class);
+        Assert.Contains("words in the private channel is over its private target of 180 words", violation.Evidence, StringComparison.Ordinal);
+        var deviation = Assert.Single(sink.Events, e => e.EventKind == "DramaProseDeviation");
+        Assert.Contains("wordBandMissed", deviation.MetadataJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_RejectionSummaryNamesOnlyBlockers_AndJournalsPrivateLengthWarning()
+    {
+        var contract = DramaVerifyFixtures.Contract("becky");
+        var render = new ScriptedRenderClient(
+            "<public>placeholder</public>\n<private>" + DramaVerifyFixtures.Words(91) + "</private>");
+        var continuity = new VerificationViolation(
+            RepairLoop.SceneAgentId,
+            VerificationClass.Continuity,
+            VerificationKinds.Evidence(VerificationKinds.LocationDrift, "the scene opens in the wrong room"));
+        var verifier = new ScriptedVerifierClient([continuity]);
+        var loop = new RepairLoop(render, verifier, new RecordingDebugSink());
+
+        var outcome = await loop.RunAsync(Request(
+            contract,
+            DramaVerifyFixtures.Policy(maxRepairs: 0, style: VerifierAction.RejectStep),
+            new RepairPosition.Engine(DramaVerifyFixtures.Position("becky", contract), Prompt())));
+
+        var rejected = Assert.IsType<RepairOutcome.Rejected>(outcome);
+        Assert.Contains("1 blocking violation(s)", rejected.Message, StringComparison.Ordinal);
+        Assert.Contains("[Continuity]", rejected.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("wordBandMissed", rejected.Message, StringComparison.Ordinal);
+        Assert.Contains(Assert.Single(rejected.Attempts).Violations, violation =>
+            violation.Evidence.StartsWith("wordBandMissed: ", StringComparison.Ordinal));
+        Assert.Equal(1, render.Calls);
+    }
+
+    [Fact]
     public async Task Run_ChannelFormatRejected_RejectsWithDramaFmt001AndNoRender()
     {
         var contract = DramaVerifyFixtures.Contract("becky");

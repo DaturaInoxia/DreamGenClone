@@ -312,7 +312,9 @@ public sealed partial class DramaStepOrchestrator
                     // D-315: a movement beat's page may open at the place the arriving agents came from.
                     DepartureLocationIds: DepartureLocationIds(plan, storylet, driftState),
                     // D-379 S4: the same act-defining classification as the primary step path.
-                    ActDefiningClauses: ActDefiningClauses.Of(storylet.Payload, plan.Positions)),
+                    ActDefiningClauses: ActDefiningClauses.Of(storylet.Payload, plan.Positions),
+                    // GROK-PROSE-FIRST (2026-12-28): the retry reads the same previous page the first pass read.
+                    PreviousPageText: BuildSceneMemory(before, stepIndex)?.Scene),
                 cancellationToken);
 
             journal.Attempts.AddRange(outcome.Attempts);
@@ -325,7 +327,13 @@ public sealed partial class DramaStepOrchestrator
 
             if (outcome is RepairOutcome.Rejected rejected)
             {
-                journal.VerificationJson = Serialize(new { attempts = journal.Attempts });
+                journal.VerificationJson = Serialize(new
+                {
+                    attempts = journal.Attempts,
+                    // GROK-PROSE-FIRST (2026-12-28): the failed retry names the policy that rejected it.
+                    verificationProfile = catalog.PolicyProfileId,
+                    settingsRevision = catalog.SettingsRevision,
+                });
                 await JournalFailureAsync(session, journal, rejected.Code, rejected.Message, cancellationToken);
                 return DramaStepResult.Failed(stepId, stepIndex, journal.Kind, rejected.Code, rejected.Message);
             }
@@ -436,6 +444,9 @@ public sealed partial class DramaStepOrchestrator
                 journal.VerificationJson = Serialize(new
                 {
                     attempts = journal.Attempts,
+                    // GROK-PROSE-FIRST (2026-12-28): the failed retry names the policy that rejected it.
+                    verificationProfile = catalog.PolicyProfileId,
+                    settingsRevision = catalog.SettingsRevision,
                     extraction = new
                     {
                         discarded = extractionDiscards,
@@ -475,6 +486,10 @@ public sealed partial class DramaStepOrchestrator
             journal.VerificationJson = Serialize(new
             {
                 attempts = journal.Attempts,
+                // GROK-PROSE-FIRST (2026-12-28): the effective verification profile and the session-settings revision
+                // this retry captured, so journal/replay names the policy that accepted the beat.
+                verificationProfile = catalog.PolicyProfileId,
+                settingsRevision = catalog.SettingsRevision,
                 extraction = new
                 {
                     discarded = extractionDiscards,

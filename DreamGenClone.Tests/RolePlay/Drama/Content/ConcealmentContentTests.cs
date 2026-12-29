@@ -38,12 +38,11 @@ public sealed class ConcealmentContentTests
         Assert.Contains("together(wife, other)", payload.Preconditions, StringComparison.Ordinal);
         Assert.Contains("not unobservable(wife, other)", payload.Preconditions, StringComparison.Ordinal);
         Assert.Contains("location(wife).privacy <= 45", payload.Preconditions, StringComparison.Ordinal);
-        // D-580: the gate opens on the intimacy-step OR the pre-encounter flirt facts (D-554's gate vocabulary), so the
-        // beat can precede the first act instead of starving behind the open-act ownership pass.
-        Assert.Contains("exists(fact('intimacy-step', {a: wife, b: other}))", payload.Preconditions, StringComparison.Ordinal);
-        Assert.Contains("exists(fact('courted', {a: other, b: wife}))", payload.Preconditions, StringComparison.Ordinal);
-        Assert.Contains("exists(fact('wife-desire-other', {a: wife, b: other}))", payload.Preconditions, StringComparison.Ordinal);
-        Assert.Contains("exists(fact('desire-spoken', {a: wife, b: other}))", payload.Preconditions, StringComparison.Ordinal);
+        // D-598: pre-encounter lead-up is enforced authoritatively in StoryletSelector.ApplyRouteOpenerPreEncounterGate
+        // (Engine-only post-close moves, never prose-extracted courted or genesis facts).
+        Assert.DoesNotContain("fact('courted'", payload.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("fact('desire-spoken'", payload.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("fact('wife-desire-other'", payload.Preconditions, StringComparison.Ordinal);
 
         // The body rules the catalog validator also enforces: it parses, type-checks, and every dimension resolves.
         AssertExpression(payload.Preconditions, "wife", "other");
@@ -129,6 +128,19 @@ public sealed class ConcealmentContentTests
         Assert.InRange(slipBefore, 60m, 100m);
         Assert.True(slipAfter > slipBefore, $"crossed must lift brief.slip-away.hungry: before={slipBefore}, after={slipAfter}");
         Assert.InRange(slipAfter, 85m, 100m);
+    }
+
+    [Theory]
+    [InlineData("brief.slip-away")]
+    [InlineData("brief.slip-away.hungry")]
+    [InlineData("brief.slip-away.escaping")]
+    [InlineData("cover.pair.take")]
+    public void D598_EncounterRouteOpeners_DoNotDependOnProseExtractablePreconditions(string storyletId)
+    {
+        var preconditions = Storylet(storyletId).Preconditions;
+        Assert.DoesNotContain("fact('courted'", preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("fact('desire-spoken'", preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("fact('wife-desire-other'", preconditions, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -393,16 +405,6 @@ public sealed class ConcealmentContentTests
         privateAndAlone.AddAgent("ken");
         privateAndAlone.SetPresence("ken", "guest-room");
         Assert.Equal(true, CelEvaluator.Evaluate(expression, privateAndAlone, bindings));
-
-        // And the beat belongs to an encounter already under way, or to the pre-encounter flirt window (D-580).
-        var beforeAnything = State("living-room", privacy: 20m, withIntimacyStep: false);
-        Assert.Equal(false, CelEvaluator.Evaluate(expression, beforeAnything, bindings));
-
-        // The pre-encounter window: no act has landed, but the pair's flirt has (the D-554 gate facts).
-        var flirted = State("living-room", privacy: 20m, withIntimacyStep: false);
-        flirted.AddFact("courted",
-            new SortedDictionary<string, object>(StringComparer.Ordinal) { ["a"] = "dean", ["b"] = "becky" }, 100);
-        Assert.Equal(true, CelEvaluator.Evaluate(expression, flirted, bindings));
     }
 
     [Fact]

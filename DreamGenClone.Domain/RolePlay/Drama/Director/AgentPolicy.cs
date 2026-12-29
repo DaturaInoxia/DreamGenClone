@@ -198,6 +198,7 @@ public static class AgentPolicy
         var recentActFamilyPenaltyFloor = input.Policy.RequireRecentActFamilyPenaltyFloor();
         var actBandFitSpread = input.Policy.RequireActBandFitSpread();
         var actBandFitFloor = input.Policy.RequireActBandFitFloor();
+        _ = input.Policy.RequireHesitantMaxWifeArousal();
 
         if (input.Candidates.Count == 0)
         {
@@ -323,7 +324,7 @@ public static class AgentPolicy
             }
 
             var interestFactor = 1m;
-            if (isAct && continuation == 1m && maxActInterest > 0m)
+            if (isAct && maxActInterest > 0m)
             {
                 var ratio = candidate.Interest / maxActInterest;
                 if (ratio < 0m)
@@ -526,9 +527,10 @@ public static class AgentPolicy
     }
 
     /// <summary>
-    /// D-459 / D-558: canonical act-family key for recent-use variety. Multi-code families share one key
-    /// (<c>1g/2e/4c -> "grinding"</c>, <c>3a/3b/3c -> "manual"</c>, <c>5a/5b/6a -> "oral"</c>,
-    /// <c>6b..8g -> "penetrative"</c>); warm-up codes with no finish family keep their own code.
+    /// D-459 / D-558 / D-597: canonical act-family key for recent-use variety. Multi-code non-penetrative families share
+    /// one key (<c>1g/2e/4c -> "grinding"</c>, <c>3a/3b/3c -> "manual"</c>, <c>5a/5b/6a -> "oral"</c>); penetrative
+    /// positions (<c>6b..8g</c>) and warm-ups (<c>1c..2d</c>) keep their own position code so distinct penetrative
+    /// positions (e.g. missionary -> behind/cowgirl) can flow without penalizing the second position.
     /// </summary>
     public static string? ActFamilyKey(string? code)
     {
@@ -537,7 +539,8 @@ public static class AgentPolicy
             return null;
         }
 
-        if (FinishMoveSelector.ActFamilyOf(code) is { Length: > 0 } family)
+        if (FinishMoveSelector.ActFamilyOf(code) is { Length: > 0 } family
+            && !string.Equals(family, "penetrative", StringComparison.Ordinal))
         {
             return family;
         }

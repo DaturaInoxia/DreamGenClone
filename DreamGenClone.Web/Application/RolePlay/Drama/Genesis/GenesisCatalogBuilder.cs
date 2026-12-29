@@ -101,6 +101,9 @@ public sealed class GenesisCatalogBuilder
         var budgetPolicyEntries = await LoadScopedAsync(CatalogKinds.ActBudgetPolicy, scenarioId, cancellationToken);
         var budgetPacketEntries = await LoadScopedAsync(CatalogKinds.ActBudgetPolicyPacket, scenarioId, cancellationToken);
         var encounterPolicyEntries = await LoadScopedAsync(CatalogKinds.EncounterPolicy, scenarioId, cancellationToken);
+        // GROK-PROSE-FIRST (2026-12-28): every verification profile travels with the session's pin, so the profile the
+        // session selects keeps its pinned version stable and a mid-session switch never mutates the shared catalog.
+        var policyEntries = await LoadScopedAsync(CatalogKinds.VerifierPolicy, scenarioId, cancellationToken);
 
         var setupEntry = FindScenarioSetup(setupEntries, scenarioId);
         var setup = string.IsNullOrWhiteSpace(session.ResolvedSetupJson)
@@ -184,7 +187,8 @@ public sealed class GenesisCatalogBuilder
             (CatalogKinds.EngineSettings, engineEntries),
             (CatalogKinds.ActBudgetPolicy, budgetPolicyEntries),
             (CatalogKinds.ActBudgetPolicyPacket, budgetPacketEntries),
-            (CatalogKinds.EncounterPolicy, encounterPolicyEntries));
+            (CatalogKinds.EncounterPolicy, encounterPolicyEntries),
+            (CatalogKinds.VerifierPolicy, policyEntries));
 
         var input = new GenesisInput(
             session.SessionId,

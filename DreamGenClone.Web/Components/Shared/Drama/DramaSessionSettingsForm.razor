@@ -1,0 +1,114 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads
+
+@*
+    GROK-PROSE-FIRST (2026-12-28): the ONE session-settings form. The session-creation step and the running session's
+    "Session settings" popup render this same component, so the two surfaces can never diverge: one verification-profile
+    select plus the selected profile's acceptance behaviour and repair budget, including the boundaries no profile can
+    relax. The host owns the saved selection; the form only raises the change and shows what was chosen.
+*@
+<div>
+    <label class="form-label small mb-0" for="@SelectId">Verification profile</label>
+    <select id="@SelectId" class="form-select form-select-sm" value="@SelectedProfileId"
+            disabled="@Saving" @onchange="OnProfileChanged">
+        @foreach (var profile in Profiles)
+        {
+            <option value="@profile.EntryId">@profile.Title</option>
+        }
+    </select>
+    @if (Selected is { } selected)
+    {
+        <div class="small text-muted mt-2">
+            <div>@selected.Description</div>
+            <ul class="mb-0 mt-1 ps-3">
+                <li>
+                    Repair budget:
+                    @if (selected.Policy.MaxRepairs == 0)
+                    {
+                        <span>no repair round after the initial draft.</span>
+                    }
+                    else if (selected.Policy.MaxRepairs == 1)
+                    {
+                        <span>one repair round after the initial draft.</span>
+                    }
+                    else
+                    {
+                        <span>@selected.Policy.MaxRepairs repair rounds after the initial draft.</span>
+                    }
+                </li>
+                <li>Blocking classes: @ClassList(selected.Policy, reject: true)</li>
+                <li>Accepted with a journaled deviation: @ClassList(selected.Policy, reject: false)</li>
+                <li>Never relaxed by any profile: a wrong required act, a hard boundary, and unparseable channel output.</li>
+                @if (selected.Policy.ProseFirst is { } proseFirst)
+                {
+                    <li>
+                        Advisory warnings (commit without a rewrite):
+                        @AdvisoryList(proseFirst)
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Every selectable verification profile, Strict first.</summary>
+    [Parameter]
+    public IReadOnlyList<DramaVerificationProfileOption> Profiles { get; set; } = [];
+
+    /// <summary>The currently selected profile id. The host owns the saved value.</summary>
+    [Parameter]
+    public string SelectedProfileId { get; set; } = string.Empty;
+
+    /// <summary>Raised when the operator picks another profile.</summary>
+    [Parameter]
+    public EventCallback<string> SelectedProfileIdChanged { get; set; }
+
+    /// <summary>True while the host is saving; the select is disabled and shows no further change.</summary>
+    [Parameter]
+    public bool Saving { get; set; }
+
+    /// <summary>The select's element id, so a host page can keep two instances apart.</summary>
+    [Parameter]
+    public string SelectId { get; set; } = "drama-verification-profile";
+
+    private DramaVerificationProfileOption? Selected
+        => Profiles.FirstOrDefault(profile =>
+            string.Equals(profile.EntryId, SelectedProfileId, StringComparison.Ordinal));
+
+    private Task OnProfileChanged(ChangeEventArgs args)
+    {
+        SelectedProfileId = args.Value as string ?? string.Empty;
+        return SelectedProfileIdChanged.InvokeAsync(SelectedProfileId);
+    }
+
+    private static string ClassList(VerifierPolicy policy, bool reject)
+    {
+        var names = policy.PerClass
+            .Where(pair => (pair.Value == VerifierAction.RejectStep) == reject)
+            .Select(pair => pair.Key)
+            .OrderBy(name => name, StringComparer.Ordinal);
+        return names.Any() ? string.Join(", ", names) : "none";
+    }
+
+    private static string AdvisoryList(ProseFirstSettings proseFirst)
+    {
+        var parts = new List<string>(2);
+        if (proseFirst.AdvisoryReplay == true)
+        {
+            parts.Add("a replay of an already-played, non-state-changing action");
+        }
+
+        if (proseFirst.AdvisoryRecap == true)
+        {
+            parts.Add("a harmless recap or a repeated closing passage");
+        }
+
+        if (proseFirst.Narration?.AllowParticipantInteriority == true)
+        {
+            parts.Add("active participants' supplied feelings, never invented knowledge, consent or events");
+        }
+
+        return parts.Count == 0 ? "none" : string.Join("; ", parts);
+    }
+}

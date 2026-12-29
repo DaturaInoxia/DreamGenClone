@@ -1,0 +1,29 @@
+﻿after.justifies.md :: to herself
+after.justifies.md :: in her own voice
+after.justifies.only-a-handjob.md :: in her own voice
+brief.return-composed.md :: Her private thought
+brief.return-composed.md :: her private
+collect.favourite.md :: to herself
+compete.compare.ashamed.md :: her own head
+compete.compare.confident.md :: her own head
+compete.compare.md :: her own head
+compete.compare.md :: to herself
+conceal.watcher.follow.ashamed.md :: to himself
+conceal.watcher.return.md :: His private
+conceal.watcher.return.md :: his private
+discovery.someone-notices.md :: to himself
+discovery.someone-notices.wounded.md :: to himself
+finishresolve.facial.feed.md :: in her own voice
+finishresolve.return.md :: Her private thought
+finishresolve.return.md :: her private
+frame.camera.found.glad.md :: to himself
+group.gathers-them.hungry.md :: to herself
+humiliate.watch-not-touch.md :: to himself
+husband.interrupt-unaware.md :: His private
+husband.interrupt-unaware.md :: his private
+reawaken.first-admission.md :: to herself
+wife.declines.md :: to herself
+wife.guilty.md :: in her own voice
+wife.realizes.md :: her private
+world.movement.wife-husband-probe.md :: Her private thought
+world.movement.wife-husband-probe.md :: her private

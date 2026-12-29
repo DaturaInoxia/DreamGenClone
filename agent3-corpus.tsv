@@ -1,0 +1,510 @@
+﻿act.bare-skin.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	2a	False	False	False
+act.bare-skin.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	2a	False	False	False
+act.bare-skin	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	2a	False	False	False
+act.bare-skin.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	2a	False	False	False
+act.breast.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	2d	False	False	False
+act.breast.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	2d	False	False	False
+act.breast	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	2d	False	False	False
+act.breast.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	2d	False	False	False
+act.gaze.hesitant	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.gaze.hungry	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.gaze	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.gaze.other.hesitant	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.gaze.other.hungry	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.gaze.other	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.gaze.other.performative	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.gaze.performative	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.grind.bare.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	2e	False	False	False
+act.grind.bare.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	2e	False	False	False
+act.grind.bare	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	2e	False	False	False
+act.grind.bare.other.hesitant	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	2e	False	False	False
+act.grind.bare.other.hungry	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	2e	False	False	False
+act.grind.bare.other	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	2e	False	False	False
+act.grind.bare.other.performative	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	2e	False	False	False
+act.grind.bare.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	2e	False	False	False
+act.grind.her.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	4c	False	False	False
+act.grind.her.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	4c	False	False	False
+act.grind.her	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	4c	False	False	False
+act.grind.her.other.hesitant	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	4c	False	False	False
+act.grind.her.other.hungry	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	4c	False	False	False
+act.grind.her.other	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	4c	False	False	False
+act.grind.her.other.performative	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	4c	False	False	False
+act.grind.her.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	4c	False	False	False
+act.grind.through-cloth.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1g	False	False	False
+act.grind.through-cloth.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1g	False	False	False
+act.grind.through-cloth	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1g	False	False	False
+act.grind.through-cloth.other.hesitant	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1g	False	False	False
+act.grind.through-cloth.other.hungry	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1g	False	False	False
+act.grind.through-cloth.other	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1g	False	False	False
+act.grind.through-cloth.other.performative	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1g	False	False	False
+act.grind.through-cloth.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1g	False	False	False
+act.group.shared-intimacy	agenda:intimacy|ladder|content:group	wife,other,other2	3b	False	False	False
+act.group.shared-touch	agenda:intimacy|ladder|content:group	wife,other,other2	1f	False	False	False
+act.hand-brush.hesitant	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.hand-brush.hungry	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.hand-brush	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.hand-brush.other.hesitant	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.hand-brush.other.hungry	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.hand-brush.other	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.hand-brush.other.performative	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.hand-brush.performative	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+act.hold.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1e	False	False	False
+act.hold.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1e	False	False	False
+act.hold	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1e	False	False	False
+act.hold.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1e	False	False	False
+act.kiss.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1c	False	False	False
+act.kiss.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1c	False	False	False
+act.kiss	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1c	False	False	False
+act.kiss.other.hesitant	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1c	False	False	False
+act.kiss.other.hungry	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1c	False	False	False
+act.kiss.other	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1c	False	False	False
+act.kiss.other.performative	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1c	False	False	False
+act.kiss.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1c	False	False	False
+act.manual.her.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	3b	False	False	False
+act.manual.her.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	3b	False	False	False
+act.manual.her	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	3b	False	False	False
+act.manual.her.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	3b	False	False	False
+act.manual.him.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	3a	False	False	False
+act.manual.him.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	3a	False	False	False
+act.manual.him	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	3a	False	False	False
+act.manual.him.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	3a	False	False	False
+act.manual.mutual.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	3c	False	False	False
+act.manual.mutual.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	3c	False	False	False
+act.manual.mutual	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	3c	False	False	False
+act.manual.mutual.other.hesitant	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	3c	False	False	False
+act.manual.mutual.other.hungry	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	3c	False	False	False
+act.manual.mutual.other	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	3c	False	False	False
+act.manual.mutual.other.performative	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	3c	False	False	False
+act.manual.mutual.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	3c	False	False	False
+act.neck.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1d	False	False	False
+act.neck.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1d	False	False	False
+act.neck	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1d	False	False	False
+act.neck.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1d	False	False	False
+act.oral.her.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	5a	False	False	False
+act.oral.her.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	5a	False	False	False
+act.oral.her	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	5a	False	False	False
+act.oral.her.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	5a	False	False	False
+act.oral.him.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	5b	False	False	False
+act.oral.him.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	5b	False	False	False
+act.oral.him	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	5b	False	False	False
+act.oral.him.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	5b	False	False	False
+act.oral.mutual.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	6a	False	False	False
+act.oral.mutual.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	6a	False	False	False
+act.oral.mutual	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	6a	False	False	False
+act.oral.mutual.other.hesitant	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	6a	False	False	False
+act.oral.mutual.other.hungry	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	6a	False	False	False
+act.oral.mutual.other	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	6a	False	False	False
+act.oral.mutual.other.performative	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	6a	False	False	False
+act.oral.mutual.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	6a	False	False	False
+act.penetrative.behind.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	7a	False	False	False
+act.penetrative.behind.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	7a	False	False	False
+act.penetrative.behind	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	7a	False	False	False
+act.penetrative.behind.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	7a	False	False	False
+act.penetrative.bent-over.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	7a	False	False	False
+act.penetrative.bent-over.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	7a	False	False	False
+act.penetrative.bent-over	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	7a	False	False	False
+act.penetrative.bent-over.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	7a	False	False	False
+act.penetrative.lap.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8f	False	False	False
+act.penetrative.lap.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8f	False	False	False
+act.penetrative.lap	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8f	False	False	False
+act.penetrative.lap.other.hesitant	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8f	False	False	False
+act.penetrative.lap.other.hungry	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8f	False	False	False
+act.penetrative.lap.other	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8f	False	False	False
+act.penetrative.lap.other.performative	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8f	False	False	False
+act.penetrative.lap.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8f	False	False	False
+act.penetrative.legs-up.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8a	False	False	False
+act.penetrative.legs-up.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8a	False	False	False
+act.penetrative.legs-up	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8a	False	False	False
+act.penetrative.legs-up.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8a	False	False	False
+act.penetrative.missionary.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	6b	False	False	False
+act.penetrative.missionary.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	6b	False	False	False
+act.penetrative.missionary	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	6b	False	False	False
+act.penetrative.missionary.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	6b	False	False	False
+act.penetrative.pounding.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8g	False	False	False
+act.penetrative.pounding.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8g	False	False	False
+act.penetrative.pounding	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8g	False	False	False
+act.penetrative.pounding.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8g	False	False	False
+act.penetrative.prone.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8b	False	False	False
+act.penetrative.prone.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8b	False	False	False
+act.penetrative.prone	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8b	False	False	False
+act.penetrative.prone.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8b	False	False	False
+act.penetrative.ride.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8d	False	False	False
+act.penetrative.ride.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8d	False	False	False
+act.penetrative.ride	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8d	False	False	False
+act.penetrative.ride.other.hesitant	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8d	False	False	False
+act.penetrative.ride.other.hungry	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8d	False	False	False
+act.penetrative.ride.other	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8d	False	False	False
+act.penetrative.ride.other.performative	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8d	False	False	False
+act.penetrative.ride.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8d	False	False	False
+act.penetrative.spoon.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8e	False	False	False
+act.penetrative.spoon.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8e	False	False	False
+act.penetrative.spoon	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8e	False	False	False
+act.penetrative.spoon.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8e	False	False	False
+act.penetrative.standing.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	7b	False	False	False
+act.penetrative.standing.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	7b	False	False	False
+act.penetrative.standing	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	7b	False	False	False
+act.penetrative.standing.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	7b	False	False	False
+act.penetrative.wall.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8c	False	False	False
+act.penetrative.wall.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8c	False	False	False
+act.penetrative.wall	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	8c	False	False	False
+act.penetrative.wall.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	8c	False	False	False
+act.show.him.hesitant	agenda:pursue|agenda:intimacy|content:om|display-answer|ladder	wife,other	2c	False	False	False
+act.show.him.hungry	agenda:pursue|agenda:intimacy|content:om|display-answer|ladder	wife,other	2c	False	False	False
+act.show.him	agenda:pursue|agenda:intimacy|ladder|display-answer|content:om	wife,other	2c	False	False	False
+act.show.him.performative	agenda:pursue|agenda:intimacy|content:om|display-answer|ladder	wife,other	2c	False	False	False
+act.touch.clothed.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1f	False	False	False
+act.touch.clothed.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1f	False	False	False
+act.touch.clothed	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1f	False	False	False
+act.touch.clothed.other.hesitant	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1f	False	False	False
+act.touch.clothed.other.hungry	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1f	False	False	False
+act.touch.clothed.other	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1f	False	False	False
+act.touch.clothed.other.performative	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	1f	False	False	False
+act.touch.clothed.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	1f	False	False	False
+act.undress.hesitant	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	2b	False	False	False
+act.undress.hungry	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	2b	False	False	False
+act.undress	agenda:pursue|agenda:intimacy|ladder|content:om	wife,other	2b	False	False	False
+act.undress.performative	agenda:pursue|agenda:intimacy|content:om|ladder	wife,other	2b	False	False	False
+affair.cover-story.guilty	agenda:conceal|theme:affair	wife,husband		False	False	True
+affair.cover-story	agenda:conceal|theme:affair	wife,husband		False	False	True
+affair.cover-story.practised	agenda:conceal|theme:affair	wife,husband		False	False	True
+affair.double-life.cold	agenda:conceal|theme:affair	wife,husband		False	False	True
+affair.double-life	agenda:conceal|theme:affair	wife,husband		False	False	True
+affair.double-life.tender	agenda:conceal|theme:affair	wife,husband		False	False	True
+affair.familiarity	agenda:watchful|theme:affair	wife,other,husband		False	False	True
+affair.meets-again	agenda:intimacy|theme:affair	wife,other	2b	False	False	False
+affair.near-miss	agenda:conceal|theme:affair	wife,husband		False	False	True
+after.glad	aftermath|agenda:couple-time	husband,wife,other~		False	False	True
+after.justifies	aftermath|agenda:couple-time	wife		False	False	False
+after.justifies.only-a-handjob	aftermath|agenda:couple-time	wife		False	False	False
+after.regret	aftermath|agenda:couple-time	husband,wife,other~		False	False	True
+after.terms	aftermath|agenda:couple-time	husband,wife,other~		False	False	True
+ambient.light-and-hour	content:ambient	background		False	False	False
+ambient.more-guests	content:ambient	background		False	False	False
+ambient.music	content:ambient	background		False	False	False
+ambient.round	content:ambient	background,wife~		False	False	False
+ambient.table-game	content:ambient	background		False	False	False
+ambient.time-pass	content:ambient	background		False	False	False
+ambient.weather-turn	content:ambient	background		False	False	False
+awaken.asks-for-it.ashamed	agenda:intimacy|theme:wife-reawakening	wife,other		False	False	False
+awaken.asks-for-it.certain	agenda:intimacy|theme:wife-reawakening	wife,other		False	False	False
+awaken.asks-for-it	agenda:intimacy|theme:wife-reawakening	wife,other		False	False	False
+awaken.directs-him.commanding	agenda:intimacy|theme:wife-reawakening	wife,other		False	False	False
+awaken.directs-him	agenda:intimacy|theme:wife-reawakening	wife,other		False	False	False
+awaken.directs-him.tender	agenda:intimacy|theme:wife-reawakening	wife,other		False	False	False
+awaken.initiates	agenda:intimacy|theme:wife-reawakening	wife,other		False	False	False
+awaken.offers-to-give	agenda:intimacy|theme:wife-reawakening	wife,other		False	False	False
+awaken.seeks-a-stranger	agenda:intimacy|theme:wife-reawakening	wife,other		False	False	False
+bg.games	agenda:games	background,husband		False	False	True
+bg.gossip	agenda:gossip	background,wife		False	False	False
+bg.host	agenda:host	background,wife		False	False	False
+bg.notice	agenda:socialize	background,other		False	False	False
+bg.retire	agenda:retire	background,husband		False	False	True
+brief.hide-mark.ashamed	agenda:conceal|theme:brief-disappearance	wife,husband		False	False	True
+brief.hide-mark.brazen	agenda:conceal|theme:brief-disappearance	wife,husband		False	False	True
+brief.hide-mark	agenda:conceal|theme:brief-disappearance	wife,husband		False	False	True
+brief.lie-where	agenda:conceal|theme:brief-disappearance	wife,husband		False	False	True
+brief.return-composed	agenda:conceal|theme:brief-disappearance	wife,husband		False	False	True
+brief.slip-away.escaping	content:route|agenda:conceal|theme:brief-disappearance|content:relocation	wife,other		False	False	False
+brief.slip-away.hungry	content:route|agenda:conceal|theme:brief-disappearance|content:relocation	wife,other		False	False	False
+brief.slip-away	content:route|agenda:conceal|theme:brief-disappearance|content:relocation	wife,other		False	False	False
+campground.ambient.cicadas	content:ambient	background		False	False	False
+campground.ambient.heat-haze	content:ambient	background		False	False	False
+campground.ambient.pine-smoke	content:ambient	background		False	False	False
+campground.ambient.screen-door	content:ambient	background		False	False	False
+campground.world.chores	content:world	background~		False	False	False
+campground.world.fire	content:world	background~		False	False	False
+campground.world.heat	content:world	background~		False	False	False
+campground.world.meal	content:world	background~		False	False	False
+campground.world.night	content:world	background~		False	False	False
+campground.world.quiet	content:world	background~		False	False	False
+campground.world.shower	content:world	background~		False	False	False
+campground.world.swim	content:world	background~		False	False	False
+claim.test-him	agenda:test-him|content:om	wife,husband		False	False	True
+closing.arc.affair.feelings	content:closing|closing:feelings	wife,other,husband		False	False	True
+closing.arc.affair.fling-ended	content:closing|closing:fling-ended	wife,other,husband		False	False	True
+closing.arc.affair.hidden-ongoing	content:closing|closing:hidden-ongoing	wife,other,husband		False	False	True
+closing.arc.affair.recommits	content:closing|closing:recommits	wife,other,husband		False	False	True
+closing.arc.affair.unnamed	content:closing|closing:unnamed	wife,other,husband		False	False	True
+closing.arc.discovery.confronted	content:closing|closing:confronted	wife,other,husband		False	False	True
+closing.arc.discovery.pretends	content:closing|closing:pretends	wife,other,husband		False	False	True
+closing.arc.discovery.unnamed	content:closing|closing:unnamed	wife,other,husband		False	False	True
+closing.arc.sanctioned.joins	content:closing|closing:joins	wife,other,husband		False	False	True
+closing.arc.sanctioned.open	content:closing|closing:open	wife,other,husband		False	False	True
+closing.arc.sanctioned.unnamed	content:closing|closing:unnamed	wife,other,husband		False	False	True
+closing.arc.session.unnamed	content:closing|closing:unnamed	wife,other,husband		False	False	True
+collect.favourite	agenda:pursue|content:collection|theme:collection	wife,other,other2~		False	False	False
+collect.keeps-them-apart.guilty	agenda:pursue|content:collection|theme:collection	wife,other,other2~		False	False	False
+collect.keeps-them-apart	agenda:pursue|content:collection|theme:collection	wife,other,other2~		False	False	False
+collect.keeps-them-apart.practised	agenda:pursue|content:collection|theme:collection	wife,other,other2~		False	False	False
+collect.near-meet	agenda:pursue|content:collection|theme:collection	wife,other,other2~		False	False	False
+collect.one-finds-out	agenda:pursue|content:collection|theme:collection	wife,other,other2~		False	False	False
+collect.plays-them.cruel	agenda:pursue|content:collection|theme:collection	wife,other,other2~		False	False	False
+collect.plays-them	agenda:pursue|content:collection|theme:collection	wife,other,other2~		False	False	False
+collect.plays-them.playful	agenda:pursue|content:collection|theme:collection	wife,other,other2~		False	False	False
+collect.sees-one-then-the-other	agenda:pursue|content:collection|theme:collection	wife,other,other2~		False	False	False
+compete.after-choice	agenda:pursue|content:rivalry|theme:competition	other2,other~,wife~		False	False	False
+compete.chooses	agenda:attention-seeking|content:competition|theme:competition	wife,other,other2~		False	False	False
+compete.compare.ashamed	agenda:attention-seeking|content:competition|theme:competition	wife,other,other2~		False	False	False
+compete.compare.confident	agenda:attention-seeking|content:competition|theme:competition	wife,other,other2~		False	False	False
+compete.compare	agenda:attention-seeking|content:competition|theme:competition	wife,other,other2~		False	False	False
+compete.courted	agenda:pursue|content:competition|theme:competition	other,wife		False	False	False
+compete.courted-again	agenda:pursue|content:competition|theme:competition	other,wife,other2~		False	False	False
+compete.keep-guessing.anxious	agenda:attention-seeking|content:competition|theme:competition	wife,other,other2~		False	False	False
+compete.keep-guessing.enjoying	agenda:attention-seeking|content:competition|theme:competition	wife,other,other2~		False	False	False
+compete.keep-guessing	agenda:attention-seeking|content:competition|theme:competition	wife,other,other2~		False	False	False
+conceal.watcher.follow.ashamed	agenda:watchful|content:concealment	husband,wife~,other~		False	False	True
+conceal.watcher.follow.hunting	agenda:watchful|content:concealment	husband,wife~,other~		False	False	True
+conceal.watcher.follow	agenda:watchful|content:concealment	husband,wife~,other~		False	False	True
+conceal.watcher.return	agenda:watchful|content:concealment|content:watcher-return	husband,wife~,other~		False	False	True
+conceal.watcher.take	agenda:watchful|content:concealment	husband,wife,other		False	False	True
+conceal.watcher.take.predatory	agenda:watchful|content:concealment	husband,wife,other		False	False	True
+conceal.watcher.take.reluctant	agenda:watchful|content:concealment	husband,wife,other		False	False	True
+conceal.watcher.trail	agenda:watchful|content:concealment	husband,wife~,other~		False	False	True
+cover.pair.slip	content:route|agenda:conceal|content:concealment	wife,other		False	False	False
+cover.pair.take	content:route|agenda:conceal|content:concealment	wife,other		False	False	False
+cuckold.excludes-him	content:cuckold|agenda:humiliate	wife,other,husband		False	False	True
+discovery.evidence-appears.certain	agenda:watchful|branch:discovery	husband,wife		False	False	True
+discovery.evidence-appears	agenda:watchful|branch:discovery	husband,wife		False	False	True
+discovery.evidence-appears.unbelieving	agenda:watchful|branch:discovery	husband,wife		False	False	True
+discovery.near-catch	agenda:watchful|branch:discovery	wife,other,husband		False	False	True
+discovery.someone-notices	agenda:watchful|branch:discovery	husband,wife		False	False	True
+discovery.someone-notices.suspicious	agenda:watchful|branch:discovery	husband,wife		False	False	True
+discovery.someone-notices.wounded	agenda:watchful|branch:discovery	husband,wife		False	False	True
+discovery.the-question	agenda:watchful|branch:discovery	husband,wife		False	False	True
+display.bend.daring	agenda:attention-seeking|content:display|display:witness|theme:exhibitionism|theme:public-facade	wife,other		False	True	False
+display.bend	agenda:attention-seeking|content:display|display:witness|theme:exhibitionism|theme:public-facade	wife,other		False	True	False
+display.bend.unaware	agenda:attention-seeking|content:display|display:witness|theme:exhibitionism|theme:public-facade	wife,other		False	True	False
+display.down-blouse	agenda:attention-seeking|content:display|display:witness|theme:exhibitionism|theme:public-facade	wife,other		False	True	False
+display.flash.ass	agenda:attention-seeking|content:display|display:explicit-nudity|display:witness|theme:exhibitionism|theme:public-facade	wife,other		False	True	False
+display.flash.pussy	agenda:attention-seeking|content:display|display:explicit-nudity|display:witness|theme:exhibitionism	wife,other		False	True	False
+display.flash.tits	agenda:attention-seeking|content:display|display:explicit-nudity|display:witness|theme:exhibitionism	wife,other		False	True	False
+display.kneel.daring	agenda:attention-seeking|content:display|display:witness|theme:exhibitionism	wife,other		False	True	False
+display.kneel	agenda:attention-seeking|content:display|display:witness|theme:exhibitionism	wife,other		False	True	False
+display.kneel.unaware	agenda:attention-seeking|content:display|display:witness|theme:exhibitionism	wife,other		False	True	False
+display.knows-she-does-not	agenda:attention-seeking|content:display|display:knowledge-knows-she-does-not|display:witness|theme:exhibitionism	wife,other,husband		False	True	True
+display.multi-viewer	agenda:display|content:display	wife,other,other2		False	False	False
+display.pretends	agenda:attention-seeking|content:display|display:knowledge-pretends|display:witness|theme:exhibitionism	wife,other,husband		False	True	True
+display.reach-up	agenda:attention-seeking|content:display|display:witness|theme:exhibitionism	wife,other		False	True	False
+display.self-touch	agenda:attention-seeking|content:display|display:witness|theme:exhibitionism	wife,other		False	True	False
+display.unaware	agenda:attention-seeking|content:display|display:knowledge-unaware|display:witness|theme:exhibitionism	wife,other,husband		False	True	True
+display.upskirt.daring	agenda:attention-seeking|content:display|display:witness|theme:exhibitionism|theme:public-facade	wife,other		False	True	False
+display.upskirt	agenda:attention-seeking|content:display|display:witness|theme:exhibitionism|theme:public-facade	wife,other		False	True	False
+display.upskirt.showpussy	agenda:attention-seeking|content:display|display:explicit-nudity|display:witness|theme:exhibitionism|theme:public-facade	wife,other		False	True	False
+display.upskirt.unaware	agenda:attention-seeking|content:display|display:witness|theme:exhibitionism|theme:public-facade	wife,other		False	True	False
+facade.almost-seen.composed	agenda:attention-seeking|content:display|theme:public-facade	wife,other,husband		False	False	True
+facade.almost-seen	agenda:attention-seeking|content:display|theme:public-facade	wife,other,husband		False	False	True
+facade.almost-seen.shaken	agenda:attention-seeking|content:display|theme:public-facade	wife,other,husband		False	False	True
+facade.facade-display	agenda:attention-seeking|content:display|theme:public-facade	wife,other,husband		False	False	True
+facade.hide-it-again	agenda:attention-seeking|content:display|theme:public-facade	wife,other,husband		False	False	True
+facilitate.arrange-to-watch	content:facilitate|agenda:watchful|theme:stag-vixen	husband,wife~,other~		False	False	True
+facilitate.ask-for-it	content:facilitate|agenda:watchful|theme:stag-vixen	husband,wife,other~		False	False	True
+facilitate.encourage-him	content:facilitate|agenda:watchful|theme:stag-vixen	husband,wife~,other~		False	False	True
+facilitate.give-the-room.eager	content:facilitate|agenda:watchful|theme:stag-vixen	husband,wife~,other~		False	False	True
+facilitate.give-the-room	content:facilitate|agenda:watchful|theme:stag-vixen	husband,wife~,other~		False	False	True
+facilitate.give-the-room.reluctant	content:facilitate|agenda:watchful|theme:stag-vixen	husband,wife~,other~		False	False	True
+facilitate.look-away.eager	content:facilitate|agenda:watchful|theme:stag-vixen	husband,wife~,other~		False	False	True
+facilitate.look-away	content:facilitate|agenda:watchful|theme:stag-vixen	husband,wife~,other~		False	False	True
+facilitate.look-away.reluctant	content:facilitate|agenda:watchful|theme:stag-vixen	husband,wife~,other~		False	False	True
+facilitate.retire-early	content:facilitate|agenda:watchful|theme:stag-vixen	husband,wife~,other~		False	False	True
+facilitate.stay-the-night	content:facilitate|agenda:watchful|theme:stag-vixen	husband,wife~,other~		False	False	True
+finish.her	finish|finish-her|finish-renderer|agenda:intimacy	wife,other		True	False	False
+finish.him	finish|finish-him|finish-renderer|agenda:intimacy	wife,other		True	False	False
+finishresolve.body.clean	finish-resolve|content:finish-resolve|agenda:aftermath	wife,other		True	False	False
+finishresolve.body.leave	finish-resolve|content:finish-resolve|agenda:aftermath	wife,other		True	False	False
+finishresolve.facial.eat	finish-resolve|content:finish-resolve|agenda:aftermath	wife,other		True	False	False
+finishresolve.facial.feed	finish-resolve|content:finish-resolve|agenda:aftermath	wife,other		True	False	False
+finishresolve.facial.wipe	finish-resolve|content:finish-resolve|agenda:aftermath	wife,other		True	False	False
+finishresolve.ground.leave	finish-resolve|content:finish-resolve|agenda:aftermath	wife,other		True	False	False
+finishresolve.hand.wipe	finish-resolve|content:finish-resolve|agenda:aftermath	wife,other		True	False	False
+finishresolve.mouth.show	finish-resolve|content:finish-resolve|agenda:aftermath	wife,other		True	False	False
+finishresolve.mouth.swallow	finish-resolve|content:finish-resolve|agenda:aftermath	wife,other		True	False	False
+finishresolve.pussy.clean	finish-resolve|content:finish-resolve|agenda:aftermath	wife,other		True	False	False
+finishresolve.pussy.hold	finish-resolve|content:finish-resolve|agenda:aftermath	wife,other		True	False	False
+finishresolve.pussy.leak	finish-resolve|content:finish-resolve|agenda:aftermath	wife,other		True	False	False
+finishresolve.return	finish-return|content:finish-return|agenda:aftermath	wife,husband		True	False	True
+fling.aftermath	agenda:conceal|theme:fling	wife,other		False	False	False
+fling.approach	agenda:pursue|theme:fling	wife,other		False	False	False
+fling.first-time	agenda:intimacy|theme:fling	wife,other	2b	False	False	False
+fling.not-telling	agenda:conceal|theme:fling	wife,husband		False	False	True
+frame.camera.found.glad	content:frame|agenda:watchful|content:camera	husband,wife~,other~		False	False	True
+frame.camera.found.humiliated	content:frame|agenda:watchful|content:camera	husband,wife~,other~		False	False	True
+frame.camera.found	content:frame|agenda:watchful|content:camera	husband,wife~,other~		False	False	True
+frame.camera.plant	content:frame|agenda:watchful|content:camera	husband,wife~,other~		False	False	True
+frame.camera.plant.proving	content:frame|agenda:watchful|content:camera	husband,wife~,other~		False	False	True
+frame.camera.plant.watching	content:frame|agenda:watchful|content:camera	husband,wife~,other~		False	False	True
+frame.cover.fail.giddy	content:frame|agenda:frame	wife,other		False	False	False
+frame.cover.fail	content:frame|agenda:frame	wife,other		False	False	False
+frame.cover.fail.mortified	content:frame|agenda:frame	wife,other		False	False	False
+frame.cover.take	content:frame|agenda:frame	wife,other		False	False	False
+frame.near.miss.breathless	content:frame|agenda:conceal	wife,other,husband~		False	False	True
+frame.near.miss	content:frame|agenda:conceal	wife,other,husband~		False	False	True
+frame.near.miss.shaken	content:frame|agenda:conceal	wife,other,husband~		False	False	True
+frame.noise.louder	content:frame|agenda:frame	wife,other		False	False	False
+frame.noise.quieter	content:frame|agenda:frame	wife,other		False	False	False
+frame.window.ends.lock	content:frame|agenda:frame	wife,other		False	False	False
+frame.window.opens.last-guest	content:frame|agenda:frame	wife,other		False	False	False
+frame.window.shrinks.approach	content:frame|agenda:frame	wife,other		False	False	False
+frame.window.shrinks.phone	content:frame|agenda:frame	wife,other,husband~		False	False	True
+group.after	agenda:intimacy|content:group	wife,other,other2,husband~		False	False	True
+group.between-them	agenda:intimacy|content:group	wife,other,other2,husband~		False	False	True
+group.directs-them.dominant	agenda:intimacy|content:group	wife,other,other2,husband~		False	False	True
+group.directs-them	agenda:intimacy|content:group	wife,other,other2,husband~		False	False	True
+group.directs-them.yielding	agenda:intimacy|content:group	wife,other,other2,husband~		False	False	True
+group.gathers-them.hesitant	agenda:intimacy|content:group	wife,other,other2,husband~		False	False	True
+group.gathers-them.hungry	agenda:intimacy|content:group	wife,other,other2,husband~		False	False	True
+group.gathers-them	agenda:intimacy|content:group	wife,other,other2,husband~		False	False	True
+group.husband-joins	agenda:intimacy|content:group	wife,other,husband		False	False	True
+group.husband-waits	agenda:intimacy|content:group	wife,other,other2,husband		False	False	True
+group.invite-join	agenda:intimacy|advance:join|content:group	wife,other,other2		False	False	False
+group.leave-early	agenda:back-off|content:group	wife,other,other2		False	False	False
+group.takes-two.bold	agenda:intimacy|content:group|ladder	wife,other,other2,husband~	2a	False	False	True
+group.takes-two	agenda:intimacy|content:group|ladder	wife,other,other2,husband~	2a	False	False	True
+group.takes-two.swept	agenda:intimacy|content:group|ladder	wife,other,other2,husband~	2a	False	False	True
+group.watches-them	agenda:intimacy|content:group|gay|same-sex	wife,other,other2,husband~		False	False	True
+humiliate.admit-it	agenda:couple-time|content:facilitate|theme:threesome-exclusion	husband,wife		False	False	True
+humiliate.compare.ashamed	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other		False	False	True
+humiliate.compare	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other		False	False	True
+humiliate.compare.proud	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other		False	False	True
+humiliate.listen-at-the-door	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other		False	False	True
+humiliate.serve-them	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other		False	False	True
+humiliate.tell-him	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband		False	False	True
+humiliate.thank-him.grateful	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other~		False	False	True
+humiliate.thank-him	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other~		False	False	True
+humiliate.thank-him.resentful	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other~		False	False	True
+humiliate.told-blind	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband		False	False	True
+humiliate.wait-in-the-hall.dreading	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other		False	False	True
+humiliate.wait-in-the-hall.eager	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other		False	False	True
+humiliate.wait-in-the-hall	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other		False	False	True
+humiliate.watch-and-dismiss	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other~		False	False	True
+humiliate.watch-not-touch	agenda:watchful|content:humiliate|theme:threesome-exclusion	wife,husband,other		False	False	True
+husband.boundary-assert	content:boundary|agenda:guard	husband,wife,other		False	False	True
+husband.check-in	agenda:couple-time	husband,wife		False	False	True
+husband.confront	agenda:confront	husband,wife		False	False	True
+husband.couple-time	agenda:couple-time	husband,wife		False	False	True
+husband.covers	agenda:conceal|content:concealment	husband,wife~,other~		False	False	True
+husband.drifts-off	agenda:socialize	husband,wife		False	False	True
+husband.drink	agenda:drink	husband,other		False	False	True
+husband.encourage	agenda:encourage	husband,wife		False	False	True
+husband.games	agenda:games	husband,other		False	False	True
+husband.hears-something	agenda:watchful	husband,wife		False	False	True
+husband.interrupt-unaware	agenda:oblivious	husband,wife		False	False	True
+husband.keeps-it-secret	agenda:watchful	husband,wife		False	False	True
+husband.listens	agenda:watchful	husband,wife~,other~		False	False	True
+husband.look-for-wife	agenda:watchful	husband,wife		False	False	True
+husband.reads	agenda:watchful|content:return-settle	husband,wife		False	False	True
+husband.reveals	agenda:confront	husband,wife		False	False	True
+husband.settle-in	agenda:socialize	husband,wife		False	False	True
+husband.socialize	agenda:socialize	husband,wife		False	False	True
+husband.watchful	agenda:watchful	husband,wife		False	False	True
+om.asks-again	agenda:pursue|content:om	other,wife		False	False	False
+om.ask-to-join	agenda:pursue|advance:join|content:om	wife,other,other2		False	False	False
+om.assumes	agenda:pursue|content:om	other,wife		False	False	False
+om.back-off	agenda:back-off	other,wife		False	False	False
+om.befriend	agenda:befriend	other,husband		False	False	True
+om.brag	agenda:brag	other,wife		False	False	False
+om.claim	agenda:claim	other,wife,husband~		False	False	True
+om.claim.tender	agenda:claim	other,wife,husband~		False	False	True
+om.flirt	agenda:pursue|content:om|content:flirt	other,wife		False	False	False
+om.follow-her	content:route|agenda:pursue|content:flirt	other,wife		False	False	False
+om.hovers	agenda:pursue|content:om	other,wife		False	False	False
+om.leading-question	agenda:pursue|content:om|content:flirt	other,wife		False	False	False
+om.more-time	agenda:more-time	other,wife		False	False	False
+om.opportunity	content:route|agenda:opportunity	other,wife		False	False	False
+om.proposition	agenda:pursue|content:om|content:flirt|advance:formal	other,wife		False	False	False
+om.public-banter	agenda:pursue|content:om|content:flirt|observable:public-exchange	other,wife		False	False	False
+om.pursue	agenda:pursue|content:flirt	other,wife		False	False	False
+om.pursue.patient	agenda:pursue	other,wife		False	False	False
+om.read-the-room	agenda:opportunity	other,wife		False	False	False
+om.socialize	agenda:socialize	other,wife		False	False	False
+om.touch	content:om|agenda:pursue|theme:public-facade	other,wife,husband	1f	False	False	True
+publicfacade.composed-return	agenda:conceal|theme:public-facade	wife,other~,husband		False	False	True
+publicfacade.composed-return.practised	agenda:conceal|theme:public-facade	wife,other~,husband		False	False	True
+publicfacade.composed-return.shaken	agenda:conceal|theme:public-facade	wife,other~,husband		False	False	True
+publicfacade.composure	agenda:conceal|theme:public-facade	wife,other~,husband		False	False	True
+publicfacade.display-unseen.composed	agenda:attention-seeking|content:display|theme:public-facade	wife,other,husband		False	False	True
+publicfacade.display-unseen	agenda:attention-seeking|content:display|theme:public-facade	wife,other,husband		False	False	True
+publicfacade.display-unseen.shaken	agenda:attention-seeking|content:display|theme:public-facade	wife,other,husband		False	False	True
+publicfacade.knows-she-does-not	agenda:conceal|theme:public-facade	wife,other,husband		False	False	True
+publicfacade.pretends	agenda:conceal|theme:public-facade	wife,other,husband		False	False	True
+publicfacade.slip-aside	agenda:conceal|theme:public-facade	wife,other,husband~		False	False	True
+publicfacade.under-cover.composed	agenda:conceal|theme:public-facade	wife,other,husband		False	False	True
+publicfacade.under-cover	agenda:conceal|theme:public-facade	wife,other,husband		False	False	True
+publicfacade.under-cover.shaken	agenda:conceal|theme:public-facade	wife,other,husband		False	False	True
+reawaken.attention-lands	agenda:attention-seeking|theme:wife-reawakening	wife,other		False	False	False
+reawaken.detail-remembered	agenda:attention-seeking|theme:wife-reawakening	other,wife		False	False	False
+reawaken.first-admission	agenda:attention-seeking|theme:wife-reawakening	wife,other		False	False	False
+rival.interrupts	agenda:pursue|content:rivalry|theme:competition	other2,other~,wife		False	False	False
+rival.one-ups.desperate	agenda:pursue|content:rivalry|theme:competition	other2,other~,wife		False	False	False
+rival.one-ups	agenda:pursue|content:rivalry|theme:competition	other2,other~,wife		False	False	False
+rival.one-ups.scornful	agenda:pursue|content:rivalry|theme:competition	other2,other~,wife		False	False	False
+rival.opportunity.calculating	agenda:pursue|content:rivalry|theme:competition	other2,other~,wife		False	False	False
+rival.opportunity.impulsive	agenda:pursue|content:rivalry|theme:competition	other2,other~,wife		False	False	False
+rival.opportunity	agenda:pursue|content:rivalry|theme:competition	other2,other~,wife		False	False	False
+rival.status	agenda:pursue|content:rivalry|theme:competition	other2,other~		False	False	False
+rival.withdraws	agenda:pursue|content:rivalry|theme:competition	other2,other~,wife		False	False	False
+stag.after	agenda:couple-time|theme:stag-vixen	husband,wife		False	False	True
+stag.ask-her	agenda:encourage|content:facilitate|theme:stag-vixen	husband,wife,other~		False	False	True
+stag.husband-offers	agenda:encourage|content:facilitate|theme:stag-vixen	husband,wife,other		False	False	True
+stag.joins	agenda:encourage|content:facilitate|theme:stag-vixen	husband,wife,other		False	False	True
+stag.other-offers	agenda:pursue|content:facilitate|theme:stag-vixen	other,wife,husband		False	False	True
+stag.propose	agenda:encourage|content:facilitate|theme:stag-vixen	husband,wife		False	False	True
+stag.watches	agenda:watchful|content:watch|theme:stag-vixen	husband,wife,other		False	False	True
+stag.wife-offers	agenda:encourage|content:facilitate|theme:stag-vixen	wife,husband,other		False	False	True
+watch.confront	content:watch|agenda:watchful	husband,wife~,other~		False	False	True
+watch.join	content:watch|agenda:watchful	husband,wife~,other~		False	False	True
+watch.pretend	content:watch|agenda:watchful	husband,wife~,other~		False	False	True
+wife.catches-him	agenda:watchful	wife,husband		False	False	True
+wife.composes	agenda:conceal|agenda:aftermath|content:return-settle	wife,husband		False	False	True
+wife.conceal	agenda:conceal	wife,husband		False	False	True
+wife.confess	agenda:confess	wife,husband		False	False	True
+wife.couple-time	agenda:couple-time	wife,husband		False	False	True
+wife.declines	agenda:aftermath|agenda:couple-time	wife,other		False	False	False
+wife.flirt	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+wife.follow-him	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+wife.get-air	content:route|agenda:look-after-self	wife,other		False	False	False
+wife.guilty	agenda:aftermath|agenda:couple-time	wife,other~		False	False	False
+wife.invites	agenda:attention-seeking|content:display|theme:exhibitionism	wife,other		False	False	False
+wife.keep-distance	agenda:keep-distance	wife,other		False	False	False
+wife.keep-distance.witnessed	agenda:keep-distance	wife,other,husband		False	False	True
+wife.lead	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+wife.leading-question	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+wife.meet-me	agenda:opportunity|content:om	wife,other		False	False	False
+wife.opportunity	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+wife.performs-for-him	agenda:attention-seeking|content:display|theme:exhibitionism	wife,other,husband		False	False	True
+wife.proposition	agenda:opportunity|agenda:attention-seeking|content:flirt|advance:formal	wife,other		False	False	False
+wife.pursue.patient	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+wife.read-the-room	agenda:opportunity|agenda:attention-seeking|content:flirt	wife,other		False	False	False
+wife.realizes	content:realization|agenda:aftermath	wife		False	False	False
+wife.retire	agenda:look-after-self	wife,husband		False	False	True
+wife.seek-attention	agenda:attention-seeking	wife,other		False	False	False
+wife.socialize	agenda:socialize	wife,other		False	False	False
+wife.waiting	agenda:opportunity|content:om	wife,other		False	False	False
+world.activity-moves	content:world	background		False	False	False
+world.arrival	content:world	background~		False	False	False
+world.at-the-table	content:world	wife~,other~,husband~		False	False	True
+world.background-activity	content:world	background~		False	False	False
+world.background-conversation	content:world	background~		False	False	False
+world.bedtime	content:world	background~		False	False	False
+world.commit.a-private-room	content:route|content:world|content:relocation	wife,other		False	False	False
+world.drinks-flow	content:world	background~		False	False	False
+world.games-start	content:world	background~		False	False	False
+world.gather	content:world	wife~,husband~,other~		False	False	True
+world.gather-back	content:world	wife,husband,other		False	False	True
+world.guest-arrives	content:world	background~		False	False	False
+world.guest-departs	content:world	background~		False	False	False
+world.guests-thin-out	content:world	background~		False	False	False
+world.hot-tub-opens	content:world	background~		False	False	False
+world.interruption	content:world	background~		False	False	False
+world.interruption-noise	content:world	background~		False	False	False
+world.join-the-party	content:world|content:arrival	wife,husband,other		False	False	True
+world.misses-the-couple	content:world	background		False	False	False
+world.morning	content:world	background~		False	False	False
+world.movement.husband-cards	content:world	husband		False	False	True
+world.movement.husband-turns-in	content:world	husband		False	False	True
+world.movement.other-follows	content:world	other,wife		False	False	False
+world.movement.stays-in-conversation	content:world	husband		False	False	True
+world.movement.wife-garden	content:world	wife		False	False	False
+world.movement.wife-husband-probe	content:world	wife,husband		False	False	True
+world.overnight	content:world	background~		False	False	False
+world.regular-life-message	content:world	background~		False	False	False
+world.someone-leaves-the-room	content:world	background~		False	False	False

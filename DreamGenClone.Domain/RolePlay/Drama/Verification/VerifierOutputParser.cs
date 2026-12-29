@@ -195,7 +195,10 @@ public static class VerifierOutputParser
         violations.Add(new VerificationViolation(
             agentId,
             parsedClass,
-            VerificationKinds.Evidence(kindName, evidence)));
+            VerificationKinds.Evidence(kindName, evidence),
+            ReadString(item, "renderQuote"),
+            ReadString(item, "subjectAgentId"),
+            ReadString(item, "stateQuote")));
     }
 
     private static string ExtractJsonObject(string response)

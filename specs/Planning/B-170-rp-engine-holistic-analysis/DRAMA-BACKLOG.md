@@ -129,7 +129,7 @@ failure is pre-existing. Next: finish and review 0C, including its combined guar
 - **Pre-existing red (reported separately):** `ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene` fails `DRAMA-SEL-001: no eligible storylet` on the current tree; the same failure reproduces with D-534..D-537's production edits temporarily disabled, so it is not attributed to this pass. It needs its own diagnosis.
 
 
-- **D-532 qwen4 prose quality and context audit (2026-12-24) `[journal; probe; host log]` - OPEN, no change made:** The operator asked whether the context size was too large for the local model and reported qwen4 prose as confusing/narratively weak, with DS Flash better. **Context is not the cause:** qwen4 has 262,144 context; the app's qwen4 render prompts in session `9f3b8f38` steps 16-19 are 59,845-65,440 chars, the verifier prompts 97,066-148,758 chars, and the largest logged app prompt is 148,758 chars (~44,422 tokens in Basalt metrics). The 263,227-token Basalt overflow is external (D-531). DS Flash same-storylet render prompts were 47,880-54,729 chars (roughly 15-25% smaller). **Prose verdict: the model is the primary cause, prompts compound it, render reasoning is not the fix.** qwen4 recites must-includes as dialogue ("That's the residue. I dealt with it. I made the choice."); DS Flash session `1077f996` steps 8-9 handles the same storylets naturally and keeps the private thought in the private. Direct A/B on the exact step-18 scene prompt: high 2,334 chars / 5,530 reasoning tokens; low 2,143 / 1,712; none 3,537 / 0. High/low still contract-echo; none becomes more natural but breaks the contract (no cleanup/choice, Becky asks for a new penetration). **Concrete prompt defects:** (1) `finishresolve.return` and `brief.return-composed` put "Her private thought names..." into the scene and husband must-includes; the scene has no private channel, and Ken's position carries the wife's clause. (2) `finish.him` on `act.oral.her` + In Mouth Swallow gives the writer both "his mouth on her" and "his cock in her mouth" with no cross-family staging; qwen4 writes an unstaged 69. D-221 parity is intentional; the contract needs the transition. (3) finish/resolve steps drop Ken's Watcher position while he remains in the room; qwen4 gives him dialogue. The Commitment policy AcceptWithDeviation commits both DS Flash and qwen4 with verifier pass false; DS Flash step 9 has the same private-clause pass-false commit. **Options:** A) hybrid - `DramaRender` to `deepseek-flash`, keep `DramaExtraction`/`DramaVerifier` on qwen4; B) keep qwen4 and fix the content/prompt defects + add a no-contract-recitation/private-only style rule; C) both and A/B new sessions. Acceptance must be a new session. Evidence: `artifacts/analysis/9f3b8f38-beat-by-beat-notes.md`, `artifacts/tmp/d532-qwen4-prose-ab-20261224/`. **Residual:** the model can still write leading/inter-tag text or noncompliant prose; the parser/verifier reject that by name and repair retries; structured grammar remains available if a stronger guarantee is wanted.
+- **D-532 qwen4 prose quality and context audit (2026-12-24) `[journal; probe; host log]` - IMPLEMENTED (2026-12-28, D-532 fix; pack `drama-core@2.0.32`, seeded upgraded=2; full record in DECISIONS.md):** The three prompt defects are fixed - (1) the return beats' private-thought scene clause is now public-only with a public-disclosure must-not, and `brief.return-composed` gets the wife's residue private via the orchestrator's extended `finishMemory` gate; (2) `finish.him`'s mouth landing from a cross-family open act (not 5b/6a) carries `MouthLandingTransitionClause` + the simultaneity must-not; (3) the open-watcher position is appended on a finish/resolve beat for a watching unbound husband. New/updated tests green (targeted union 231; `PackValidityTests` 14/14). Pre-existing red reported separately: `WatcherPovContractTests.AClothedTouchOfHisCock_...` (other-initiated variant vs D-578's wife-initiator gate). Acceptance: a new operator session. **Original audit:** The operator asked whether the context size was too large for the local model and reported qwen4 prose as confusing/narratively weak, with DS Flash better. **Context is not the cause:** qwen4 has 262,144 context; the app's qwen4 render prompts in session `9f3b8f38` steps 16-19 are 59,845-65,440 chars, the verifier prompts 97,066-148,758 chars, and the largest logged app prompt is 148,758 chars (~44,422 tokens in Basalt metrics). The 263,227-token Basalt overflow is external (D-531). DS Flash same-storylet render prompts were 47,880-54,729 chars (roughly 15-25% smaller). **Prose verdict: the model is the primary cause, prompts compound it, render reasoning is not the fix.** qwen4 recites must-includes as dialogue ("That's the residue. I dealt with it. I made the choice."); DS Flash session `1077f996` steps 8-9 handles the same storylets naturally and keeps the private thought in the private. Direct A/B on the exact step-18 scene prompt: high 2,334 chars / 5,530 reasoning tokens; low 2,143 / 1,712; none 3,537 / 0. High/low still contract-echo; none becomes more natural but breaks the contract (no cleanup/choice, Becky asks for a new penetration). **Concrete prompt defects:** (1) `finishresolve.return` and `brief.return-composed` put "Her private thought names..." into the scene and husband must-includes; the scene has no private channel, and Ken's position carries the wife's clause. (2) `finish.him` on `act.oral.her` + In Mouth Swallow gives the writer both "his mouth on her" and "his cock in her mouth" with no cross-family staging; qwen4 writes an unstaged 69. D-221 parity is intentional; the contract needs the transition. (3) finish/resolve steps drop Ken's Watcher position while he remains in the room; qwen4 gives him dialogue. The Commitment policy AcceptWithDeviation commits both DS Flash and qwen4 with verifier pass false; DS Flash step 9 has the same private-clause pass-false commit. **Options:** A) hybrid - `DramaRender` to `deepseek-flash`, keep `DramaExtraction`/`DramaVerifier` on qwen4; B) keep qwen4 and fix the content/prompt defects + add a no-contract-recitation/private-only style rule; C) both and A/B new sessions. Acceptance must be a new session. Evidence: `artifacts/analysis/9f3b8f38-beat-by-beat-notes.md`, `artifacts/tmp/d532-qwen4-prose-ab-20261224/`. **Residual:** the model can still write leading/inter-tag text or noncompliant prose; the parser/verifier reject that by name and repair retries; structured grammar remains available if a stronger guarantee is wanted.
 
 - **I-57 new-session policy-pin fix (2026-12-22) `[code; test; journal]`:** `GenesisCatalogBuilder` now pins the active scope-resolved `EncounterPolicy` versions alongside the act-budget policy and packet. `DramaGenesisServiceTests.AutoAccept_PersistsEncounterConfigurationPinsInSessionAndSeed` passes. The reported accepted session `ccb0dd46-2dcb-4707-b09d-6cafb1265fbd` remains unchanged with its missing pin; after the updated app is available, the next acceptance is a fresh session. No DB/app/session mutation or live-night acceptance was performed.
 
@@ -5867,7 +5867,9 @@ The committed wife private follows it: "What I've found through the cloth is lon
 **Tests.** Four new tests (AgentPolicyTests x2, DisplayResponseSelectionTests, AgentDirectorMultiManTests); targeted selector/policy/planner/transition classes **129/129**; adjacent HeadlessSimulator/AdvanceResponse/AcceptedAdvanceGate passed; only the pre-existing 5 Web no-fallback hits remain. **Acceptance.** Running app rebuilt/restarted, then the accepted-advance man's act proposal is 1.10 and his encounter opens in a two-man session; single-other-man unchanged.
 **D-586 acceptance check (2026-12-26) [journal; code].** The per-man map is correct and tested, but in `0a09e56f` the accepted-advance man Dean has `disposition.riskTolerance` 26.14 (`om.dominant` preset range 0-30). The ladder act's Feasibility `0.5 + 26.14/200 = 0.6307`; the per-man 1.10 act prices at 0.694, still below his 0.85 flirts/approaches (at 30: 0.715 < 0.85). So D-586 does not open this session's encounter on its own; this is a separate issue (risk-feasibility discount defeating the accepted-advance act preference; data/code - preset risk range or preference vs Feasibility). Acceptance remains owed after that separate decision.
 
-## D-587 - word-band misses must never block or spend a repair; a brief previous-closing bridge is not a `Continue:` rewind (operator, session `3ebc5a58` step 10:2, 2026-12-26) - FIXED at source + tests; rebuild/acceptance owed
+## D-587 - word-band misses must never block or spend a repair; a brief previous-closing bridge is not a `Continue:` rewind (operator, session `3ebc5a58` step 10:2, 2026-12-26) - FIXED at source + tests; CONFIRMED for all channels 2026-12-28 (session `8a766ef2` step 11:1, private channel); rebuild owed
+
+**Extension (2026-12-28, operator; session `8a766ef2` step 11:1).** "wordBandmisses should never fail the turn, any and all channels." A `finishresolve.return` step failed `DRAMA-VER-001` after three attempts with six `[Style] wordBandMissed` violations ("244 words in the private channel is over its private target of 180 words"). The rule is kind-based and already covers every channel emitting `wordBandMissed` - scene band, position/covert band, and the private-interiority cap (`DeterministicVerifier.CheckPrivateWordCap`) - so the return beat's 180-word private target is covered; the step failed only because the running build predated D-587. New test `RepairLoopTests.Run_PrivateChannelWordBandMiss_NeverFailsTheTurnEvenWhenStyleIsRejectStep` pins the exact shape (return private target 80-180, 244-word private, Style `RejectStep` -> `AcceptedWithDeviation`, one render, deviation journaled); `RepairLoopTests` 24/24. Web app rebuilt (`DreamGenClone.dll` 2026-12-28 15:20); restart owed. See DECISIONS.md D-587 extension.
 
 **Operator.** "I do not want to block on word counts ever, the other one seems like a false positive to me" (step `3ebc5a58-8a31-4898-b72c-1bf30b30c450:step:10:2`, `act.penetrative.behind`).
 
@@ -6119,3 +6121,191 @@ no content noun and still reads as a drift.
 republish + retry step 15 or a new session - a living-room page that mentions a remark about the garden commits without
 `locationDrift`, and a page that genuinely opens in another room still rejects.
 
+
+## D-599 - session-level prose-first verification: the profile, the shared settings form, and the advisory classifier (plan GROK-PROSE-FIRST-VERIFICATION-PLAN.md, 2026-12-28) - IMPLEMENTED at source + content + manifest 2.0.36; publication and acceptance owed
+
+### Approved root-prompt implementation - source verified, live acceptance open
+
+Operator approved section 12 with "implement it". [code] One explicit optional
+`proseFirst.narration.allowParticipantInteriority` extension preserves old pinned profiles' external-only behavior;
+its missing Boolean fails by name. The existing editor/form explain the authored choice. Shared writer/verifier
+authority is derived from active non-watcher positions, present cast and supplied state on both primary and retry.
+No whole-class Perception/Leak relaxation, outsider hidden-state access, model override or automatic repin.
+
+[code] Removed false length threats, replaced literal-ending cues with temporal continuation, and made repair
+preserve events rather than defective wording. Structured rendered/subject/state quotes survive parser/journal.
+Replay attribution now considers all legacy quoted spans against previous AND current prose; ambiguity remains
+blocking. Explicitly attributed participant feelings can be advisory, never a new knowledge/consent/event source.
+
+[code] Marked public literary passages are blanked only for extraction and rejected as public fact/check evidence,
+with `DRAMA-EXT-004` discards before claim admission and at the orchestrator boundary. Initial, malformed-answer repair
+and empty-result retry retain exclusions. Independent covert/private evidence and genuinely new action remain eligible.
+State tests prove replay withholds the old act/arousal effect while fresh evidence applies it.
+
+[code] Final evidence review closed the planned-public-check grounding bypass on advisory passes: the existing
+`ProseClaimGrounding` checks the remaining scene before credit is admitted, including repaired extraction.
+Invented/removed evidence is explicitly discarded; passes without exclusions retain their existing behavior.
+Final combined rebuilt filter, including pack tests: **498/498**, zero failed/skipped.
+
+[code] Targeted baseline **183/183**; final affected families **483/483**, real-pack validation **15/15**,
+zero failed/skipped. Canonical manifest validated 985 entries:
+`drama-core@2.0.36`, hash `a59aa1162d6aefde5376a5a527ac0f6eead8e8796555d192132f7083978e6afc`.
+No full suite, DB seed/mutation, app publication/restart, paid calls or harness night.
+Plan section 12.6 and `VERIFICATION-LOG.md` hold exact proof/compatibility. **Next action:** separately approve
+content publication + app deployment, then a new operator session pinned to the updated Prose-first profile;
+older sessions keep their pinned semantics. No live prose/cost improvement claimed.
+
+### Live acceptance correction - `df82e9a6` step `4:2` (2026-12-28)
+
+[journal] The failed retry used `verifier.prose-first`, revision 1. Its final findings were a private
+`wordBandMissed` (91 over 80 words) and replay of the previous committed page's closing sentence.
+[code] `ProseFirstAdvisory.ExtractQuotedProse` recognized only quotes following `the prose instead:`, not the
+actual verifier's `replaying ... verbatim: "..."`; `RepairLoop.BuildRejectionMessage` also listed the non-blocking
+length warning as a rejection cause.
+
+[code] Corrected quote extraction to read paired straight/typographic double quotes independent of explanation.
+Previous-page matching and authored flags remain required; place/frame findings, including engine place clauses,
+remain blocking. Rejection summaries now name/count only effective `RejectStep` findings; all findings remain in
+the verification journal. No policy, content, pack, or database change.
+
+[code] Targeted proof: affected classes baseline **36/36**, five new cases red before the correction,
+`ProseFirstVerificationTests` + `RepairLoopTests` **41/41** after rebuilding, zero failed/skipped.
+See plan section 10 and `VERIFICATION-LOG.md`. **Next action:** operator acceptance after loading the rebuilt app,
+with an explicit retry or new session; no restart, paid call, or harness run performed here. D-599 remains
+implemented at source, with live acceptance open.
+
+### Further acceptance failure - `1c4895ea` step `6:1` (2026-12-28)
+
+[journal] Prose-first revision 0 was active. The first pass marked replay advisory; the second pass failed on
+replay plus two Perception findings. Length findings were excluded from the blocker-only summary.
+[code] The replay classifier reads the first quote, which in this response is the quoted `Continue:` instruction,
+not the rendered passage quoted later. [journal] The actual replay prefix is in step 5; the instruction is not.
+The previous quote-parsing correction is incomplete.
+
+[code] Prose-first still rejects Perception, so fixing quote attribution alone cannot accept this pass.
+[journal] The findings concern narration of Ken's unawareness and Becky's internal restless need.
+**Next action:** exact multi-quote attribution regression/correction; a separate operator ruling for any
+literary-interiority versus hidden-knowledge acceptance change. See plan section 11. Diagnosis only; no code,
+settings, tests, app, or DB change. Live acceptance remains open.
+
+### Root-prompt follow-up and narration ruling (2026-12-28) - PLANNED
+
+The operator chose limited interiority for the active pair while retaining off-screen, knowledge, disclosure and
+completed-event safeguards. [journal] Actual `1c4895ea:step:6:1` requests contain external-only scene rules, stale
+scene/private word-count rejection threats, 24,022 characters of older interaction history, and a repair that
+preserves unmentioned wording while fixing staging. [code] The verifier receives positional perceived context but
+no explicit shared-scene narration scope; its position-defined perception kind was [journal] applied to `scene`.
+
+Plan section 12 addresses shared writer/verifier narration authority, unambiguous handoff, repair wording,
+quote attribution and state-safe extraction evidence. Do not blanket-soften Perception or infer that replay
+warnings cannot duplicate effects. Next: implementation approval with pinned-policy compatibility and focused
+state/consumer tests. No engine/catalog/app/DB changes or paid calls. Decision appended to `DECISIONS.md`.
+
+**Operator goal [plan §1].** "Grok writes the best prose for this type of session, i will not always use it do want to
+be able to use it" / "can i loosen the verify rules by a session or by a model being used? so at least sessions can
+contnue". Confirmed UI requirement: a session-settings popup form usable during a session, the same form on session
+creation, Strict selected initially.
+
+**Evidence [plan §2].** Session `8a766ef2-7ebe-4d09-8427-b36713f55ad1` step `12:1` (`wife.composes`): writer
+`x-ai/grok-4.20`, verifier/extraction `qwen4`; three failed verification attempts (two extraction/check
+attribution mismatches, one replay of the previous page's closing), nine render calls, three verifier calls, two
+extraction calls; the serialized scene request grew ~60k -> ~77k -> ~94k characters. Length was a separate issue
+(steps 6-9 aimed ~712 words inside 280-1,144 and committed 913-1,084).
+
+**Implementation [code].**
+- `VerifierPolicy` gains the optional `ProseFirst` block (`ProseFirstSettings(advisoryReplay, advisoryRecap)`);
+  absent = Strict, present = the advisory distinction. `PayloadSchemaValidator` requires both flags when the block
+  is present. The guided editor (`DramaKindDescriptors`) exposes both flags.
+- New catalog entry `content/drama/VerifierPolicy/verifier.prose-first.md`: `maxRepairs: 1` (one repair round
+  after the initial draft), the default policy's per-class map, and both advisory flags on. Pack `drama-core@2.0.35`
+  (985 entries, hash `17d5e3e8...`); `drama-seed` inserted=1 (the new profile), upgraded=0,
+  skippedOperatorEdited=3, unchanged=981.
+- `SessionSettings` gains `VerificationProfileId` (default `verifier.default`) and `SettingsRevision`.
+  `DramaStepCatalogBuilder` resolves the session's profile through ONE path: empty selection fails `DRAMA-CFG-002`;
+  a selection that names no loaded entry fails `DRAMA-CFG-001`; a session that pins VerifierPolicy entries must pin
+  its selected profile. `GenesisCatalogBuilder` now pins every VerifierPolicy entry, so a new session's profiles keep
+  their pinned versions.
+- `RepairLoop` + new `ProseFirstAdvisory`: under a Prose-first profile a Continuity finding whose quoted prose is
+  demonstrably already-played material from the previous page (whitespace-normalised containment), and which is not a
+  place/frame violation, is marked `advisory(prose-first):` - a journaled warning that commits without a rewrite and
+  never spends the repair budget. Everything else stays blocking. The warning is emitted where it is found.
+- `RepairRequest.PreviousPageText` carries the previous committed page (the same `SceneMemory` the handoff was
+  built from) on both the primary and the retry path.
+- Every step's `VerificationJson` now carries `verificationProfile` and `settingsRevision` (commit, retry and
+  failure paths), so journal/replay names the policy that accepted or rejected the beat. An in-flight beat keeps the
+  revision captured when it began; the next explicitly started beat or retry reads the saved one.
+- UI: new shared `DramaSessionSettingsForm` (profile select + the selected profile's repair budget, blocking/accepted
+  classes, never-relaxed boundaries, advisory flags). `DramaSessionOptions.razor` renders it between Genesis and the
+  create button (Strict initial); `DramaSessionCreation.BuildSettings` persists the choice; `DramaWorkspace.razor`
+  gains the "Session settings" button + `rw-modal` popup that loads the saved settings and saves through the new
+  `DramaSessionSettingsService` (header-only `UpsertSessionAsync`, revision +1, no journal step, no model call,
+  no retry). Cancel changes nothing; save errors stay visible.
+
+**Tests [test].** New `ProseFirstVerificationTests` **12/12** (advisory replay/recap commit with zero repair rounds;
+not-in-previous-page / no-previous-page / location-drift / boundary / wrong-act / Strict stay blocking; the warning
+does not consume the round; the one round is exhausted exactly once; the classifier's every boundary). New
+`ProseFirstPolicyResolutionTests` **6/6** (one-path resolution, legacy-session compatibility, empty/missing/pinned
+failures, the committed step carries the profile and revision). New `DramaSessionSettingsServiceTests` **6/6**
+(session-only persistence, revision increments, unknown/retired profile fail loudly, legacy session, header intact).
+New `DramaSessionSettingsFormTests` **4/4** (shared form, Strict initial, popup load/save/error contract, no
+`@oninput`). Extended: `DramaSessionCreationTests` +3 (BuildSettings profile default/choice/blank),
+`PayloadSchemaValidatorTests` +1 case, `PackValidityTests` +1, `DramaKindDescriptorsTests` +1. Affected families
+green: RepairLoop/Workspace/Options/Editors/PackSeeding/S4/ProseContradiction/SessionSurvival/Orchestrator **131
+passed / 0 failed / 12 pre-existing skips**; Genesis/Harness/CastAdmission **349 passed / 1 failed / 3 skipped** - the
+one red is `ConvertRunner_CopiesTheDatabase_AndWritesValidEntriesWithProvenance`, pre-existing at HEAD (verified in
+a clean worktree; the migration converter's `char.sam` fixture mismatch, unrelated).
+
+**Status.** IMPLEMENTED at source + content + pack 2.0.35 seeded into the dev DB. No app publish/restart, no harness
+run. Acceptance: rebuild + a new operator session - creation selects Strict; the session-settings popup switches the
+session to Prose-first mid-session; a replayed closing commits as a visible warning without a rewrite; hard
+boundaries/wrong acts/format failures still block; the journal names the profile and revision per step. Open rulings
+from the plan that this pass did NOT decide: the extraction-attribution remedy (plan §6, trace before deciding) and
+the optional soft-deviation acceptance action (plan §5, needs its own ruling).
+
+## D-600 - alternation and stated-intention coverage passes can empty an open encounter against an inadmissible alternative (session 1c4895ea, 2026-12-28) - FIXED at source + tests; publication and acceptance owed
+
+**Observed [journal].** Session `1c4895ea-bade-4696-beae-2e480a3ce098` is committed through step 7.
+Step 5 `cover.pair.take` opened facade encounter `enc:5:1`, budget 2. Step 6 attempt 2
+`act.manual.her` committed Engine `intimacy-step` code `3b`; step 7 `act.grind.her` committed only Engine
+`intimacy-attempt` code `4c` (attempt 2 had pre-existing `Tempo` `stopOverrun` and `Commitment` `mustNotPresent`
+`'his orgasm'` matching Becky's `wife-orgasm`, with no D-599 advisory violation on attempt 2, so `proseVerified` was
+false and `RungEarned.Of` returned false). The reported next-selection failure at step 8 is `DRAMA-SEL-002`, open
+`3b`, budget `1/2`, with warm-ups failing `budget:must-end-finishable`. The read-only query
+`DreamGenClone.DbQuery/queries/drama-head-selection-diagnostics.sql` records the pins, plans, confirmed/attempted
+acts, thread facts and key head candidates.
+
+**Root cause [code].** `SceneThread.KindOf` maps `cover.pair.take` (step 5) and the two ladder beats (steps 6â€“7) to
+`escalation`, forming a 3-beat run (`AlternationRun == 3`). The last `thread-start` was step 4 (`escalation`), so
+`SceneThread.Read` expires the thread at step 8 (`8 - 4 >= MaxBeats`). `ApplyLadderOwnsTheOpenAct` preserves
+`cover.pair.slip` (`IsConcealmentBeat`, D-580, kind `conceal`), and `ApplyFinishableLastAct` excludes non-finishable
+warm-ups (`act.bare-skin`, `act.breast`) because finishable acts (`act.manual.him`, `act.grind.her`, etc.) are
+eligible. `ApplyAlternation` (`StoryletSelector.cs:2962`) then counted `cover.pair.slip` as a different-kind
+alternative and excluded every remaining `escalation` ladder act with `alternation:escalation` â€” unlike
+`ApplyHusbandRotation` and `ApplyRecentRepeatExclusion` (D-590f), it did not check `IsOpenEncounterActionCandidate`.
+`EnforceOpenEncounterHasAction` then rejected `cover.pair.slip` (no live `conceal` thread) and threw `DRAMA-SEL-002`.
+`ApplyStatedIntention` (`StoryletSelector.cs:2764`) shared the exact same missing open-encounter action guard.
+
+**Pre-fix reproduction [test].** Before editing `StoryletSelector.cs`,
+`SelectionAlternationTests.Alternation_DoesNotUseACoverSlipAsTheAlternativeInAnOpenEncounter` reproduced the exact
+`DRAMA-SEL-002` (`act '3b', scene 1, kind 'facade', budget 1/2`, `'act.bare-skin' failed [budget:must-end-finishable];
+'act.manual.him' failed [alternation:escalation]; 'cover.pair.slip' failed []`) and
+`SelectionAlternationTests.StatedIntention_DoesNotUseAWorldBeatAsTheAlternativeInAnOpenEncounter` reproduced the
+sister `DRAMA-SEL-002` (`'act.gaze' failed [intention:due]; 'closing.arc.affair.feelings' failed []`), while both
+positive alternation controls passed.
+
+**Fix [code; tests].**
+- `StoryletSelector.ApplyAlternation` and `StoryletSelector.ApplyStatedIntention` now require
+  `(!encounterIsOpen || IsOpenEncounterActionCandidate(evaluation, request))` on the alternative check, matching
+  `ApplyHusbandRotation`, `ApplyRecentRepeatExclusion`, and `EnforceOpenEncounterHasAction` (one shared predicate,
+  zero fallbacks; pre-encounter alternation, admissible different-kind open-encounter actions, budgets, finish/route
+  reservations, and the loud `DRAMA-SEL-002` guard are all preserved).
+- Added 4 focused tests in `SelectionAlternationTests`:
+  `Alternation_DoesNotUseACoverSlipAsTheAlternativeInAnOpenEncounter`,
+  `Alternation_StillAlternatesInAnOpenEncounter_WhenAnAdmissibleActionOfAnotherKindExists`,
+  `Alternation_StillAlternatesOutsideAnOpenEncounter`, and
+  `StatedIntention_DoesNotUseAWorldBeatAsTheAlternativeInAnOpenEncounter`.
+- Updated `ENCOUNTER-ENGINE-REFERENCE.md` Â§7.4, `DECISIONS.md`, `VERIFICATION-LOG.md`, and `HOLISTIC-STATE-2026-11-29.md` Â§Â§2/4.
+
+**Proof [test].** Rebuilt targeted selector filter (`4 new tests | HusbandRotation_DoesNotUseAWorldBeatAsTheHusbandAlternativeInAnOpenEncounter | FinishReservationTests | EncounterRouteTests | EscalationIsNeverExcludedTests | FinishableLastActTests`) passed **33/33**, plus `ConcealmentContentTests` **21/21** (**54/54**, 0 failed, 0 skipped). Pre-existing reds reported separately (untouched): the 3 known `SelectionAlternationTests` fixture reds documented in D-590f (`NoLiveIntention_ChangesNothing`, `Alternation_KeepsTheFourthBeat_WhenItIsTheOnlyKindThereIs`, `StatedIntention_KeepsTheOnlyBeatThereIs` â€” missing `AdvanceResponsePolicy` in the old `Select` helper) and 4 unrelated pre-existing `StoryletSelectorTests` reds (3 `ClosedPair_*` route-opener gate tests + `AllActiveMenMustFinish_AfterDeanFinishes_SamFinishRemainsEligibleWhileDeanIsDeniedClosedByFinish`, none of which exercise `Recent` or live `intention`). No content/pack change, no DB mutation, no app publish/restart, no paid call or harness run.
+
+**Status / next action.** FIXED at source + targeted tests. Acceptance owed: separately approved app publication/restart, then a live operator session (or resuming past step 7 on the republished build) verifying the open facade encounter continues cleanly without `DRAMA-SEL-002`.

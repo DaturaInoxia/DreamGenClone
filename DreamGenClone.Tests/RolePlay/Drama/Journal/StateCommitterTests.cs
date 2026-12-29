@@ -2,6 +2,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Random;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -11,6 +12,47 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Journal;
 
 public sealed class StateCommitterTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Commit_LiteraryReplayWithholdsOldCheckEffects_WhileFreshEvidenceStillApplies(bool literary)
+    {
+        const string passage = "She brings her hand to his knee.";
+        var plan = DramaVerifyFixtures.Plan(checks: [DramaVerifyFixtures.Check()]) with { StoryletId = "ladder.2b" };
+        var discards = new List<ExtractionDiscard>();
+        var facts = LiteraryEvidence.KeepNewFacts(
+            [DramaVerifyFixtures.Fact("becky", "intimacy-step", plannedCheckId: "kiss", evidence: passage)],
+            literary ? [passage] : [],
+            discards,
+            literary ? LiteraryEvidence.WithoutPassages(passage, [passage]) : passage);
+        var reconciliation = FactReconciler.Reconcile(new ReconciliationRequest(
+            plan, facts, [DramaVerifyFixtures.FactType("intimacy-step", OutcomeClass.Crossing)],
+            DramaVerifyFixtures.Verified(), DramaVerifyFixtures.Policy()));
+        var storylet = Storylet(checks:
+        [
+            DramaFixtures.Check("kiss", outcomes:
+            [
+                DramaFixtures.Outcome("cross", effects:
+                [
+                    "add(agent(wife).affect.arousal, 10)",
+                    "fact('intimacy-step', {a: wife, b: other, code: '2b'}, channel: 'Public')",
+                ]),
+            ]),
+        ]);
+        var oldFact = DramaFixtures.MakeFact("old", "intimacy-step", 100,
+            ("a", "becky"), ("b", "dean"), ("code", "2b"));
+        var state = DramaFixtures.State(facts: [oldFact]);
+
+        var committed = Commit(
+            storylet: storylet, plan: plan, state: state,
+            withheldOutcomeCheckIds: reconciliation.UnconfirmedCheckIds);
+
+        Assert.Empty(reconciliation.Violations);
+        Assert.Equal(literary ? 0 : 1, committed.NewFacts.Count(fact => fact.FactTypeId == "intimacy-step"));
+        Assert.Equal(state.Agents["becky"].Dims["affect.arousal"] + (literary ? 0m : 10m),
+            committed.State.Agents["becky"].Dims["affect.arousal"]);
+        Assert.Equal(literary ? 1 : 0, discards.Count);
+    }
     private const string StepPattern = "exists(fact('intimacy-step', {a: wife, b: other, code: '2b'}))";
 
     [Fact]

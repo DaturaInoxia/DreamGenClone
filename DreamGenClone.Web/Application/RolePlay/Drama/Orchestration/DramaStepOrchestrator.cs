@@ -1716,7 +1716,11 @@ public sealed partial class DramaStepOrchestrator
         // HIS finish from the newest finished encounter, naming each man distinctly without filtering to a single man.
         var isFinishReturn = storylet.Payload.Tags.Contains("content:finish-return", StringComparer.Ordinal);
         var isWatcherReturn = storylet.Payload.Tags.Contains(WatcherReturnFacts.WatcherReturnTag, StringComparer.Ordinal);
-        var finishMemory = isFinishReturn || isWatcherReturn
+        // D-532: the brief path's composed return is a return beat too (IsReturnBeat already covers it), so its wife's
+        // private carries the same finish-residue clause the canonical return gets. It is deliberately NOT a
+        // content:finish-return beat, so it gets no RecentFinishDetail scene clause - the residue stays private.
+        var isBriefReturn = storylet.Id.StartsWith("brief.return-composed", StringComparison.Ordinal);
+        var finishMemory = isFinishReturn || isWatcherReturn || isBriefReturn
             ? FinishMemoryFor(driftState, situationWifeId)
             : null;
         var recentFinishDetail = isFinishReturn && finishMemory is not null
@@ -2109,7 +2113,10 @@ public sealed partial class DramaStepOrchestrator
                     DepartureLocationIds: DepartureLocationIds(plan, storylet, driftState),
                     // D-379 S4: the selected ladder/finish act's defining clauses, so a wrong-act render is a RejectStep
                     // rather than an accepted Commitment deviation. Empty for non-act beats (ordinary policy unchanged).
-                    ActDefiningClauses: ActDefiningClauses.Of(storylet.Payload, plan.Positions)),
+                    ActDefiningClauses: ActDefiningClauses.Of(storylet.Payload, plan.Positions),
+                    // GROK-PROSE-FIRST (2026-12-28): the previous committed page, the journaled state the Prose-first
+                    // advisory classifier reads. The same SceneMemory the scene prompt's handoff was built from.
+                    PreviousPageText: sceneMemory?.Scene),
                 cancellationToken);
 
             journal.Attempts.AddRange(outcome.Attempts);
@@ -2152,7 +2159,13 @@ public sealed partial class DramaStepOrchestrator
 
             if (outcome is RepairOutcome.Rejected rejected)
             {
-                journal.VerificationJson = Serialize(new { attempts = journal.Attempts });
+                journal.VerificationJson = Serialize(new
+                {
+                    attempts = journal.Attempts,
+                    // GROK-PROSE-FIRST (2026-12-28): the failed beat names the policy that rejected it.
+                    verificationProfile = catalog.PolicyProfileId,
+                    settingsRevision = catalog.SettingsRevision,
+                });
                 await JournalFailureAsync(session, journal, rejected.Code, rejected.Message, cancellationToken);
                 return DramaStepResult.Failed(
                     journal.StepId,
@@ -2319,7 +2332,9 @@ public sealed partial class DramaStepOrchestrator
                 extractionDiscards,
                 reconciliation,
                 withheldOutcomes,
-                presenceRejections: null);
+                presenceRejections: null,
+                verificationProfile: catalog.PolicyProfileId,
+                settingsRevision: catalog.SettingsRevision);
 
             if (rejecting.Count > 0)
             {
@@ -2741,7 +2756,9 @@ public sealed partial class DramaStepOrchestrator
                     committedReconciliation,
                     withheldOutcomes,
                     commit.PresenceRejections.Count > 0 ? commit.PresenceRejections : null,
-                    guardDeviations);
+                    guardDeviations,
+                    verificationProfile: catalog.PolicyProfileId,
+                    settingsRevision: catalog.SettingsRevision);
             }
         }
 
@@ -3697,6 +3714,43 @@ public sealed partial class DramaStepOrchestrator
             state,
             catalog.DimensionBands);
 
+        SceneNarrationContext? narration = null;
+        if (catalog.Policy.ProseFirst?.Narration?.AllowParticipantInteriority is true)
+        {
+            var participantStates = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var position in ContractBuilder.ScenePositionsOf(plan.Positions))
+            {
+                if (!present.Any(person => person.AgentId == position.AgentId)
+                    || !dimensionBandNotes.TryGetValue(position.AgentId, out var stateNote)
+                    || string.IsNullOrWhiteSpace(stateNote))
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"Step '{plan.StepId}' narration participant '{position.AgentId}' requires present, supplied state.");
+                }
+
+                var lines = new List<string> { stateNote };
+                if (moodNotes.TryGetValue(position.AgentId, out var moodNote)
+                    && !string.IsNullOrWhiteSpace(moodNote))
+                {
+                    lines.Add(moodNote);
+                }
+                if (!participantStates.TryAdd(position.AgentId, string.Join("\n", lines)))
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"Step '{plan.StepId}' narration participant '{position.AgentId}' has duplicate scene positions.");
+                }
+            }
+            if (participantStates.Count == 0)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Step '{plan.StepId}' narration requires at least one active scene participant.");
+            }
+            narration = new SceneNarrationContext(participantStates);
+        }
+
         // D-171 (2026-12-04, operator: "we also need the character description"): the present agents' appearance and
         // observable body from their CharacterDefinition, rendered in the scene prompt's CHARACTERS block. The private
         // sensation stats keep living in the position prompts' BODIES.
@@ -3749,7 +3803,8 @@ public sealed partial class DramaStepOrchestrator
             SpeechBands: speechBands,
             // D-494: the wife's knowledge of both men's bodies (full for the husband always, the other man after the
             // crossing) — the writer's source for her spoken comparison.
-            WifeCharacterKnowledge: wifeKnowledge));
+            WifeCharacterKnowledge: wifeKnowledge,
+            Narration: narration));
     }
 
     /// <summary>
@@ -7659,6 +7714,12 @@ public sealed partial class DramaStepOrchestrator
         CancellationToken cancellationToken)
     {
         var extractionPositions = BuildExtractionPositions(plan.Positions, pass.Renders, state, pass.Scene);
+        var literaryPassages = pass.Verification.Violations
+            .Where(ProseFirstAdvisory.IsMarked)
+            .Select(violation => violation.RenderQuote)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
 
         // D-135 section 3.3: the garment state the prose was written against (the committed facts), so the extractor
         // reports a garment change against the canonical slots the fold already knows.
@@ -7704,7 +7765,8 @@ public sealed partial class DramaStepOrchestrator
                 EstablishedDetails: EstablishedFactDetails(state),
                 // D-135 section 3.3: the recorded wardrobe the prose was written against.
                 Wardrobe: wardrobeArticles,
-                OutcomeFactTypes: outcomeFactTypes),
+                OutcomeFactTypes: outcomeFactTypes,
+                ExcludedScenePassages: literaryPassages),
             cancellationToken);
 
         // EMPTY EXTRACTION IS A FAILURE, NOT A SILENCE (D-039, 2026-11-26). Session 12caf9d3 committed a
@@ -7739,7 +7801,8 @@ public sealed partial class DramaStepOrchestrator
                     EstablishedDetails: EstablishedFactDetails(state),
                     EmptyRetryClause: owedClause,
                     Wardrobe: wardrobeArticles,
-                    OutcomeFactTypes: outcomeFactTypes),
+                    OutcomeFactTypes: outcomeFactTypes,
+                    ExcludedScenePassages: literaryPassages),
                 cancellationToken);
 
             // The re-ask's own call records are journaled with it, so a night's call budget is honest.
@@ -7756,7 +7819,10 @@ public sealed partial class DramaStepOrchestrator
         }
 
         var discards = new List<ExtractionDiscard>(extraction.Discarded);
-        var facts = ExtractionFactArgs.Validate(extraction.Facts, discards);
+        var newFacts = LiteraryEvidence.KeepNewFacts(
+            extraction.Facts, literaryPassages, discards,
+            LiteraryEvidence.WithoutPassages(pass.Scene, literaryPassages));
+        var facts = ExtractionFactArgs.Validate(newFacts, discards);
         var foldDeviationsToAdd = new List<ProseDeviation>();
 
         // 2026-12-11 (session 6b17084d step 5): the extractor wrote `husband-stance {a: Dean}`. The fact's subject is the
@@ -9786,7 +9852,9 @@ public sealed partial class DramaStepOrchestrator
         ReconciliationResult reconciliation,
         IReadOnlyList<string> withheldOutcomes,
         IReadOnlyList<PresenceRejection>? presenceRejections,
-        IReadOnlyList<ProseDeviation>? extraDeviations = null)
+        IReadOnlyList<ProseDeviation>? extraDeviations = null,
+        string? verificationProfile = null,
+        int settingsRevision = 0)
     {
         var deviations = new List<ProseDeviation>(reconciliation.Deviations);
         if (extraDeviations is not null)
@@ -9797,6 +9865,10 @@ public sealed partial class DramaStepOrchestrator
         return Serialize(new
         {
             attempts,
+            // GROK-PROSE-FIRST (2026-12-28): the effective verification profile and the session-settings revision this
+            // step captured, so journal/replay can name which policy accepted or rejected the beat.
+            verificationProfile,
+            settingsRevision,
             extraction = new
             {
                 discarded = discards,

@@ -100,7 +100,20 @@ public sealed record DramaStepCatalog(
     /// a page that finds no title prints the id exactly as the journal wrote it, never a guessed name.
     /// </summary>
     IReadOnlyDictionary<string, string>? StoryletTitles = null,
-    EncounterPolicyResolver? EncounterPolicies = null)
+    EncounterPolicyResolver? EncounterPolicies = null,
+    /// <summary>
+    /// GROK-PROSE-FIRST (2026-12-28): the verification profile this step resolved through the one active policy path —
+    /// the session settings' <c>verificationProfileId</c> (Strict <c>verifier.default</c> or Prose-first
+    /// <c>verifier.prose-first</c>). Persisted with each step's verification record so journal/replay names the policy
+    /// that accepted or rejected the beat.
+    /// </summary>
+    string PolicyProfileId = "verifier.default",
+    /// <summary>
+    /// GROK-PROSE-FIRST (2026-12-28): the session-settings revision this step captured when it began. An in-flight beat
+    /// and all of its automatic repair rounds keep this value; the next explicitly started beat or retry reads the
+    /// saved one. Persisted with each step's verification record.
+    /// </summary>
+    int SettingsRevision = 0)
 {
     /// <summary>The storylet with <paramref name="storyletId"/>, or a <c>DRAMA-CFG-001</c> diagnostic.</summary>
     public StoryletEntry RequireStorylet(string storyletId)
@@ -313,7 +326,33 @@ public sealed class DramaStepCatalogBuilder
 
         var policyEntries = await LoadScopedAsync(CatalogKinds.VerifierPolicy, scenarioId, cancellationToken);
         RequirePinned(pinned, CatalogKinds.VerifierPolicy, policyEntries.Values);
-        var policy = ParseRequired<VerifierPolicy>(CatalogKinds.VerifierPolicy, VerifierPolicyId, policyEntries);
+        // GROK-PROSE-FIRST (2026-12-28): the session's verification profile is resolved through this ONE path. The
+        // selection lives in the session settings (verificationProfileId); a session whose settings predate the field
+        // deserializes to 'verifier.default' (the compatibility ruling), an empty selection fails by name, and a
+        // selection that names no loaded catalog entry fails with the named DRAMA-CFG-001 diagnostic - never a
+        // substituted policy. When the session pins VerifierPolicy entries, its profile must be one of them, so the
+        // pinned version stays authoritative for the profile the session runs.
+        var profileId = settings.VerificationProfileId;
+        if (string.IsNullOrWhiteSpace(profileId))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Session '{session.SessionId}' SessionSettings field 'verificationProfileId' is required: every session "
+                + "runs exactly one verification profile (Strict 'verifier.default' or Prose-first 'verifier.prose-first').");
+        }
+
+        if (pinned.TryGetValue(CatalogKinds.VerifierPolicy, out var pinnedPolicies)
+            && pinnedPolicies.Count > 0
+            && !pinnedPolicies.ContainsKey(profileId))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Session '{session.SessionId}' pins {CatalogKinds.VerifierPolicy} entries but not its selected "
+                + $"verification profile '{profileId}'; the profile must be pinned with the session so its version is "
+                + "authoritative (re-pin is an explicit operator action).");
+        }
+
+        var policy = ParseRequired<VerifierPolicy>(CatalogKinds.VerifierPolicy, profileId, policyEntries);
 
         var storyletEntries = await LoadScopedAsync(CatalogKinds.Storylet, scenarioId, cancellationToken);
         RequirePinned(pinned, CatalogKinds.Storylet, storyletEntries.Values);
@@ -588,7 +627,9 @@ public sealed class DramaStepCatalogBuilder
             LocationMap.From(setup.Locations),
             CharacterDefinitions: characterDefinitions,
             StoryletTitles: storyletTitles,
-            EncounterPolicies: encounterPolicies);
+            EncounterPolicies: encounterPolicies,
+            PolicyProfileId: profileId,
+            SettingsRevision: settings.SettingsRevision);
     }
 
     private static int ResolveEffectiveStepIndex(

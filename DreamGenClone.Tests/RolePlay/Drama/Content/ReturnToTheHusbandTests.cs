@@ -102,9 +102,13 @@ public sealed class ReturnToTheHusbandTests
         var storylet = Storylet("finishresolve.return");
 
         Assert.DoesNotContain("theme-ignited", storylet.Preconditions, StringComparison.Ordinal);
+        // D-532: the duality is carried, not spoken - the scene clause is the public surface holding over what she is
+        // carrying, and the private thought itself belongs to her private (the engine's residue clause), never the room.
         Assert.Contains(storylet.Contract.MustInclude, clause =>
-            clause.Contains("private thought", StringComparison.OrdinalIgnoreCase)
-            && clause.Contains("what just happened", StringComparison.OrdinalIgnoreCase));
+            clause.Contains("carried, not spoken", StringComparison.OrdinalIgnoreCase)
+            && clause.Contains("stays in her private", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(storylet.Contract.MustNot, clause =>
+            clause.Contains("named in the room's words or dialogue", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

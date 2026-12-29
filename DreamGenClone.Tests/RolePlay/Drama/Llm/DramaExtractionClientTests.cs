@@ -16,6 +16,83 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Llm;
 /// </summary>
 public sealed class DramaExtractionClientTests
 {
+    [Fact]
+    public void LiterarySceneEvidence_DoesNotDiscardIndependentCovertEvidence()
+    {
+        const string quote = "her hand resting on the green felt";
+        var discards = new List<ExtractionDiscard>();
+        var facts = LiteraryEvidence.KeepNewFacts(
+        [
+            DramaVerifyFixtures.Fact("becky", "fact.crossing", channel: "Public", evidence: quote),
+            DramaVerifyFixtures.Fact("becky", "fact.crossing", channel: "Covert", evidence: quote),
+        ], [quote], discards, "A new beat.");
+
+        Assert.Equal("Covert", Assert.Single(facts).Channel);
+        Assert.Single(discards);
+    }
+    [Theory]
+    [InlineData("nobody notices her hand resting on the green felt")]
+    [InlineData("nobody notices")]
+    public async Task Extract_LiteraryEvidence_CannotMintFactsEvenWhenTheModelReportsIt(string passage)
+    {
+        var completion = new ScriptedCompletionClient(ProseOnlyFacts);
+        var request = Request(scene: "She leans in. " + passage + ".") with
+        {
+            ExcludedScenePassages = [passage],
+        };
+        var result = await new DramaExtractionClient(
+            completion, new FixedModelResolver(AppFunction.DramaExtraction)).ExtractAsync(request);
+
+        Assert.Empty(result.Facts);
+        Assert.Contains(result.Discarded, discard => discard.Reason.Contains("literary", StringComparison.Ordinal));
+        Assert.DoesNotContain(passage, completion.Requests[0].User, StringComparison.Ordinal);
+        Assert.Equal(1, completion.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Extract_ReplayedActionCannotConfirmCheck_ButNewActionStillCan(bool repair)
+    {
+        const string replay = "She rests her hand on the felt.";
+        const string next = "her fingertips find his knee beneath the table";
+        var publicFacts = ValidFacts.Replace("\"channel\":\"Covert\"", "\"channel\":\"Public\"", StringComparison.Ordinal);
+        var completion = new ScriptedCompletionClient(publicFacts);
+        var request = Request(scene: replay + " " + next) with { ExcludedScenePassages = [replay] };
+        var result = await new DramaExtractionClient(
+            completion, new FixedModelResolver(AppFunction.DramaExtraction)).ExtractAsync(request);
+
+        Assert.Equal("kiss", Assert.Single(result.Facts).PlannedCheckId);
+        Assert.Contains(next, completion.Requests[0].User, StringComparison.Ordinal);
+        Assert.DoesNotContain(replay, completion.Requests[0].User, StringComparison.Ordinal);
+
+        var replayedClient = new DramaExtractionClient(
+            repair ? new ScriptedCompletionClient("not JSON", publicFacts) : new ScriptedCompletionClient(publicFacts),
+            new FixedModelResolver(AppFunction.DramaExtraction));
+        var replayed = await replayedClient.ExtractAsync(request with { ExcludedScenePassages = [next] });
+        Assert.Empty(replayed.Facts);
+        Assert.Equal(repair ? 2 : 1, replayed.Attempts);
+        Assert.Contains(replayed.Discarded, discard => discard.Reason.Contains("planned outcome", StringComparison.Ordinal));
+
+        var inventedEvidence = publicFacts.Replace(next, "their hands meet underneath the table", StringComparison.Ordinal);
+        var inventedClient = new DramaExtractionClient(
+            repair ? new ScriptedCompletionClient("not JSON", inventedEvidence) : new ScriptedCompletionClient(inventedEvidence),
+            new FixedModelResolver(AppFunction.DramaExtraction));
+        var invented = await inventedClient.ExtractAsync(request);
+        Assert.Empty(invented.Facts);
+        Assert.Contains(invented.Discarded, discard => discard.Reason.Contains("absent from the new scene", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Extract_AmbiguousLiterarySpan_FailsBeforeCallingTheModel()
+    {
+        var completion = new ScriptedCompletionClient(ValidFacts);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+        var error = await Assert.ThrowsAsync<DramaConfigurationException>(() => client.ExtractAsync(
+            Request(scene: "She waits. She waits.") with { ExcludedScenePassages = ["She waits."] }));
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Equal(0, completion.Calls);
+    }
     private const string ValidFacts = """
         {"facts":[
           {"agentId":"becky","factTypeId":"fact.crossing","plannedCheckId":"kiss",

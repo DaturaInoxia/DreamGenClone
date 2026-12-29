@@ -14,6 +14,8 @@ She leaves the room the party is in without saying where she is going, and the o
 
 - decision: D-590d (operator: the route beat opens the encounter. The slip family was a per-NIGHT one-shot, so a night whose first encounter closed got no second one - the divergence night's baseline ran 37 beats with no encounter after head 11. The gate is now per ENCOUNTER: the route is available whenever the pair have no scene open.)
 - decision: D-595 (2026-12-28, session 3378374a: rebalanced onto the 0-100 route scale with arousal and crossed lift so brief.slip-away competes with cover.pair.take as an encounter opener)
+- decision: D-596 (2026-12-28, session 8a766ef2 beat 3: requires at least one played pre-encounter lead-up fact — displayed, courted, advance-started, desire-spoken, crossed, or intimacy-step — so the encounter route cannot jump in before pre-encounter steps)
+- decision: D-598 (2026-12-28, session df82e9a6 step 2-3: pre-encounter requirement moved to `StoryletSelector.ApplyRouteOpenerPreEncounterGate` on Engine-proven post-close pre-encounter moves with no unpaid display debt)
 
 ## Payload
 ```json

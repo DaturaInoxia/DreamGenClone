@@ -99,7 +99,8 @@ public sealed record ExtractionRequest(
     /// fact type — the check id is never a fact type. Null on a caller that has no storylet; the prompt then states the
     /// fallback rule only.
     /// </summary>
-    IReadOnlyDictionary<string, IReadOnlyList<string>>? OutcomeFactTypes = null);
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? OutcomeFactTypes = null,
+    IReadOnlyList<string>? ExcludedScenePassages = null);
 
 /// <summary>
 /// B-170 DATA-MODEL 8 / SLICE-S2 section 3: the extracted load-bearing facts plus the journal-ready call records,

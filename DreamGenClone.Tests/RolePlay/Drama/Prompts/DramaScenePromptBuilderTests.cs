@@ -22,6 +22,25 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Prompts;
 /// </summary>
 public sealed class DramaScenePromptBuilderTests
 {
+    [Fact]
+    public void NarrationAuthority_ChangesOnlyParticipantNarrationAndKeepsLengthAdvisory()
+    {
+        var request = Request(DramaFixtures.Setup());
+        var strict = DramaScenePromptBuilder.Build(request);
+        Assert.Contains(DramaScenePromptBuilder.ExternalNarrationRule, strict.SystemText, StringComparison.Ordinal);
+        Assert.DoesNotContain("under it is rejected", strict.SystemText, StringComparison.Ordinal);
+
+        var authority = new SceneNarrationContext(new SortedDictionary<string, string>
+        {
+            ["becky"] = "Need for novelty - restless",
+        });
+        var prose = DramaScenePromptBuilder.Build(request with { Narration = authority });
+        Assert.Same(authority, prose.Narration);
+        Assert.Contains(DramaScenePromptBuilder.ParticipantNarrationRule, prose.SystemText, StringComparison.Ordinal);
+        Assert.DoesNotContain(DramaScenePromptBuilder.ExternalNarrationRule, prose.SystemText, StringComparison.Ordinal);
+        Assert.Contains("Need for novelty - restless", Section(prose, "NARRATION AUTHORITY"), StringComparison.Ordinal);
+        Assert.DoesNotContain("{{NARRATION_RULE}}", prose.SystemText, StringComparison.Ordinal);
+    }
     /// <summary>
     /// THE PHYSICAL ORDER IS PART OF THE PROMPT (2026-12-04, operator: "the order in the prompt is important ... where the
     /// sections are physically located"). The documented layout pins this sequence; a refactor cannot silently reshuffle it.
@@ -324,7 +343,7 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains("A reader must never have to infer who spoke", scene, StringComparison.Ordinal);
         // D-231 (2026-12-08, session ad34b608): the opening CONTINUES the previous page; it does not re-establish the
         // room/position/clothes. The old "open by establishing" rule was the hard-cut the operator rejected.
-        Assert.Contains("CONTINUE FROM THE LAST SENTENCE", scene, StringComparison.Ordinal);
+        Assert.Contains("CONTINUE AFTER THE LAST MOMENT", scene, StringComparison.Ordinal);
         Assert.Contains("Do not re-establish the room, the people, the position or the clothes", scene, StringComparison.Ordinal);
 
         // The requirement is restated in the STYLE lines where the voice and heat rules live, so the model does not have
@@ -335,7 +354,7 @@ public sealed class DramaScenePromptBuilderTests
             style,
             StringComparison.Ordinal);
         Assert.Contains(
-            "Continue from the previous page's last sentence",
+            "The previous page's ending has already happened",
             style,
             StringComparison.Ordinal);
 
@@ -346,7 +365,7 @@ public sealed class DramaScenePromptBuilderTests
             contract,
             StringComparison.Ordinal);
         Assert.Contains(
-            "the scene opens by continuing the previous page's last sentence",
+            "the previous page's ending has already happened",
             contract,
             StringComparison.Ordinal);
     }

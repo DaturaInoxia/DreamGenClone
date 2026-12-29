@@ -12,6 +12,7 @@
 @using DreamGenClone.Domain.RolePlay.Drama.State
 @using DreamGenClone.Domain.RolePlay.Drama.World
 @using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.RolePlay.Drama
 @using DreamGenClone.Web.Application.RolePlay.Drama.Genesis
 @using DreamGenClone.Web.Application.RolePlay.Drama.Journal
 @using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration
@@ -37,6 +38,7 @@
 @inject IDramaSessionService Drama
 @inject IDramaSessionStore DramaSessions
 @inject IDramaJournalStore DramaJournal
+@inject IDramaCatalogStore CatalogStore
 @inject DramaStepCatalogBuilder CatalogBuilder
 @inject ISessionService SessionStore
 @inject IScenarioService Scenarios
@@ -112,7 +114,12 @@
                     <a class="ms-3 small" href="@("/drama/session/" + sessionId + "/inspect")">Inspect every prompt, response and decision</a>
                 </div>
             </div>
-            <a class="btn btn-sm btn-outline-secondary" href="@RolePlayRoutes.GetDebug(sessionId)">Debug events</a>
+            <div class="d-flex gap-2">
+                @* GROK-PROSE-FIRST (2026-12-28): the session-settings popup opens from here; it loads the saved
+                   settings of this session and saves the verification profile for this session only. *@
+                <button class="btn btn-sm btn-outline-secondary" @onclick="OpenSettingsAsync">Session settings</button>
+                <a class="btn btn-sm btn-outline-secondary" href="@RolePlayRoutes.GetDebug(sessionId)">Debug events</a>
+            </div>
         </div>
 
         @if (_castPlaces.Count > 0)
@@ -643,6 +650,38 @@
                             <button class="rw-btn rw-btn-secondary" @onclick="CopyStepIdentifiersAsync">Copy identifiers</button>
                         }
                         <button class="rw-btn rw-btn-secondary" @onclick="CloseStepInfo">Close</button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @* GROK-PROSE-FIRST (2026-12-28): the session-settings popup. It renders the SAME settings form the creation
+           step uses, loads THIS session's saved settings (not the creation default), and saves the verification
+           profile for this session only. Cancel changes nothing; a save error stays visible and reports no success. *@
+        @if (_settingsPopupOpen)
+        {
+            <div class="rw-modal-overlay" @onclick="CloseSettings">
+                <div class="rw-modal rw-modal-info" @onclick:stopPropagation>
+                    <div class="rw-modal-header">
+                        <span class="rw-modal-title">Session settings</span>
+                    </div>
+                    <div class="rw-modal-body">
+                        @if (_settingsError is not null)
+                        {
+                            <div class="alert alert-danger py-2 small">
+                                <span class="drama-failure-code fw-semibold">@_settingsErrorCode</span> @_settingsError
+                            </div>
+                        }
+                        <DramaSessionSettingsForm Profiles="_settingsProfiles"
+                                                  @bind-SelectedProfileId="_settingsProfileId"
+                                                  Saving="_settingsSaving"
+                                                  SelectId="drama-session-settings-profile" />
+                    </div>
+                    <div class="rw-modal-actions">
+                        <button class="rw-btn rw-btn-secondary" disabled="@_settingsSaving" @onclick="CloseSettings">Cancel</button>
+                        <button class="rw-btn rw-btn-primary" disabled="@_settingsSaving" @onclick="SaveSettingsAsync">
+                            @(_settingsSaving ? "Saving…" : "Save")
+                        </button>
                     </div>
                 </div>
             </div>
@@ -1550,6 +1589,84 @@
         await JS.InvokeVoidAsync(
             "navigator.clipboard.writeText",
             $"session {step.SessionId} step {step.StepId} (step {step.StepIndex})");
+    }
+
+    // GROK-PROSE-FIRST (2026-12-28): the session-settings popup state. The popup loads THIS session's saved settings
+    // (not the creation default), saves the verification profile for this session only through the session service,
+    // and keeps any error visible without reporting success. Cancel changes nothing.
+    private bool _settingsPopupOpen;
+    private readonly List<DramaVerificationProfileOption> _settingsProfiles = [];
+    private string _settingsProfileId = DramaSessionCreation.StrictVerificationProfileId;
+    private bool _settingsSaving;
+    private string? _settingsErrorCode;
+    private string? _settingsError;
+
+    private async Task OpenSettingsAsync()
+    {
+        _settingsPopupOpen = true;
+        _settingsErrorCode = null;
+        _settingsError = null;
+        try
+        {
+            _settingsProfiles.Clear();
+            _settingsProfiles.AddRange(
+                await DramaSessionCreation.LoadVerificationProfilesAsync(CatalogStore, CancellationToken.None));
+
+            // The popup loads the existing session's saved settings, not the creation default.
+            var saved = _record is null
+                ? null
+                : JsonSerializer.Deserialize<SessionSettings>(_record.SettingsJson, DramaJson.Options);
+            _settingsProfileId = saved?.VerificationProfileId ?? DramaSessionCreation.StrictVerificationProfileId;
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _settingsErrorCode = ex.Code;
+            _settingsError = ex.Message;
+        }
+        catch (JsonException ex)
+        {
+            _settingsErrorCode = "DRAMA-CFG-002";
+            _settingsError = $"Session '{sessionId}' has unreadable settings: {ex.Message}";
+        }
+    }
+
+    private void CloseSettings()
+    {
+        if (_settingsSaving)
+        {
+            return;
+        }
+
+        _settingsPopupOpen = false;
+        _settingsErrorCode = null;
+        _settingsError = null;
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        _settingsSaving = true;
+        _settingsErrorCode = null;
+        _settingsError = null;
+        try
+        {
+            await Drama.SaveVerificationProfileAsync(sessionId, _settingsProfileId, CancellationToken.None);
+            _settingsPopupOpen = false;
+            await LoadCoreAsync();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _settingsErrorCode = ex.Code;
+            _settingsError = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            _settingsErrorCode = "DRAMA-CFG-002";
+            _settingsError = ex.Message;
+        }
+        finally
+        {
+            _settingsSaving = false;
+        }
     }
 
     private void ApplyStepResult(DramaStepResult result)

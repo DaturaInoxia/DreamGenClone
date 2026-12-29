@@ -530,6 +530,14 @@
                         <label class="form-check-label" for="drama-auto-play">Auto-play the first steps</label>
                     </div>
 
+                    @* GROK-PROSE-FIRST (2026-12-28): the same session-settings form the running session's popup uses.
+                       Creation selects Strict initially; the selection is saved with the session. *@
+                    <h6 class="mt-4">Session settings</h6>
+                    <DramaSessionSettingsForm Profiles="_verificationProfiles"
+                                              @bind-SelectedProfileId="_verificationProfileId"
+                                              Saving="_creating"
+                                              SelectId="drama-create-verification-profile" />
+
                     <div class="d-flex gap-2 mt-4">
                         <button class="btn btn-success" type="button" @onclick="CreateAsync" disabled="@_creating">
                             @(_creating ? "Creating…" : "Create Drama session")
@@ -617,6 +625,11 @@
     private string _arrangement = DefaultArrangement;
     private DramaOptionSource _arrangementSource = DramaOptionSource.Operator;
     private GenesisMode _genesisMode = GenesisMode.Review;
+
+    /// <summary>GROK-PROSE-FIRST (2026-12-28): the selectable verification profiles and the creation step's selection.
+    /// Creation selects Strict initially; the same form backs the running session's popup.</summary>
+    private readonly List<DramaVerificationProfileOption> _verificationProfiles = [];
+    private string _verificationProfileId = DramaSessionCreation.StrictVerificationProfileId;
     private bool _autoPlay;
 
     private string PinValue => _pin is int pin ? RungValue(pin) : string.Empty;
@@ -682,6 +695,8 @@
         _pin = null;
         _autoPlay = false;
         _genesisMode = GenesisMode.Review;
+        // GROK-PROSE-FIRST (2026-12-28): creation always starts at the Strict selection.
+        _verificationProfileId = DramaSessionCreation.StrictVerificationProfileId;
 
         if (string.IsNullOrWhiteSpace(ScenarioId))
         {
@@ -702,6 +717,11 @@
 
             var options = await DramaSessionCreation.LoadOptionsAsync(Store, scenario, Assets, CancellationToken.None);
             Apply(options);
+
+            // GROK-PROSE-FIRST (2026-12-28): the verification profiles the shared session-settings form offers.
+            _verificationProfiles.Clear();
+            _verificationProfiles.AddRange(
+                await DramaSessionCreation.LoadVerificationProfilesAsync(Store, CancellationToken.None));
 
             // Scenario.DefaultPersonaCharacterId is only a DEFAULT for this per-session choice. LoadOptionsAsync has
             // already failed DRAMA-CFG-002 if it does not name a cast member, so it can preselect directly here.
@@ -1158,7 +1178,8 @@
                 _arrangement,
                 _genesisMode,
                 _autoPlay,
-                BuildPresetOverrides());
+                BuildPresetOverrides(),
+                _verificationProfileId);
 
             // The Drama setup's cast/opening/tendencies stay authored; the locations are projected from the current
             // scenario-linked asset tree and snapshotted on the session, so the next session sees edits without

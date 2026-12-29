@@ -55,4 +55,21 @@ public sealed record SessionSettings(
     /// B-193 8.2: the per-agent preset choices made on the session-creation step. Null (or a missing agent) lets genesis
     /// draw the character's preset as before; a chosen preset is applied when the genesis draft is built.
     /// </summary>
-    SortedDictionary<string, SessionPresetOverride>? PresetOverrides = null);
+    SortedDictionary<string, SessionPresetOverride>? PresetOverrides = null,
+    /// <summary>
+    /// GROK-PROSE-FIRST (2026-12-28): the verification profile this session runs — the catalog entry id of a pinned
+    /// <c>VerifierPolicy</c> (<c>verifier.default</c> = Strict, <c>verifier.prose-first</c> = Prose-first). Session
+    /// creation selects Strict explicitly; the session-settings popup changes it for this session only. A session whose
+    /// settings predate this field resolves to <c>verifier.default</c> by the compatibility ruling (the entry id is the
+    /// explicit Strict profile, never a silent fallback); a profile id that names no pinned catalog entry fails with a
+    /// named <c>DRAMA-CFG-001</c> diagnostic, never a substituted policy.
+    /// </summary>
+    string VerificationProfileId = "verifier.default",
+    /// <summary>
+    /// GROK-PROSE-FIRST (2026-12-28): the session-settings revision. Every saved settings change (the verification
+    /// profile today) increments it; the effective profile and the revision are persisted with each step's verification
+    /// record so journal/replay can name which policy accepted or rejected a beat. An in-flight beat and all of its
+    /// automatic repair rounds keep the revision captured when the beat began; the next explicitly started beat or
+    /// retry reads the saved one.
+    /// </summary>
+    int SettingsRevision = 0);

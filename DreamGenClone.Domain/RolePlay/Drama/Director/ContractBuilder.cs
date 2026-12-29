@@ -964,6 +964,18 @@ public static class ContractBuilder
                         request.Finish is not null
                             ? OpenActFinishClause(openAround)
                             : OpenActAroundClause(openAround));
+
+                    // D-532 (session 9f3b8f38 step 17): a mouth landing from an open act that is not already her mouth
+                    // on him is a cross-family landing. Without a transition the literal writer stages the open act and
+                    // the landing as two simultaneous positions - the unstaged 69 ("his cock slid between her thighs
+                    // into her mouth ... His mouth stayed on her clit"). The transition is the finish's staging.
+                    if (request.Finish is { } mouthFinish
+                        && IsMouthLanding(mouthFinish.Move.Key)
+                        && !IsHerMouthOnHimAct(openAround.Code))
+                    {
+                        AddDistinct(mustInclude, MouthLandingTransitionClause);
+                        AddDistinct(mustNot, MouthLandingSimultaneityProhibition);
+                    }
                 }
             }
 
@@ -1483,11 +1495,15 @@ public static class ContractBuilder
         }
         // DECISION 1A (2026-12-03): the watch frame renders from HIS position â€” a short contract of his own, appended
         // when he is co-located with the scene and the beat does not already bind him.
-        else if (frame is { Id: "watch" }
-            && request.WatcherAgentId is { Length: > 0 } watcherId
-            && !positions.Any(position => string.Equals(position.AgentId, watcherId, StringComparison.Ordinal)))
+        // D-532 (session 9f3b8f38 steps 17-18): a finish/resolve beat has no rung code, so ActFrames.Select returns null
+        // and the watch frame never composes - yet the husband is still in the room and still watching. Without his
+        // position the writer loses the "not spoken to" constraint and gives him dialogue. The same watcher position is
+        // appended on a finish/resolve beat whenever the caller supplied a watching husband who is not bound.
+        else if (request.WatcherAgentId is { Length: > 0 } watcherId
+            && !positions.Any(position => string.Equals(position.AgentId, watcherId, StringComparison.Ordinal))
+            && (frame is { Id: "watch" } || IsFinishOrResolveBeat(request.Storylet)))
         {
-            positions.Add(WatcherPosition(request, watcherId, frame));
+            positions.Add(WatcherPosition(request, watcherId, frame ?? ActFrames.ById("watch")!));
         }
 
         return new ContractSet(positions, garmentAssertions, frame, beatStaging);
@@ -3705,6 +3721,20 @@ public static class ContractBuilder
 
     public static string OpenActFinishClause(OpenAct open)
         => OpenActAroundClause(open) + " " + FinishWithdrawalClause;
+
+    /// <summary>
+    /// D-532 (session 9f3b8f38 step 17): the cross-family mouth-landing transition. A finish whose landing is her mouth
+    /// on him, drawn from an open act that is not already her mouth on him, must show the change in one motion; without
+    /// it the literal writer holds the open act and the landing as two simultaneous positions (the unstaged 69).
+    /// </summary>
+    public const string MouthLandingTransitionClause =
+        "The open act above is not her mouth on him and this finish lands in her mouth: the page shows the transition in "
+        + "one motion - her mouth leaves the open act and takes him, or arrives at him - and the open act's last beat gives "
+        + "way to the landing. The page does not hold the open act and the landing as two separate positions at once.";
+
+    /// <summary>D-532: the prohibition that pairs with the mouth-landing transition.</summary>
+    public const string MouthLandingSimultaneityProhibition =
+        "the open act and the mouth landing staged as two simultaneous positions";
     public static string ContinuityClause(OpenAct open, ContractRequest request, bool escalated = false)
     {
         ArgumentNullException.ThrowIfNull(open);
@@ -4029,6 +4059,37 @@ public static class ContractBuilder
             // the returning husband missed the D-378 80-180-word recall private and the finish/residue memory directives;
             // the cover (since removed) had been carrying a thin recap instead.
             || storylet.Id.StartsWith("conceal.watcher.return", StringComparison.Ordinal);
+
+    /// <summary>D-532: a finish move whose landing is her mouth on him.</summary>
+    private static bool IsMouthLanding(string moveKey)
+        => string.Equals(moveKey, "In Mouth Swallow", StringComparison.Ordinal)
+            || string.Equals(moveKey, "In Mouth No Swallow", StringComparison.Ordinal);
+
+    /// <summary>
+    /// D-532: the open act is already her mouth on him (5b) or both mouths are busy (6a), so a mouth landing needs no
+    /// cross-family transition - the landing is the same mouth, or already staged.
+    /// </summary>
+    private static bool IsHerMouthOnHimAct(string? openActCode)
+        => string.Equals(openActCode, "5b", StringComparison.Ordinal)
+            || string.Equals(openActCode, "6a", StringComparison.Ordinal);
+
+    /// <summary>
+    /// D-532: a finish or resolve beat (the finish family's tags). These carry no rung code, so ActFrames.Select returns
+    /// null and the watch frame never composes; the watcher position is appended on them by id instead.
+    /// </summary>
+    private static bool IsFinishOrResolveBeat(StoryletEntry storylet)
+    {
+        foreach (var tag in storylet.Payload.Tags)
+        {
+            if (tag.StartsWith("finish", StringComparison.Ordinal)
+                || tag.StartsWith("content:finish", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// D-322 (operator: "the return is now different, the husband knows what she was doing he saw it"). The husband's

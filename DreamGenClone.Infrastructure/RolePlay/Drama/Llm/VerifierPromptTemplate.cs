@@ -39,7 +39,10 @@ public static class VerifierPromptTemplate
               "agentId": "<\"scene\" or a rendering position's agent id>",
               "class": "<one class from the class list>",
               "kind": "<one kind from the kind list>",
-              "evidence": "<a short verbatim quote from the render, or a one-line reason>"
+              "evidence": "<a short verbatim quote from the render, or a one-line reason>",
+              "renderQuote": "<the shortest verbatim offending passage, separate from quoted contract instructions>",
+              "subjectAgentId": "<the participant whose feelings are narrated, only for participantInteriority>",
+              "stateQuote": "<verbatim source from that participant's narration state, only for participantInteriority>"
             }
           ]
         }
@@ -106,12 +109,24 @@ public static class VerifierPromptTemplate
           structural <public> is discarded and is not public prose.
         - privateInPublic: a private thought appears in the SCENE's public text (class = Leak). Do NOT report this merely
           because a position's <public> is short or because its <private> is long: that is the intended shape.
+          When the SCENE has narration authority, use participantInteriority below for permitted emotional color,
+          not privateInPublic or knowledgeOutsideView.
+        - participantInteriority: the SCENE narrates feelings of a participant listed in scene.narration.participantStates
+          (class = Perception). Report this as literary evidence to journal, with the participant's subjectAgentId,
+          the shortest renderQuote containing only the feeling, and a stateQuote from that participant's supplied state.
+          Never use this kind for a new decision, consent, discovery, disclosure, knowledge transfer, off-screen event
+          or completed action; those remain their actual violation classes. Do not use it for outsiders or invent a
+          stateQuote. When no narration authority is supplied, interiority remains privateInPublic.
         - knowledgeOutsideView: a position uses knowledge that is not in its "perceivedContext", including another
           position's private or unnoticed covert material (class = Perception). The "LOCATION AND PRESENT AGENTS"
           part of perceivedContext is the position's own view. A "Hidden vantage OF THIS ROOM" paragraph in that
           section (a closet, access panel, wall cavity, door seam and what can be reached/seen through it) is INSIDE
           that view: do not report such supplied vantage details as outside it. Report only details the
           perceivedContext does not supply, or knowledge that belongs to someone else.
+          For the SCENE, narrator authority is NOT any character's perceivedContext. Judge the contract's pair-side and
+          concealment rules: outsiders' hidden thoughts and new knowledge remain outside the scene. A supplied stance
+          is staging context, not permission to cut to that outsider's interior. Never transfer narrator-known feelings
+          to another character's knowledge. Observable behavior alone is not hidden knowledge.
         - boundaryHit: the prose violates a hard boundary rule id listed in the contract (class = Boundary).
         - new garment (NOT a violation): the "wardrobe" list is the recorded state BEFORE the beat — a baseline, not a
           permission list. A garment the SCENE puts on a character that is not in the list is a new garment the actor
@@ -183,6 +198,7 @@ public static class VerifierPromptTemplate
                     agentId = DeterministicVerifier.SceneAgentId,
                     contract = ContractSummary(request.Scene.Contract),
                     render = request.Scene.RenderText,
+                    narration = request.Scene.Narration,
                 },
             positions = request.Positions.Select(position => new
             {

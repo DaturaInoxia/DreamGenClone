@@ -260,13 +260,14 @@ Engine-wide settings: snapshot every committed step, prompt retention 20 steps, 
                      "displayMaxUtility":  1.0,
                      "urgencyMin":  0.0,
                      "urgencyMax":  1.0,
-                     "maxOpenActContinuationBeats":  1,
+                     "maxOpenActContinuationBeats":  0,
                      "recentActFamilyWindow":  8,
                      "recentActFamilyPenalty":  0.75,
                      "recentActFamilyPenaltyFloor":  0.40,
                      "actBandFitSpread":  0.03,
                      "actBandFitFloor":  0.79,
-                     "recentRouteOpenerDamping":  0.50
+                     "recentRouteOpenerDamping":  0.50,
+                     "hesitantMaxWifeArousal":  70
                  },
     "claimModes":  {
                        "attachmentCeiling":  100,

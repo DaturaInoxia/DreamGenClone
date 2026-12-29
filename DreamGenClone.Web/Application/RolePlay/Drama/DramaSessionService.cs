@@ -20,6 +20,7 @@ public sealed class DramaSessionService : IDramaSessionService
     private readonly DramaGenesisService _genesis;
     private readonly DramaStepOrchestrator _steps;
     private readonly DramaCastAdmissionService? _castAdmission;
+    private readonly DramaSessionSettingsService? _settings;
 
     public DramaSessionService(DramaGenesisService genesis, DramaStepOrchestrator steps)
     {
@@ -32,11 +33,13 @@ public sealed class DramaSessionService : IDramaSessionService
     public DramaSessionService(
         DramaGenesisService genesis,
         DramaStepOrchestrator steps,
-        DramaCastAdmissionService castAdmission)
+        DramaCastAdmissionService castAdmission,
+        DramaSessionSettingsService? settings = null)
     {
         _genesis = genesis ?? throw new ArgumentNullException(nameof(genesis));
         _steps = steps ?? throw new ArgumentNullException(nameof(steps));
         _castAdmission = castAdmission ?? throw new ArgumentNullException(nameof(castAdmission));
+        _settings = settings;
     }
 
     public Task<GenesisSeed> RepinAsync(string sessionId, CancellationToken cancellationToken = default)
@@ -105,6 +108,12 @@ public sealed class DramaSessionService : IDramaSessionService
         CancellationToken cancellationToken = default)
         => RequireCastAdmission().AdmitOtherManAsync(request, cancellationToken);
 
+    public Task<SessionSettings> SaveVerificationProfileAsync(
+        string sessionId,
+        string verificationProfileId,
+        CancellationToken cancellationToken = default)
+        => RequireSettings().SaveVerificationProfileAsync(sessionId, verificationProfileId, cancellationToken);
+
     private DramaCastAdmissionService RequireCastAdmission()
     {
         if (_castAdmission is null)
@@ -115,5 +124,17 @@ public sealed class DramaSessionService : IDramaSessionService
         }
 
         return _castAdmission;
+    }
+
+    private DramaSessionSettingsService RequireSettings()
+    {
+        if (_settings is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "DramaSessionSettingsService is not configured on this DramaSessionService instance.");
+        }
+
+        return _settings;
     }
 }

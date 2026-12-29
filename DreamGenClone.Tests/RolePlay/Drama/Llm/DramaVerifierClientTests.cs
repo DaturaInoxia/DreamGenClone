@@ -14,6 +14,35 @@ public sealed class DramaVerifierClientTests
 {
     private const string PassVerdict = """{"violations": []}""";
 
+    [Fact]
+    public async Task Verify_ParticipantInteriority_PreservesSeparateRenderAndStateEvidence()
+    {
+        const string response = """
+            {"violations":[{"agentId":"scene","class":"Perception","kind":"participantInteriority",
+              "evidence":"participant feeling only","renderQuote":"her restless need",
+              "subjectAgentId":"becky","stateQuote":"Need for novelty - restless"}]}
+            """;
+        var completion = new ScriptedCompletionClient(response);
+        var authority = new SceneNarrationContext(new SortedDictionary<string, string>
+        {
+            ["becky"] = "Need for novelty - restless",
+        });
+        var request = Request() with
+        {
+            Scene = new VerifierScene("her restless need", DramaVerifyFixtures.Contract("becky"), authority),
+        };
+
+        var result = await new DramaVerifierClient(
+            completion, new FixedModelResolver(AppFunction.DramaVerifier)).VerifyAsync(request);
+
+        var finding = Assert.Single(result.Violations);
+        Assert.Equal("her restless need", finding.RenderQuote);
+        Assert.Equal("becky", finding.SubjectAgentId);
+        Assert.Equal("Need for novelty - restless", finding.StateQuote);
+        Assert.Contains("\"participantStates\"", completion.Requests[0].User, StringComparison.Ordinal);
+        Assert.Contains("Narrator authority", completion.Requests[0].System, StringComparison.OrdinalIgnoreCase);
+    }
+
     private const string ViolationVerdict = """
         {"violations":[
           {"agentId":"becky","class":"Commitment","kind":"mustIncludeMissing",

@@ -147,7 +147,9 @@ public sealed record DramaSessionCreationRequest(
     IReadOnlyDictionary<string, SessionPresetOverride>? PresetOverrides = null,
     IReadOnlyList<SessionOtherManAddition>? AddedOtherMen = null,
     IReadOnlyList<string>? RemovedOtherManIds = null,
-    IReadOnlyList<SessionCastEdit>? CastEdits = null);
+    IReadOnlyList<SessionCastEdit>? CastEdits = null,
+    /// <summary>GROK-PROSE-FIRST (2026-12-28): the verification profile the creation step selected (Strict initial).</summary>
+    string? VerificationProfileId = null);
 
 /// <summary>
 /// B-170 T-S2-55 / EDITORS-S2 section 4.2: the Drama options a session is pre-filled from. Every value is resolved from the
@@ -179,6 +181,16 @@ public sealed record DramaSessionOptionSet(
     IReadOnlyList<DramaLocationOption>? Locations = null,
     /// <summary>Active OriginTypes available for optional per-pair origin selection (DQ-18=A).</summary>
     IReadOnlyList<DramaOriginOption>? OriginTypes = null);
+
+/// <summary>
+/// GROK-PROSE-FIRST (2026-12-28): one selectable verification profile for the shared session-settings form. The form
+/// shows the selected profile's acceptance behaviour and repair budget, including the boundaries no profile can relax.
+/// </summary>
+public sealed record DramaVerificationProfileOption(
+    string EntryId,
+    string Title,
+    string Description,
+    VerifierPolicy Policy);
 
 /// <summary>The created Drama session and the review route it opens.</summary>
 public sealed record DramaSessionCreationResult(string SessionId, string Title, string Route);
@@ -223,6 +235,54 @@ public static class DramaSessionCreation
         }
 
         return "Scenario:" + scenarioId;
+    }
+
+    /// <summary>
+    /// GROK-PROSE-FIRST (2026-12-28): the Strict verification profile — the session-creation form's initial selection
+    /// and the compatibility profile for sessions whose settings predate the verification-profile field.
+    /// </summary>
+    public const string StrictVerificationProfileId = "verifier.default";
+
+    /// <summary>
+    /// GROK-PROSE-FIRST (2026-12-28): loads every active Global <c>VerifierPolicy</c> as a selectable verification
+    /// profile for the shared session-settings form, latest version per entry, Strict first and the rest by id. A
+    /// profile whose payload no longer validates fails with the named catalog diagnostic, never a silent skip.
+    /// </summary>
+    public static async Task<IReadOnlyList<DramaVerificationProfileOption>> LoadVerificationProfilesAsync(
+        IDramaCatalogStore store,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+
+        var entries = await store.QueryAsync(
+            CatalogKinds.VerifierPolicy,
+            "Global",
+            DramaCatalogStatus.Active,
+            cancellationToken);
+
+        // The store orders by EntryId then Version descending, so the first row per entry id is its latest active version.
+        var latest = new SortedDictionary<string, DramaCatalogEntry>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            if (!latest.ContainsKey(entry.EntryId))
+            {
+                latest[entry.EntryId] = entry;
+            }
+        }
+
+        var options = new List<DramaVerificationProfileOption>(latest.Count);
+        foreach (var (entryId, entry) in latest)
+        {
+            var policy = PayloadSchemaValidator.Validate(CatalogKinds.VerifierPolicy, entryId, entry.PayloadJson)
+                as VerifierPolicy
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Kind='{CatalogKinds.VerifierPolicy}', EntryId='{entryId}': payload is not a VerifierPolicy.");
+            options.Add(new DramaVerificationProfileOption(entryId, entry.Title, entry.Description, policy));
+        }
+
+        options.Sort((left, right) => string.CompareOrdinal(left.EntryId, right.EntryId));
+        return options;
     }
 
     /// <summary>
@@ -736,11 +796,26 @@ public static class DramaSessionCreation
         string? arrangement,
         GenesisMode genesisMode,
         bool autoPlay,
-        IReadOnlyDictionary<string, SessionPresetOverride>? presetOverrides = null)
+        IReadOnlyDictionary<string, SessionPresetOverride>? presetOverrides = null,
+        string? verificationProfileId = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(tendencies);
         ArgumentNullException.ThrowIfNull(castControl);
+
+        // GROK-PROSE-FIRST (2026-12-28): the creation step selects the verification profile explicitly (Strict is the
+        // initial selection). A null leaves the session on the Strict profile; a blank selection is a named error,
+        // never a silent default.
+        var profileId = verificationProfileId is null
+            ? StrictVerificationProfileId
+            : verificationProfileId.Trim();
+        if (profileId.Length == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Field='verificationProfile': the session settings form requires a verification profile; the "
+                + "selection cannot be blank.");
+        }
 
         if (tendencyInfluence < 0m || tendencyInfluence > options.TendencyInfluenceCap)
         {
@@ -865,7 +940,8 @@ public static class DramaSessionCreation
             arrangement,
             genesisMode,
             autoPlay,
-            PresetOverrides: presetOverrideSettings);
+            PresetOverrides: presetOverrideSettings,
+            VerificationProfileId: profileId);
     }
 
     /// <summary>
@@ -1225,7 +1301,8 @@ public static class DramaSessionCreation
             request.Arrangement,
             request.GenesisMode,
             request.AutoPlay,
-            cleanedOverrides);
+            cleanedOverrides,
+            request.VerificationProfileId);
 
         var personaName = "You";
         if (!string.IsNullOrWhiteSpace(request.PersonaAgentId))

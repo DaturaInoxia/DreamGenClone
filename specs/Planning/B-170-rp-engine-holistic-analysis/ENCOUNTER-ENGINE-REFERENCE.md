@@ -1,5 +1,44 @@
 # The Encounter Engine — canonical reference and change contract
 
+## D-599 literary verification and rejection diagnostics - 2026-12-28
+
+- [code] Approved prompt-root follow-up: the resolved pinned policy's explicit
+  `proseFirst.narration.allowParticipantInteriority` extension owns limited participant feelings. Old pins without
+  the extension stay external-only; missing fields in a present extension fail explicitly. Shared
+  `SceneNarrationContext` comes from present non-watcher plan positions and supplied dimension-band/mood state,
+  through `DramaStepOrchestrator.BuildScenePrompt` to writer/repair/verifier on primary and retry paths.
+  Narrator state is never character knowledge; outsider hidden state and consequential violations remain blocking.
+- [code] `ProseFirstAdvisory.Classify` keeps rendered/state evidence separate from quoted clauses. Replay requires
+  one unique current-render quote matched to the previous page; invalid explicit or ambiguous quotes are not guessed.
+  Only the enabled, attributed `participantInteriority` kind is literary; Perception/Leak are not blanket-softened.
+  All structured fields survive the verification journal.
+- [code] Temporal handoff starts after the previous ending. Length rejection threats are removed, and repairs preserve
+  unaffected events rather than literary defects word-for-word. Anti-stub protection and configured repair budget remain.
+- [code] `RunProseGateAsync` passes marked public passages into initial/empty-retry extraction. `DramaExtractionClient`
+  blanks an extraction-only copy and filters initial/repaired answers before claim admission; the gate independently
+  filters before reconciliation. `LiteraryEvidence` journals `DRAMA-EXT-004` for a public claim whose evidence lies
+  inside or contains a literary passage. Advisory-pass public evidence, including planned checks, must also pass the
+  existing `ProseClaimGrounding` against the remaining scene; absent/invented evidence earns no credit.
+  No public check/effect credit from replay or mood; independent covert/private
+  evidence and fresh action survive. The reader's prose is not altered.
+- [code] Final affected classes **483/483** plus `PackValidityTests` **15/15**, zero failed/skipped; manifest-only
+  `drama-core@2.0.36` (985 entries). Source proof includes primary/retry scope, repaired extraction and actual
+  withheld-versus-new state effects. No seed, restart, paid call or night; **new operator-session acceptance remains open**.
+  Final combined rebuild after grounding review: **498/498**, zero failed/skipped.
+
+- [journal] `df82e9a6-3c51-4de4-9dd1-99813f0f51fb:step:4:2` used `verifier.prose-first`, revision 1, but
+  failed on replay of the prior closing sentence. A non-blocking private word-count finding also appeared in
+  the failure summary.
+- [code] `ProseFirstAdvisory` reads paired straight/typographic double-quoted evidence without requiring
+  `the prose instead:`. Previous-page normalized containment and authored replay/recap flags remain the one
+  advisory path. Engine place clauses reported as `mustIncludeMissing` remain blocking alongside
+  `locationDrift` and facade-frame findings.
+- [code] `RepairLoop.BuildRejectionMessage` names/counts only findings whose existing `EffectiveAction` is
+  `RejectStep`. All findings remain in attempt records. Length remains non-blocking in every channel.
+- [code] Affected-class baseline 36/36; five new cases red before correction; rebuilt
+  `ProseFirstVerificationTests` + `RepairLoopTests` 41/41 after correction. No policy/content/DB change.
+  **Live acceptance remains open:** operator retry/new session on the rebuilt app. No restart or harness run.
+
 ## D-527 Window 1 implementation re-stamp - 2026-12-21
 
 - `[code]` Pair-originated opening reads extra other men from `SceneBoundaryRequest.RoleBindings`; a present blank
@@ -806,6 +845,19 @@ The return is the only beat in this chain whose primary agent is the wife after 
 is not a watcher POV. Its contract must not reveal the husband's watching on a watcher path. [code:
 `WatcherPov.IsEncounterBeat`; `PrivateDirectives` containment in `ContractBuilder`]
 
+**D-532 fix (2026-12-28).** Three contract-composition corrections on this chain. (1) The return beats' private
+thought is no longer a scene must-include: `finishresolve.return` and `brief.return-composed` carry a public-only
+contrast clause plus the must-not "her private thought or the finish named in the room's words or dialogue", and the
+residue naming lives in the wife's private (`WifeReturnResidueClause`; `brief.return-composed` now reaches it because
+the orchestrator's `finishMemory` gate includes the brief return by id, without a `RecentFinishDetail` scene clause).
+(2) A mouth landing (`In Mouth Swallow` / `In Mouth No Swallow`) from an open act that is not already her mouth on him
+(5b) or both mouths busy (6a) carries `MouthLandingTransitionClause` + `MouthLandingSimultaneityProhibition` so the
+writer stages the change in one motion instead of a simultaneous 69. (3) A finish/resolve beat has no rung code, so
+the watch frame never composes; the open-watcher position is appended on such a beat whenever a watching husband
+(`WatcherAgentId`) is unbound, using the watch frame's clause - a bound husband keeps his own scene position.
+[code: `ContractBuilder` (return clause gate, `IsMouthLanding`/`IsHerMouthOnHimAct`/`IsFinishOrResolveBeat`, watcher
+append), `DramaStepOrchestrator` finishMemory gate; pack `drama-core@2.0.32`]
+
 ### 6.4 The watcher return (D-378)
 
 `WatcherReturn.AwaitingReturn(facts, husband, wife, stepIndex)` is the one waiting predicate:
@@ -1577,15 +1629,20 @@ opens a different suitor's pair: `IsScenePairRoute` compares the bound other man
 `DramaStepPlanner.IsReservedBeat` uses the named failure to preserve the reservation through the director.
 
 **Do not use a raw `Eligible` flag as "a legal encounter action" in coverage passes.** `closing.arc.*` are world beats
-that bind the husband, so `ApplyHusbandRotation` and `ApplyRecentRepeatExclusion` must use
-`IsOpenEncounterActionCandidate` for their alternative test. The predicate excludes `SceneThread.IsWorldBeat`, then
+that bind the husband and `cover.pair.slip` is a preserved concealment risk beat (D-580) that is not an open-encounter
+action once no matching live thread exists, so `ApplyAlternation`, `ApplyHusbandRotation`, `ApplyRecentRepeatExclusion`,
+and `ApplyStatedIntention` must all use `IsOpenEncounterActionCandidate` for their alternative test when an encounter is
+open (D-590f; D-600, 2026-12-28, session `1c4895ea` step 8). The predicate excludes `SceneThread.IsWorldBeat`, then
 accepts `AdvanceResponse.Act`, a ladder act, a finish, the D-443 entry acts (`act.gaze*`, `act.hand-brush*`, which are
 `content:flirt` with no rung code), and the live thread's own non-world continuation. The open-encounter guard reads
 the same predicate. `[code: StoryletSelector.ApplyClosedPairRouteReservation/IsScenePairRoute`;
-`StoryletSelector.IsOpenEncounterActionCandidate/ApplyHusbandRotation/ApplyRecentRepeatExclusion/EnforceOpenEncounterHasAction`;
+`StoryletSelector.IsOpenEncounterActionCandidate/ApplyAlternation/ApplyHusbandRotation/ApplyRecentRepeatExclusion/ApplyStatedIntention/EnforceOpenEncounterHasAction`;
 `DramaStepPlanner.IsReservedBeat`; tests: `StoryletSelectorTests.ClosedPair_*`,
 `StoryletSelectorTests.OpenEncounter_AnotherSuitorsRouteIsNotEligible`,
 `SelectionAlternationTests.HusbandRotation_DoesNotUseAWorldBeatAsTheHusbandAlternativeInAnOpenEncounter`,
+`SelectionAlternationTests.Alternation_DoesNotUseACoverSlipAsTheAlternativeInAnOpenEncounter`,
+`SelectionAlternationTests.Alternation_StillAlternatesInAnOpenEncounter_WhenAnAdmissibleActionOfAnotherKindExists`,
+`SelectionAlternationTests.StatedIntention_DoesNotUseAWorldBeatAsTheAlternativeInAnOpenEncounter`,
 `ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene`]
 
 ### 7.5 Observable discovery grounding and near-catch witness path (D-592, 2026-12-27)

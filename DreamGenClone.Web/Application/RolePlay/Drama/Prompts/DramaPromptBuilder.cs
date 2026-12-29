@@ -220,7 +220,7 @@ public static class DramaPromptBuilder
         - The shared scene has already been written and it is the ONLY writer of the <public> channel: your <public> segment is IGNORED by the reader. Keep it to a short structural line (or a repeat of the scene) so the format is valid, and never put this character's writing there.
         - THIS character's material belongs in <private> (what they think, feel, notice and want, in their own first-person voice: I/me/my) and <covert> (a hidden action they take). The scene's events are already on the page: show this character's part in them, not a retelling of the scene.
         - <private> is interiority only, at most two sentences, and only about what this character wants, fears or decides right now. Write it in the first person (I/me/my), present tense; never third-person narration. Never write the scene, another character's actions, or an exchange there: the interaction happens in the shared scene. Atmosphere, backstory recap and scene description belong in the public scene, not in interiority.
-        - The private target is 20-80 words. Do not fill the segment with detail to reach a length: a private segment over 80 words is rejected, and the scene carries the beat's prose and its length, not this character's interiority.
+        - The private target is 20-80 words, advisory only: a length miss never rejects the beat. Do not pad to reach it; the scene carries the beat's prose and its length, not this character's interiority.
         - Respect every hard boundary it lists, without exception.
         - Follow the STYLE section for prose voice and heat.
         - Write plain prose. Never use markdown emphasis (asterisks, underscores) or any other markup; the renderer shows text literally.

@@ -36,6 +36,29 @@ public sealed class DramaKindDescriptorsTests
     }
 
     [Fact]
+    public void TheVerifierPolicyEditor_OffersTheProseFirstAdvisoryFlags()
+    {
+        // GROK-PROSE-FIRST (2026-12-28): the profile's behavior settings are persisted catalog data editable through
+        // the guided editor, so the descriptor must expose both advisory flags with valid boolean examples.
+        var descriptor = DramaKindDescriptors.Get(CatalogKinds.VerifierPolicy);
+        var fields = descriptor.Sections
+            .SelectMany(section => section.Fields)
+            .ToDictionary(field => field.JsonPath, StringComparer.Ordinal);
+
+        var replay = Assert.Contains("proseFirst.advisoryReplay", fields);
+        Assert.Equal(DramaFieldEditor.Bool, replay.Editor);
+        Assert.True(bool.TryParse(replay.Example, out _));
+
+        var recap = Assert.Contains("proseFirst.advisoryRecap", fields);
+        Assert.Equal(DramaFieldEditor.Bool, recap.Editor);
+        Assert.True(bool.TryParse(recap.Example, out _));
+
+        var narration = Assert.Contains("proseFirst.narration.allowParticipantInteriority", fields);
+        Assert.Equal(DramaFieldEditor.Bool, narration.Editor);
+        Assert.True(bool.TryParse(narration.Example, out _));
+    }
+
+    [Fact]
     public void EngineSettingsDescriptor_ExposesPhase3PolicyJsonFields_WithValidExamples()
     {
         var descriptor = DramaKindDescriptors.Get(CatalogKinds.EngineSettings);
@@ -57,13 +80,14 @@ public sealed class DramaKindDescriptorsTests
         Assert.Contains("actBandFitSpread", director.Help, StringComparison.Ordinal);
         var directorExample = JsonSerializer.Deserialize<DirectorPolicySettings>(director.Example, DramaJson.Options);
         Assert.NotNull(directorExample);
-        Assert.Equal(1, directorExample!.RequireMaxOpenActContinuationBeats());
+        Assert.Equal(0, directorExample!.RequireMaxOpenActContinuationBeats());
         Assert.Equal(8, directorExample.RequireRecentActFamilyWindow());
         Assert.Equal(0.75m, directorExample.RequireRecentActFamilyPenalty());
         Assert.Equal(0.40m, directorExample.RequireRecentActFamilyPenaltyFloor());
         Assert.Equal(0.03m, directorExample.RequireActBandFitSpread());
         Assert.Equal(0.79m, directorExample.RequireActBandFitFloor());
         Assert.Equal(0.50m, directorExample.RequireRecentRouteOpenerDamping());
+        Assert.Equal(70m, directorExample.RequireHesitantMaxWifeArousal());
 
         var claimModes = Assert.Contains("claimModes", fields);
         Assert.Equal(DramaFieldEditor.Json, claimModes.Editor);

@@ -103,6 +103,8 @@ public static class VerificationKinds
 
     public const string KnowledgeOutsideView = "knowledgeOutsideView";
 
+    public const string ParticipantInteriority = "participantInteriority";
+
     /// <summary>
     /// The pre-amendment kind for a planned outcome the extraction did not confirm (ARCHITECTURE-V2 section 14 before
     /// 2026-11-10). It was a step-blocking violation; the reconciler no longer writes it for a <c>lands</c> outcome - an
@@ -245,6 +247,7 @@ public static class VerificationKinds
         RoleOffStage,
         BoundaryHit,
         KnowledgeOutsideView,
+        ParticipantInteriority,
         OutcomeUnconfirmed,
         UnknownPlannedOutcome,
         ProseLoadBearing,
@@ -278,6 +281,7 @@ public static class VerificationKinds
         CovertInPublic,
         PrivateInPublic,
         KnowledgeOutsideView,
+        ParticipantInteriority,
         BoundaryHit,
         Format,
         NamedNotWorn,
@@ -346,7 +350,16 @@ public static class VerificationKinds
 /// B-170 DATA-MODEL 8 <c>VerificationRecord.violations[]</c>: one violation, its rendering position, its policy class,
 /// and its kind-prefixed evidence (see <see cref="VerificationKinds"/>).
 /// </summary>
-public sealed record VerificationViolation(string AgentId, VerificationClass Class, string Evidence);
+public sealed record VerificationViolation(
+    string AgentId,
+    VerificationClass Class,
+    string Evidence,
+    string? RenderQuote = null,
+    string? SubjectAgentId = null,
+    string? StateQuote = null);
+
+/// <summary>Reader narration authority, never another character's perceived knowledge.</summary>
+public sealed record SceneNarrationContext(SortedDictionary<string, string> ParticipantStates);
 
 /// <summary>
 /// B-170 DATA-MODEL 8 <c>VerificationRecord</c>: one verification attempt's outcome. <see cref="Pass"/> is true exactly

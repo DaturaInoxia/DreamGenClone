@@ -1142,6 +1142,18 @@ public static class PayloadSchemaValidator
             throw Invalid(kind, entryId, "deterministic", "is required.");
         if (p.Deterministic.WordBandTolerancePercent < 0)
             throw Invalid(kind, entryId, "deterministic.wordBandTolerancePercent", "must be non-negative.");
+
+        // GROK-PROSE-FIRST (2026-12-28): the prose-first block is optional (absent = Strict), but when it is present
+        // both flags are required: a missing flag is a named validation error, never a silent false.
+        if (p.ProseFirst is not null)
+        {
+            if (p.ProseFirst.AdvisoryReplay is null)
+                throw Invalid(kind, entryId, "proseFirst.advisoryReplay", "is required when the proseFirst block is present.");
+            if (p.ProseFirst.AdvisoryRecap is null)
+                throw Invalid(kind, entryId, "proseFirst.advisoryRecap", "is required when the proseFirst block is present.");
+            if (p.ProseFirst.Narration is { AllowParticipantInteriority: null })
+                throw Invalid(kind, entryId, "proseFirst.narration.allowParticipantInteriority", "is required when the narration extension is present.");
+        }
     }
 
     private static void ValidateTendencyBundle(string kind, string entryId, TendencyBundle p)
@@ -1295,6 +1307,8 @@ public static class PayloadSchemaValidator
             throw Invalid(kind, entryId, "director.actBandFitFloor", "is required and must be in (0, 1].");
         if (p.Director.RecentRouteOpenerDamping is not { } recentRouteOpenerDamping || recentRouteOpenerDamping <= 0m || recentRouteOpenerDamping > 1m)
             throw Invalid(kind, entryId, "director.recentRouteOpenerDamping", "is required and must be in (0, 1].");
+        if (p.Director.HesitantMaxWifeArousal is not { } hesitantMaxWifeArousal || hesitantMaxWifeArousal < 0m || hesitantMaxWifeArousal > 100m)
+            throw Invalid(kind, entryId, "director.hesitantMaxWifeArousal", "is required and must be in [0, 100].");
 
         if (p.ClaimModes is null)
             throw Invalid(kind, entryId, "claimModes", "is required; claim-mode weights and bonuses have no code defaults.");
