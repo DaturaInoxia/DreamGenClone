@@ -367,6 +367,62 @@ public static class StateCommitter
             }
         }
 
+        // D-601: stamp the engine-resolved cover zone id and kind onto cover-taking facts so committed cover state
+        // matches the actual room-graph CoverZone instead of a hardcoded storylet literal ('table').
+        if (input.Plan.Brief?.FacadeSightline is { } coverSightline
+            && FacadeCover.IsCoverTakeBeat(input.Storylet))
+        {
+            var isFacadeBrief = string.Equals(input.Plan.Brief.ActKind, "facade", StringComparison.Ordinal);
+            for (var i = 0; i < ctx.NewFacts.Count; i++)
+            {
+                var candidate = ctx.NewFacts[i];
+                if (!string.Equals(candidate.Provenance, Provenance, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (string.Equals(candidate.FactTypeId, FacadeCover.CoverFactType, StringComparison.Ordinal)
+                    && candidate.Args.TryGetValue("kind", out var rawKind)
+                    && rawKind is string kindText
+                    && !string.Equals(kindText, ConcealmentState.NoCover, StringComparison.OrdinalIgnoreCase))
+                {
+                    var stampedArgs = new SortedDictionary<string, object>(candidate.Args, StringComparer.Ordinal)
+                    {
+                        ["kind"] = coverSightline.ZoneKind,
+                        [FacadeCover.ZoneIdArg] = coverSightline.ZoneId,
+                    };
+                    if (isFacadeBrief)
+                    {
+                        stampedArgs[FacadeCover.ScopeArg] = FacadeCover.FacadeScope;
+                    }
+
+                    ctx.NewFacts[i] = candidate with { Args = stampedArgs };
+                    ctx.Steps.Add(new CommitStep(
+                        "facade-cover-zone",
+                        $"{candidate.FactId}:{coverSightline.ZoneId}:{coverSightline.ZoneKind}"));
+                }
+                else if (string.Equals(candidate.FactTypeId, FacadeCover.CoverChangeFactType, StringComparison.Ordinal)
+                    && candidate.Args.TryGetValue("how", out var rawHow)
+                    && string.Equals(rawHow as string, FacadeCover.TakenHow, StringComparison.Ordinal))
+                {
+                    var stampedArgs = new SortedDictionary<string, object>(candidate.Args, StringComparer.Ordinal)
+                    {
+                        ["to"] = coverSightline.ZoneKind,
+                        [FacadeCover.ZoneIdArg] = coverSightline.ZoneId,
+                    };
+                    if (isFacadeBrief)
+                    {
+                        stampedArgs[FacadeCover.ScopeArg] = FacadeCover.FacadeScope;
+                    }
+
+                    ctx.NewFacts[i] = candidate with { Args = stampedArgs };
+                    ctx.Steps.Add(new CommitStep(
+                        "facade-cover-zone",
+                        $"{candidate.FactId}:{coverSightline.ZoneId}:{coverSightline.ZoneKind}"));
+                }
+            }
+        }
+
         // Stage 1b: append gated extraction claims (after checking against any same-step engine stance advance).
         var (keptExtract, sameStepRejections, sameStepSteps) =
             ExtractionClaimGate.FilterSameStepStanceRegressions(gated.AcceptedFacts, input.State, ctx.NewFacts);

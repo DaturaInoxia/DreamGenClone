@@ -40,7 +40,8 @@ public static class EncounterFrameResolver
             Axes: reading.Axes, MaterialContext: reading.MaterialContext,
             FinishPolicy: policy.FinishPolicy,
             AllowPartialDepartureContinuation: policy.AllowPartialDepartureContinuation,
-            Disposition: policy.Disposition);
+            Disposition: policy.Disposition,
+            CoverZoneId: reading.CoverZoneId);
     }
 
     public static EncounterFrame Resolve(

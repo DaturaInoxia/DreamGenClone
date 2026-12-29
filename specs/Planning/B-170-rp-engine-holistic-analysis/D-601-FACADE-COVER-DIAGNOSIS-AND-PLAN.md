@@ -1,8 +1,17 @@
 # D-601 — the facade cover: diagnosis and plan (session `227283c1`)
 
-**Status:** diagnosis complete, ruling recorded (D-601 in `DECISIONS.md`, with the corrections below), implementation not started.
+**Status:** IMPLEMENTED (code + content + `drama-core@2.0.37` seeded + `party.json` applied to dev DB; publish/restart and live operator-session acceptance owed).
 **Origin:** the operator walked session `227283c1-4353-437a-9c53-f5027c820e1f` and found the facade encounter does not work as designed.
 **Authority:** the session journal and the code are the evidence; this page is the index. Every claim is tagged `[journal]`, `[code]` or `[inference]`.
+
+### Implementation record (2026-12-29)
+
+- **Code correction to §3.4:** `[code: FinishMoveSelector.ActFamilyOf, ActStaging.Select]` `act.breast` (`2d`) returns `null` from `ActStaging.FamilyOf`, so `ActStaging` did not run at step 6; the second move was caused by `cover.pair.take` having `FacadeSightline == null` (letting prose choose the alcove from its brainstorm menu) followed by step 6's `FacadeCoverClause` commanding a move to `living-room.couch-back-hearth`.
+- **Workstream A (DiscoverRisk + viable-cover relocation):** required `CoverZone.DiscoverRisk` (0–100) + `DiscoverRiskNote`, persisted `EngineSettings.exposureRisk.hardCeilings.maxCoverDiscoverRisk` (`60`), `PayloadSchemaValidator`, `LocationStudio.razor`, `DramaKindDescriptors`, all 44 `party.json` zones authored (added `living-room.drinks-sideboard` risk 25; `couch-back-hearth` 85 ruled out), `RoomGraph.ReadFacadeForAudience`/`HasViableCoverZone`, and `LocationMap` (`relocation: "covered"`; empty destination naturally derives `Private`).
+- **Workstream C (classification):** `RoomGraph.FacadeFamily`/`FacadeFamilyForCode`/`HidingPartsOf` map `2a`/`2d` → `UpperBodyActFamily` (`upper-body`/`whole-body`) and `2b` + all grinding (`1g`/`2e`/`4c`) → `FullBodyActFamily` (`whole-body`).
+- **Workstream B (single move + pinning + clean take-cover):** `SceneBriefBuilder` resolves `FacadeSightline` on `cover.pair.take`/`frame.cover.take`, `ContractBuilder.FacadeTakeCoverClause` names the zone, `StateCommitter` stamps real `kind`/`zoneId`/`scope`, `EncounterFrame.CoverZoneId` pins subsequent acts, `ContractBuilder.FacadeCoverClause(..., alreadyAtCover: true)` + `ActStaging.FacadeCoverContinuationClause` + upright cover-aware `ActStaging` (`Standing Close` for `3a`) prevent second moves; `cover.pair.take.md` and `frame.cover.take.md` rewritten to concrete LLM directives.
+- **Workstream D (live risk):** added `facade.near-catch.md` (`colocated(husband, wife)` + `scope: 'facade'` → `Public` `near-discovery {how: 'saw'}`) and wired `DiscoveryObservation` (spatially grounded on authored `RoomGraph` sightlines) → `AwarenessPass`.
+- **Verification:** build 0 errors; targeted 20-class union **481/481 passed** (0 failed, 0 skipped; incl. `FacadeCoverD601Tests` 17/17); `DramaFolders_HaveNoFallbacks` **0 new findings** (6 pre-existing untouched worktree hits separate); `drama-core@2.0.37` (986 entries, `905b73c3...`) seeded (`inserted=1`, `upgraded=5`) and `party.json` applied (`12 written, 1 already current`). **Next:** publish/restart (separate approval) + new operator session.
 
 ---
 

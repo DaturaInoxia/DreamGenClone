@@ -660,11 +660,18 @@ public static class DramaStepPlanner
                 request,
                 concealment,
                 innerCircle);
+            var maxDiscoverRisk = request.ExposureRisk?.HardCeilings?.RequireMaxCoverDiscoverRisk();
+            var pinnedZoneId = request.Scene.Frame is { } openFrame
+                && string.Equals(openFrame.CurrentLocationId, place.Id, StringComparison.Ordinal)
+                ? openFrame.CoverZoneId
+                : null;
             roomCoverHidesPair = FacadeCover.RoomCoverHidesPair(
                 place,
                 selectedBeat.Storylet,
                 audienceRoles,
-                innerCircle.Count);
+                innerCircle.Count,
+                maxDiscoverRisk,
+                pinnedZoneId);
         }
 
         var terms = new SituationTerms(

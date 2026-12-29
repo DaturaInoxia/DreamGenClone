@@ -1,4 +1,4 @@
-﻿using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
@@ -7464,6 +7464,28 @@ public static class StoryletSelector
             }
             else
             {
+                Func<LocationDefinition, bool>? hasViableCover = null;
+                if (string.Equals(storylet.Relocation, StoryletRelocations.Covered, StringComparison.Ordinal))
+                {
+                    var maxDiscoverRisk = request.ExposureRisk?.HardCeilings?.RequireMaxCoverDiscoverRisk();
+                    var concealment = ConcealmentState.InForce(request.State.AllFacts());
+                    var boundParticipants = new HashSet<string>(bindings.Values, StringComparer.Ordinal);
+                    hasViableCover = place =>
+                    {
+                        var audiences = EncounterLegalityEvaluator.ContactAudienceRoles(
+                            place,
+                            request,
+                            concealment,
+                            boundParticipants);
+                        var participantCount = boundParticipants.Count < 2 ? 2 : boundParticipants.Count;
+                        return RoomGraph.HasViableCoverZone(
+                            place,
+                            audiences,
+                            participantCount,
+                            maxDiscoverRisk);
+                    };
+                }
+
                 sceneLocationId = ScenePlacement.TryResolve(
                     storylet,
                     bindings,
@@ -7473,7 +7495,8 @@ public static class StoryletSelector
                     affair: affair,
                                 arenaLocationId: arenaLocationId,
                                 believedPlace: believedPlace,
-                                anticipatedPlace: anticipatedPlace);
+                                anticipatedPlace: anticipatedPlace,
+                                hasViableCover: hasViableCover);
                 var relocationApplied = ScenePlacement.RelocationApplied(
                     storylet,
                     bindings,

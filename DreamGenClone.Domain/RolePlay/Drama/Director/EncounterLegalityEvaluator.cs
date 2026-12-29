@@ -294,6 +294,7 @@ public static class EncounterLegalityEvaluator
         }
 
         var concealment = ConcealmentState.InForce(request.State.AllFacts());
+        var maxDiscoverRisk = request.ExposureRisk?.HardCeilings?.RequireMaxCoverDiscoverRisk();
         for (var index = 0; index < candidates.Count; index++)
         {
             var candidate = candidates[index];
@@ -324,11 +325,17 @@ public static class EncounterLegalityEvaluator
                 continue;
             }
 
+            var pinnedZoneId = request.Scene?.Frame is { } openFrame
+                && string.Equals(openFrame.CurrentLocationId, location, StringComparison.Ordinal)
+                ? openFrame.CoverZoneId
+                : null;
             if (RoomGraph.ReadFacadeForAudience(
                     place,
                     audiences,
                     family,
-                    coveredParticipantCount: innerCircleAgentIds.Count) is null)
+                    coveredParticipantCount: innerCircleAgentIds.Count,
+                    maxDiscoverRisk: maxDiscoverRisk,
+                    pinnedZoneId: pinnedZoneId) is null)
             {
                 failures[index] = request.Scene.ActKind == "facade"
                     ? facadeNoCoverFailure

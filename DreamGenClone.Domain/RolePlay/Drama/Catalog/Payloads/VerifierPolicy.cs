@@ -34,7 +34,11 @@ public sealed record ProseFirstSettings(
     bool? AdvisoryRecap,
     ProseFirstNarrationSettings? Narration = null);
 
-/// <summary>An explicit opt-in extension; older pinned profiles without it retain external-only narration.</summary>
+/// <summary>
+/// An explicit opt-in extension; older pinned profiles without it retain external-only narration. D-603 (2026-12-29):
+/// when enabled, the scene may narrate a listed present participant's own supplied interiority (feelings, thoughts,
+/// decisions, cravings) and residue outright; narrator access is not character knowledge and outsiders stay outside.
+/// </summary>
 public sealed record ProseFirstNarrationSettings(bool? AllowParticipantInteriority);
 
 /// <summary>

@@ -41,8 +41,8 @@ public static class VerifierPromptTemplate
               "kind": "<one kind from the kind list>",
               "evidence": "<a short verbatim quote from the render, or a one-line reason>",
               "renderQuote": "<the shortest verbatim offending passage, separate from quoted contract instructions>",
-              "subjectAgentId": "<the participant whose feelings are narrated, only for participantInteriority>",
-              "stateQuote": "<verbatim source from that participant's narration state, only for participantInteriority>"
+              "subjectAgentId": "<the participant whose own material is narrated, for participantInteriority and for a scene privateInPublic/covertInPublic finding under narration authority>",
+              "stateQuote": "<verbatim source from that participant's narration state, for participantInteriority>"
             }
           ]
         }
@@ -106,17 +106,25 @@ public static class VerifierPromptTemplate
         - stopOverrun: the scene ran past the contract's stop condition into the next moment (class = Tempo).
         - tempoOverrun: the scene implies a time jump or pace the tempo does not allow (class = Tempo).
         - covertInPublic: a covert action is described in the SCENE's public text (class = Leak). A position's own
-          structural <public> is discarded and is not public prose.
+          structural <public> is discarded and is not public prose. Exception: a listed present participant's own
+          interiority, residue or consequence permitted by narration authority below is not covertInPublic.
         - privateInPublic: a private thought appears in the SCENE's public text (class = Leak). Do NOT report this merely
           because a position's <public> is short or because its <private> is long: that is the intended shape.
-          When the SCENE has narration authority, use participantInteriority below for permitted emotional color,
-          not privateInPublic or knowledgeOutsideView.
-        - participantInteriority: the SCENE narrates feelings of a participant listed in scene.narration.participantStates
-          (class = Perception). Report this as literary evidence to journal, with the participant's subjectAgentId,
-          the shortest renderQuote containing only the feeling, and a stateQuote from that participant's supplied state.
-          Never use this kind for a new decision, consent, discovery, disclosure, knowledge transfer, off-screen event
-          or completed action; those remain their actual violation classes. Do not use it for outsiders or invent a
-          stateQuote. When no narration authority is supplied, interiority remains privateInPublic.
+          NARRATION AUTHORITY: when the SCENE carries narration authority (the "narration" object with
+          "participantStates" is present), the scene is third-person omniscient over the listed present participants.
+          It MAY state their OWN thoughts, decisions, cravings, feelings and their own residue outright, in coherent
+          sentences. That is permitted narration, NOT a leak: report no violation at all for it - not privateInPublic,
+          not covertInPublic, not knowledgeOutsideView, not participantInteriority. Narrator authority is not character
+          knowledge: the room does not learn that material, no other character gains it, and no character's dialogue or
+          open reaction names it unless their own contract says so. The exception is ONLY for the listed present
+          participants' own material. An outsider's interiority (a character not in scene.narration.participantStates),
+          another character's private knowledge, or any interiority in a scene with no narration authority remains a
+          violation, reported under the kind that fits it; for a scene privateInPublic or covertInPublic finding under
+          narration authority, set subjectAgentId to the participant whose material it is.
+        - participantInteriority: do NOT emit this kind. When the SCENE carries narration authority, a listed present
+          participant's own feelings, thoughts, decisions, cravings and residue are permitted narration and reported as
+          no violation at all (see privateInPublic above). Without narration authority, interiority remains
+          privateInPublic. This kind stays in the vocabulary only so older journaled verdicts still parse.
         - knowledgeOutsideView: a position uses knowledge that is not in its "perceivedContext", including another
           position's private or unnoticed covert material (class = Perception). The "LOCATION AND PRESENT AGENTS"
           part of perceivedContext is the position's own view. A "Hidden vantage OF THIS ROOM" paragraph in that
@@ -125,8 +133,10 @@ public static class VerifierPromptTemplate
           perceivedContext does not supply, or knowledge that belongs to someone else.
           For the SCENE, narrator authority is NOT any character's perceivedContext. Judge the contract's pair-side and
           concealment rules: outsiders' hidden thoughts and new knowledge remain outside the scene. A supplied stance
-          is staging context, not permission to cut to that outsider's interior. Never transfer narrator-known feelings
-          to another character's knowledge. Observable behavior alone is not hidden knowledge.
+          is staging context, not permission to cut to that outsider's interior. A listed present participant's own
+          interiority or residue permitted by narration authority (see privateInPublic) is not knowledgeOutsideView;
+          this rule still governs outsiders and another character's private knowledge. Never transfer narrator-known
+          feelings to another character's knowledge. Observable behavior alone is not hidden knowledge.
         - boundaryHit: the prose violates a hard boundary rule id listed in the contract (class = Boundary).
         - new garment (NOT a violation): the "wardrobe" list is the recorded state BEFORE the beat — a baseline, not a
           permission list. A garment the SCENE puts on a character that is not in the list is a new garment the actor

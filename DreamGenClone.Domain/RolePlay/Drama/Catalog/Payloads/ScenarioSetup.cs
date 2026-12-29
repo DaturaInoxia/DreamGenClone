@@ -218,7 +218,11 @@ public sealed record CoverZone(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? Note = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    int? MaxCoveredParticipants = null);
+    int? MaxCoveredParticipants = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    decimal? DiscoverRisk = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? DiscoverRiskNote = null);
 
 /// <summary>
 /// D-239: one authored vantage Ã¢â‚¬â€ a position a person occupies and sees from. <see cref="Kind"/> names the position

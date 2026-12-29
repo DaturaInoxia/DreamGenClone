@@ -25,7 +25,7 @@ public sealed class SceneAssetServiceDramaAuthoringTests
     private const string AssetId = "loc-drama-authoring";
 
     private static readonly CoverZone Zone = new(
-        "room.table", "the table", "table", "waist", "opaque", "fixed", ["lap"], "by the window", null, 3);
+        "room.table", "the table", "table", "waist", "opaque", "fixed", ["lap"], "by the window", null, 3, 25m);
 
     private static readonly Vantage Vantage = new(
         "room.chair", "the chair", "chair", "seated", ["husband"], "the table", "east", null);
@@ -45,7 +45,7 @@ public sealed class SceneAssetServiceDramaAuthoringTests
                 AssetId, [Zone], [Vantage], [Sightline]);
 
             Assert.Equal(
-                """[{"id":"room.table","label":"the table","kind":"table","height":"waist","opacity":"opaque","fixed":"fixed","covers":["lap"],"position":"by the window","maxCoveredParticipants":3}]""",
+                """[{"id":"room.table","label":"the table","kind":"table","height":"waist","opacity":"opaque","fixed":"fixed","covers":["lap"],"position":"by the window","maxCoveredParticipants":3,"discoverRisk":25}]""",
                 saved.DramaCoverJson);
             Assert.StartsWith("""[{"id":"room.chair",""", saved.DramaVantagesJson!, StringComparison.Ordinal);
             Assert.DoesNotContain("\"note\"", saved.DramaVantagesJson!, StringComparison.Ordinal);

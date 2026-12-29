@@ -26,27 +26,30 @@ public static class RoomGraph
 
     /// <summary>What a cover zone can hide from a viewer.</summary>
     public static readonly IReadOnlyList<string> CoveredParts =
-        ["lap", "lower-body", "standing-grope", "seated-act", "whole-body", "faces"];
+        ["lap", "lower-body", "standing-grope", "seated-act", "upper-body", "whole-body", "faces"];
 
-    /// <summary>The facade family for the warm-up bands a lap/standing cover can hide (1a-1b, 1e-1f, 2a-2d).</summary>
+    /// <summary>The facade family for the warm-up bands a lap/standing cover can hide (1f, 2c).</summary>
     public const string WarmUpFamily = "warm-up";
 
     /// <summary>
-    /// D-460 (2026-12-18): the face-level warm-up family. The kiss (1c) and the neck (1d) are at mouth/face height: a
-    /// waist/chest cover hides the lap and hands but leaves the faces over it, so their cover reading asks the zone to
-    /// hide <c>faces</c> or <c>whole-body</c>, never the lap-level <c>warm-up</c> family.
+    /// D-460 (2026-12-18): the face-level warm-up family. The kiss (1c), neck (1d), and hold (1e) are at mouth/face
+    /// height: a waist/chest cover hides the lap and hands but leaves the faces over it, so their cover reading asks
+    /// the zone to hide <c>faces</c> or <c>whole-body</c>, never the lap-level <c>warm-up</c> family.
     /// </summary>
     public const string FaceLevelWarmUpFamily = "warm-up-face";
 
-    // D-462 (2026-12-18, operator: "act hold is like act kissing, not where the husband or other people can see"):
-    // the hold (1e) is part of the face-level family alongside the kiss (1c) and neck (1d). It is not a lap/waist
-    // cover act: the cover that hides the hands and lap leaves the two faces and upper bodies in plain view.
+    /// <summary>
+    /// D-601 (2026-12-29): chest/upper-body acts (2a bare-skin, 2d breast) expose the torso above the waist. A
+    /// waist-high table/bar or low couch-back leaves the chest and upper body open to the room, so they require an
+    /// <c>upper-body</c> or <c>whole-body</c> cover zone, never a lap-level cover.
+    /// </summary>
+    public const string UpperBodyActFamily = "upper-body-act";
 
     /// <summary>
-    /// Full-body acts (standing, bent-over, hands-and-knees, wall, missionary, prone, riding, spoon, legs-up, pounding
-    /// penetrative sex and oral — 5a/5b/6a) cannot hide behind a waist- or chest-height sofa/table/bar cover; they
-    /// require a <c>whole-body</c> cover zone or a private room. D-535 adds 5a/5b to the 6a family: a mouth act is not
-    /// hidden by a sofa back that leaves the heads above it.
+    /// Full-body acts — grinding (1g clothed, 2e bare, 4c her grind), undress (2b), oral (5a/5b/6a), and non-seated
+    /// penetrative sex — cannot hide behind a waist- or chest-height sofa/table/bar cover; they require a
+    /// <c>whole-body</c> cover zone or a private room. D-601 classifies all grinding (including 1g) here because two
+    /// bodies pressed together cannot hide behind a waist/standing cover.
     /// </summary>
     public const string FullBodyActFamily = "full-body-act";
 
@@ -233,21 +236,26 @@ public static class RoomGraph
     /// <summary>
     /// Reads one shared cover zone for the whole visible audience. Every authored vantage for every role must have an
     /// occluding sightline to that same zone; missing vantages or sightlines do not prove cover. Capacity must also fit
-    /// the participant set. Ties are resolved by authored zone order.
+    /// the participant set. Ties are resolved by lowest discover-risk (when present), then authored zone order.
     /// </summary>
     public static RoomSightline? ReadFacadeForAudience(
         LocationDefinition place, IReadOnlyList<string> roles, string? actFamily) =>
-        ReadFacadeForAudience(place, roles, actFamily, coveredParticipantCount: 2);
+        ReadFacadeForAudience(place, roles, actFamily, coveredParticipantCount: 2, maxDiscoverRisk: null, pinnedZoneId: null);
 
     /// <summary>
-    /// D-527: the pair's existing call path uses two covered participants. Multi-participant callers must provide their
-    /// actual required count through this overload; an under-capacity or unauthored zone is not a cover.
+    /// D-527 / D-601: reads one shared cover zone for the whole visible audience, enforcing participant capacity,
+    /// optional <paramref name="maxDiscoverRisk"/> ceiling (when supplied, a zone missing <c>DiscoverRisk</c> fails
+    /// fast with <c>DRAMA-CFG-002</c>, and any zone above the ceiling is ineligible), and optional
+    /// <paramref name="pinnedZoneId"/> (when supplied, only that committed cover zone is evaluated so a facade
+    /// encounter never silently relocates to a second zone mid-scene).
     /// </summary>
     public static RoomSightline? ReadFacadeForAudience(
         LocationDefinition place,
         IReadOnlyList<string> roles,
         string? actFamily,
-        int coveredParticipantCount)
+        int coveredParticipantCount,
+        decimal? maxDiscoverRisk = null,
+        string? pinnedZoneId = null)
     {
         ArgumentNullException.ThrowIfNull(place);
         ArgumentNullException.ThrowIfNull(roles);
@@ -270,8 +278,30 @@ public static class RoomGraph
 
         RoomSightline? best = null;
         var bestScore = 0;
+        var bestRisk = decimal.MaxValue;
         foreach (var zone in place.CoverZones)
         {
+            if (!string.IsNullOrWhiteSpace(pinnedZoneId)
+                && !string.Equals(zone.Id, pinnedZoneId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (maxDiscoverRisk is { } riskCeiling)
+            {
+                if (zone.DiscoverRisk is not { } zoneRisk || zoneRisk < 0m || zoneRisk > 100m)
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"Location '{place.Id}' cover zone '{zone.Id}' requires discoverRisk in [0, 100].");
+                }
+
+                if (zoneRisk > riskCeiling)
+                {
+                    continue;
+                }
+            }
+
             if (zone.MaxCoveredParticipants is not int capacity
                 || capacity < coveredParticipantCount
                 || !zone.Covers.Any(part => wanted.Contains(part, StringComparer.Ordinal)))
@@ -332,14 +362,79 @@ public static class RoomGraph
                 }
             }
 
-            if (provenForEveryVantage && candidateScore > bestScore)
+            if (!provenForEveryVantage)
+            {
+                continue;
+            }
+
+            var candidateRisk = zone.DiscoverRisk is { } explicitRisk ? explicitRisk : decimal.MaxValue;
+            if (candidateScore > bestScore || (candidateScore == bestScore && candidateRisk < bestRisk))
             {
                 best = candidateWorst;
                 bestScore = candidateScore;
+                bestRisk = candidateRisk;
             }
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// D-601: true when <paramref name="place"/> has at least one cover zone that can hide a facade warm-up act for
+    /// <paramref name="roles"/> within <paramref name="maxDiscoverRisk"/> (or, when no audience roles are present, at
+    /// least one cover zone within <paramref name="maxDiscoverRisk"/> and capacity).
+    /// </summary>
+    public static bool HasViableCoverZone(
+        LocationDefinition place,
+        IReadOnlyList<string> roles,
+        int coveredParticipantCount,
+        decimal? maxDiscoverRisk)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        ArgumentNullException.ThrowIfNull(roles);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(coveredParticipantCount);
+
+        if (place.CoverZones is not { Count: > 0 })
+        {
+            return false;
+        }
+
+        if (roles.Count > 0)
+        {
+            return ReadFacadeForAudience(
+                place,
+                roles,
+                WarmUpFamily,
+                coveredParticipantCount,
+                maxDiscoverRisk) is not null;
+        }
+
+        foreach (var zone in place.CoverZones)
+        {
+            if (zone.MaxCoveredParticipants is not int capacity || capacity < coveredParticipantCount)
+            {
+                continue;
+            }
+
+            if (maxDiscoverRisk is { } riskCeiling)
+            {
+                if (zone.DiscoverRisk is not { } zoneRisk || zoneRisk < 0m || zoneRisk > 100m)
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"Location '{place.Id}' cover zone '{zone.Id}' requires discoverRisk in [0, 100].");
+                }
+
+                if (zoneRisk > riskCeiling)
+                {
+                    continue;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -456,7 +551,12 @@ public static class RoomGraph
             return FaceLevelWarmUpFamily;
         }
 
-        if (code is "5a" or "5b" or "6a")
+        if (code is "2a" or "2d")
+        {
+            return UpperBodyActFamily;
+        }
+
+        if (code is "1g" or "2b" or "2e" or "4c" or "5a" or "5b" or "6a")
         {
             return FullBodyActFamily;
         }
@@ -465,6 +565,11 @@ public static class RoomGraph
         if (string.Equals(family, "penetrative", StringComparison.Ordinal))
         {
             return IsSeatedLapPenetrative(storylet, code) ? "penetrative" : FullBodyActFamily;
+        }
+
+        if (string.Equals(family, "grinding", StringComparison.Ordinal))
+        {
+            return FullBodyActFamily;
         }
 
         if (family is not null)
@@ -491,7 +596,12 @@ public static class RoomGraph
             return FaceLevelWarmUpFamily;
         }
 
-        if (code is "5a" or "5b" or "6a")
+        if (code is "2a" or "2d")
+        {
+            return UpperBodyActFamily;
+        }
+
+        if (code is "1g" or "2b" or "2e" or "4c" or "5a" or "5b" or "6a")
         {
             return FullBodyActFamily;
         }
@@ -500,6 +610,11 @@ public static class RoomGraph
         if (string.Equals(family, "penetrative", StringComparison.Ordinal))
         {
             return string.Equals(code, "8f", StringComparison.Ordinal) ? "penetrative" : FullBodyActFamily;
+        }
+
+        if (string.Equals(family, "grinding", StringComparison.Ordinal))
+        {
+            return FullBodyActFamily;
         }
 
         if (family is not null)
@@ -550,12 +665,14 @@ public static class RoomGraph
     {
         "penetrative" => ["seated-act", "whole-body"],
         FullBodyActFamily => ["whole-body"],
+        // D-601: chest/upper-body acts (2a bare-skin, 2d breast) require upper-body or whole-body cover.
+        UpperBodyActFamily => ["upper-body", "whole-body"],
         "manual" or "oral" => ["lap", "lower-body"],
-        "grinding" => ["lap", "standing-grope"],
-        // A warm-up rung is a contact act too: the hold, the clothed touch and the grind are hidden by a table or a bar
-        // exactly as a bare act is. They have no finish family, so the caller names them "warm-up".
+        // D-601: grinding (1g/2e/4c) requires whole-body cover like kissing and missionary.
+        "grinding" => ["whole-body"],
+        // A warm-up rung is a lap/waist contact act (1f clothed touch, 2c show-him).
         WarmUpFamily => ["lap", "lower-body", "standing-grope"],
-        // D-460: a kiss/neck is not hidden by a lap-level cover; the zone must hide the faces (or the whole body).
+        // D-460: a kiss/neck/hold is not hidden by a lap-level cover; the zone must hide the faces (or the whole body).
         FaceLevelWarmUpFamily => ["faces", "whole-body"],
         _ => null,
     };

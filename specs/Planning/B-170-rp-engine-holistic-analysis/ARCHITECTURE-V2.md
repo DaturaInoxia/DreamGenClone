@@ -626,6 +626,17 @@ the guest-room window, Ken's render of the same beat has the window still stuck 
 - **Rewind (D-415/D-450/D-503, narrowed by D-587)**: the model verifier reports a `Continue:` restart only for the
   previous moment played out again. A brief bridge that recalls the previous page's closing sentence or paragraph and
   then immediately continues with the next new action is a continuation, not a restart.
+- **Prose-first replay (D-599/D-605)**: under an explicitly pinned `verifier.prose-first` profile, a scene replay or
+  recap of the previous page is a journaled warning, not a repair or a failed step. The classifier accepts exact
+  previous-page containment or a deterministic near-verbatim reuse (8+ word verbatim run, 75% of the quote's words from
+  the previous page); place/frame drift, an absent/ambiguous current quote, a missing previous page and Strict stay
+  blocking. The advisory passage is blanked from extraction evidence.
+- **Same-act continuation (D-606)**: a beat continuing the same open act code does not re-require the already-played
+  `her response`/`pacing` mechanics; the contract keeps the ongoing contact and asks for the next moment without
+  replaying the previous page. D-605's same-family selection gate was withdrawn (operator: selection/beat must not
+  change; the correct step-27 storylet is `act.manual.mutual`).
+- **Finish style precedence (D-607)**: a finish beat's rung style (e.g. rung 5's penetration/oral/orgasm list) describes
+  intensity, not a licence for a new act; the beat stages only the open act's release and the chosen landing.
 
 ## 14. Extraction v2 (W12)
 

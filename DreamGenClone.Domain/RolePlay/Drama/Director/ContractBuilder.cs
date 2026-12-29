@@ -267,7 +267,14 @@ public sealed record ContractRequest(
     /// </summary>
     PrivateTargetSettings? PrivateTarget = null,
     /// <summary>D-592: plan-time observation grounding for <c>discovery.someone-notices*</c>.</summary>
-    DiscoveryGround? DiscoveryGround = null);
+    DiscoveryGround? DiscoveryGround = null,
+    /// <summary>D-601: the resolved <see cref="CoverZone"/> for this beat's facade sightline (if any).</summary>
+    CoverZone? FacadeCoverZone = null,
+    /// <summary>
+    /// D-601: true when the pair are already positioned at the committed facade <see cref="CoverZone"/> from the
+    /// prior beat in this encounter, so the act stays at that cover instead of commanding a second move.
+    /// </summary>
+    bool AlreadyAtFacadeCover = false);
 
 /// <summary>The positions of one step, ordered by the storylet's role order.</summary>
 public sealed record ContractSet(
@@ -323,6 +330,15 @@ public static class ContractBuilder
         // stop semantics.
         var openActBeat = request.Finish is null && IsActBeat(request.Storylet);
         var stopCondition = openActBeat ? OpenActStopClause : storylet.Contract.StopCondition;
+
+        // D-606 (session 9aed5daa step 27, operator: the correct storylet is act.manual.mutual): the same act continuing
+        // on the next page must not be handed the mechanics the previous page already played. Re-requiring "her response:
+        // she matches his pace and loses hers when he changes; pacing: matched at first, then racing each other" made the
+        // writer replay the prior paragraph almost verbatim, and the verifier rejected it as a Continue: restart. The
+        // continuation contract keeps the act's ongoing contact but asks for the next moment, not the same opening.
+        var sameActContinuation = openActBeat
+            && request.ActInProgress is { } continuingAct
+            && string.Equals(ActRungs.CodeOf(storylet), continuingAct.Code, StringComparison.Ordinal);
 
         // GROUP SCENES (2026-11-23, THEME-MODEL Â§2 "Group is not a theme â€” it is a scene shape"). A three-principal beat
         // declares its participants (in the room, wife first). The three clause groups are computed ONCE per beat and
@@ -396,7 +412,11 @@ public static class ContractBuilder
         // hidden frame (D-534) state that sightline, so the writer stages the act behind the cover and not in the open.
         var facadeCoverClause = frame is { Id: "conceal" or "hidden" }
             && request.Brief is { ActKind: "facade", ContactAct: true, FacadeSightline: { } facadeSightline }
-            ? FacadeCoverClause(facadeSightline)
+            ? FacadeCoverClause(facadeSightline, request.AlreadyAtFacadeCover)
+            : null;
+        var facadeTakeCoverClause = FacadeCover.IsCoverTakeBeat(request.Storylet)
+            && request.Brief is { FacadeSightline: { } takeCoverSightline }
+            ? FacadeTakeCoverClause(takeCoverSightline, request.FacadeCoverZone?.Position, request.RelocationApplied)
             : null;
         if (frame is { Id: "conceal" } && facadeCoverClause is not null)
         {
@@ -456,6 +476,17 @@ public static class ContractBuilder
             // without it and stays recognisable to the corroboration rule.
             var mustNot = new List<string>(
                 storylet.Contract.MustNot.Select(StripHardClassMarker));
+            if (request.Brief is { ActKind: "facade", ContactAct: true }
+                && request.FacadeCoverZone is { } facadeCoverZone
+                && request.Storylet.Id.StartsWith("act.touch.clothed", StringComparison.Ordinal)
+                && !facadeCoverZone.Covers.Any(part =>
+                    string.Equals(part, "upper-body", StringComparison.Ordinal)
+                    || string.Equals(part, "whole-body", StringComparison.Ordinal)))
+            {
+                AddDistinct(
+                    mustNot,
+                    $"The {facadeCoverZone.Label} hides only {string.Join(", ", facadeCoverZone.Covers)}: keep the cupped location to the covered lower body or arse and do not touch or cup the breast or expose an upper-body contact.");
+            }
 
             // D-354: every scene states its continuity, fragment clause or not.
             if (string.Equals(role.Name, sceneRoleName, StringComparison.Ordinal))
@@ -503,6 +534,11 @@ public static class ContractBuilder
             {
                 AddDistinct(mustInclude, CameraSubjectClause(request));
                 AddDistinct(mustNot, CameraImpersonationProhibition(request));
+            }
+
+            if (facadeTakeCoverClause is not null)
+            {
+                AddDistinct(mustInclude, facadeTakeCoverClause);
             }
 
             // 2026-12-02 (the b27823f8 read): A MOVEMENT/FRAME BEAT IS NOT AN ACT. Beat 15 of that night was
@@ -1017,10 +1053,16 @@ public static class ContractBuilder
                     storylet.Mechanics,
                     WardrobeOf(request, DramaRoles.Wife),
                     WardrobeOf(request, DramaRoles.Other),
-                    includeStopLine: !openActBeat);
+                    includeStopLine: !openActBeat,
+                    continuation: sameActContinuation);
                 if (!mustInclude.Contains(physical, StringComparer.Ordinal))
                 {
                     mustInclude.Insert(0, physical);
+                }
+
+                if (sameActContinuation)
+                {
+                    AddDistinct(mustInclude, SameActContinuationClause);
                 }
 
                 // 2026-12-02 (THE STAGING IS DATA, operator ruling): an act is a KIND of act, not a picture. Where the
@@ -1038,7 +1080,8 @@ public static class ContractBuilder
                         WardrobeOf(request, DramaRoles.Wife),
                         // D-192: the act's own entry id names the position (a lap act is a lap). Without this the
                         // staging falls back to the register/order and can contradict the act it is staging.
-                        request.Storylet.Id) is { } staging)
+                        request.Storylet.Id,
+                        facadeCoverZone: request.FacadeCoverZone) is { } staging)
                 {
                     if (beatStaging is null)
                     {
@@ -1046,10 +1089,15 @@ public static class ContractBuilder
                     }
                     // D-505 (session cfaf5d9f step 5): an open act already in this staging continues in it. The move
                     // clause would otherwise contradict the Continue: clause and make the writer replay the previous page.
+                    // D-601 (session 227283c1): when already at the committed facade cover from the previous beat, the
+                    // act begins directly at that cover without relocating.
                     var continuesInStaging = request.ActInProgress is not null
                         && request.PreviousStagingPosition is { Length: > 0 } previousStaging
                         && string.Equals(previousStaging, staging.Position, StringComparison.Ordinal);
-                    foreach (var clause in ActStaging.Clauses(staging, continuesInStaging))
+                    foreach (var clause in ActStaging.Clauses(
+                        staging,
+                        continuesInStaging,
+                        continuesAtFacadeCover: request.AlreadyAtFacadeCover))
                     {
                         AddDistinct(mustInclude, clause);
                     }
@@ -2442,12 +2490,21 @@ public static class ContractBuilder
     /// </summary>
     public const string ActClausePrefix = "The act: ";
 
+    /// <summary>
+    /// D-606 (session 9aed5daa step 27): a beat that continues the SAME act from the previous page is told to advance
+    /// the moment, not to replay the already-played opening response and pacing.
+    /// </summary>
+    public const string SameActContinuationClause =
+        "This act is already in progress from the previous page: do not replay the previous page's sentences, its "
+        + "opening response or its pacing; continue the same contact from the last moment and show what happens next.";
+
     public static string PhysicalClause(
         Storylet storylet,
         StoryletMechanics? mechanics,
         CharacterWardrobe? her = null,
         CharacterWardrobe? him = null,
-        bool includeStopLine = true)
+        bool includeStopLine = true,
+        bool continuation = false)
     {
         var parts = new List<string>();
         // D-179/D-379 S3: every authored mechanics field may name a garment ("her skirt up", "her top pushed up", "his
@@ -2463,6 +2520,15 @@ public static class ContractBuilder
                      ("pacing", GarmentClauses.Neutralise(mechanics?.Pacing, her, him)),
                  })
         {
+            // D-606: the opening response and pacing are what the previous page has already shown on a same-act
+            // continuation; re-requiring them made the writer replay that page. The ongoing contact stays required.
+            if (continuation && !string.Equals(label, "hands", StringComparison.Ordinal)
+                && !string.Equals(label, "bodies", StringComparison.Ordinal)
+                && !string.Equals(label, "sound", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             if (!string.IsNullOrWhiteSpace(value))
             {
                 parts.Add(label + ": " + value!.Trim());
@@ -3562,12 +3628,35 @@ public static class ContractBuilder
     /// elsewhere in the room, this beat shows them getting behind it before the contact. The hidden frame then rests on
     /// a covered position, not on the room-level cover alone.
     /// </summary>
-    private static string FacadeCoverClause(RoomSightline sightline)
-        => $"They are in the same shared space as the other people and her husband: {sightline.ZoneLabel} is the cover "
-           + $"between them and him \u2014 {sightline.Reveals}. The pair are at the cover: {sightline.ZoneLabel} is "
-           + "where the act happens; if the last page left them elsewhere in the room, this beat puts them behind it "
-           + "before the contact. Write that cover and the risk that he turns; do not move them to a private room and "
-           + "do not write that he is somewhere else.";
+    private static string FacadeCoverClause(RoomSightline sightline, bool alreadyAtCover = false)
+        => alreadyAtCover
+            ? $"They are in the same shared space as the other people and her husband: {sightline.ZoneLabel} is the cover "
+              + $"between them and him \u2014 {sightline.Reveals}. They are already at {sightline.ZoneLabel} from the "
+              + "previous beat: keep them there for the act and do not move them to another spot or replay getting there. "
+              + "Write that cover and the risk that he turns; do not move them to a private room and do not write that he "
+              + "is somewhere else."
+            : $"They are in the same shared space as the other people and her husband: {sightline.ZoneLabel} is the cover "
+              + $"between them and him \u2014 {sightline.Reveals}. The pair are at the cover: {sightline.ZoneLabel} is "
+              + "where the act happens; if the last page left them elsewhere in the room, this beat puts them behind it "
+              + "before the contact. Write that cover and the risk that he turns; do not move them to a private room and "
+              + "do not write that he is somewhere else.";
+
+    /// <summary>
+    /// D-601: the concrete cover-zone placement clause for <c>cover.pair.take</c> and <c>frame.cover.take</c>, so the
+    /// cover beat owns the single move to the engine-resolved <see cref="CoverZone"/> instead of asking the LLM to
+    /// invent a hiding spot from a brainstorm menu.
+    /// </summary>
+    private static string FacadeTakeCoverClause(RoomSightline sightline, string? zonePosition, bool relocated)
+    {
+        var where = string.IsNullOrWhiteSpace(zonePosition)
+            ? sightline.ZoneLabel
+            : $"{sightline.ZoneLabel} ({zonePosition})";
+        return relocated
+            ? $"Bring them to {where} in this room \u2014 {sightline.Reveals}. Once they arrive, settle them at "
+              + $"{sightline.ZoneLabel}; do not invent a different hiding spot."
+            : $"Move them to {where} in this room \u2014 {sightline.Reveals}. This beat is the move to cover: get them "
+              + $"into position at {sightline.ZoneLabel} without leaving the room or inventing a different hiding spot.";
+    }
 
     /// <summary>
     /// MULTIPLE OTHER MEN (2026-11-23): the forbidden half of the other-man binding. Two suitors in one night are two
@@ -4864,7 +4953,13 @@ public static class ContractBuilder
 
     private static bool IsPrivateThoughtClause(string clause)
         => clause.StartsWith("Her private thought", StringComparison.OrdinalIgnoreCase)
-            || clause.StartsWith("The duality is the beat", StringComparison.OrdinalIgnoreCase);
+            || clause.StartsWith("The duality is the beat", StringComparison.OrdinalIgnoreCase)
+            // D-602 (session 9aed5daa step 14): the engine-injected finish-residue clause is the wife's private
+            // naming ("The finish is recent and still on her ... her private thought names the act, the place, the
+            // residue and the lie"). It must not reach the scene contract either, or the page writes the hidden
+            // residue and her interiority into the shared prose and the verifier rejects it as privateInPublic.
+            || clause.StartsWith("The finish is recent and still on her", StringComparison.OrdinalIgnoreCase)
+            || clause.StartsWith("The finishes are recent and still on her", StringComparison.OrdinalIgnoreCase);
 
     private static int CompareRoles(StoryletRole left, StoryletRole right)
     {

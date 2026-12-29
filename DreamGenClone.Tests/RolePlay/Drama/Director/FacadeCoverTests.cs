@@ -46,9 +46,9 @@ public sealed class FacadeCoverTests
 
         Assert.Collection(
             effects,
-            effect => Assert.Equal("fact('cover', {a: wife, b: other, kind: 'sofa', scope: 'facade'}, channel: 'Private')", effect),
+            effect => Assert.Equal("fact('cover', {a: wife, b: other, kind: 'sofa', scope: 'facade', zoneId: 'living-room.couch-back-hearth'}, channel: 'Private')", effect),
             effect => Assert.Equal(
-                "fact('cover-change', {a: wife, b: other, to: 'sofa', how: 'taken', scene: 1, scope: 'facade'}, channel: 'Public')",
+                "fact('cover-change', {a: wife, b: other, to: 'sofa', how: 'taken', scene: 1, scope: 'facade', zoneId: 'living-room.couch-back-hearth'}, channel: 'Public')",
                 effect),
             effect => Assert.Equal("set(dyad(wife, other).concealment, 50)", effect));
     }
@@ -174,10 +174,10 @@ public sealed class FacadeCoverTests
         Assert.Collection(
             effects,
             effect => Assert.Equal(
-                "fact('cover', {a: wife, b: other, participants: 'other-id;other2-id;wife-id', kind: 'sofa', scope: 'facade'}, channel: 'Private')",
+                "fact('cover', {a: wife, b: other, participants: 'other-id;other2-id;wife-id', kind: 'sofa', scope: 'facade', zoneId: 'living-room.couch-back-hearth'}, channel: 'Private')",
                 effect),
             effect => Assert.Equal(
-                "fact('cover-change', {a: wife, b: other, to: 'sofa', how: 'taken', scene: 1, scope: 'facade'}, channel: 'Public')",
+                "fact('cover-change', {a: wife, b: other, to: 'sofa', how: 'taken', scene: 1, scope: 'facade', zoneId: 'living-room.couch-back-hearth'}, channel: 'Public')",
                 effect),
             effect => Assert.Equal("set(dyad(wife, other).concealment, 50)", effect),
             effect => Assert.Equal("set(dyad(wife, other2).concealment, 50)", effect));
@@ -288,9 +288,9 @@ public sealed class FacadeCoverTests
 
         Assert.Collection(
             defaultEffects,
-            effect => Assert.Equal("fact('cover', {a: wife, b: other, kind: 'sofa', scope: 'facade'}, channel: 'Private')", effect),
+            effect => Assert.Equal("fact('cover', {a: wife, b: other, kind: 'sofa', scope: 'facade', zoneId: 'living-room.couch-back-hearth'}, channel: 'Private')", effect),
             effect => Assert.Equal(
-                "fact('cover-change', {a: wife, b: other, to: 'sofa', how: 'taken', scene: 1, scope: 'facade'}, channel: 'Public')",
+                "fact('cover-change', {a: wife, b: other, to: 'sofa', how: 'taken', scene: 1, scope: 'facade', zoneId: 'living-room.couch-back-hearth'}, channel: 'Public')",
                 effect),
             effect => Assert.Equal("set(dyad(wife, other).concealment, 50)", effect));
 
@@ -308,10 +308,10 @@ public sealed class FacadeCoverTests
         Assert.Collection(
             participantHusbandEffects,
             effect => Assert.Equal(
-                "fact('cover', {a: wife, b: other, participants: 'husband-id;other-id;wife-id', kind: 'sofa', scope: 'facade'}, channel: 'Private')",
+                "fact('cover', {a: wife, b: other, participants: 'husband-id;other-id;wife-id', kind: 'sofa', scope: 'facade', zoneId: 'living-room.couch-back-hearth'}, channel: 'Private')",
                 effect),
             effect => Assert.Equal(
-                "fact('cover-change', {a: wife, b: other, to: 'sofa', how: 'taken', scene: 1, scope: 'facade'}, channel: 'Public')",
+                "fact('cover-change', {a: wife, b: other, to: 'sofa', how: 'taken', scene: 1, scope: 'facade', zoneId: 'living-room.couch-back-hearth'}, channel: 'Public')",
                 effect),
             effect => Assert.Equal("set(dyad(wife, other).concealment, 50)", effect));
     }

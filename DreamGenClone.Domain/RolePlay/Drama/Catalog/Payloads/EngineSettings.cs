@@ -543,4 +543,14 @@ public sealed record ExposureHardCeilingsSettings(
     int VisibleBystanderCap,
     int WalkInUnlockedCap,
     int HighTrafficCap,
-    int NearbyPeopleCap);
+    int NearbyPeopleCap,
+    [property: JsonRequired] decimal? MaxCoverDiscoverRisk = null)
+{
+    public decimal RequireMaxCoverDiscoverRisk()
+        => MaxCoverDiscoverRisk is { } value && value >= 0m && value <= 100m
+            ? value
+            : throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.exposureRisk.hardCeilings.maxCoverDiscoverRisk is required and must be in [0, 100]; "
+                + "the cover discover-risk ceiling has no code default.");
+}

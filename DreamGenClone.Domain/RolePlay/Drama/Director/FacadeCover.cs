@@ -47,6 +47,18 @@ public static class FacadeCover
     /// <summary>The concealment the authored cover-taking beats set for a lap/lower-body cover.</summary>
     public const decimal ConcealmentOnTake = 50m;
 
+    /// <summary>Optional cover-zone id argument on <c>cover</c> / <c>cover-change</c> facts (D-601).</summary>
+    public const string ZoneIdArg = "zoneId";
+
+    /// <summary>
+    /// D-601: true when <paramref name="entry"/> is a cover-taking beat (<c>cover.pair.take</c> or
+    /// <c>frame.cover.take</c>) whose contract and committed cover fact must bind to the room's resolved cover zone.
+    /// </summary>
+    public static bool IsCoverTakeBeat(StoryletEntry? entry)
+        => entry is not null
+            && (string.Equals(entry.Id, StoryletSelector.CoverStarterId, StringComparison.Ordinal)
+                || string.Equals(entry.Id, "frame.cover.take", StringComparison.Ordinal));
+
     /// <summary>
     /// D-544: true when this beat's scene brief carries the authored room cover that hides its facade contact act from
     /// the husband and the other people present. The opening beat has no committed cover fact yet, so the contract's
@@ -60,16 +72,18 @@ public static class FacadeCover
     }
 
     /// <summary>
-    /// D-544: the same question before the scene brief exists (the agent-directed planner asks it for the beat the
-    /// selector already chose). Reads the room graph exactly as <see cref="SceneBriefBuilder"/> does: the selected
-    /// beat's facade family and one cover hiding every vantage of the given audience roles. A missing place, beat or
-    /// audience fails loudly; no audience or no room cover gives false.
+    /// D-544 / D-601: the same question before the scene brief exists (the agent-directed planner asks it for the beat
+    /// the selector already chose). Reads the room graph exactly as <see cref="SceneBriefBuilder"/> does: the selected
+    /// beat's facade family and one cover hiding every vantage of the given audience roles within the configured
+    /// discover-risk ceiling and pinned zone (when open).
     /// </summary>
     public static bool RoomCoverHidesPair(
         LocationDefinition place,
         StoryletEntry selected,
         IReadOnlyList<string> audienceRoles,
-        int coveredParticipantCount)
+        int coveredParticipantCount,
+        decimal? maxDiscoverRisk = null,
+        string? pinnedZoneId = null)
     {
         ArgumentNullException.ThrowIfNull(place);
         ArgumentNullException.ThrowIfNull(selected);
@@ -80,13 +94,21 @@ public static class FacadeCover
             return false;
         }
 
-        var family = RoomGraph.FacadeFamily(selected.Payload);
+        var family = IsCoverTakeBeat(selected)
+            ? RoomGraph.WarmUpFamily
+            : RoomGraph.FacadeFamily(selected.Payload);
         if (family is null)
         {
             return false;
         }
 
-        return RoomGraph.ReadFacadeForAudience(place, audienceRoles, family, coveredParticipantCount) is not null;
+        return RoomGraph.ReadFacadeForAudience(
+            place,
+            audienceRoles,
+            family,
+            coveredParticipantCount,
+            maxDiscoverRisk,
+            pinnedZoneId) is not null;
     }
 
     /// <summary>
@@ -138,6 +160,7 @@ public static class FacadeCover
 
         var primaryOtherRole = others[0].Key;
         var kind = Escape(sightline.ZoneKind);
+        var zoneId = Escape(sightline.ZoneId);
         var concealment = ConcealmentOnTake.ToString(CultureInfo.InvariantCulture);
 
         var effects = new List<string>(others.Count + 2);
@@ -152,16 +175,16 @@ public static class FacadeCover
             sortedParticipants.Sort(StringComparer.Ordinal);
             var participantsLiteral = string.Join(";", sortedParticipants);
             effects.Add(
-                $"fact('{CoverFactType}', {{a: wife, b: {primaryOtherRole}, {ConcealmentState.ParticipantsArg}: '{participantsLiteral}', kind: '{kind}', {ScopeArg}: '{FacadeScope}'}}, channel: 'Private')");
+                $"fact('{CoverFactType}', {{a: wife, b: {primaryOtherRole}, {ConcealmentState.ParticipantsArg}: '{participantsLiteral}', kind: '{kind}', {ScopeArg}: '{FacadeScope}', {ZoneIdArg}: '{zoneId}'}}, channel: 'Private')");
         }
         else
         {
             effects.Add(
-                $"fact('{CoverFactType}', {{a: wife, b: {primaryOtherRole}, kind: '{kind}', {ScopeArg}: '{FacadeScope}'}}, channel: 'Private')");
+                $"fact('{CoverFactType}', {{a: wife, b: {primaryOtherRole}, kind: '{kind}', {ScopeArg}: '{FacadeScope}', {ZoneIdArg}: '{zoneId}'}}, channel: 'Private')");
         }
 
         effects.Add(
-            $"fact('{CoverChangeFactType}', {{a: wife, b: {primaryOtherRole}, to: '{kind}', how: '{TakenHow}', scene: {sceneNumber}, {ScopeArg}: '{FacadeScope}'}}, channel: 'Public')");
+            $"fact('{CoverChangeFactType}', {{a: wife, b: {primaryOtherRole}, to: '{kind}', how: '{TakenHow}', scene: {sceneNumber}, {ScopeArg}: '{FacadeScope}', {ZoneIdArg}: '{zoneId}'}}, channel: 'Public')");
 
         foreach (var otherBinding in others)
         {

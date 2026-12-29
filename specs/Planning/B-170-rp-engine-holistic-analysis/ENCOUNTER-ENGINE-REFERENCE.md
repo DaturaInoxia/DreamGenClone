@@ -1,5 +1,35 @@
 # The Encounter Engine — canonical reference and change contract
 
+## D-607 finish style precedence against the rung's act list - 2026-12-29
+
+- [code] A finish beat's contract stop condition ends "finish is on the page and finished". `DramaScenePromptBuilder`
+  now appends `FinishPrecedence` to the scene STYLE: the rung's general act list (penetration, oral sex, orgasms)
+  describes intensity, not a new act; the beat stages only the open act's release and the chosen landing. Session
+  `9aed5daa` step 30 (`finish.him`, finish-choice `On Hand`, open act `3c`) was rendered at rung 5 Hardcore because
+  `finish.him` authors `[5,5]`; the writer followed the style's penetration/oral list and introduced fingering plus her
+  multi-orgasmic release, which the verifier correctly rejected as a new act. The previous act beat was at its own lower
+  rung and passed. D-122's finish ceiling rule is unchanged; this is a style precedence, not a selection change.
+- [test] `DramaScenePromptBuilderTests` + `ContractBuilderTests` **129/129**; build 0 errors. No content/pack/DB
+  change; no publish/restart or night. **Acceptance: rebuild/republish, retry `9aed5daa` step 30 or start a new
+  session.**
+
+## D-606 same-act continuation contract; D-605 same-family gate withdrawn - 2026-12-29
+
+- [code] `ContractBuilder.Build` detects a beat continuing the SAME open act code (`sameActContinuation`) and calls
+  `PhysicalClause(..., continuation: true)`: `her response` and `pacing` are omitted from the mechanics clause, the
+  ongoing contact (hands/bodies/sound) remains, and `SameActContinuationClause` tells the writer to continue from the
+  last moment and not replay the previous page's sentences or opening response/pacing. A different or opening act keeps
+  the full mechanics. Session `9aed5daa` step 27's contract had re-required step 26's own pace-change mechanics.
+- [code] D-605's `StoryletSelector.ApplyActFamilyProgression` same-family selection gate is WITHDRAWN: the operator
+  ruled the correct step-27 storylet is `act.manual.mutual` and the change must not alter the selection or the beat.
+  Selection is back to the D-597 soft-preference path; no `act-family:repeat` exclusion exists.
+- [code] D-605's near-verbatim previous-page replay warning remains: `ProseFirstAdvisory.IsAlreadyPlayed` accepts
+  exact normalized containment OR a near-verbatim reuse (8+ word quote, 75% word coverage, contiguous verbatim shared
+  run of 8+ words). Place/frame, unique-quote, previous-page and Strict guards stay blocking.
+- [test] `ContractBuilderTests` + `ProseFirstVerificationTests` + `EscalationIsNeverExcludedTests` + staging/prompt
+  union **261/261**; build 0 errors. No content/pack/DB change; no publish/restart or night. **Acceptance: rebuild/
+  republish, retry `9aed5daa` step 27 (must be `act.manual.mutual`) or start a new session.**
+
 ## D-599 literary verification and rejection diagnostics - 2026-12-28
 
 - [code] Approved prompt-root follow-up: the resolved pinned policy's explicit
@@ -38,6 +68,24 @@
 - [code] Affected-class baseline 36/36; five new cases red before correction; rebuilt
   `ProseFirstVerificationTests` + `RepairLoopTests` 41/41 after correction. No policy/content/DB change.
   **Live acceptance remains open:** operator retry/new session on the rebuilt app. No restart or harness run.
+
+## D-603 scene interiority under the prose-first narration authority - 2026-12-29
+
+- [code] Under `proseFirst.narration.allowParticipantInteriority`, a listed present participant's own interiority
+  (thoughts, decisions, cravings, feelings) and residue are permitted scene narration. `VerifierPromptTemplate` reports
+  no violation for it (not `privateInPublic`, `covertInPublic`, `knowledgeOutsideView` or `participantInteriority`);
+  `participantInteriority` is no longer emitted. An outsider's interiority, another character's private knowledge, an
+  unattributed finding or a scene with no narration authority still leaks. Narrator access is not character knowledge.
+- [code] `DramaScenePromptBuilder.ParticipantNarrationRule` invites naming a listed participant's residue, decision and
+  craving outright in coherent sentences, keeping the no-invented-consent/decision/discovery/disclosure/off-screen/
+  completed-act guards and outsiders-stay-outside. `ExternalNarrationRule` (Strict) is unchanged.
+- [code] `ProseFirstAdvisory.Classify` is the safety net: a still-over-reported scene `privateInPublic`/`covertInPublic`
+  finding is advisory only when prose-first narration is enabled, the scene carries narration authority, and the
+  finding is attributed to a listed present participant with a unique current-scene render quote.
+- [code; test] Affected targeted classes **148/148**; build 0 errors; no content/pack/DB change, no publish/restart or
+  night. **Live acceptance remains open.** Remaining contradiction: the `finishresolve.return` scene contract still
+  forbids the room naming the residue and the generated must-not forbids interiority in the shared scene
+  (`ContractBuilder.SceneContractFor`), which needs a separate operator ruling/content change (see D-603 plan section 7).
 
 ## D-527 Window 1 implementation re-stamp - 2026-12-21
 
@@ -482,22 +530,29 @@ live (no `aftermath {kind:return}`, no `returned-composed`), so a finish-return 
 followed by a second "she comes back composed" beat; the post-crossing settle is the D-289 pair (`wife.composes`, then
 `husband.reads`). D-456.
 
-D-460 (2026-12-18) adds the **contact** audience. In a facade or open scene the room's authored cover must hide a contact
-act from every visible audience role — the husband and any visible other people — not the husband alone. `RoomGraph.
-FacadeFamily` (and `RoomGraph.FacadeFamilyForCode` shared by `SceneBriefBuilder.OpenActFamily` for finish beats) maps
-kiss/neck/hold (`1c`/`1d`/`1e`) to `FaceLevelWarmUpFamily` (`faces`/`whole-body` cover required), mutual oral (`6a`) and
-non-seated penetrative acts (`6b`/`7a`/`7b`/`8a`–`8e`/`8g`, e.g. bent-over/standing/missionary/riding) to
-`FullBodyActFamily` (`whole-body` cover required, so waist-high sofa backs never hide standing penetrative or 69),
-seated lap penetrative (`8f`) to `penetrative` (`seated-act`/`whole-body`), single-partner manual (`3*`) to
-`lap`/`lower-body` (D-535 leaves manual lap-level; the facade ceiling for manual is still an open ruling), oral
-(`5a`/`5b` and `6a`) to `FullBodyActFamily` (D-535), grinding (`1g`/`2e`/`4c`) to `lap`/`standing-grope`, and remaining
-warm-ups (`1*`/`2*`) to `WarmUpFamily`; `RoomGraph.ReadFacadeForAudience` requires a cover for each role and returns the
-least occluded reading.
-`StoryletSelector.ApplyFacadeCover` applies that reading in facade and open scenes with an audience (concealed agents
-excluded; open failure `contact:no-cover`, facade failure `facade:no-cover`); `SceneBriefBuilder` and the verifier's
-`facadeInPlainSight` consume the same reading. `[code: `RoomGraph.cs`, `StoryletSelector.ApplyFacadeCover`,
-`SceneBriefBuilder`, `DeterministicVerifier.CheckFacadeSightline`; journal: session `673b3591` step 5, `e4c6bf44`
-steps 16 & 20; D-460, 2026-12-24 Fix 4]`
+D-460 (2026-12-18) / D-601 (2026-12-29) adds the **contact** audience and cover-risk legality. In a facade or open
+scene the room's authored cover must hide a contact act from every visible audience role — the husband and any visible
+other people — within `EngineSettings.exposureRisk.hardCeilings.maxCoverDiscoverRisk` (each `CoverZone` carries a
+required `DiscoverRisk` 0–100; missing fails `DRAMA-CFG-002`). `RoomGraph.FacadeFamily` (and
+`RoomGraph.FacadeFamilyForCode` shared by `SceneBriefBuilder.OpenActFamily` for finish beats) maps kiss/neck/hold
+(`1c`/`1d`/`1e`) to `FaceLevelWarmUpFamily` (`faces`/`whole-body`), upper-body acts (`2a` bare-skin, `2d` breast) to
+`UpperBodyActFamily` (`upper-body`/`whole-body`, D-601), undress (`2b`), **all grinding** (`1g`/`2e`/`4c`, D-601),
+oral (`5a`/`5b`/`6a`, D-535), and non-seated penetrative acts (`6b`/`7a`/`7b`/`8a`–`8e`/`8g`) to `FullBodyActFamily`
+(`whole-body`), seated lap penetrative (`8f`) to `penetrative` (`seated-act`/`whole-body`), manual (`3a`/`3b`/`3c`) to
+`manual` (`lap`/`lower-body`), and remaining lap warm-ups (`1f`, `2c`) to `WarmUpFamily` (`lap`/`lower-body`/
+`standing-grope`). `RoomGraph.ReadFacadeForAudience` requires an occluding sightline from every role vantage, filters
+by `maxDiscoverRisk`, prefers lower `DiscoverRisk` on equal occlusion, and honors `pinnedZoneId` (persisted on
+`EncounterFrame.CoverZoneId`) so an open facade encounter never silently relocates to a second cover zone.
+`ScenePlacement.TryResolve` (`relocation: "covered"`) stays only when the origin room has viable cover
+(`RoomGraph.HasViableCoverZone`), else relocates (moving to an empty room naturally derives `Private`, never
+`Public+Covered`). `SceneBriefBuilder` resolves `FacadeSightline` on `cover.pair.take`/`frame.cover.take`,
+`ContractBuilder.FacadeTakeCoverClause` names the zone on the cover beat, `StateCommitter` stamps real `kind`/`zoneId`
+onto `cover`/`cover-change`, and subsequent acts receive `AlreadyAtFacadeCover` (`FacadeCoverClause` stay-in-place +
+`ActStaging.FacadeCoverContinuationClause` + cover-compatible upright `ActStaging` with `Standing Close` for `3a`).
+Same-room covered facade risk stays live via `facade.near-catch.md` + `DiscoveryObservation` (spatially grounded on
+authored `RoomGraph` sightlines) → `AwarenessPass`. `[code: RoomGraph.cs, LocationMap.cs, EncounterAxes.cs,
+EncounterFrame.cs, EncounterLegalityEvaluator.cs, SceneBriefBuilder.cs, ActStaging.cs, ContractBuilder.cs,
+StateCommitter.cs, DiscoveryObservation.cs; tests: FacadeCoverD601Tests; journal: session 227283c1]`
 
 D-521 (2026-12-20) bridges the room-cover reading to the cover state. When a facade contact act OPENS the encounter, lands, has a `FacadeSightline`, and the pair has no cover in force, `FacadeCover.Effects` writes `cover` (kind = the zone kind, now carried by `RoomSightline.ZoneKind`), `cover-change` (to kind, `how: taken`, the opened scene number), and `set(dyad(wife, other).concealment, 50)` in the same commit. It runs once on the opening beat and does not reclassify the encounter. The facade-only beats (`publicfacade.pretends`, `publicfacade.under-cover`, `facade.almost-seen`, ...) read that state; before D-521 they were blocked while the act was legal. The act still outscores them in `AgentPolicy`; this closes eligibility, not selection. The couch-back room-zone kind is the `sofa` partial cover in `frame-covers`/`FrameBands.CoverLifts`. `[code: RoomGraph.ReadFacade, FacadeCover, DramaStepOrchestrator; journal: session 703f6f21 steps 5-6; D-521]`
 
@@ -587,7 +642,9 @@ The old every-third-beat escalation reservation is removed: no act is forced and
 last-act finishability protection remains a separate pass, as does the terminal `ApplyFinishReservation`, so the
 encounter still ends on the man's finish. D-519 restores the D-462/D-476 `OpenActContinuation` (1.25) and
 `RegisterContinuation` (1.10) as preferences, not gates: they prevent the open act/tone being re-rolled every beat,
-while different acts/tones stay eligible and no start-rung/rung-order rule is restored [code].
+while different acts/tones stay eligible and no start-rung/rung-order rule is restored [code]. D-597 sets
+`maxOpenActContinuationBeats = 0`; D-605's attempted same-family exclusion was withdrawn by D-606 (operator: the
+correct step-27 storylet is `act.manual.mutual`), so the act menu remains the D-597 soft-preference state [code].
 
 **D-518 test evidence:** focused agent/menu tests **100/100**; affected union **1209 passed, 0 failed, 21 skipped**. [test]
 

@@ -27,17 +27,27 @@ RepairLoop.BuildRejectionMessage; tests: ProseFirstVerificationTests, RepairLoop
 
 **D-599 narration and state-evidence contract (approved follow-up).** Prose-first's explicitly authored
 `proseFirst.narration.allowParticipantInteriority` extension may narrate active participants' supplied feelings,
-never invented consent, decisions, discovery, disclosure or completed acts. Narrator access is not character access;
-outsiders' hidden state stays outside the scope. Older pinned profiles without the extension remain external-only;
-missing required fields in a present extension fail explicitly. Writer and verifier receive one scope derived from
-the plan's non-watcher participants and supplied state. Temporal handoff starts after the previous ending; repairs
-preserve events, not defective sentences. Precisely attributed literary replay/interiority remains readable but cannot
-confirm a new public fact/check or repeat its effects. Independent new events and covert evidence remain eligible.
-On an advisory pass, every public claim needs grounding in the remaining new-event scene, including planned checks;
-an extractor's invented or removed evidence does not earn credit. Passes without exclusions retain existing behavior.
-`[code: DramaStepOrchestrator.BuildScenePrompt/RunProseGateAsync, ProseFirstAdvisory.Classify, LiteraryEvidence,
-DramaExtractionClient; tests: ProseFirstPolicyResolutionTests, DramaExtractionClientTests, StateCommitterTests;
-source verified, new operator session still owed]`
+thoughts, decisions, cravings and residue, never invented consent, a new decision, discovery, disclosure,
+off-screen action or completed act. Narrator access is not character access; outsiders' hidden state stays outside
+the scope. Older pinned profiles without the extension remain external-only and Strict keeps rejecting interiority
+leaks. Missing required fields in a present extension fail explicitly. Writer and verifier receive one scope derived
+from the plan's non-watcher participants and supplied state. Temporal handoff starts after the previous ending;
+repairs preserve events, not defective sentences. Precisely attributed literary replay/interiority remains readable
+but cannot confirm a new public fact/check or repeat its effects. Independent new events and covert evidence remain
+eligible. On an advisory pass, every public claim needs grounding in the remaining new-event scene, including
+planned checks; an extractor's invented or removed evidence does not earn credit. Passes without exclusions retain
+existing behavior.
+**D-603 (2026-12-29, session `9aed5daa` step 14).** Under the prose-first narration extension the scene is
+third-person omniscient over the listed present participants: their own interiority and residue are permitted
+narration, and the verifier reports none of it (not `privateInPublic`, `covertInPublic`, `participantInteriority` or
+`knowledgeOutsideView`). A scene Leak the model still reports against a listed present participant is an advisory
+safety net, not a blocking rejection; an outsider's interiority, an unattributed finding, or a scene without
+narration authority still leaks. Narrator access remains not character knowledge: the room and the other characters
+do not learn or speak the material, and no fact is committed to them from it.
+`[code: DramaStepOrchestrator.BuildScenePrompt/RunProseGateAsync, VerifierPromptTemplate, DramaScenePromptBuilder,
+ProseFirstAdvisory.Classify, LiteraryEvidence, DramaExtractionClient; tests: ProseFirstPolicyResolutionTests,
+DramaVerifierClientTests, DramaScenePromptBuilderTests, ProseFirstVerificationTests, DramaExtractionClientTests,
+StateCommitterTests; source verified, new operator session still owed]`
 
 **D-527 policy-source contract (2026-12-21).** The encounter's actual participating cast and visible outside audience
 determine its authored policy; a hidden observer is not outside company. Time uses the existing narrowed
@@ -165,6 +175,21 @@ then replaced by a route; the director chooses among legal acts and route beats,
 The act's own physical mechanics and its staging must agree; a covered facade also keeps the pair at its authored
 cover. Neither the position nor cover requirement excuses the other. `[code: ActStaging.Select,
 ContractBuilder.FacadeCoverClause; test: SceneFrameContentTests.CoveredManualOnHim_KeepsActStagingAndFacadeCoverInTheSameContract]`
+
+**D-601 facade cover eligibility, discover-risk, single-move pinning, and live risk (2026-12-29).** There is no
+universal "facade is standing" rule: what a facade hides depends on the **actual authored `CoverZone`**, filtered by
+its required `DiscoverRisk` (0–100) against persisted `EngineSettings.exposureRisk.hardCeilings.maxCoverDiscoverRisk`
+(ruling out floor-hides behind furniture in crowded rooms without hardcoding a stance). Chest/upper-body acts (`2a`
+bare-skin, `2d` breast) require `upper-body`/`whole-body` cover; `2b` (undress) and **all grinding** (`1g` clothed,
+`2e` bare, `4c` her grind) require `whole-body` cover like kissing and oral. `cover.pair.take` owns the single move
+to the engine-resolved `CoverZone` (staying if the room has viable cover, relocating to a room with viable cover
+otherwise — and an empty destination room becomes `Private`, never `Public+Covered`), commits its real `kind`/`zoneId`
+on `cover`/`cover-change` and `EncounterFrame.CoverZoneId`, and pins every subsequent act in the encounter to that
+zone with cover-compatible posture and no second move. Same-room facade risk remains live through `facade.near-catch`
+and spatially grounded `DiscoveryObservation` → `AwarenessPass` on `near-discovery` and cover slips/fails. `[code:
+RoomGraph, LocationMap, EncounterAxes, EncounterFrame, EncounterLegalityEvaluator, SceneBriefBuilder, ActStaging,
+ContractBuilder, StateCommitter, DiscoveryObservation; content: party.json, engine.md, cover.pair.take.md,
+frame.cover.take.md, facade.near-catch.md; test: FacadeCoverD601Tests]`
 
 The room's **real cover counts for the pair** (D-463): the garden bench under the wisteria pergola is a pair cover read from
 the room graph's own `garden.pergola`/`garden.bench`, not only a cover fact the pair chose; the path still sees the bench, so

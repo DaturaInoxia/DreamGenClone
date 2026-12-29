@@ -133,7 +133,8 @@ public sealed record HeadlessRunConfig(
     PostEncounterSettings? PostEncounterPolicy = null,
     PrivateTargetSettings? PrivateTarget = null,
     IReadOnlyList<FinishMove>? FinishMoves = null,
-    AwarenessSettings? AwarenessPolicy = null);
+    AwarenessSettings? AwarenessPolicy = null,
+    ExposureRiskSettings? ExposureRiskPolicy = null);
 
 /// <summary>
 /// B-170 T-S2-44 / A-44: the headless simulator. It runs Layers 1-2 of the Drama Engine (world advance, drift,
@@ -598,7 +599,8 @@ public static class HeadlessSimulator
             draws.AddRange(checks.Draws);
 
             var policyContext = new EncounterPolicyContext(config.EncounterPolicies, config.Setup, state,
-                config.Settings, config.LocationPrivacy, window);
+                config.Settings, config.LocationPrivacy, window,
+                config.ExposureRiskPolicy?.HardCeilings?.RequireMaxCoverDiscoverRisk());
             var opensEncounter = selectionRequest.Scene?.IsOpen != true
                 && DramaStepPlanner.MayOpenEncounter(chosen.Storylet.Payload);
             var encounter = opensEncounter

@@ -173,7 +173,8 @@ public sealed class EncounterLegalityEvaluatorTests
                     "fixed",
                     ["lap", "lower-body", "seated-act"],
                     "against the far wall",
-                    MaxCoveredParticipants: 2),
+                    MaxCoveredParticipants: 2,
+                    DiscoverRisk: 30m),
             ],
             Sightlines:
             [
@@ -188,10 +189,10 @@ public sealed class EncounterLegalityEvaluatorTests
             DramaFixtures.Agent(Husband, DramaRoles.Husband, location: LivingRoom),
         };
         var oneManLap = DramaFixtures.MakeStorylet(
-            "act.grind.through-cloth",
+            "act.touch.clothed",
             tags: ["ladder", "agenda:pursue"],
             roles: [DramaFixtures.Role(DramaRoles.Wife), DramaFixtures.Role(DramaRoles.Other, order: 1)],
-            effects: ["fact('intimacy-step', {a: wife, b: other, code: '1g'}, channel: 'Public')"]);
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '1f'}, channel: 'Public')"]);
         var twoManLap = DramaFixtures.MakeStorylet(
             "group.lap.two-men",
             tags: ["ladder", "agenda:pursue"],
@@ -201,7 +202,7 @@ public sealed class EncounterLegalityEvaluatorTests
                 DramaFixtures.Role(DramaRoles.Other, order: 1),
                 DramaFixtures.Role("other2", order: 2),
             ],
-            effects: ["fact('intimacy-step', {a: wife, b: other, c: other2, code: '1g'}, channel: 'Public')"]);
+            effects: ["fact('intimacy-step', {a: wife, b: other, c: other2, code: '1f'}, channel: 'Public')"]);
         twoManLap = twoManLap with
         {
             Payload = twoManLap.Payload with

@@ -6,7 +6,8 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
 /// <summary>Pure live inputs shared by opening and commit-time material-change resolution.</summary>
 public sealed record EncounterPolicyContext(EncounterPolicyResolver Resolver, ScenarioSetup Setup, DramaState State,
-    SessionSettings Settings, IReadOnlyDictionary<string, decimal> LocationPrivacy, RecentBeatWindow Recent)
+    SessionSettings Settings, IReadOnlyDictionary<string, decimal> LocationPrivacy, RecentBeatWindow Recent,
+    decimal? MaxCoverDiscoverRisk = null)
 {
     public EncounterFrame Open(IReadOnlyDictionary<string, string> bindings, int sceneNumber,
         string locationId, bool husbandParticipates)
@@ -52,7 +53,17 @@ public sealed record EncounterPolicyContext(EncounterPolicyResolver Resolver, Sc
         var environment = SceneBriefBuilder.SelectEnvironment(Setup, new StateCelView(State with { Facts = facts },
             Settings, LocationPrivacy, Recent));
         var origin = previous.Axes?.Origin ?? throw Invalid($"Encounter '{id.Value}' has no D-527 axes.");
-        var reading = EncounterAxesDerivation.Derive(participants, State with { Facts = facts }, place, environment, origin);
+        var pinnedCoverZoneId = string.Equals(location, previous.CurrentLocationId, StringComparison.Ordinal)
+            ? previous.CoverZoneId
+            : null;
+        var reading = EncounterAxesDerivation.Derive(
+            participants,
+            State with { Facts = facts },
+            place,
+            environment,
+            origin,
+            MaxCoverDiscoverRisk,
+            pinnedCoverZoneId);
         if (!force && reading.MaterialContext == previous.MaterialContext)
             return previous;
         return EncounterFrameResolver.Resolve(Resolver, reading, previous.EncounterNumber, previous.SceneNumber,
@@ -115,7 +126,13 @@ public sealed record EncounterPolicyContext(EncounterPolicyResolver Resolver, Sc
         int sceneNumber, string openingLocation, string location)
     {
         var environment = SceneBriefBuilder.SelectEnvironment(Setup, new StateCelView(State, Settings, LocationPrivacy, Recent));
-        var reading = EncounterAxesDerivation.Derive(participants, State, Place(location), environment, origin);
+        var reading = EncounterAxesDerivation.Derive(
+            participants,
+            State,
+            Place(location),
+            environment,
+            origin,
+            MaxCoverDiscoverRisk);
         return EncounterFrameResolver.Resolve(Resolver, reading, encounterNumber, sceneNumber, openingLocation, location);
     }
 

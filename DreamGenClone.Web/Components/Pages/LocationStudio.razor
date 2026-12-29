@@ -448,7 +448,7 @@
                                         <li class="mb-1">
                                             <button type="button" class="btn btn-sm btn-link p-0 text-start"
                                                     @onclick="() => EditCoverZone(index)">@zone.Label</button>
-                                            <span class="text-muted">· @zone.Id · @zone.Kind · @zone.Height · covers @string.Join(", ", zone.Covers)</span>
+                                            <span class="text-muted">· @zone.Id · @zone.Kind · @zone.Height · risk @(zone.DiscoverRisk?.ToString("0") ?? "unset") · covers @string.Join(", ", zone.Covers)</span>
                                             <button type="button" class="btn btn-sm btn-outline-danger ms-1"
                                                     @onclick="() => RemoveCoverZone(index)">Remove</button>
                                         </li>
@@ -532,6 +532,15 @@
                                         <div class="col-sm-6">
                                             <label class="form-label small fw-semibold" for="cover-capacity">Max covered participants</label>
                                             <input id="cover-capacity" type="number" min="1" class="form-control form-control-sm" @bind="_coverCapacity" />
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="cover-discover-risk">Discover risk (0-100)</label>
+                                            <input id="cover-discover-risk" type="number" min="0" max="100" class="form-control form-control-sm" @bind="_coverDiscoverRisk" />
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold" for="cover-discover-risk-note">Discover risk note (optional)</label>
+                                            <CommittedTextInput id="cover-discover-risk-note" class="form-control form-control-sm"
+                                                                Live="@_coverDiscoverRiskNote" LiveChanged="args => _coverDiscoverRiskNote = args" />
                                         </div>
                                         <div class="col-12">
                                             <label class="form-label small fw-semibold" for="cover-note">Note (optional)</label>
@@ -901,6 +910,8 @@
     private string _coverPosition = string.Empty;
     private string _coverNote = string.Empty;
     private int? _coverCapacity;
+    private decimal? _coverDiscoverRisk;
+    private string _coverDiscoverRiskNote = string.Empty;
     private bool _vantageEditorOpen;
     private int? _editingVantageIndex;
     private string _graphVantageId = string.Empty;
@@ -1281,6 +1292,8 @@
         _coverPosition = string.Empty;
         _coverNote = string.Empty;
         _coverCapacity = null;
+        _coverDiscoverRisk = null;
+        _coverDiscoverRiskNote = string.Empty;
         _coverEditorOpen = true;
     }
 
@@ -1298,6 +1311,8 @@
         _coverPosition = zone.Position;
         _coverNote = zone.Note ?? string.Empty;
         _coverCapacity = zone.MaxCoveredParticipants;
+        _coverDiscoverRisk = zone.DiscoverRisk;
+        _coverDiscoverRiskNote = zone.DiscoverRiskNote ?? string.Empty;
         _coverEditorOpen = true;
     }
 
@@ -1313,7 +1328,9 @@
             _coverCovers.ToList(),
             _coverPosition.Trim(),
             string.IsNullOrWhiteSpace(_coverNote) ? null : _coverNote.Trim(),
-            _coverCapacity);
+            _coverCapacity,
+            _coverDiscoverRisk,
+            string.IsNullOrWhiteSpace(_coverDiscoverRiskNote) ? null : _coverDiscoverRiskNote.Trim());
         if (_editingCoverIndex is int index)
         {
             _coverZones[index] = zone;

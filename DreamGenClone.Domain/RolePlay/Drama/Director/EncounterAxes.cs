@@ -50,7 +50,7 @@ public sealed record EncounterAxes
     }
 }
 
-public sealed record EncounterAxesReading(EncounterAxes Axes, string MaterialContext);
+public sealed record EncounterAxesReading(EncounterAxes Axes, string MaterialContext, string? CoverZoneId = null);
 
 public static class EncounterAxesDerivation
 {
@@ -63,7 +63,8 @@ public static class EncounterAxesDerivation
     };
 
     public static EncounterAxesReading Derive(EncounterParticipantSet participants, DramaState state,
-        LocationDefinition place, ScenarioEnvironment environment, EncounterOrigin origin)
+        LocationDefinition place, ScenarioEnvironment environment, EncounterOrigin origin,
+        decimal? maxCoverDiscoverRisk = null, string? pinnedCoverZoneId = null)
     {
         var concealment = ConcealmentState.InForce(state.Facts);
         var outsiders = EncounterParticipantDeriver.VisibleOutsiders(participants, state, place.Id, concealment);
@@ -82,7 +83,14 @@ public static class EncounterAxesDerivation
         var coveredCount = count + 1 + participants.ThirdParticipantIds.Count
             + (participants.HusbandRole == EncounterHusbandRole.Participant ? 1 : 0);
         var cover = setting == EncounterSetting.Public
-            ? RoomGraph.ReadFacadeForAudience(place, audience, RoomGraph.WarmUpFamily, coveredCount) : null;
+            ? RoomGraph.ReadFacadeForAudience(
+                place,
+                audience,
+                RoomGraph.WarmUpFamily,
+                coveredCount,
+                maxCoverDiscoverRisk,
+                pinnedCoverZoneId)
+            : null;
         var sharedCover = participants.ActiveOtherManIds.All(id => concealment.SharesGroupWith(participants.WifeId, id))
             && concealment.CoverOf(participants.WifeId) is { } coverKind
             && !string.Equals(coverKind, "none", StringComparison.Ordinal);
@@ -103,6 +111,6 @@ public static class EncounterAxesDerivation
             string.Join(";", outsiders.Order(StringComparer.Ordinal)),
             string.Join(";", participants.InnerCircleAgentIds.Order(StringComparer.Ordinal)),
             cover?.ZoneId, concealment.CoverOf(participants.WifeId));
-        return new EncounterAxesReading(axes, material);
+        return new EncounterAxesReading(axes, material, cover?.ZoneId);
     }
 }

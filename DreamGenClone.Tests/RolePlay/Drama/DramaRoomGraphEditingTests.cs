@@ -16,7 +16,7 @@ public sealed class DramaRoomGraphEditingTests
     private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true };
 
     private static readonly CoverZone ValidZone = new(
-        "room.table", "the table", "table", "waist", "opaque", "fixed", ["lap"], "by the window", null, 3);
+        "room.table", "the table", "table", "waist", "opaque", "fixed", ["lap"], "by the window", null, 3, 25m);
 
     private static readonly Vantage ValidVantage = new(
         "room.chair", "the chair", "chair", "seated", ["husband"], "the table", "east", null);

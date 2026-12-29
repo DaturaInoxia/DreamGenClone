@@ -347,7 +347,7 @@ public sealed class DramaLocationsProjectorTests
         var assets = new[]
         {
             Node("node-game", "Game Room", dramaId: "game-room", sort: 0, scenarioLocationId: "loc-game",
-                coverJson: """[{"id":"game-room.card-table","label":"the card table","kind":"table","height":"waist","opacity":"opaque","fixed":"fixed","covers":["lap","seated-act"],"position":"by the window","note":"Thirty inches","maxCoveredParticipants":3}]""",
+                coverJson: """[{"id":"game-room.card-table","label":"the card table","kind":"table","height":"waist","opacity":"opaque","fixed":"fixed","covers":["lap","seated-act"],"position":"by the window","note":"Thirty inches","maxCoveredParticipants":3,"discoverRisk":30}]""",
                 vantagesJson: """[{"id":"game-room.card-chair","label":"the chair at the card table","kind":"chair","height":"seated","occupiedBy":["husband"],"facing":"the table","position":"the east wall"}]""",
                 sightlinesJson: """[{"id":"game-room.card-chair->card-table","from":"game-room.card-chair","to":"game-room.card-table","blockedBy":["game-room.card-table"],"state":"partial","reveals":"faces and hands above the table; the lap hidden","note":"Seated eye at three feet"}]"""),
         };

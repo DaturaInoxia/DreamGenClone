@@ -187,6 +187,45 @@ public sealed class ProseFirstVerificationTests
         Assert.Contains(accepted.Violations, ProseFirstAdvisory.IsMarked);
     }
 
+    /// <summary>
+    /// Session `9aed5daa` step 27 (2026-12-29): the replayed closing paragraph was a light paraphrase ("his hand racing
+    /// faster against her pussy" -> "his fingers racing faster against Becky's soaked pussy"), so exact containment did
+    /// not classify it and the Prose-first replay warning stayed blocking. The near-verbatim replay must be a warning and
+    /// the step must commit with zero repair rounds.
+    /// </summary>
+    [Fact]
+    public async Task ProseFirst_NearVerbatimReplay_CommitsAsWarningWithoutRepair()
+    {
+        const string previousPage =
+            "Dean changed the pace suddenly, his hand racing faster against her pussy in confident assertion that read "
+            + "every quiver of her responsive body, and Becky lost her own rhythm in response, her strokes faltering "
+            + "into quicker, uneven pulls as the urgent need to come pulled tighter at her core.";
+        const string quote =
+            "Dean changed the pace suddenly, his fingers racing faster against Becky's soaked pussy in confident "
+            + "assertion that read every quiver of her responsive body. Becky lost her own rhythm in response, her "
+            + "strokes faltering into quicker, uneven pulls along his freed cock as the urgent need to come pulled "
+            + "tighter at her core.";
+        var finding = new VerificationViolation(
+            RepairLoop.SceneAgentId,
+            VerificationClass.Continuity,
+            VerificationKinds.Evidence(
+                VerificationKinds.MustIncludeMissing,
+                "missed clause: Continue: the encounter already open is this beat's scene - continue from the previous " +
+                "page, not a cut back to the party and not a restart of the moment. The scene opens by replaying the " +
+                $"previous page's final paragraph almost verbatim: \"{quote}\" matches the previous page's closing."));
+        var render = new ScriptedRenderClient { SceneText = quote + " Her hand rests there." };
+        var verifier = new ScriptedVerifierClient([finding]);
+        var loop = new RepairLoop(render, verifier, new RecordingDebugSink());
+        var request = Request(ProseFirstPolicy(), Replay: true) with { PreviousPageText = previousPage };
+
+        var accepted = Assert.IsType<RepairOutcome.AcceptedWithDeviation>(await loop.RunAsync(request));
+
+        Assert.Single(accepted.Attempts);
+        Assert.Equal(1, verifier.Calls);
+        Assert.Equal(1, render.Calls);
+        Assert.Contains(accepted.Violations, ProseFirstAdvisory.IsMarked);
+    }
+
     [Fact]
     public async Task ProseFirst_VerbatimReplayAndPrivateWordOverrun_AreWarningsWithoutRepair()
     {
@@ -456,6 +495,95 @@ public sealed class ProseFirstVerificationTests
             finding with { Evidence = VerificationKinds.Evidence(VerificationKinds.KnowledgeOutsideView, quote) }, scene));
     }
 
+    /// <summary>
+    /// D-603 (2026-12-29, session 9aed5daa step 14): under narration authority a listed present participant's own
+    /// interiority and residue are permitted narration, so a scene privateInPublic/covertInPublic the model still
+    /// reports against one of those participants is a safety-net advisory. An outsider, an unattributed finding, a
+    /// scene with no narration authority and a Strict profile all stay blocking.
+    /// </summary>
+    [Theory]
+    [InlineData(VerificationKinds.PrivateInPublic, "becky", true)]
+    [InlineData(VerificationKinds.CovertInPublic, "becky", true)]
+    [InlineData(VerificationKinds.PrivateInPublic, "ken", false)]
+    [InlineData(VerificationKinds.PrivateInPublic, null, false)]
+    [InlineData(VerificationKinds.CovertInPublic, null, false)]
+    public void OverReportedSceneInteriority_IsAdvisoryOnlyForAListedPresentParticipant(
+        string kind, string? subject, bool advisory)
+    {
+        const string quote = "her restless need for novelty";
+        var policy = ProseFirstPolicy() with
+        {
+            ProseFirst = new ProseFirstSettings(true, true, new ProseFirstNarrationSettings(true)),
+        };
+        var request = Request(policy, Replay: true);
+        request = request with
+        {
+            Scene = request.Scene with
+            {
+                Narration = new SceneNarrationContext(new SortedDictionary<string, string>
+                {
+                    ["becky"] = "Need for novelty - restless",
+                }),
+            },
+        };
+        var finding = new VerificationViolation(
+            "scene",
+            VerificationClass.Leak,
+            VerificationKinds.Evidence(kind, "the scene narrates her private interiority"),
+            quote,
+            subject,
+            null);
+        var scene = "She moves her hand; " + quote + " colors the moment.";
+
+        Assert.Equal(advisory, ProseFirstAdvisory.IsAdvisory(request, finding, scene));
+        Assert.False(ProseFirstAdvisory.IsAdvisory(
+            request with { Policy = DramaVerifyFixtures.Policy() }, finding, scene));
+        Assert.False(ProseFirstAdvisory.IsAdvisory(
+            request with { Scene = request.Scene with { Narration = null } }, finding, scene));
+        Assert.False(ProseFirstAdvisory.IsAdvisory(request, finding, "The cited passage is absent."));
+    }
+
+    [Fact]
+    public async Task ProseFirst_OverReportedSceneInteriority_CommitsAsAdvisoryWithoutRepair()
+    {
+        const string quote = "She leans in and holds his gaze";
+        var policy = ProseFirstPolicy() with
+        {
+            ProseFirst = new ProseFirstSettings(true, true, new ProseFirstNarrationSettings(true)),
+        };
+        var request = Request(policy, Replay: true);
+        request = request with
+        {
+            Scene = request.Scene with
+            {
+                Narration = new SceneNarrationContext(new SortedDictionary<string, string>
+                {
+                    ["becky"] = "Need for novelty - restless",
+                }),
+            },
+        };
+        var finding = new VerificationViolation(
+            RepairLoop.SceneAgentId,
+            VerificationClass.Leak,
+            VerificationKinds.Evidence(VerificationKinds.PrivateInPublic, "the scene narrates her private interiority"),
+            quote,
+            "becky",
+            null);
+        var render = new ScriptedRenderClient();
+        var verifier = new ScriptedVerifierClient([finding]);
+        var sink = new RecordingDebugSink();
+
+        var outcome = await new RepairLoop(render, verifier, sink).RunAsync(request);
+
+        var accepted = Assert.IsType<RepairOutcome.AcceptedWithDeviation>(outcome);
+        Assert.Single(accepted.Attempts);
+        Assert.Equal(1, verifier.Calls);
+        Assert.Equal(1, render.Calls);
+        Assert.Single(render.ScenePrompts);
+        Assert.Single(sink.Events, e => e.EventKind == "DramaProseDeviation");
+        Assert.Contains(accepted.Violations, ProseFirstAdvisory.IsMarked);
+    }
+
     [Fact]
     public void Replay_CannotUseAQuoteAbsentFromThisDraftOrAnAmbiguousOccurrence()
     {
@@ -465,6 +593,18 @@ public sealed class ProseFirstVerificationTests
         Assert.False(ProseFirstAdvisory.IsAdvisory(request, Replay(quote), quote + ". " + quote));
         Assert.False(ProseFirstAdvisory.IsAdvisory(request,
             Replay(quote) with { RenderQuote = "An incorrect explicit quote." }, quote));
+    }
+
+    [Fact]
+    public void NearVerbatimReplay_RequiresALongVerbatimRunAndMostlyPreviousWords()
+    {
+        const string previous = "She leans in and holds his gaze across the table.";
+        // The opening seven words are already played, but the rest is new prose: no eight-word verbatim run and not
+        // enough of the quoted passage comes from the previous page, so the finding stays blocking.
+        const string quote = "She leans in and holds his gaze while the music changes and the room turns.";
+        var request = Request(ProseFirstPolicy(), Replay: true) with { PreviousPageText = previous };
+
+        Assert.False(ProseFirstAdvisory.IsAdvisory(request, Replay(quote), quote + " Her hand rests there."));
     }
 
     [Fact]

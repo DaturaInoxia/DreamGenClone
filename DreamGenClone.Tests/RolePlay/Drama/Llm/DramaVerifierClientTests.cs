@@ -94,6 +94,32 @@ public sealed class DramaVerifierClientTests
         Assert.Contains("using that position's agentId", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// D-603 (2026-12-29, session 9aed5daa step 14): under narration authority the scene is third-person omniscient
+    /// over the listed present participants, so their own interiority (thoughts, decisions, cravings) and residue are
+    /// reported as no violation at all. An outsider's interiority and a scene with no narration authority still leak.
+    /// </summary>
+    [Fact]
+    public void SystemPrompt_PermitsPresentParticipantInteriorityUnderNarrationAuthority_AndStillLeaksOutsiders()
+    {
+        var prompt = VerifierPromptTemplate.SystemPrompt;
+
+        Assert.Contains("NARRATION AUTHORITY: when the SCENE carries narration authority", prompt, StringComparison.Ordinal);
+        Assert.Contains(
+            "MAY state their OWN thoughts, decisions, cravings, feelings and their own residue outright",
+            prompt,
+            StringComparison.Ordinal);
+        Assert.Contains("report no violation at all for it", prompt, StringComparison.Ordinal);
+        Assert.Contains("not privateInPublic,", prompt, StringComparison.Ordinal);
+        Assert.Contains(
+            "not covertInPublic, not knowledgeOutsideView, not participantInteriority",
+            prompt,
+            StringComparison.Ordinal);
+        Assert.Contains("An outsider's interiority", prompt, StringComparison.Ordinal);
+        Assert.Contains("any interiority in a scene with no narration authority remains a", prompt, StringComparison.Ordinal);
+        Assert.Contains("participantInteriority: do NOT emit this kind", prompt, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Verify_ViolationVerdict_ReturnsClassAndKindPrefixedEvidence()
     {

@@ -41,6 +41,26 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains("Need for novelty - restless", Section(prose, "NARRATION AUTHORITY"), StringComparison.Ordinal);
         Assert.DoesNotContain("{{NARRATION_RULE}}", prose.SystemText, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// D-603 (2026-12-29, session 9aed5daa step 14): the narration rule invited only emotional color and pushed the
+    /// writer into clipped implication. The prose-first scene now names a listed participant's own residue, decision
+    /// and craving outright in coherent sentences, while narrator access never becomes character knowledge and
+    /// outsiders stay outside. Strict keeps the external-only rule.
+    /// </summary>
+    [Fact]
+    public void ParticipantNarrationRule_InvitesStatedInteriorityAndResidue_AndKeepsTheGuards()
+    {
+        var rule = DramaScenePromptBuilder.ParticipantNarrationRule;
+        Assert.Contains("third-person omniscient", rule, StringComparison.Ordinal);
+        Assert.Contains("residue", rule, StringComparison.Ordinal);
+        Assert.Contains("decision", rule, StringComparison.Ordinal);
+        Assert.Contains("craving", rule, StringComparison.Ordinal);
+        Assert.Contains("outright", rule, StringComparison.Ordinal);
+        Assert.Contains("Narrator access is not character knowledge", rule, StringComparison.Ordinal);
+        Assert.Contains("outsiders", rule, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("observable events only", DramaScenePromptBuilder.ExternalNarrationRule, StringComparison.Ordinal);
+    }
     /// <summary>
     /// THE PHYSICAL ORDER IS PART OF THE PROMPT (2026-12-04, operator: "the order in the prompt is important ... where the
     /// sections are physically located"). The documented layout pins this sequence; a refactor cannot silently reshuffle it.
@@ -189,6 +209,28 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains(DramaPromptBuilder.ActTermsStylePrecedence, style, StringComparison.Ordinal);
         Assert.Contains("no gratuitous graphic anatomy beyond the contract's explicit act terms", style, StringComparison.Ordinal);
         Assert.Contains("avoid graphic anatomical", style, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-607 (session 9aed5daa step 30): the finish beat's rung-5 style names penetration/oral sex/orgasms, which
+    /// contradicts the finish contract's no-new-act must-not when the open act is manual. The finish precedence line is
+    /// printed for a finish beat and not for an ordinary act beat at the same rung.
+    /// </summary>
+    [Fact]
+    public void FinishBeat_StatesTheFinishPrecedence_AndAnActBeatDoesNot()
+    {
+        var finish = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            Rung = SeededRung("rung.5"),
+            Contract = Contract("becky") with { StopCondition = "the finish is on the page and finished" },
+        });
+        var finishStyle = Section(finish, "STYLE");
+        Assert.Contains(DramaScenePromptBuilder.FinishPrecedence, finishStyle, StringComparison.Ordinal);
+        Assert.Contains("penetration, oral sex, orgasms", finishStyle, StringComparison.Ordinal);
+        Assert.Contains("do not add a penetration", finishStyle, StringComparison.Ordinal);
+
+        var act = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with { Rung = SeededRung("rung.5") });
+        Assert.DoesNotContain(DramaScenePromptBuilder.FinishPrecedence, Section(act, "STYLE"), StringComparison.Ordinal);
     }
 
     [Fact]

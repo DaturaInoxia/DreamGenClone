@@ -82,7 +82,7 @@ public static class DiscoveryObservation
         }
 
         var isObservableExchangeStorylet = storylet.Tags.Contains(ObservablePublicExchangeTag, StringComparer.Ordinal);
-        var activeZoneId = plan.Brief?.FacadeSightline?.ZoneId;
+        var briefZoneId = plan.Brief?.FacadeSightline?.ZoneId;
         var written = new List<Fact>();
 
         foreach (var fact in stepFacts)
@@ -97,7 +97,19 @@ public static class DiscoveryObservation
             var isPublicExchange = string.Equals(fact.FactTypeId, "courted", StringComparison.Ordinal)
                 && isObservableExchangeStorylet;
             var isPublicPhysical = PublicPhysicalFactTypes.Contains(fact.FactTypeId);
-            if (!isPublicExchange && !isPublicPhysical)
+            var isCoverSlipOrFail = string.Equals(fact.FactTypeId, FacadeCover.CoverChangeFactType, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("how", out var rawChangeHow)
+                && rawChangeHow is string changeHow
+                && (string.Equals(changeHow, "slipped", StringComparison.Ordinal)
+                    || string.Equals(changeHow, "failed", StringComparison.Ordinal));
+            var isNearDiscoverySighting = string.Equals(fact.FactTypeId, SceneBoundary.NearDiscoveryFactType, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("a", out var rawNearA)
+                && string.Equals(rawNearA as string, husbandId, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("b", out var rawNearB)
+                && string.Equals(rawNearB as string, wifeId, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("how", out var rawNearHow)
+                && string.Equals(rawNearHow as string, Saw, StringComparison.Ordinal);
+            if (!isPublicExchange && !isPublicPhysical && !isCoverSlipOrFail && !isNearDiscoverySighting)
             {
                 continue;
             }
@@ -117,6 +129,11 @@ public static class DiscoveryObservation
             var pairPlace = locations.Require(wifeLoc, "discovery observation");
             var dyadNoise = TryReadDyadNoise(state, wifeId, otherId);
             var rung = ResolveRung(fact, plan);
+            var activeZoneId = !string.IsNullOrWhiteSpace(briefZoneId)
+                ? briefZoneId
+                : ResolveCommittedCoverZoneId(state.Facts, stepFacts, wifeId, otherId, plan.EncounterFrame?.CoverZoneId);
+            var isFacadeCover = string.Equals(plan.Brief?.ActKind, "facade", StringComparison.Ordinal)
+                || FacadeCover.IsFacadeScopedCover(state.Facts, wifeId, otherId);
 
             var how = ResolveWitnessHow(
                 husbandId,
@@ -127,6 +144,8 @@ public static class DiscoveryObservation
                 locations,
                 concealment,
                 isPublicExchange,
+                isFacadeCover,
+                isNearDiscoverySighting,
                 activeZoneId,
                 dyadNoise,
                 rung);
@@ -297,6 +316,8 @@ public static class DiscoveryObservation
         LocationMap locations,
         ConcealmentState concealment,
         bool isPublicExchange,
+        bool isFacadeCover,
+        bool isNearDiscoverySighting,
         string? activeCoverZoneId,
         decimal? dyadNoise,
         int rung)
@@ -307,6 +328,22 @@ public static class DiscoveryObservation
                 && concealment.Perceives(husbandId, otherId);
             if (!canPerceiveBoth)
             {
+                // D-601: in a same-room covered facade, a partial/clear authored sightline to the active cover zone
+                // (or an authored sightline turned toward the cover on a same-room near-discovery) keeps risk live
+                // without breaking D-592's spatial grounding requirement.
+                if (isFacadeCover && !string.IsNullOrWhiteSpace(activeCoverZoneId))
+                {
+                    if (HasVisualSightline(pairPlace, activeCoverZoneId))
+                    {
+                        return Saw;
+                    }
+
+                    if (isNearDiscoverySighting && HasAuthoredCoverSightline(pairPlace, activeCoverZoneId))
+                    {
+                        return Saw;
+                    }
+                }
+
                 return null;
             }
 
@@ -328,6 +365,69 @@ public static class DiscoveryObservation
         return HasAudibleActPath(locations, husbandLocationId, pairPlace.Id, dyadNoise, rung)
             ? Heard
             : null;
+    }
+
+    private static bool HasAuthoredCoverSightline(LocationDefinition place, string activeCoverZoneId)
+    {
+        if (!RoomGraph.IsComplete(place) || place.Sightlines is null)
+        {
+            return false;
+        }
+
+        foreach (var vantage in RoomGraph.VantagesOf(place, DramaRoles.Husband))
+        {
+            if (RoomGraph.Between(place, vantage.Id, activeCoverZoneId) is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string? ResolveCommittedCoverZoneId(
+        IReadOnlyList<Fact> priorFacts,
+        IReadOnlyList<Fact> stepFacts,
+        string wifeId,
+        string otherId,
+        string? frameCoverZoneId)
+    {
+        string? zoneId = null;
+        foreach (var list in new[] { priorFacts, stepFacts })
+        {
+            foreach (var fact in list)
+            {
+                if (!fact.Truth
+                    || !string.Equals(fact.FactTypeId, FacadeCover.CoverFactType, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var a = fact.Args.TryGetValue("a", out var rawA) ? rawA as string : null;
+                var b = fact.Args.TryGetValue("b", out var rawB) ? rawB as string : null;
+                var matchesPair = (string.Equals(a, wifeId, StringComparison.Ordinal) && string.Equals(b, otherId, StringComparison.Ordinal))
+                    || (string.Equals(b, wifeId, StringComparison.Ordinal) && string.Equals(a, otherId, StringComparison.Ordinal));
+                if (!matchesPair)
+                {
+                    continue;
+                }
+
+                if (fact.Args.TryGetValue("kind", out var rawKind)
+                    && string.Equals(rawKind as string, ConcealmentState.NoCover, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (fact.Args.TryGetValue(FacadeCover.ZoneIdArg, out var rawZone)
+                    && rawZone is string text
+                    && !string.IsNullOrWhiteSpace(text))
+                {
+                    zoneId = text;
+                }
+            }
+        }
+
+        return zoneId is not null ? zoneId : frameCoverZoneId;
     }
 
     private static bool IsVisibleState(string state) =>
@@ -373,6 +473,18 @@ public static class DiscoveryObservation
             && IsOther(boundOther, state))
         {
             return boundOther;
+        }
+
+        if (string.Equals(fact.FactTypeId, SceneBoundary.NearDiscoveryFactType, StringComparison.Ordinal)
+            && string.Equals(b, wifeId, StringComparison.Ordinal))
+        {
+            foreach (var binding in DramaRoles.OtherBindings(plan.RoleBindings))
+            {
+                if (IsOther(binding.Value, state))
+                {
+                    return binding.Value;
+                }
+            }
         }
 
         return null;

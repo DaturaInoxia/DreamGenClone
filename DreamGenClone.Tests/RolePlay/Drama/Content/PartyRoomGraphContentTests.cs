@@ -69,11 +69,11 @@ public sealed class PartyRoomGraphContentTests
             sightlines += sightlineList.Count;
         }
 
-        // The authored totals at the D-527 Phase 6A baseline. These are data counts, not behavior defaults; update them
-        // deliberately when room content changes.
-        Assert.Equal(43, cover);
+        // D-601: 13 rooms, 44 cover zones (added living-room.drinks-sideboard with discoverRisk on every zone),
+        // 50 vantages, 76 sightlines. Update deliberately when room content changes.
+        Assert.Equal(44, cover);
         Assert.Equal(50, vantages);
-        Assert.Equal(72, sightlines);
+        Assert.Equal(76, sightlines);
     }
 
     [Fact]
@@ -110,18 +110,21 @@ public sealed class PartyRoomGraphContentTests
     }
 
     /// <summary>
-    /// D-521: the living-room couch back is the cover the facade sightline reads; the reading must carry the authored
-    /// cover kind so the opening facade act can record it as state (not a lost boolean).
+    /// D-521 / D-601: the living-room standing drinks sideboard is the preferred low-risk cover zone; the reading
+    /// carries its authored cover kind, while the high-risk couch-back floor-hide is ruled out under the ceiling.
     /// </summary>
     [Fact]
-    public void TheLivingRoomCouchBack_CarriesItsSofaCoverKind()
+    public void TheLivingRoomPreferredCover_CarriesItsSideboardCoverKind_AndRulesOutFloorHideUnderCeiling()
     {
         var living = Assert.Single(Probes(), place => place.Id == "living-room");
-        var reading = RoomGraph.ReadFacadeForAudience(living, ["husband"], "warm-up", 2);
+        var reading = RoomGraph.ReadFacadeForAudience(living, ["husband"], "warm-up", 2, maxDiscoverRisk: 60m);
 
         Assert.NotNull(reading);
-        Assert.Equal("living-room.couch-back-hearth", reading!.ZoneId);
-        Assert.Equal("sofa", reading.ZoneKind);
+        Assert.Equal("living-room.drinks-sideboard", reading!.ZoneId);
+        Assert.Equal("sideboard", reading.ZoneKind);
+
+        Assert.Null(RoomGraph.ReadFacadeForAudience(
+            living, ["husband", "guests"], "warm-up", 2, maxDiscoverRisk: 60m, pinnedZoneId: "living-room.couch-back-hearth"));
     }
 
     [Fact]
@@ -131,7 +134,8 @@ public sealed class PartyRoomGraphContentTests
         var stripped = living with
         {
             Sightlines = living.Sightlines!
-                .Where(line => line.Id != "living-room.couch-window->couch-back-hearth")
+                .Where(line => line.Id != "living-room.couch-window->couch-back-hearth"
+                    && line.Id != "living-room.couch-window->drinks-sideboard")
                 .ToList(),
         };
 
@@ -144,7 +148,7 @@ public sealed class PartyRoomGraphContentTests
         var probes = Probes().ToDictionary(place => place.Id, StringComparer.Ordinal);
         var expected = new (string RoomId, string ZoneId)[]
         {
-            ("living-room", "living-room.couch-back-hearth"),
+            ("living-room", "living-room.drinks-sideboard"),
             ("kitchen", "kitchen.counter"),
             ("game-room", "game-room.bar"),
         };
@@ -152,8 +156,8 @@ public sealed class PartyRoomGraphContentTests
         foreach (var (roomId, zoneId) in expected)
         {
             var place = probes[roomId];
-            var pairCover = RoomGraph.ReadFacadeForAudience(place, ["husband", "guests"], RoomGraph.WarmUpFamily, 2);
-            var trioCover = RoomGraph.ReadFacadeForAudience(place, ["husband", "guests"], RoomGraph.WarmUpFamily, 3);
+            var pairCover = RoomGraph.ReadFacadeForAudience(place, ["husband", "guests"], RoomGraph.WarmUpFamily, 2, maxDiscoverRisk: 60m);
+            var trioCover = RoomGraph.ReadFacadeForAudience(place, ["husband", "guests"], RoomGraph.WarmUpFamily, 3, maxDiscoverRisk: 60m);
 
             Assert.NotNull(pairCover);
             Assert.Equal(zoneId, pairCover!.ZoneId);
@@ -253,9 +257,9 @@ public sealed class PartyRoomGraphContentTests
             ["husband", "guests"],
             RoomGraph.FaceLevelWarmUpFamily,
             2));
-        var warmUp = RoomGraph.ReadFacadeForAudience(livingRoom, ["husband", "guests"], RoomGraph.WarmUpFamily, 2);
+        var warmUp = RoomGraph.ReadFacadeForAudience(livingRoom, ["husband", "guests"], RoomGraph.WarmUpFamily, 2, maxDiscoverRisk: 60m);
         Assert.NotNull(warmUp);
-        Assert.Equal("living-room.couch-back-hearth", warmUp!.ZoneId);
+        Assert.Equal("living-room.drinks-sideboard", warmUp!.ZoneId);
     }
 
     [Fact]

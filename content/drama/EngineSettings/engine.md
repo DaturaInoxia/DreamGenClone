@@ -152,7 +152,8 @@ Engine-wide settings: snapshot every committed step, prompt retention 20 steps, 
                                               "visibleBystanderCap":  0,
                                               "walkInUnlockedCap":  0,
                                               "highTrafficCap":  3,
-                                              "nearbyPeopleCap":  3
+                                              "nearbyPeopleCap":  3,
+                                              "maxCoverDiscoverRisk":  60
                                           }
                      },
     "speech":  {

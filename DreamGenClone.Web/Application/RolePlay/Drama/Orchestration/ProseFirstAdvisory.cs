@@ -10,12 +10,15 @@ namespace DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
 /// <para>
 /// The classifier considers the actual contract and the journaled state, not merely the verifier's label: a finding is
 /// advisory only when the prose it quotes is demonstrably already-played material from the previous committed page
-/// (whitespace-normalised containment), the finding is not a place/frame violation, and the profile's authored flags
-/// cover its kind (a replay of an already-played action, or a harmless recap / repeated closing passage). If the
-/// finding cannot be established as literary-only, it remains blocking with its uncertainty visible — conservative
-/// acceptance, never a guessed classification.
-/// An explicitly enabled narration extension also admits participant emotional color attributed to the supplied state;
-/// narrator authority never becomes character knowledge or new fact evidence.
+/// (either the whole passage is whitespace-normalised contained, or it is a near-verbatim reuse — a long exact shared
+/// word run with most of its words drawn from that page, see <see cref="IsAlreadyPlayed"/>), the finding is not a
+/// place/frame violation, and the profile's authored flags cover its kind (a replay of an already-played action, or a
+/// harmless recap / repeated closing passage). If the finding cannot be established as literary-only, it remains
+/// blocking with its uncertainty visible — conservative acceptance, never a guessed classification.
+/// An explicitly enabled narration extension also admits a listed present participant's own interiority and residue
+/// (D-603); narrator authority never becomes character knowledge or new fact evidence. A scene Leak finding the model
+/// still reports against that permitted material is a safety-net advisory only when it names the listed participant,
+/// so an outsider's interiority stays blocking.
 /// </para>
 /// </summary>
 public static class ProseFirstAdvisory
@@ -67,6 +70,29 @@ public static class ProseFirstAdvisory
             return Mark(violation);
         }
 
+        if (kind == VerificationKinds.PrivateInPublic || kind == VerificationKinds.CovertInPublic)
+        {
+            // D-603: under narration authority, a listed present participant's OWN interiority, residue and consequence
+            // are permitted narration, so the verifier should not report them at all (VerifierPromptTemplate). If the
+            // model still over-reports a scene privateInPublic/covertInPublic line, this safety net commits it as a
+            // journaled advisory instead of spending the repair round or rejecting the beat. The attributed subject
+            // must be one of the scene's narration participants: an outsider's interiority, an unattributed Leak, a
+            // Strict profile, or a scene without narration authority stays blocking.
+            if (violation.Class != VerificationClass.Leak
+                || proseFirst.Narration?.AllowParticipantInteriority is not true
+                || request.Scene.Narration is null
+                || violation.SubjectAgentId is not { Length: > 0 } subject
+                || !ContractBuilder.ScenePositionsOf(request.Plan.Positions).Any(position => position.AgentId == subject)
+                || !request.Scene.Narration.ParticipantStates.ContainsKey(subject)
+                || violation.RenderQuote is not { Length: > 0 } renderQuote
+                || !IsUniqueRenderQuote(sceneText, renderQuote))
+            {
+                return null;
+            }
+
+            return Mark(violation);
+        }
+
         if (violation.Class != VerificationClass.Continuity
             || kind != VerificationKinds.MustIncludeMissing)
         {
@@ -103,10 +129,112 @@ public static class ProseFirstAdvisory
             ? new[] { supplied }
             : ExtractQuotedProse(detail);
         var matches = quotes
-            .Where(quote => ContainsNormalized(previousPage, quote) && IsUniqueRenderQuote(sceneText, quote))
+            .Where(quote => IsAlreadyPlayed(previousPage, quote) && IsUniqueRenderQuote(sceneText, quote))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
         return matches.Length == 1 ? Mark(violation with { RenderQuote = matches[0] }) : null;
+    }
+
+    private const int ReplayedRunMinimumWords = 8;
+
+    private const decimal ReplayedQuoteMinimumCoverage = 0.75m;
+
+    /// <summary>
+    /// Session `9aed5daa` step 27 (2026-12-29): the writer replayed the previous page's closing action with light
+    /// edits ("his hand racing faster" became "his fingers racing faster"; "against her pussy" became "against Becky's
+    /// soaked pussy"). The strict containment check missed that near-verbatim replay, so the Prose-first profile's
+    /// replay warning stayed blocking and spent the repair round on re-renders that reproduced the same paragraph.
+    /// The evidence is still deterministic: a quoted passage is already-played when the whole quote occurs in the
+    /// previous page, or when it is long enough, most of its words appear in that page (multiset coverage), and it
+    /// shares a contiguous verbatim word run with it. The shared run is exact text — no similarity score and no
+    /// inferred rewrite. Place/frame guards and the unique-current-quote check still run before this.
+    /// </summary>
+    private static bool IsAlreadyPlayed(string previousPage, string quote)
+    {
+        if (ContainsNormalized(previousPage, quote))
+        {
+            return true;
+        }
+
+        var quoteTokens = Tokens(quote);
+        if (quoteTokens.Count < ReplayedRunMinimumWords)
+        {
+            return false;
+        }
+
+        var pageTokens = Tokens(previousPage);
+        var pageCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var token in pageTokens)
+        {
+            pageCounts[token] = pageCounts.TryGetValue(token, out var count) ? count + 1 : 1;
+        }
+
+        var covered = 0;
+        foreach (var token in quoteTokens)
+        {
+            if (pageCounts.TryGetValue(token, out var count) && count > 0)
+            {
+                pageCounts[token] = count - 1;
+                covered++;
+            }
+        }
+
+        if (covered / (decimal)quoteTokens.Count < ReplayedQuoteMinimumCoverage)
+        {
+            return false;
+        }
+
+        return LongestCommonRun(quoteTokens, pageTokens) >= ReplayedRunMinimumWords;
+    }
+
+    private static IReadOnlyList<string> Tokens(string text)
+    {
+        var tokens = new List<string>();
+        var current = new System.Text.StringBuilder();
+        foreach (var character in text)
+        {
+            if (char.IsLetterOrDigit(character))
+            {
+                current.Append(char.ToLowerInvariant(character));
+            }
+            else if (current.Length > 0)
+            {
+                tokens.Add(current.ToString());
+                current.Clear();
+            }
+        }
+
+        if (current.Length > 0)
+        {
+            tokens.Add(current.ToString());
+        }
+
+        return tokens;
+    }
+
+    private static int LongestCommonRun(IReadOnlyList<string> first, IReadOnlyList<string> second)
+    {
+        var previous = new int[second.Count + 1];
+        var longest = 0;
+        for (var i = 1; i <= first.Count; i++)
+        {
+            var current = new int[second.Count + 1];
+            for (var j = 1; j <= second.Count; j++)
+            {
+                if (string.Equals(first[i - 1], second[j - 1], StringComparison.Ordinal))
+                {
+                    current[j] = previous[j - 1] + 1;
+                    if (current[j] > longest)
+                    {
+                        longest = current[j];
+                    }
+                }
+            }
+
+            previous = current;
+        }
+
+        return longest;
     }
 
     /// <summary>

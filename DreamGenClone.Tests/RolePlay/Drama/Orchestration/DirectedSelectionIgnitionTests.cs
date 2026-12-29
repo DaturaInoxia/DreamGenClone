@@ -163,6 +163,40 @@ public sealed class DirectedSelectionIgnitionTests
         Assert.Equal(600, scene.WordTarget.Max);
     }
 
+    /// <summary>
+    /// Session 9aed5daa step 14 (2026-12-29): the engine-injected finish-residue clause ("The finish is recent and
+    /// still on her ... her private thought names the act, the place, the residue and the lie") reached the scene
+    /// writer because IsPrivateThoughtClause only matched "Her private thought" / "The duality is the beat"; the page
+    /// wrote the hidden residue and her interiority into the shared prose and the verifier rejected it as
+    /// privateInPublic three attempts in a row. The scene contract must drop the residue clause too (single- and
+    /// multi-finish forms); the naming stays in the wife's private via WifeReturnResidueClause.
+    /// </summary>
+    [Theory]
+    [InlineData("The finish is recent and still on her: 10 minutes ago Dean finished On Tits, and she left the cum where it landed. The ordinary conversation is the contrast: her private thought names the act, the place, the residue and the lie, and the surface never breaks.")]
+    [InlineData("The finishes are recent and still on her: 12 minutes ago - Dean finished Creampie; Sam finished Facial. Keep each man's landing and residue distinct; never merge two men into one body. The ordinary conversation is the contrast: her private thought names each act, place, residue and the lie, and the surface never breaks.")]
+    public void TheSceneContract_DropsTheEngineInjectedFinishResidueClause(string residueClause)
+    {
+        var position = new BeatContract(
+            "becky",
+            [
+                "She is back beside her husband and the ordinary conversation goes on.",
+                residueClause,
+            ],
+            [],
+            "stop when she is back",
+            "tempo.linger",
+            3,
+            new WordRange(120, 250),
+            [],
+            [],
+            []);
+
+        var scene = DramaStepOrchestrator.SceneContractFor(position, new WordRange(200, 400));
+
+        Assert.Equal("She is back beside her husband and the ordinary conversation goes on.", Assert.Single(scene.MustInclude));
+        Assert.Contains(scene.MustNot, clause => clause.Contains("private thought", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static EligibilityCandidate Candidate(string storyletId, bool eligible) => new(
         storyletId,
         new SortedDictionary<string, string>(StringComparer.Ordinal),

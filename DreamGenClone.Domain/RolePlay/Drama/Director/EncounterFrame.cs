@@ -40,7 +40,8 @@ public sealed record EncounterFrame(
     string? MaterialContext = null,
     EncounterFinishPolicy? FinishPolicy = null,
     bool? AllowPartialDepartureContinuation = null,
-    EncounterDisposition? Disposition = null)
+    EncounterDisposition? Disposition = null,
+    string? CoverZoneId = null)
 {
     public const string FactType = "encounter-frame";
 
@@ -56,6 +57,9 @@ public sealed record EncounterFrame(
             RouteDestinationId = routeDestinationId,
             CurrentLocationId = routeDestinationId,
             RouteCompletedAtStep = routeCompletedAtStep,
+            CoverZoneId = string.Equals(CurrentLocationId, routeDestinationId, StringComparison.Ordinal)
+                ? CoverZoneId
+                : null,
         };
 
     /// <summary>The canonical argument names. <see cref="ToFact"/> and <see cref="FromFact"/> share them by construction.</summary>
@@ -80,6 +84,7 @@ public sealed record EncounterFrame(
         public const string CurrentLocationId = "currentLocationId";
         public const string RouteDestinationId = "routeDestinationId";
         public const string RouteCompletedAtStep = "routeCompletedAtStep";
+        public const string CoverZoneId = "coverZoneId";
     }
 
     public static Fact ToFact(
@@ -134,6 +139,10 @@ public sealed record EncounterFrame(
         if (frame.RouteCompletedAtStep is { } completed)
         {
             args[Args.RouteCompletedAtStep] = (decimal)completed;
+        }
+        if (frame.CoverZoneId is { Length: > 0 } coverZoneId)
+        {
+            args[Args.CoverZoneId] = coverZoneId;
         }
         if (frame.Axes is { } axes)
         {
@@ -270,7 +279,8 @@ public sealed record EncounterFrame(
             hasAxes ? Text("materialContext") : null,
             hasAxes ? Parse<EncounterFinishPolicy>(Text("finishPolicy"), fact, "finishPolicy") : null,
             hasAxes ? Flag("allowPartialDepartureContinuation") : null,
-            hasAxes ? Parse<EncounterDisposition>(Text("disposition"), fact, "disposition") : null);
+            hasAxes ? Parse<EncounterDisposition>(Text("disposition"), fact, "disposition") : null,
+            OptionalText(Args.CoverZoneId));
         Validate(frame, fact.FactId);
         return frame;
     }

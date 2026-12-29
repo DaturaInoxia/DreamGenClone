@@ -241,25 +241,27 @@ public sealed class ConcealmentContentTests
     [Fact]
     public void TheWatcherFollowBeat_FollowsThePair_AndDoesNotRenderThem()
     {
-        // S4b (2026-11-20): the follow beat exists because a relocated pair left the concealed watcher behind and the
-        // watcher's arc (b)/(d) could never fire after a move. Its whole mechanism is a declared movement to the wife's
-        // place; it deliberately re-writes no concealment (the `concealed` fact is not location-scoped and a second write
-        // would only add a duplicate fact). The gate uses `colocated` rather than `together` because `together` now
-        // requires mutual perception (D-340), which the concealed watcher deliberately does not have.
-        var payload = Storylet("conceal.watcher.follow");
-
-        var effects = string.Join(";", payload.Effects);
-        Assert.Contains("move_to('husband', 'wife')", effects, StringComparison.Ordinal);
-        Assert.DoesNotContain("fact('concealed'", effects, StringComparison.Ordinal);
-        // The in-force predicate replaces the existence query (append-only facts: `exists` stays true after a release).
-        Assert.Contains("hidden(husband)", payload.Preconditions, StringComparison.Ordinal);
-        // The follow's own relocation gate: the watcher is not with her, while the pair are together.
-        Assert.Contains("not colocated(husband, wife)", payload.Preconditions, StringComparison.Ordinal);
-        Assert.Contains("together(wife, other)", payload.Preconditions, StringComparison.Ordinal);
-        Assert.Contains("exists(fact('intimacy-step', {a: wife, b: other}))", payload.Preconditions, StringComparison.Ordinal);
+        foreach (var id in new[]
+                 {
+                     "conceal.watcher.follow",
+                     "conceal.watcher.follow.hunting",
+                     "conceal.watcher.follow.ashamed",
+                 })
+        {
+            var loopPayload = Storylet(id);
+            var effects = string.Join(";", loopPayload.Effects);
+            Assert.Contains("fact('concealed'", effects, StringComparison.Ordinal);
+            Assert.Contains("move_to('husband', 'wife')", effects, StringComparison.Ordinal);
+            Assert.Contains("not hidden(husband)", loopPayload.Preconditions, StringComparison.Ordinal);
+            Assert.DoesNotContain(" and hidden(husband)", loopPayload.Preconditions, StringComparison.Ordinal);
+            Assert.Contains("not colocated(husband, wife)", loopPayload.Preconditions, StringComparison.Ordinal);
+            Assert.Contains("together(wife, other)", loopPayload.Preconditions, StringComparison.Ordinal);
+            Assert.Contains("exists(fact('intimacy-step', {a: wife, b: other}))", loopPayload.Preconditions, StringComparison.Ordinal);
+        }
 
         // Only the watcher renders: the pair are bound (their roles feed the CEL and the scene) but have no position, so
         // no pair-side prompt can carry his contract. The pair's PRESENT therefore stays the pair.
+        var payload = Storylet("conceal.watcher.follow");
         var renders = payload.Roles.ToDictionary(role => role.Name, role => role.Renders, StringComparer.Ordinal);
         Assert.True(renders["husband"]);
         Assert.False(renders["wife"]);

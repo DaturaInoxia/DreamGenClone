@@ -517,3 +517,67 @@ hash `a59aa1162d6aefde5376a5a527ac0f6eead8e8796555d192132f7083978e6afc`.
 This was manifest generation only: **no dev-DB seed/mutation, app publish/restart, paid call or harness night**.
 Next action: separately approved content publication and app deployment, then a new operator session with the updated
 pinned Prose-first entry. Older sessions retain their pinned profile semantics; no old journal was rewritten.
+
+### 12.7 D-603 supersession of the limited-feelings wording (2026-12-29, session `9aed5daa` step 14)
+
+[code] Supersedes the "limited feelings only" and "unsupported interiority remains blocking" wording above for the
+enabled prose-first narration extension. A listed present participant's own thoughts, decisions, cravings, feelings and
+residue are permitted scene narration; the verifier reports none of it (not `privateInPublic`, `covertInPublic`,
+`knowledgeOutsideView` or `participantInteriority`), and `ProseFirstAdvisory.Classify` keeps an attributed
+`privateInPublic`/`covertInPublic` scene finding as an advisory safety net. An outsider's interiority, an unattributed
+finding, a Strict profile or a scene without narration authority still leaks. `ParticipantNarrationRule` invites the
+stated shape; the no-invention/knowledge-transfer/outsiders-outside guards remain. See
+`D-603-SCENE-INTERIORITY-LEAK-DIAGNOSIS-AND-PLAN.md` section 7 for the implementation and the remaining
+`finishresolve.return` contract contradiction. The deeper fact/perception investigation is D-604
+(`D-604-PUBLIC-PROSE-KNOWLEDGE-BOUNDARY-INVESTIGATION-AND-PLAN.md`).
+
+
+### 12.8 D-605 near-verbatim replay warning and same-family act exclusion (2026-12-29, session `9aed5daa` step 27)
+
+**Operator ruling.** "This again should NOT stop the session from proceeding and cost money for expensive model like
+Grok ... This should not stop the session from proceeding, why does Grok model not follow the intructions (do not repeat
+just continue form last scene)". The replay must be a warning, and the engine-side cause of the repeat must be fixed.
+
+**Observed [journal].** `9aed5daa-1168-4463-9620-fdeb0bde2cc2:step:27:2` failed after two attempts with one blocking
+`[Continuity] scene: mustIncludeMissing` replay. The scene opened by replaying step 26's last action almost verbatim
+("his fingers racing faster against Becky's soaked pussy" against "his hand racing faster against her pussy"), so exact
+previous-page containment in `ProseFirstAdvisory.Classify` missed it. Steps 25-27 were three manual acts in a row
+(`act.manual.him` -> `act.manual.mutual.other` -> `act.manual.mutual`), and step 27's contract still required
+"her response: she matches his pace and loses hers when he changes" - the mechanics step 26 had already played. The
+writer followed the must-include; the contract contradicted its own anti-repeat clause.
+
+**Implemented [code].** `ProseFirstAdvisory.IsAlreadyPlayed` accepts exact normalized containment or a deterministic
+near-verbatim reuse: the quoted passage has at least 8 words, at least 75% of its words occur in the previous page, and
+it shares a contiguous verbatim run of at least 8 words with that page. Place/frame, unavailable previous page,
+ambiguous/absent current quote, disabled flags and Strict stay blocking. `StoryletSelector.ApplyActFamilyProgression`
+excludes the previous act family (`AgentPolicy.ActFamilyKey`) while another family's ladder act is eligible and
+drawable, using the new `act-family:repeat` failure; this enforces D-597's operator ruling rather than relying on the
+soft family penalty. This supersedes the earlier "no fuzzy-match threshold" caveat for this one deterministic shared-span
+test: it is exact-text evidence, not a similarity score, and it stays under Prose-first.
+
+**Tests.** `ProseFirstVerificationTests` (near-verbatim paraphrase commits with zero repairs; a seven-word shared
+opening with new prose stays blocking) + `EscalationIsNeverExcludedTests` (same family excluded while another family is
+eligible; repeat still plays when it is the only family) **45/45**; build 0 errors. No content/pack/DB change; no
+publish/restart or night. Acceptance: rebuild/republish and retry step 27 or start a new session.
+
+
+### 12.9 D-606 withdrawal of the same-family selection gate and the same-act continuation contract (2026-12-29, session `9aed5daa` step 27)
+
+**Operator correction.** The D-605 retry `27:3` selected `act.touch.clothed.performative`; the operator ruled that is
+the wrong storylet - the step must play `act.manual.mutual` - and that the change must not modify the selection or the
+beat. Section 12.8's `ApplyActFamilyProgression` gate is therefore withdrawn. Selection returns to the D-597
+soft-preference path (no family exclusion); the step's storylet is again `act.manual.mutual`.
+
+**Root cause of the earlier replay.** The same-act continuation contract re-required the mechanics step 26 had already
+played ("her response: she matches his pace and loses hers when he changes; pacing: matched at first, then racing each
+other"), so the writer replayed that page. `ContractBuilder.Build` now detects a beat continuing the same open act code
+and calls `PhysicalClause(..., continuation: true)`: `her response` and `pacing` are omitted, the ongoing contact
+(hands/bodies/sound) remains, and `SameActContinuationClause` tells the writer to continue from the last moment and not
+replay the previous page's sentences or opening response/pacing. A different or opening act keeps its full mechanics.
+D-605's near-verbatim previous-page replay warning stays.
+
+**Tests.** `ContractBuilderTests.Build_ASameActContinuation_DropsTheAlreadyPlayedResponseAndPacing_ButKeepsTheContact`;
+contract/prompt/staging union (`ContractBuilderTests`, `ProseFirstVerificationTests`, `EscalationIsNeverExcludedTests`,
+`ActStagingTests`, `SceneFrameContentTests`, `DramaScenePromptBuilderTests`, `D142ActSituationTests`,
+`FinishStagingInheritanceTests`) **261/261**; build 0 errors. No content/pack/DB change; no publish/restart or paid call.
+Acceptance: rebuild/republish; retry step 27 (or a new session) selects `act.manual.mutual` and commits.

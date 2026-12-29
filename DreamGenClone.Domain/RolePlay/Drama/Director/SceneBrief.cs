@@ -119,7 +119,17 @@ public sealed record SceneFrame(
     /// concealment instead of resolving those readings a second time. Null on a legacy/fixture frame, which keeps the
     /// pre-D-385 frame readings (no production step creates a null context for a pair).
     /// </summary>
-    ExposureContext? ExposureContext = null);
+    ExposureContext? ExposureContext = null,
+    /// <summary>
+    /// D-601: configured cover discover-risk ceiling from <c>EngineSettings.exposureRisk.hardCeilings</c>. Null only on
+    /// standalone/legacy fixtures that do not supply exposure settings.
+    /// </summary>
+    decimal? MaxCoverDiscoverRisk = null,
+    /// <summary>
+    /// D-601: the open facade encounter's committed <see cref="CoverZone.Id"/> in this room, pinning subsequent acts
+    /// to the zone the pair already took cover at instead of switching to a second zone mid-encounter.
+    /// </summary>
+    string? PinnedCoverZoneId = null);
 
 /// <summary>
 /// The scene brief: the eight fields and the belief header of SCENE-FRAMING DESIGN A.3, plus the enforceable half of the

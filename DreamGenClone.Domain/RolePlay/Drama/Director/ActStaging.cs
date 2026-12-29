@@ -80,7 +80,8 @@ public static class ActStaging
         string? registerKind,
         CharacterWardrobe? him = null,
         CharacterWardrobe? her = null,
-        string? entryId = null)
+        string? entryId = null,
+        CoverZone? facadeCoverZone = null)
     {
         ArgumentNullException.ThrowIfNull(storylet);
 
@@ -127,13 +128,18 @@ public static class ActStaging
         // alone is not enough. The oral family is three different contacts (5a him on her, 5b her on him, 6a mutual);
         // staging 6a in a one-way position was a contract contradiction the writer could not satisfy.
         // D-594: 3a's mechanics require sitting or kneeling at his hip, so family-wide positions cannot stage it.
+        var standingFacadeCover = facadeCoverZone is not null
+            && !facadeCoverZone.Covers.Contains("whole-body", StringComparer.Ordinal)
+            && facadeCoverZone.Covers.Contains("standing-grope", StringComparer.Ordinal);
         var candidates = FrameBands.Positions
             .Where(rule => rule.HostedActs.Contains(family, StringComparer.Ordinal)
                 && FrameBands.HasAny(surfaces, rule.Surfaces)
                 && (rule.HostedCodes is null
                     || (code is not null && rule.HostedCodes.Contains(code, StringComparer.Ordinal)))
                 && (!string.Equals(code, "3a", StringComparison.Ordinal)
-                    || rule.HostedCodes?.Contains("3a", StringComparer.Ordinal) == true))
+                    || rule.HostedCodes?.Contains("3a", StringComparer.Ordinal) == true)
+                && (!string.Equals(rule.Key, "Standing Close", StringComparison.Ordinal)
+                    || standingFacadeCover))
             .ToList();
         if (candidates.Count == 0)
         {
@@ -161,7 +167,11 @@ public static class ActStaging
         // (she sits braced, he kneels in front) then failed the hard Staged: clause for three attempts. When the body
         // names the braced variant and the place has a bench, that is the act's own position.
         var braced = storylet.Mechanics?.Body?.Contains("braced against him", StringComparison.OrdinalIgnoreCase) == true;
-        var position = ChooseForAct(candidates, entryId, code, registerKind, overHim, standing, braced);
+        var position = ChooseForFacadeCover(candidates, facadeCoverZone);
+        if (position is null)
+        {
+            position = ChooseForAct(candidates, entryId, code, registerKind, overHim, standing, braced);
+        }
 
         // D-577 (2026-12-26): the other-initiated grind is his act ("he grinds her", "he moves first"). The Cowboy
         // position's default control ("She sets the rhythm") is the base/wife-initiated staging; the storylet's
@@ -217,6 +227,14 @@ public static class ActStaging
         + "them there.";
 
     /// <summary>
+    /// D-601 (session 227283c1): the cover beat already placed the pair at this cover zone. The act begins directly at
+    /// that cover without moving them to another spot or replaying getting into cover.
+    /// </summary>
+    public const string FacadeCoverContinuationClause =
+        "They are already in position at the cover from the previous beat: stay there and begin the contact without "
+        + "moving them to another spot or replaying getting into cover.";
+
+    /// <summary>
     /// The staging as SEPARATE must-include clauses, one instruction per clause (2026-12-08, session <c>a68df937</c>
     /// step 16). The verifier promotes a missed clause that quotes "Staged:" to the HARD <c>Staging</c> class; when the
     /// whole staging (position + the way into it + control + exposure + the body naming + the stay) was one clause, a
@@ -225,14 +243,22 @@ public static class ActStaging
     /// transition, the control, the body naming and the stay are ordinary, repairable must-includes. <see cref="Clause"/>
     /// keeps the joined form for callers that print it as one line.
     /// </summary>
-    public static IReadOnlyList<string> Clauses(StagingChoice choice, bool continuesInStaging = false)
+    public static IReadOnlyList<string> Clauses(
+        StagingChoice choice,
+        bool continuesInStaging = false,
+        bool continuesAtFacadeCover = false)
     {
         ArgumentNullException.ThrowIfNull(choice);
 
+        var transitionClause = continuesInStaging
+            ? StagingContinuationClause
+            : continuesAtFacadeCover
+                ? FacadeCoverContinuationClause
+                : StagingEntryClause;
         var clauses = new List<string>(8)
         {
             "Staged: " + choice.Hint + ".",
-            continuesInStaging ? StagingContinuationClause : StagingEntryClause,
+            transitionClause,
             ControlClause(choice.Control),
             ExposureClauses[choice.Exposure],
         };
@@ -450,6 +476,70 @@ public static class ActStaging
         }
 
         return Choose(candidates, registerKind);
+    }
+
+    private static readonly HashSet<string> LyingOrFloorPositions = new(StringComparer.Ordinal)
+    {
+        "Missionary",
+        "Doggy Style",
+        "Spooning",
+        "Scissors",
+        "Prone Bone",
+        "Butterfly (Legs Raised)",
+        "Piledriver",
+        "On Her Back (Oral)",
+        "Face-Sitting",
+    };
+
+    /// <summary>
+    /// D-601: behind a partial facade cover (waist/chest/lap cover that does not hide whole-body), prefer a position
+    /// consistent with that cover's posture instead of dropping the pair onto the floor or her back.
+    /// </summary>
+    private static FrameBands.PositionRule? ChooseForFacadeCover(
+        IReadOnlyList<FrameBands.PositionRule> candidates,
+        CoverZone? facadeCoverZone)
+    {
+        if (facadeCoverZone is null
+            || facadeCoverZone.Covers.Contains("whole-body", StringComparer.Ordinal))
+        {
+            return null;
+        }
+
+        var upright = candidates
+            .Where(candidate => !LyingOrFloorPositions.Contains(candidate.Key))
+            .ToList();
+        if (upright.Count == 0)
+        {
+            return null;
+        }
+
+        if (facadeCoverZone.Covers.Contains("standing-grope", StringComparer.Ordinal))
+        {
+            foreach (var key in new[] { "Standing Close", "Standing", "Against the Wall" })
+            {
+                var hit = upright.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Key, key, StringComparison.Ordinal));
+                if (hit is not null)
+                {
+                    return hit;
+                }
+            }
+        }
+
+        if (facadeCoverZone.Covers.Contains("seated-act", StringComparer.Ordinal))
+        {
+            foreach (var key in new[] { "Seated Lap", "Chair Straddle", "Seated Braced", "At His Hip" })
+            {
+                var hit = upright.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Key, key, StringComparison.Ordinal));
+                if (hit is not null)
+                {
+                    return hit;
+                }
+            }
+        }
+
+        return upright[0];
     }
 
     private static FrameBands.PositionRule Choose(

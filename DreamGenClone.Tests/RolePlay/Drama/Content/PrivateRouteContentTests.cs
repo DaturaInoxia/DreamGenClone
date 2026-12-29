@@ -22,6 +22,20 @@ public sealed class PrivateRouteContentTests
     private const string Wife = "becky";
     private const string Other = "dean";
 
+    [Fact]
+    public void PrivateRoomCommit_IsScenarioGenericAndPreservesConcealment()
+    {
+        var storylet = LoadStorylet("world.commit.a-private-room");
+        var contract = string.Join(" ", storylet.Payload.Contract.MustInclude);
+        var mustNot = string.Join(" ", storylet.Payload.Contract.MustNot);
+
+        Assert.Contains("leave the shared scene together", contract, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("hidden or unnoticed", contract, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("the party", contract, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("hand-held or visible public departure", mustNot, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("world.clock.minute", storylet.Payload.Preconditions, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>No act row carries a private relocation policy; the two producer families are the pack's only routes.</summary>
     [Fact]
     public void Content_AllActRows_NoLongerCarryPrivateIfNeeded_ExceptExplicitRouteProducers()

@@ -187,7 +187,7 @@ public static class SceneBriefBuilder
         // D-460 (2026-12-18): the audience is the husband AND any visible other people present, and the family is the
         // D-242 capacity match (a kiss/neck needs a face-hiding cover, a lap-level cover cannot hide it).
         var facadeFamily = frame.Selected is { } picked
-            ? RoomGraph.FacadeFamily(picked.Payload)
+            ? (FacadeCover.IsCoverTakeBeat(picked) ? RoomGraph.WarmUpFamily : RoomGraph.FacadeFamily(picked.Payload))
             : null;
         // D-242 (2026-12-08, operator's facade brainstorm): A FINISH IN A FACADE is hidden by the cover of the act it
         // ends, so the finish reads the open act's family (the manual/oral/penetrative act in progress) rather than its
@@ -210,8 +210,15 @@ public static class SceneBriefBuilder
             audienceRoles.Add("guests");
         }
 
+        var coveredParticipantCount = frame.PrincipalAgentIds.Count < 2 ? 2 : frame.PrincipalAgentIds.Count;
         var facadeSightline = frame.Situation?.Kind == ActSituationKind.Facade && facadeFamily is not null
-            ? RoomGraph.ReadFacadeForAudience(place, audienceRoles, facadeFamily)
+            ? RoomGraph.ReadFacadeForAudience(
+                place,
+                audienceRoles,
+                facadeFamily,
+                coveredParticipantCount,
+                frame.MaxCoverDiscoverRisk,
+                frame.PinnedCoverZoneId)
             : null;
         if (facadeSightline is not null && exposure == ExposureBand.Seen)
         {

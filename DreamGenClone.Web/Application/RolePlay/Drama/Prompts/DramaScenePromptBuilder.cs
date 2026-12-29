@@ -161,7 +161,8 @@ public static class DramaScenePromptBuilder
         + "- OUTPUT FORMAT — the return.\n\n"
         + "You write one moment of a live drama as a single scene that everyone present experiences together.\n"
         + "You write what happens: who moves, who speaks, what is said, what the room does. The narration rule determines "
-        + "whether participant feelings may color this shared scene; character private channels remain separate.\n\n"
+        + "whether a participant's own interiority and residue may be narrated in this shared scene; character private "
+        + "channels remain separate.\n\n"
         + "Rules:\n"
         + "- Only the people in the PRESENT section are in this scene. Anyone else is elsewhere; do not name them, do not "
         + "have them act, and do not mention them even in dialogue.\n"
@@ -186,10 +187,16 @@ public static class DramaScenePromptBuilder
         "Narrate observable events only, never any character's interior. Interior thoughts belong to character renders.";
 
     public const string ParticipantNarrationRule =
-        "The NARRATION AUTHORITY lists the active participants whose supplied feelings may color this scene. "
-        + "Use only that supplied state. Narrator access is not character knowledge: do not invent consent, decisions, "
-        + "discovery, disclosure, off-screen actions or completed acts, and never transfer another person's private "
-        + "knowledge to a character. Outsiders' hidden thoughts and knowledge stay outside this narration.";
+        "The NARRATION AUTHORITY lists the active participants whose supplied state and feelings may be narrated in "
+        + "this scene. The scene is third-person omniscient over them: name what a listed participant carries and "
+        + "feels - the residue, the decision, the craving - outright, in coherent sentences, not clipped into hints, "
+        + "fragments or pure implication. Use only the supplied state and what the previous page already established. "
+        + "Narrator access is not character knowledge: the room does not learn this material, and no other character "
+        + "speaks it, discovers it or is given it merely because the narration states it. Do not invent consent, a new "
+        + "decision, a discovery, a disclosure, an off-screen action or a completed act that the supplied state and "
+        + "the previous page do not carry, and never transfer another person's private knowledge to a character. Only "
+        + "the listed present participants are inside this narration; outsiders' hidden thoughts, interiority and "
+        + "knowledge stay outside it.";
 
     /// <summary>The ordinary scene rule: people interact, while a beat's stop clause remains the boundary.</summary>
     public const string InteractiveSceneRule =
@@ -974,7 +981,8 @@ public static class DramaScenePromptBuilder
             request.Contract.WordTarget,
             request.ContinueFromPreviousPage,
             pairHandoffApplies,
-            silent);
+            silent,
+            IsFinishBeat(request.Contract));
         // D-231 (2026-12-08, session ad34b608 steps 11-12): a 2-budget ENCOUNTER ACT is a quickie. The window says "now",
         // but the writer still wrote it slow ("he went in slow, deep"). The register is part of the contract's budget,
         // not a mood the SCENE FRAME line alone carries.
@@ -1460,13 +1468,28 @@ public static class DramaScenePromptBuilder
             && !directive.Contains("Move between locations", StringComparison.Ordinal)
             && !(continues && directive.Contains("before anything explicit happens", StringComparison.OrdinalIgnoreCase)));
 
+    /// <summary>
+    /// D-607 (session 9aed5daa step 30): a finish beat is rendered at the finish storylet's own band (rung 5, Hardcore),
+    /// whose general act list names penetration, oral sex and orgasms. On a finish of a manual act that list contradicts
+    /// the finish contract's "no new act / no penetration the open act did not stage" must-not, and the writer followed
+    /// the style. The finish is staged on the open act; the rung describes intensity, not a licence for a new act.
+    /// </summary>
+    public const string FinishPrecedence =
+        "Finish precedence: this beat stages only the open act's release and the chosen landing. The rung's general "
+        + "act list (penetration, oral sex, orgasms) describes intensity, not a new act; do not add a penetration, "
+        + "oral sex or another act the open act did not stage.";
+
+    private static bool IsFinishBeat(BeatContract contract)
+        => contract.StopCondition.EndsWith("finish is on the page and finished", StringComparison.OrdinalIgnoreCase);
+
     private static string FormatStyle(
         WritingStyle style,
         IntensityRung rung,
         WordRange wordTarget,
         bool continueFromPreviousPage,
         bool pairHandoffApplies,
-        bool silent)
+        bool silent,
+        bool finishBeat)
     {
         ArgumentNullException.ThrowIfNull(style);
         ArgumentNullException.ThrowIfNull(rung);
@@ -1521,6 +1544,11 @@ public static class DramaScenePromptBuilder
         if (rung.Rung == 3)
         {
             body.AppendLine(DramaPromptBuilder.ActTermsStylePrecedence);
+        }
+
+        if (finishBeat)
+        {
+            body.AppendLine(FinishPrecedence);
         }
         // D-418: the scene writer gets the same rung rules the position prompts already get. At rung 5 that is the
         // "do not slow for atmosphere" rule; without it the scene had the heat descriptors but not the pacing half.

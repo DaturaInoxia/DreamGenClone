@@ -1727,6 +1727,17 @@ public sealed partial class DramaStepOrchestrator
             ? RecentFinishClause(driftState.Clock.Minute, finishMemory)
             : null;
 
+        var scenePlaceDefinition = catalog.Setup.Locations
+            .FirstOrDefault(location => string.Equals(location.Id, sceneLocation, StringComparison.Ordinal));
+        var facadeCoverZone = scenePlaceDefinition is not null && sceneBrief.FacadeSightline is { } briefSightline
+            ? RoomGraph.Zone(scenePlaceDefinition, briefSightline.ZoneId)
+            : null;
+        var alreadyAtFacadeCover = !sceneBrief.SceneOpens
+            && sceneBrief.FacadeSightline is { } activeFacadeSightline
+            && encounterFrameForSituation is { CoverZoneId: { Length: > 0 } committedZoneId }
+            && string.Equals(committedZoneId, activeFacadeSightline.ZoneId, StringComparison.Ordinal)
+            && string.Equals(encounterFrameForSituation.CurrentLocationId, sceneLocation, StringComparison.Ordinal);
+
         var contracts = ContractBuilder.Build(new ContractRequest(            storylet,
             bindings,
             checks.Checks,
@@ -1813,7 +1824,9 @@ public sealed partial class DramaStepOrchestrator
             // D-527 Phase 5: persisted default private-channel word and sentence bounds; every rendered/verified
             // position contract carries explicit targets with no runtime fallback.
             PrivateTarget: catalog.Engine.RequirePrivateTarget(),
-            DiscoveryGround: discoveryGround));
+            DiscoveryGround: discoveryGround,
+            FacadeCoverZone: facadeCoverZone,
+            AlreadyAtFacadeCover: alreadyAtFacadeCover));
 
         // Q5/A3: the staging's declared garment transitions become engine facts. They are built here, before the render
         // and the verifier, and committed with the prose (same commit), so the verifier judges the page against the
@@ -4217,7 +4230,8 @@ public sealed partial class DramaStepOrchestrator
         SessionSettings settings, RecentBeatWindow recent)
         => new(catalog.EncounterPolicies
             ?? throw new DramaConfigurationException("DRAMA-CFG-002", "Pinned EncounterPolicy catalog is required."),
-            catalog.Setup, state, settings, catalog.LocationPrivacy, recent);
+            catalog.Setup, state, settings, catalog.LocationPrivacy, recent,
+            catalog.Engine.ExposureRisk?.HardCeilings?.RequireMaxCoverDiscoverRisk());
 
     /// <summary>
     /// D-325 (2026-12-13, operator: "he should have full memory of what he saw each act"): what the concealed watcher has
@@ -5313,6 +5327,12 @@ public sealed partial class DramaStepOrchestrator
                 framePrivacyFloor: framePrivacyFloor)
             : null;
 
+        var activeCoverFrame = encounter?.Frame is not null ? encounter.Frame : pendingFrame;
+        var pinnedCoverZoneId = activeCoverFrame is not null
+            && string.Equals(activeCoverFrame.CurrentLocationId, sceneLocation, StringComparison.Ordinal)
+                ? activeCoverFrame.CoverZoneId
+                : null;
+
         var frame = new SceneFrame(
             catalog.Setup,
             place,
@@ -5347,7 +5367,9 @@ public sealed partial class DramaStepOrchestrator
             ActBeatsInScene: briefActBeats,
             EncounterActBudget: encounterActBudget,
             EncounterSituation: encounterSituation,
-            ExposureContext: exposureContext);
+            ExposureContext: exposureContext,
+            MaxCoverDiscoverRisk: catalog.Engine.ExposureRisk?.HardCeilings?.RequireMaxCoverDiscoverRisk(),
+            PinnedCoverZoneId: pinnedCoverZoneId);
 
         // D-368: one resolved encounter frame for selector + brief. The world beat's place still drives its prose and
         // frame; it may not re-derive the open encounter's budget/kind. A prologue/montage passes null and keeps the

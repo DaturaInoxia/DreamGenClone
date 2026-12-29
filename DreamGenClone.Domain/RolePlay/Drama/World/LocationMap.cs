@@ -308,7 +308,8 @@ public static class ScenePlacement
         /// </summary>
         string? arenaLocationId = null,
         string? believedPlace = null,
-        string? anticipatedPlace = null)
+        string? anticipatedPlace = null,
+        Func<LocationDefinition, bool>? hasViableCover = null)
     {
         ArgumentNullException.ThrowIfNull(storylet);
         ArgumentNullException.ThrowIfNull(bindings);
@@ -367,31 +368,49 @@ public static class ScenePlacement
         // then resolves by the ordinary rules - the gather target's place, else the initiator's.
         if (allowRelocation && string.Equals(storylet.Relocation, StoryletRelocations.Covered, StringComparison.Ordinal))
         {
-            // D-588b: a COVERED area, not a private one. The beat hides the pair behind something the room authors, so the
-            // destination is a place whose graph carries a cover zone. When the place they are already in authors cover the
-            // beat stays and the selector gathers the bound roles there; otherwise it walks to the best covered place.
+            // D-588b / D-601: a COVERED area, not a private one. The beat hides the pair behind a viable cover zone
+            // (passing discover-risk and audience occlusion when the caller supplies the room-graph check). Stay in the
+            // current room if it has viable cover; otherwise relocate to another room with viable cover (preferring an
+            // occupied room so a facade stays public when possible; moving to an empty room naturally becomes Private
+            // via EncounterAxesDerivation).
+            bool IsViable(LocationDefinition candidate)
+                => hasViableCover is not null
+                    ? hasViableCover(candidate)
+                    : candidate.CoverZones is { Count: > 0 };
+
             var coveredOrigin = Origin(storylet, bindings, agents);
             if (locations.Exists(coveredOrigin)
-                && locations.Require(coveredOrigin, $"Kind='Storylet', EntryId='{storyletId}' field 'relocation'").CoverZones is { Count: > 0 })
+                && IsViable(locations.Require(coveredOrigin, $"Kind='Storylet', EntryId='{storyletId}' field 'relocation'")))
             {
                 return coveredOrigin;
             }
 
-            LocationDefinition? covered = null;
+            var boundIds = new HashSet<string>(bindings.Values, StringComparer.Ordinal);
+            LocationDefinition? bestOccupied = null;
+            LocationDefinition? bestAny = null;
             foreach (var place in locations.Locations)
             {
-                if (place.CoverZones is not { Count: > 0 })
+                if (!IsViable(place))
                 {
                     continue;
                 }
 
-                if (covered is null || place.Privacy > covered.Privacy)
+                var hasOutsiders = agents.Any(agent =>
+                    !boundIds.Contains(agent.AgentId)
+                    && string.Equals(agent.LocationId, place.Id, StringComparison.Ordinal));
+                if (hasOutsiders && (bestOccupied is null || place.Privacy > bestOccupied.Privacy))
                 {
-                    covered = place;
+                    bestOccupied = place;
+                }
+
+                if (bestAny is null || place.Privacy > bestAny.Privacy)
+                {
+                    bestAny = place;
                 }
             }
 
-            return covered?.Id;
+            var chosen = bestOccupied is not null ? bestOccupied : bestAny;
+            return chosen?.Id;
         }
 
         if (allowRelocation && StoryletRelocations.IsPrivatePolicy(storylet.Relocation))
@@ -559,6 +578,14 @@ public static class ScenePlacement
             var holderPlace = LocationOf(agents, holder);
             return holderPlace is not null
                 && !string.Equals(holderPlace, sceneLocationId, StringComparison.Ordinal);
+        }
+
+        // D-601: covered relocation stays put when the origin room has viable cover, and walks when it moves rooms.
+        if (string.Equals(storylet.Relocation, StoryletRelocations.Covered, StringComparison.Ordinal))
+        {
+            var origin = Origin(storylet, bindings, agents);
+            return !string.IsNullOrWhiteSpace(origin)
+                && !string.Equals(origin, sceneLocationId, StringComparison.Ordinal);
         }
 
         if (!StoryletRelocations.IsPrivatePolicy(storylet.Relocation))

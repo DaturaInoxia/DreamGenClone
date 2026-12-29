@@ -1151,6 +1151,8 @@ public static class PayloadSchemaValidator
                 throw Invalid(kind, entryId, "proseFirst.advisoryReplay", "is required when the proseFirst block is present.");
             if (p.ProseFirst.AdvisoryRecap is null)
                 throw Invalid(kind, entryId, "proseFirst.advisoryRecap", "is required when the proseFirst block is present.");
+            // D-603 (2026-12-29): the opt-in narration extension is explicit; when present its flag is required, and
+            // its absence keeps the older external-only narration contract.
             if (p.ProseFirst.Narration is { AllowParticipantInteriority: null })
                 throw Invalid(kind, entryId, "proseFirst.narration.allowParticipantInteriority", "is required when the narration extension is present.");
         }
@@ -1399,6 +1401,16 @@ public static class PayloadSchemaValidator
         RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.walkInUnlockedCap", exposureRisk.HardCeilings.WalkInUnlockedCap);
         RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.highTrafficCap", exposureRisk.HardCeilings.HighTrafficCap);
         RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.nearbyPeopleCap", exposureRisk.HardCeilings.NearbyPeopleCap);
+        if (exposureRisk.HardCeilings.MaxCoverDiscoverRisk is not { } maxCoverDiscoverRisk
+            || maxCoverDiscoverRisk < 0m
+            || maxCoverDiscoverRisk > 100m)
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "exposureRisk.hardCeilings.maxCoverDiscoverRisk",
+                "is required and must be between 0 and 100.");
+        }
 
         RequireFacadeVoiceFields(kind, entryId, p, payloadJson);
     }
@@ -2135,6 +2147,13 @@ public static class PayloadSchemaValidator
                 throw invalid(
                     $"{field}.maxCoveredParticipants",
                     "is required and must be greater than zero.");
+            }
+
+            if (zone.DiscoverRisk is not { } discoverRisk || discoverRisk < 0m || discoverRisk > 100m)
+            {
+                throw invalid(
+                    $"{field}.discoverRisk",
+                    "is required and must be between 0 and 100.");
             }
 
             for (var j = 0; j < zone.Covers.Count; j++)

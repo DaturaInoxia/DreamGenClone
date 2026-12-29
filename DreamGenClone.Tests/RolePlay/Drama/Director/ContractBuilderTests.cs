@@ -1149,6 +1149,31 @@ public sealed class ContractBuilderTests
         Assert.Contains(ActStaging.StagingEntryClause, movingClauses, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// D-606 (session 9aed5daa step 27): the same act continuing from the previous page must not re-require the
+    /// response and pacing the previous page already showed, or the writer replays that page. The ongoing contact
+    /// (hands/bodies/sound) stays required, and a different act keeps its full mechanics.
+    /// </summary>
+    [Fact]
+    public void Build_ASameActContinuation_DropsTheAlreadyPlayedResponseAndPacing_ButKeepsTheContact()
+    {
+        var storylet = LoadStorylet("act.manual.mutual");
+        var open = new OpenAct("wife", "other", "3c", "both hands at once", 4, 1);
+
+        var continuing = Build(storylet, actInProgress: open);
+        var clauses = string.Join(" | ", continuing.Positions[0].Contract.MustInclude);
+        Assert.Contains(ContractBuilder.SameActContinuationClause, clauses, StringComparison.Ordinal);
+        Assert.DoesNotContain("her response:", clauses, StringComparison.Ordinal);
+        Assert.DoesNotContain("pacing:", clauses, StringComparison.Ordinal);
+        Assert.Contains("hands:", clauses, StringComparison.Ordinal);
+
+        var different = Build(LoadStorylet("act.grind.bare"), actInProgress: open);
+        var differentClauses = string.Join(" | ", different.Positions[0].Contract.MustInclude);
+        Assert.DoesNotContain(ContractBuilder.SameActContinuationClause, differentClauses, StringComparison.Ordinal);
+        Assert.Contains("her response:", differentClauses, StringComparison.Ordinal);
+        Assert.Contains("pacing:", differentClauses, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void MultiFinishMemory_NamesBothDeanAndSamDistinctly_InWatcherReturnAndWifeReturnClauses()
     {

@@ -6243,6 +6243,182 @@ pair remains standing and the cover is the facade. (2) The facade kind's act eli
 acts — touch (`1f`) and manuals below the waist (`3b`); breast, grind, oral, penetrative, hold, kiss, neck and the
 rest are not viable in a facade. No MUST BE STANDING clause.
 
-**Status.** Ruling recorded; implementation not yet started. Next: the content/component change, the tests, the
-re-manifest/seed, the backlog item and the HOLISTIC-STATE re-stamp; acceptance is a new session on the republished
-build.
+**Status.** Ruling recorded; **superseded on universal-standing phrasing and implemented below by D-601 addendum (2026-12-29).**
+
+## D-601 addendum — cover-driven facade eligibility, CoverZone `DiscoverRisk`, single-move zone pinning, clean take-cover contracts, and live facade discovery risk (operator, 2026-12-29, session `227283c1`) - IMPLEMENTED (code + content + pack 2.0.37 + dev DB seeded; publish/restart and live acceptance owed)
+
+**Operator rulings (2026-12-29, correcting the earlier universal-standing wording above):**
+1. **No universal "facade is standing" rule or MUST BE STANDING clause.** What is playable depends on the **actual authored cover**, and overly conspicuous hiding moves (like crouching on the floor behind a couch in a crowded party room) are ruled out by a required **`CoverZone.DiscoverRisk`** (0–100) attribute checked against persisted **`EngineSettings.exposureRisk.hardCeilings.maxCoverDiscoverRisk`** (`60`). Every `CoverZone` in `content/drama/room-graph/party.json` was analysed and authored with `discoverRisk` + `discoverRiskNote`.
+2. **Viable cover zone in `living-room` + room relocation + empty room = Private.** Added `living-room.drinks-sideboard` (waist standing cover, `discoverRisk: 25`) with sightlines from all occupied living-room vantages while marking `living-room.couch-back-hearth` (`85`) and `couch-back-window` (`80`) above ceiling. `ScenePlacement.TryResolve` (`relocation: "covered"`) now stays only when the origin room has a viable cover zone (via `RoomGraph.HasViableCoverZone`), otherwise relocates to a room with viable cover (preferring an occupied room; if the destination room has no outsiders, `EncounterAxesDerivation` classifies it `Private` / `Exposure.None`, never `Public+Covered`).
+3. **Act cover classification (`RoomGraph.FacadeFamily` + `FacadeFamilyForCode` + `HidingPartsOf`).** `2a` (`act.bare-skin`) and `2d` (`act.breast`) map to `UpperBodyActFamily` (`["upper-body", "whole-body"]`); `2b` (`act.undress`) and **all grinding** (`1g` clothed, `2e` bare, `4c` her grind) map to `FullBodyActFamily` (`["whole-body"]`) — clothed grinding (`1g`) is NOT allowed behind a waist/standing cover (same as kissing). Touch (`1f`), `2c` (`act.show.him`), and manuals (`3a`/`3b`/`3c`) remain admitted behind waist/lap covers.
+4. **One move owned by the cover beat + persisted zone pinning + cover-aware staging.** `SceneBriefBuilder` now resolves `FacadeSightline` on `cover.pair.take` and `frame.cover.take` (`FacadeCover.IsCoverTakeBeat`); `ContractBuilder.FacadeTakeCoverClause` names the exact `CoverZone`; `StateCommitter` stamps the resolved `kind`, `zoneId`, and `scope: 'facade'` onto committed `cover` / `cover-change` facts; `EncounterFrame.CoverZoneId` pins all subsequent acts in the open facade encounter to that committed zone; `ContractBuilder.FacadeCoverClause(..., alreadyAtCover: true)` and `ActStaging.FacadeCoverContinuationClause` keep acts at the committed cover with no second move; and `ActStaging.Select` prefers cover-compatible upright posture (excluding `Missionary`/floor positions behind partial covers, with `"Standing Close"` for `3a` behind standing covers).
+5. **Clean LLM-ready take-cover contracts.** Removed brainstorming menus, leftover `brief.slip-away` room-leaving copy, and design-rationale prose from `cover.pair.take.md` and `frame.cover.take.md`.
+6. **Live discovery risk in covered facades.** Added same-room `facade.near-catch.md` (`colocated(husband, wife)` + `scope: 'facade'` + current-scene `intimacy-step` → `Public` `near-discovery {how: 'saw'}`), wired `DiscoveryObservation` to ground same-room covered-facade `near-discovery` / `cover-change` (`slipped`/`failed`) through authored `RoomGraph` sightlines (preserving D-592), feeding `AwarenessPass` (+3 attentiveness / +1 perceptiveness) and `observed-interaction`.
+
+**Verification [code].** Full solution build 0 errors; targeted 20-class union (`FacadeCoverD601Tests` + `RoomGraph` + `FacadeCover` + `EncounterLegality` + `SceneBriefBuilder` + `ActStaging` + `ContractBuilder` + `SceneFrameContent` + `ConcealmentContent` + `DiscoveryObservation` + `AwarenessAndDiscovery` + `PackValidity` + `FacadeSightline` + `EncounterAxes` + `EncounterFrame` + `DramaLocationsProjector` + `SceneAssetServiceDramaAuthoring` + `StateCommitter` + `EscalationIsNeverExcluded` + `DramaStepPlanner`) passed **481/481** (0 failed, 0 skipped); `DramaFolders_HaveNoFallbacks` verified **0 new findings** (6 pre-existing untouched worktree hits separate); pack `drama-core@2.0.37` (986 entries, hash `905b73c3...`) validated, `drama-room-graph --force` updated 12 Party rooms in dev DB, and `drama-seed` applied (`inserted=1`, `upgraded=5`). **Acceptance:** publish/restart app (separate approval) + a new operator session.
+
+## D-603 scene interiority under the prose-first narration authority (operator ruling, 2026-12-29, session `9aed5daa` step 14) - IMPLEMENTED at source + targeted tests; live acceptance owed
+
+**Operator rulings.** (1) The prose is third-person omniscient and may reach into a participant; the boundary is
+knowledge, not channel - the residue/decision is not public knowledge to the room, the other actors do not learn it,
+do not talk about it openly, and it is not committed as a fact to them. (2) The Grok render that states the
+interiority/residue outright is the better render; the clipped implied DS shape is not the target. (3) Under the
+prose-first narration extension the verifier should report none of a listed present participant's own interiority or
+residue - the fix is the verifier prompt, not an advisory downgrade. (4) Strict (no `proseFirst` block) is untouched
+and keeps rejecting interiority leaks. (5) An outsider's interiority, another character's private knowledge, an
+unattributed finding, or a scene with no narration authority still leaks.
+
+**Implementation [code].** `VerifierPromptTemplate` permits stated present-participant interiority/residue under
+narration authority and stops emitting `participantInteriority`; `DramaScenePromptBuilder.ParticipantNarrationRule`
+invites the stated shape with the no-invention/knowledge-transfer/outsiders-outside guards; `ProseFirstAdvisory.Classify`
+is the attributed-participant advisory safety net for a still-over-reported scene `privateInPublic`/`covertInPublic`.
+`DRAMA-ENGINE-INTENT.md`, the D-603 plan (section 7), backlog ledger, holistic index and verification log updated.
+Targeted `ProseFirstVerificationTests` + `DramaScenePromptBuilderTests` + `DramaVerifierClientTests` **103/103**;
+`DirectedSelectionIgnitionTests` + `ProseFirstPolicyResolutionTests` + `DramaKindDescriptorsTests` + `RepairLoopTests`
+**45/45**; build 0 errors. No content/pack/DB change, no publish/restart, no paid call or night.
+
+**Open contradiction [code; journal].** The `finishresolve.return` scene contract still carries the storylet clause
+"the room's words never name the act, the finish or the residue" and the generated must-not "her private thought or
+interiority in the shared scene" (`ContractBuilder.SceneContractFor`; `DramaLlmCalls` `b835ed84e38f4fd982ab5db2d0380e33`).
+This contradicts the widened narration rule and needs a separate operator ruling/content change.
+
+**Acceptance.** A new session (or a retry of step 14) on the republished build with `verifier.prose-first`.
+
+## D-605 - a near-verbatim replay is a Prose-first warning, and the same act family does not repeat back-to-back (operator, 2026-12-29, session `9aed5daa` step 27)
+
+**Operator report [journal].** `9aed5daa-1168-4463-9620-fdeb0bde2cc2:step:27:2` failed `DRAMA-VER-001` with the
+blocking `[Continuity] scene: mustIncludeMissing` replay of the previous page's closing action. The operator ruled:
+this must not stop the session or spend money on Grok retries, and asked why the model ignores "do not repeat, continue
+from the last scene".
+
+**Evidence [journal; code].** Steps 25-27 were three manual acts in a row: `act.manual.him` -> `act.manual.mutual.other`
+-> `act.manual.mutual` (all family `manual`, code `3c` in the last two). Step 26's committed scene already contained the
+pace-change sentence ("Dean changed the pace suddenly, his hand racing faster against her pussy ... and Becky lost her
+own rhythm in response ..."). Step 27's plan contract (attempt 1) still required the same mechanics as a must-include:
+"The act: both hands at once. Its mechanics: ... her response: she matches his pace and loses hers when he changes;
+pacing: matched at first, then racing each other." plus "Continue: the encounter already open is this beat's scene -
+continue from the previous page, not a cut back to the party and not a restart of the moment." The writer replayed the
+previous paragraph with light edits ("his hand racing faster" -> "his fingers racing faster"; "against her pussy" ->
+"against Becky's soaked pussy"), so the verifier correctly reported the replay. The prompt also carried the
+anti-repeat instructions (CONTINUE FROM HERE lead, STYLE, Format). Grok was following the must-include while the
+contract contradicted the anti-repeat clause; the repeated act family is the engine-side root cause.
+`ProseFirstAdvisory.Classify` already made replay advisory, but only when the whole quoted passage was normalized-
+contained in the previous page, so this edited replay stayed blocking and spent the repair round on a second pass.
+
+**Rulings.** (1) Under `verifier.prose-first`, a scene `Continue:`/recap finding whose quoted passage is a
+near-verbatim reuse of the previous page is a journaled warning, never a blocking finding, so the beat commits with no
+repair round and no session stop. The near-match evidence is deterministic: a contiguous verbatim run of at least 8
+words with at least 75% of the quote's words drawn from the previous page (in addition to the existing exact-
+containment path). Place/frame findings, a quote absent from or ambiguous in the current draft, a finding without a
+previous page, and Strict profiles stay blocking. (2) D-597's operator ruling that the same act family does not repeat
+back-to-back is enforced at selection: an Engine intimacy-step at `StepIndex - 1` in the open encounter excludes its
+act family's ladder acts while another family's ladder act is eligible; the guard never empties the act pool.
+
+**Implementation [code].** `ProseFirstAdvisory.IsAlreadyPlayed` (plus `Tokens`/`LongestCommonRun`) replaces the
+exact-contained-only replay match; `StoryletSelector.ApplyActFamilyProgression` runs after
+`ApplyRegisterProgression` and excludes with the new named failure `act-family:repeat` using
+`AgentPolicy.ActFamilyKey`.
+
+**Tests [test].** `ProseFirstVerificationTests` (new `ProseFirst_NearVerbatimReplay_CommitsAsWarningWithoutRepair` and
+`NearVerbatimReplay_RequiresALongVerbatimRunAndMostlyPreviousWords`) + `EscalationIsNeverExcludedTests` (new
+`D597_SameActFamily_DoesNotRepeatBackToBack_WhileAnotherFamilyIsEligible` and
+`D597_SameActFamily_StillPlays_WhenItIsTheOnlyFamily`) **45/45**; build **0 errors**. A broader selection union reported
+**218 passed, 9 pre-existing failures** in advance-response/route-reservation paths (messages do not mention
+`act-family:repeat`; they occur before the new pass). No content/pack/DB change, no publish/restart, no paid call.
+
+**Acceptance.** Rebuild/republish, then retry step 27 (or start a new session): the beat commits without
+`DRAMA-VER-001` and the selection after a manual act is no longer manual while another act family is eligible.
+
+
+## D-606 - the same-act continuation must not re-require the already-played response and pacing; D-605's same-family selection gate is withdrawn (operator, 2026-12-29, session `9aed5daa` step 27)
+
+**Operator correction [journal].** After D-605, the step-27 retry `27:3` selected `act.touch.clothed.performative`. The
+operator ruled: "this is the wrong storylet to play act.touch.clothed it should be act.manual.mutual" and "your change
+should not have modfied the selection or the beat being played that was in violation previously". The step-27 beat must
+remain the previously selected `act.manual.mutual`; no selection change is part of the replay fix.
+
+**Evidence [journal].** Step `27:3`'s plan was `act.touch.clothed.performative` (code `1f`), proposed after D-605's
+same-family guard excluded the manual family (`manual` was step 26's code `3c`). The facade/cover menu left no
+finishable family, and the writer re-staged the earlier touch act from the interaction history ("Becky's palm rested
+flat against the front of Dean's trousers") instead of continuing step 26's manual mutual act. Attempt 2's previous-page
+closing replay was already marked `advisory(prose-first)` by D-605's near-match; the older-act replay stayed blocking.
+The root cause of the earlier `27:2` replay was the same-act continuation contract re-requiring "her response: she
+matches his pace and loses hers when he changes; pacing: matched at first, then racing each other" - the exact
+mechanics step 26's page had already played.
+
+**Rulings.** (1) D-605's `ApplyActFamilyProgression` selection gate is withdrawn; the step-27 selection returns to
+`act.manual.mutual`. (2) For a beat continuing the SAME open act code, the contract no longer re-requires the
+already-played response and pacing: `PhysicalClause` keeps the ongoing contact (hands/bodies/sound) but drops
+`her response` and `pacing`, and `SameActContinuationClause` tells the writer to continue from the last moment and not
+replay the previous page's sentences or opening response/pacing. A different or opening act keeps the full mechanics.
+(3) D-605's near-verbatim previous-page replay warning remains; the verifier/Prose-first warning boundary is unchanged.
+
+**Implementation [code].** Removed `ApplyActFamilyProgression`, its call and `ActFamilyRepeatFailure`, with its two
+tests; `StoryletSelector` selection is back to the pre-D-605 path. `ContractBuilder.Build` computes
+`sameActContinuation` (open act beat + same `ActRungs` code) and passes `continuation` to `PhysicalClause`; the new
+`SameActContinuationClause` is added to `mustInclude`. `ContractBuilderTests` pins the contract difference.
+
+**Tests [test].** `ContractBuilderTests` (new same-act continuation test) + `ProseFirstVerificationTests` +
+`EscalationIsNeverExcludedTests` **118/118**; contract/prompt/staging union
+(`ActStagingTests`, `SceneFrameContentTests`, `DramaScenePromptBuilderTests`, `D142ActSituationTests`,
+`FinishStagingInheritanceTests`, plus the above) **261/261**. Build **0 errors**. No content/pack/DB change; no
+publish/restart or paid call.
+
+**Acceptance.** Rebuild/republish, then retry step 27 or start a new session: the selector must play
+`act.manual.mutual` (not `act.touch.clothed`), and a replay of the previous page must not stop the step.
+
+
+## D-607 - the finish beat's rung style must not authorize a new act beyond the open act (operator, 2026-12-29, session `9aed5daa` step 30)
+
+**Operator report [journal].** `9aed5daa-1168-4463-9620-fdeb0bde2cc2:step:30:1` failed `DRAMA-VER-001` after
+two attempts against `finish.him` with `[ActDefining] scene: mustNotPresent: 'a new act starting in this beat'`: the
+scene opens with Dean's fingers driving into her cunt and her multi-orgasmic release beginning, a new act beyond the
+open handjob. The operator asked why violations appear and disappear between beats.
+
+**Evidence [journal; code].** Step 29 committed `act.manual.mutual` (`3c`; the scene had his fingers between her legs,
+circles on the outside) and its verification passed. Step 30 is `finish.him`, finish-choice `On Hand`, open act `3c`.
+Its contract says "The finish: she keeps using her hand and brings him off" and must-not "a new act starting in this
+beat" / "a penetration the open act did not stage". Its scene prompt's STYLE is **Rung 5 (Hardcore)** because
+`finish.him` authors `intensityBand: [5,5]`; the rung directives say "Include graphic, detailed descriptions of sexual
+acts, penetration, oral sex, orgasms, cum shots" and "Focus: ... penetration, oral sex, orgasms, cum shots". The writer
+followed that style and introduced the fingering/her orgasm; the verifier correctly flagged the new act. The prior
+beats were rendered at their own lower rungs (step 29 was 3c), so the style contradiction is specific to the finish
+beat, not a change in committed state.
+
+**Ruling [operator].** The finish must stay the finish of the open act; the rung's general act list describes intensity,
+not a licence for a new act. D-122's "a finish is untouched because finishing IS the top of the ladder" remains the
+ceiling rule; this is a style precedence fix, not a selection or beat change.
+
+**Implementation [code].** `DramaScenePromptBuilder` detects a finish beat by its contract stop condition ("... finish
+is on the page and finished") and appends `FinishPrecedence` to the STYLE block: "Finish precedence: this beat stages
+only the open act's release and the chosen landing. The rung's general act list (penetration, oral sex, orgasms)
+describes intensity, not a new act; do not add a penetration, oral sex or another act the open act did not stage." The
+finish contract's must-include/must-not remain binding; no selection, storylet, content, pack or DB change.
+
+**Tests [test].** `DramaScenePromptBuilderTests.FinishBeat_StatesTheFinishPrecedence_AndAnActBeatDoesNot` (finish at
+rung 5 contains the precedence line; an ordinary act at rung 5 does not); `DramaScenePromptBuilderTests` +
+`ContractBuilderTests` **129/129**; build **0 errors**. No publish/restart or paid call.
+
+**Acceptance.** Rebuild/republish, then retry step 30 or start a new session: the finish of the manual open act writes
+the handjob release and landing without introducing a penetration or another act.
+
+## D-608 - session 9aed5daa Q2/Q4/Q5 follow-through (operator, 2026-12-29)
+
+**Ruling.** Implement the three unresolved remedies from the session review:
+1. A facade contract must reconcile a clothed-touch act's offered cupping location with the resolved cover zone; a
+   waist/lap zone cannot authorize breast or upper-body cupping behind it.
+2. `world.commit.a-private-room` is generic and concealment-preserving; it must not require a visible hand-held walk
+   out of a party or other shared scene.
+3. `conceal.watcher.follow*` is the husband's act of concealing himself. It is no longer gated on an earlier
+   `hidden(husband)` state; it establishes concealment and is otherwise gated by presence, pair relocation, intimacy
+   state, and the husband's dispositions.
+
+Q6 remains live acceptance only: D-597's per-position keying is already implemented and tested; no ladder/penalty code
+change is authorized by this ruling.
+
+**Implementation [code/content].** `ContractBuilder` adds the cover-region must-not for facade clothed touch. The
+private-room relocation and the three follow variants are updated in `content/drama/Storylet`, manifested as
+`drama-core@2.0.38` and seeded into dev DB.
+
+**Acceptance.** New operator session on the republished build, covering the waist-cover geometry, concealed private
+relocation, husband follow, and the D-597 ladder result. Unit tests do not close these live claims.

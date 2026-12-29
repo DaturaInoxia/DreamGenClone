@@ -1,4 +1,4 @@
-using DreamGenClone.Domain.RolePlay.Drama;
+﻿using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -20,15 +20,15 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 /// strings name the two passes below:
 /// </para>
 /// <list type="bullet">
-/// <item><c>thread:exposure</c> on <c>act.kiss</c>/<c>act.gaze</c>/<c>act.hand-brush</c> â€” the thread pass excluded the
+/// <item><c>thread:exposure</c> on <c>act.kiss</c>/<c>act.gaze</c>/<c>act.hand-brush</c> Ã¢â‚¬â€ the thread pass excluded the
 /// escalation family, although its own class comment said escalation is exempt.</item>
-/// <item><c>theme:reserved:public-facade</c> on all eleven entry acts â€” the live theme's act reservation excluded every
+/// <item><c>theme:reserved:public-facade</c> on all eleven entry acts Ã¢â‚¬â€ the live theme's act reservation excluded every
 /// candidate that was not its own act, and it re-arms every beat, so it is "no act while the theme is live", not "one beat
 /// for the theme".</item>
 /// </list>
 /// <para>
 /// The rules pinned here are the minimum that keeps both mechanisms intact: a thread still damps and excludes the ordinary
-/// pool, and a live theme's act still competes at full interest with every other candidate excluded â€” but neither may
+/// pool, and a live theme's act still competes at full interest with every other candidate excluded Ã¢â‚¬â€ but neither may
 /// remove an eligible <c>ladder</c>/<c>finish</c> beat from the draw.
 /// </para>
 /// </summary>
@@ -59,7 +59,7 @@ public sealed class EscalationIsNeverExcludedTests
         Assert.Contains(SceneThread.MismatchFailurePrefix + "exposure", ordinary.Failed);
     }
 
-    // â”€â”€ fixture â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Ã¢â€â‚¬Ã¢â€â‚¬ fixture Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
     [Fact]
         public void AnOpenAct_ExcludesTheDisplayFamily_TheWholeNonLadderPool()
@@ -67,7 +67,7 @@ public sealed class EscalationIsNeverExcludedTests
         // D-334 (2026-12-13, session 45e7a979 step 12): the ladder owns an open encounter. The wife's own-pleasure proposal
         // picked display.bend at 0.954 while the pair were mid-act; a display is the invitation, not an intermission.
             // D-363 (2026-12-13, session 31fead6b steps 12-15): the rule generalized. With an eligible ladder beat, every
-            // non-ladder candidate â€” the display AND the ordinary beat â€” is excluded; only the ladder/finish/watcher family
+            // non-ladder candidate Ã¢â‚¬â€ the display AND the ordinary beat Ã¢â‚¬â€ is excluded; only the ladder/finish/watcher family
             // stays. The older per-family rule's "a non-display beat must remain drawable" is superseded.
         var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
         {
@@ -93,7 +93,7 @@ public sealed class EscalationIsNeverExcludedTests
         /// <summary>
             /// D-363: the watcher's own response/hiding family is the one non-ladder family the open encounter keeps. The rule
             /// excludes every OTHER non-ladder candidate, including the faction beat that used to slip through (the
-            /// <c>facilitate.look-away</c> shape of session 31fead6b step 12) â€” but never the watcher's.
+            /// <c>facilitate.look-away</c> shape of session 31fead6b step 12) Ã¢â‚¬â€ but never the watcher's.
             /// </summary>
             [Fact]
             public void AnOpenAct_KeepsTheWatcherFamily_AndExcludesTheRestOfThePool()
@@ -122,7 +122,7 @@ public sealed class EscalationIsNeverExcludedTests
                 Assert.True(act.Eligible, string.Join(", ", act.Failed));
             }
 
-            /// <summary>D-363: with no open act there is no ownership rule â€” an ordinary beat is drawable again.</summary>
+            /// <summary>D-363: with no open act there is no ownership rule Ã¢â‚¬â€ an ordinary beat is drawable again.</summary>
             [Fact]
             public void NoOpenAct_TheOrdinaryPoolIsNotExcluded()
             {
@@ -134,7 +134,7 @@ public sealed class EscalationIsNeverExcludedTests
             }
 
             /// <summary>
-            /// D-580 (2026-12-25): the cover/concealment family is the pair's own risk beat â€” taking cover DURING an act
+            /// D-580 (2026-12-25): the cover/concealment family is the pair's own risk beat Ã¢â‚¬â€ taking cover DURING an act
             /// is the designed continuation, not the act's rival. The ownership pass preserves it like the watcher family
             /// and the D-284/D-535 relocations, while the ordinary pool is still excluded.
             /// </summary>
@@ -422,7 +422,7 @@ public sealed class EscalationIsNeverExcludedTests
             /// <summary>
             /// D-372 (2026-12-14, session a83efe65 step 11): the ladder stays dynamic. The state is the real one from
             /// step 10 after act.grind.her (4c) and HER in-act finish. With the terminal release correctly skipped, the
-            /// next beat must have a real ladder act or finish available — not a world beat and not a hard stop.
+            /// next beat must have a real ladder act or finish available â€” not a world beat and not a hard stop.
             /// </summary>
             [Fact]
             public void AfterHerInActFinish_TheRealStateStillHasALadderActOrFinish()
@@ -750,4 +750,5 @@ public sealed class EscalationIsNeverExcludedTests
                         Threads: threads,
                         AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
     }
+
 }
