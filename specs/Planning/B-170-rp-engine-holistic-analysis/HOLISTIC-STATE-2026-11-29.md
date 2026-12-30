@@ -35,6 +35,13 @@ state ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â is downstream of that chain and is 
 
 ## 2. What landed this week (code + content)
 
+**D-610 (2026-12-29, session `a6451b9f` report correction):** pinned selections now carry the live crossed-pair
+`crossingBias` in the eligibility report instead of returning before `ApplyCrossingBias`. Manual ladder acts remain
+untouched at `1`; direct/invitation candidates retain their configured utility shift. Session evidence also confirms
+the sideboard cover admits manual acts, so the second-encounter stall is a draw/utility question, not a sideboard
+cover exclusion. Targeted test: `CrossingUtilityShiftTests.PinnedSelection_ReportStillCarriesTheCrossedPairUtility`.
+Live acceptance remains owed.
+
 **D-608 (2026-12-29, session `9aed5daa` follow-through):** the Q2 waist-cover contract now rejects breast/upper-body cupping behind lower-body covers, `world.commit.a-private-room` is scenario-generic and concealment-preserving, and `conceal.watcher.follow*` establishes concealment instead of requiring it first. Pack `drama-core@2.0.38` is manifested and seeded; targeted behavior/pack union 18/18. Live new-session acceptance remains owed.
 
 **D-609 (2026-12-29, session `b032be24`):** the first private-relocation follow now reserves the next beat before ladder ownership, and the three follow storylets require an open scene, preventing a second follow after finish/resolve/watcher return. Pack `drama-core@2.0.39`; targeted pack/watcher union 42/42. Live acceptance remains owed.

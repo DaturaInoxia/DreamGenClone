@@ -6508,3 +6508,24 @@ cleanup.
 **Pack/db [pack; db].** `drama-core@2.0.39`, hash `e9d848378e248f6f9c0ea99814ffff4ffda86985a6104abbd0307a8722e3aa0f`; manifest 986 entries; seed `inserted=0 upgraded=3 skippedOperatorEdited=3 unchanged=980`.
 
 **Next action.** Rebuild/republish and start a new session. The acceptance is: the follow is the beat directly after the private-room relocation, no ladder act displaces that first follow, step 16/return lands before the finish-return leg, and no second follow runs after return/scene close.
+
+## D-610 - pinned eligibility reports carry the live crossed-pair utility (session `a6451b9f`, 2026-12-29) - IMPLEMENTED at source + test; live acceptance owed
+
+**Observed [journal].** In session `a6451b9f-c2f8-46a3-bbf5-4301badd829f`, steps 25-28 pinned selections journaled
+`crossingBias=1` for direct and invitation candidates that should carry the live crossed-pair utility. The pinned
+selection branch evaluated the rest of the catalog for the report but returned before `ApplyCrossingBias`.
+
+**Correction [code].** `StoryletSelector` now applies `ApplyCrossingBias` to the complete pinned report after
+candidate evaluation and before constructing `EligibilityReport`. The pin remains unconditional and no selection
+fallback is added.
+
+**Live-session correction [journal].** The sideboard cover does admit manual acts: step 25's journal reports
+`act.manual.him`, `act.manual.her`, `act.manual.mutual`, and their register variants eligible. The stall is therefore
+not proof that the sideboard cover excluded ladder acts; the first failed stage was the draw, and the act-chain report
+must be read against the live pinned/director report.
+
+**Tests [test].** `CrossingUtilityShiftTests.PinnedSelection_ReportStillCarriesTheCrossedPairUtility`.
+
+**Next action.** Run the targeted crossing selector tests. Rebuild/restart is required to load the code fix, then start
+a new session. Live acceptance is whether crossed-pair direct/invitation utility and act eligibility are reflected
+consistently in the journal and the next beat.

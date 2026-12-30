@@ -1555,6 +1555,12 @@ public static class StoryletSelector
                 EvaluateForEntry(entry, reportRequest, agents, ref reportIndex, reportDraws, evaluations);
             }
 
+            // D-610: a pinned selection is still journaled with the crossed-pair baseline utility. The pin overrides
+            // selection only; it must not omit the crossing multiplier from the report that explains the director's
+            // other candidates. Apply the live report shift after all candidates are evaluated, before constructing
+            // the pinned report.
+            ApplyCrossingBias(evaluations, request);
+
             // D-190 (operator, 2026-12-05): THE PIN IS THE LAW. The coherence passes below (the thread/the scene
             // continuity/the escalation share/the alternation/the rotation/the repeat/the finish variation) exist to
             // shape an ordinary DRAW among many candidates. A pin is an explicit override, so it skips them - the same

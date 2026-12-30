@@ -6434,3 +6434,13 @@ delay it. A `conceal.watcher.follow*` beat is legal only while the current scene
 **Verification [test].** D-609 watcher reservation and concealment content tests plus pack validity passed **42/42**.
 Live acceptance remains owed: a new session must show the follow immediately after private relocation and no second
 follow after watcher return.
+
+## D-610 - pinned selections retain crossing bias in the eligibility journal (operator, 2026-12-29, session `a6451b9f`)
+**Ruling.** The pin is the law for selection, but it is not a reason to journal the candidate report without the live
+crossed-pair utility shift. A pinned report must carry the same `crossingBias` value for direct, invitation,
+courtship, and untouched candidates that the live baseline report uses.
+**Implementation [code].** `StoryletSelector` applies `ApplyCrossingBias` to the complete pinned report after all
+report candidates are evaluated. It does not alter the pin's override or add a fallback.
+**Verification [test].** `CrossingUtilityShiftTests.PinnedSelection_ReportStillCarriesTheCrossedPairUtility` proves
+direct moves retain `1.5`, while ladder acts remain `1`. Live acceptance remains owed because unit reporting does not
+prove a night changes its next beat.

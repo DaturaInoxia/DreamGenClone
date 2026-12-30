@@ -123,15 +123,50 @@ public sealed class CrossingUtilityShiftTests
         Assert.Equal(CrossingUtility.CourtshipMultiplier, Assert.Single(after.Candidates).CrossingBias);
     }
 
+    [Fact]
+    public void PinnedSelection_ReportStillCarriesTheCrossedPairUtility()
+    {
+        var candidates = new[]
+        {
+            Beat("om.assumes", "agenda:pursue", "content:om", initiator: "other"),
+            Beat(
+                "act.manual.mutual",
+                "ladder",
+                "agenda:intimacy",
+                initiator: "wife",
+                effects: ["fact('intimacy-step', {a: wife, b: other, code: '3c', scene: world.scene.number}, channel: 'Private')"]),
+        };
+        var facts = new[]
+        {
+            DramaFixtures.MakeFact("x-1", "crossed", 1200, ("a", Wife), ("b", Other)),
+        };
+
+        var report = Select(candidates, facts, pinnedId: "om.assumes", pinnedInitiator: Other);
+
+        var direct = Assert.Single(report.Candidates, candidate => candidate.StoryletId == "om.assumes");
+        var act = Assert.Single(report.Candidates, candidate => candidate.StoryletId == "act.manual.mutual");
+        Assert.Equal(CrossingUtility.DirectMultiplier, direct.CrossingBias);
+        Assert.Equal(1m, act.CrossingBias);
+    }
+
     // ── fixtures ───────────────────────────────────────────────────────────────────────────────────────────────────
 
     private static StoryletEntry Beat(string id, params string[] tags)
         => Beat(id, tags, "wife");
 
-    private static StoryletEntry Beat(string id, string tag1, string tag2, string initiator)
-        => Beat(id, [tag1, tag2], initiator);
+    private static StoryletEntry Beat(
+        string id,
+        string tag1,
+        string tag2,
+        string initiator,
+        IReadOnlyList<string>? effects = null)
+        => Beat(id, [tag1, tag2], initiator, effects);
 
-    private static StoryletEntry Beat(string id, string[] tags, string initiator)
+    private static StoryletEntry Beat(
+        string id,
+        string[] tags,
+        string initiator,
+        IReadOnlyList<string>? effects = null)
         => DramaFixtures.MakeStorylet(
             id,
             initiatorRole: initiator,
@@ -139,6 +174,7 @@ public sealed class CrossingUtilityShiftTests
             intentionStrength: "agent(" + initiator + ").need.attention",
             interest: "20",
             tags: tags,
+            effects: effects,
             roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
 
     private static decimal InterestOf(EligibilityReport report, string id)
@@ -149,7 +185,11 @@ public sealed class CrossingUtilityShiftTests
             storylets,
             crossed ? [DramaFixtures.MakeFact("x-1", "crossed", 1200, ("a", Wife), ("b", Other))] : []);
 
-    private static EligibilityReport Select(IReadOnlyList<StoryletEntry> storylets, IReadOnlyList<Fact> facts)
+    private static EligibilityReport Select(
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<Fact> facts,
+        string? pinnedId = null,
+        string? pinnedInitiator = null)
     {
         var agents = DramaFixtures.DefaultAgents();
         var state = DramaFixtures.State(agents: agents, facts: facts);
@@ -168,12 +208,14 @@ public sealed class CrossingUtilityShiftTests
             1m,
             new IntensityWindow(1, 5),
             DramaFixtures.ScenarioId,
-            null,
+            pinnedId,
             1,
             42UL,
             0,
             0,
-            DramaFixtures.Locations());
+            DramaFixtures.Locations(),
+            PickedInitiatorAgentId: pinnedInitiator,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
 
         var outcome = StoryletSelector.TrySelect(request);
         Assert.NotNull(outcome.Result);
