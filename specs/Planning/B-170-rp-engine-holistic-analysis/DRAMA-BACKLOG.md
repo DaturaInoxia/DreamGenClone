@@ -6485,3 +6485,26 @@ cleanup.
 - Pack `drama-core@2.0.38`, hash `ba71dae6b358f6c10283fdb79a805439a21cfff42320b18f80598d5d7e9834f7`, manifest validates 986 entries; dev DB seed `inserted=0 upgraded=4 skippedOperatorEdited=3 unchanged=979`.
 
 **Next action.** Rebuild/republish is still required for the code contract change. A new operator session must verify: (1) waist-cover clothed touch keeps breast/upper-body cupping out of the page, (2) the private-room relocation is generic and does not expose a visible hand-held pair, (3) a voyeur husband with the required stats follows and establishes concealment, and (4) a new night does not reintroduce the penetrative-to-grind regression shown at 9aed5daa step 11.
+
+## D-609 - private-relocation watcher follow is first, and no second follow after scene close/return (session `b032be24`, 2026-12-29) - IMPLEMENTED at source + content + pack 2.0.39; live acceptance owed
+
+**Observed [journal].** Session `b032be24-28e9-4a8c-8bab-32c960bf4094` step 9 relocated the pair to Bunkie One. Step 10 had an eligible ladder act and a second eligible watch follow, but `ApplyLadderOwnsTheOpenAct` ran before the follow reservation, so the follow slid to step 13. After finish/resolve/return, step 17 ran `conceal.watcher.follow` again, excluded `finishresolve.return`, and restarted a watch thread instead of closing the return leg.
+
+**Ruling / required changes [operator; 2026-12-29].**
+- The first eligible follow after a private relocation owns the immediately following watcher beat; an open ladder act does not displace it.
+- A follow is only eligible while the scene is open (`count(scene-open) > count(scene-close)`); it cannot re-fire after finish resolution and watcher return.
+- The watcher return remains the bridge from finish resolve to `finishresolve.return`; no second follow may reserve that beat.
+
+**Fix [code/content].**
+- `StoryletSelector` now runs `ApplyWatcherFollowReservation` and the watch-response reservation before `ApplyLadderOwnsTheOpenAct`, preserving the follow-before-finish lifecycle.
+- `conceal.watcher.follow.md`, `.hunting.md`, and `.ashamed.md` add the open-scene CEL condition.
+
+**Tests [test].**
+- `WatcherFollowReservationTests.APrivateRelocationFollow_OwnsTheNextBeat_BeforeAnEligibleLadderAct`
+- `WatcherFollowReservationTests.AClosedScene_DoesNotReserveASecondFollow`
+- `ConcealmentContentTests.TheWatcherFollowBeat_FollowsThePair_AndDoesNotRenderThem`
+- Exact `PackValidityTests` + watcher reservation + concealment union: **42/42**.
+
+**Pack/db [pack; db].** `drama-core@2.0.39`, hash `e9d848378e248f6f9c0ea99814ffff4ffda86985a6104abbd0307a8722e3aa0f`; manifest 986 entries; seed `inserted=0 upgraded=3 skippedOperatorEdited=3 unchanged=980`.
+
+**Next action.** Rebuild/republish and start a new session. The acceptance is: the follow is the beat directly after the private-room relocation, no ladder act displaces that first follow, step 16/return lands before the finish-return leg, and no second follow runs after return/scene close.

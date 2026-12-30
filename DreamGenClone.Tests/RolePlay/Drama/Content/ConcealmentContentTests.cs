@@ -254,6 +254,7 @@ public sealed class ConcealmentContentTests
             Assert.Contains("move_to('husband', 'wife')", effects, StringComparison.Ordinal);
             Assert.Contains("not hidden(husband)", loopPayload.Preconditions, StringComparison.Ordinal);
             Assert.DoesNotContain(" and hidden(husband)", loopPayload.Preconditions, StringComparison.Ordinal);
+            Assert.Contains("count(fact('scene-open', {})) > count(fact('scene-close', {}))", loopPayload.Preconditions, StringComparison.Ordinal);
             Assert.Contains("not colocated(husband, wife)", loopPayload.Preconditions, StringComparison.Ordinal);
             Assert.Contains("together(wife, other)", loopPayload.Preconditions, StringComparison.Ordinal);
             Assert.Contains("exists(fact('intimacy-step', {a: wife, b: other}))", loopPayload.Preconditions, StringComparison.Ordinal);

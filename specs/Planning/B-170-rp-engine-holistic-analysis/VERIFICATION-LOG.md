@@ -4467,3 +4467,12 @@ Operator: "watcher should not have anything to do with how encounters start, or 
 - [test] Exact regressions `WaistCoverClothedTouch_DoesNotAllowBreastOrUpperBodyCupping`, `PrivateRoomCommit_IsScenarioGenericAndPreservesConcealment`, and `TheWatcherFollowBeat_FollowsThePair_AndDoesNotRenderThem`: **3/3**. Pack and behavior union: **18/18**.
 - [pack/db] `drama-core@2.0.38`, hash `ba71dae6b358f6c10283fdb79a805439a21cfff42320b18f80598d5d7e9834f7`; manifest 986 entries; seed `inserted=0 upgraded=4 skippedOperatorEdited=3 unchanged=979`.
 - [acceptance] Rebuild/republish + a new operator session remains owed. Q6 is live acceptance only; D-597's per-position keys and tests remain the existing source proof.
+
+## D-609 - private-relocation follow ordering and post-return second-follow prohibition (2026-12-29)
+
+- [journal] Session `b032be24-28e9-4a8c-8bab-32c960bf4094` step 9 relocated the pair; step 10 was eligible for both an act and the first follow, but the open-act ownership pass delayed the follow until step 13. Step 17 then ran a second follow after finish/resolve/return and blocked `finishresolve.return`.
+- [code] `StoryletSelector` now runs watcher follow/watch-response reservations before `ApplyLadderOwnsTheOpenAct`, so the first private-relocation follow owns the next beat rather than losing to an eligible ladder act.
+- [content] The three `conceal.watcher.follow*` storylets require `count(scene-open) > count(scene-close)`, closing the follow family after scene close/return while allowing a later open encounter's follow.
+- [test] Targeted pack/lifecycle union (`PackValidityTests`, `WatcherFollowReservationTests`, `ConcealmentContentTests`) **42/42**; build 0 errors.
+- [pack/db] `drama-core@2.0.39`, hash `e9d848378e248f6f9c0ea99814ffff4ffda86985a6104abbd0307a8722e3aa0f`; manifest 986 entries; seed `inserted=0 upgraded=3 skippedOperatorEdited=3 unchanged=980`.
+- [acceptance] Rebuild/republish + a new operator session. It must show follow directly after relocation and the normal return→`finishresolve.return` order with no step-17-style second follow.

@@ -37,19 +37,15 @@ public sealed class WatcherFollowReservationTests
     }
 
     /// <summary>
-    /// Session 6064da8e steps 8-9: `act.gaze` opened 1a and a next legal act was eligible, but the watcher follow won the
-    /// beat, so the ladder never advanced and the budget could never reach its finish. The open encounter's real act
-    /// owns the beat; the follow's designed before-finish reserve survives only when no real act is available.
+    /// D-609: after a private relocation, the first watcher follow owns the next beat. It is not displaced by an eligible
+    /// ladder act; session b032be24 step 10 proved the old open-act-ownership pass could delay the follow to step 13.
     /// </summary>
     [Fact]
-    public void AnEligibleLadderAct_OwnsTheBeat_AndTheFollowDoesNotReplaceIt()
+    public void APrivateRelocationFollow_OwnsTheNextBeat_BeforeAnEligibleLadderAct()
     {
         var outcome = Select(thread: null, ladderAct: true, finishPending: false);
 
-        Assert.Equal("act.continue", outcome.Result?.Storylet.Id);
-        var follow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "conceal.watcher.follow");
-        Assert.True(follow.Eligible, string.Join(",", follow.Failed));
-        Assert.Equal(0m, follow.Salience);
+        Assert.Equal("conceal.watcher.follow", outcome.Result?.Storylet.Id);
     }
 
     [Fact]
@@ -90,12 +86,23 @@ public sealed class WatcherFollowReservationTests
         Assert.Equal("watch.confront", outcome.Result?.Storylet.Id);
     }
 
+    [Fact]
+    public void AClosedScene_DoesNotReserveASecondFollow()
+    {
+        var outcome = Select(thread: null, sceneClosed: true);
+
+        var follow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "conceal.watcher.follow");
+        Assert.False(follow.Eligible, string.Join(",", follow.Failed));
+        Assert.DoesNotContain(follow.Failed, failure => failure == StoryletSelector.WatcherFollowFailure);
+    }
+
     private static SelectionOutcome Select(
         SceneThreadState? thread,
         bool pending = false,
         bool husbandAway = true,
         bool ladderAct = false,
-        bool finishPending = true)
+        bool finishPending = true,
+        bool sceneClosed = false)
     {
         var agents = new List<AgentRuntime>
         {
@@ -109,9 +116,12 @@ public sealed class WatcherFollowReservationTests
             DramaFixtures.MakeFact("open", "scene-open", args: [("a", (object)Wife), ("b", (object)Dean), ("scene", (object)1m)]),
             DramaFixtures.MakeFact("act", "intimacy-step", args:
                 [("a", (object)Wife), ("b", (object)Dean), ("code", (object)"8f"), ("scene", (object)1m)]),
-            DramaFixtures.MakeFact("hidden", "concealed", args:
-                [("agent", (object)Ken), ("cover", (object)"dark")]),
         };
+        if (sceneClosed)
+        {
+            facts.Add(DramaFixtures.MakeFact("close", "scene-close", args:
+                [("a", (object)Wife), ("b", (object)Dean), ("scene", (object)1m)]));
+        }
 
         var state = DramaFixtures.State(agents: agents, facts: facts, stepIndex: 13);
         var storylets = new List<StoryletEntry>
@@ -179,7 +189,9 @@ public sealed class WatcherFollowReservationTests
                 OpenActCode = "8f",
                 FinishPending = finishPending,
             },
-            WatchResponse: pending ? "confront" : null));
+            WatchResponse: pending ? "confront" : null,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            FinishPolicy: DramaFixtures.FinishPolicy()));
     }
 
     private static StoryletEntry LoadStorylet(string id)

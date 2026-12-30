@@ -6422,3 +6422,15 @@ private-room relocation and the three follow variants are updated in `content/dr
 
 **Acceptance.** New operator session on the republished build, covering the waist-cover geometry, concealed private
 relocation, husband follow, and the D-597 ladder result. Unit tests do not close these live claims.
+
+## D-609 - private-relocation watcher follow ordering and closed-scene window (operator, 2026-12-29, session `b032be24`)
+**Ruling.** The first watcher follow after a private-room relocation owns the next beat; an eligible ladder act does not
+delay it. A `conceal.watcher.follow*` beat is legal only while the current scene is open
+(`count(scene-open) > count(scene-close)`). After finish/resolve/return, the follow window is closed and the
+`finishresolve.return` leg owns the return.
+**Implementation [code/content].** `StoryletSelector` moved follow/watch-response reservations ahead of
+`ApplyLadderOwnsTheOpenAct`. The three follow storylets add the open-scene precondition. Pack
+`drama-core@2.0.39` is manifested and seeded.
+**Verification [test].** D-609 watcher reservation and concealment content tests plus pack validity passed **42/42**.
+Live acceptance remains owed: a new session must show the follow immediately after private relocation and no second
+follow after watcher return.

@@ -1685,19 +1685,16 @@ public static class StoryletSelector
 
         // D-363 (2026-12-14, session 6064da8e steps 8-9): THE OPEN ACT OWNS THE BEAT, before the watcher's follow.
         // In the measured session `act.gaze` opened 1a at step 8; step 9 still had `act.kiss` (1c) eligible, but D-315's
-        // follow reservation excluded it and committed another watcher beat, so no further rung could land and the
-        // budget never reached its finish. The ownership pass must therefore run BEFORE the follow/response
-        // reservations, not only before the display/frame passes. It releases no act: the trigger is an eligible,
-        // drawable REAL act, so when the budget is spent and only a finish/watcher beat remains, D-315 keeps its
-        // designed follow-before-finish order and the pair's finish still has a catch-up beat available.
-        var openActOwnsTheBeat = ApplyLadderOwnsTheOpenAct(evaluations, request);
-        if (!openActOwnsTheBeat)
-        {
-            // D-315 (2026-12-11, session 6b17084d): the watcher's follow is the beat before the finish when the pair have
-            // just relocated away from him. It runs before the finish reservation so the finish yields exactly one beat.
-            ApplyWatcherFollowReservation(evaluations, request);
-            ApplyWatchResponseReservation(evaluations, request);
-        }
+        // D-609 (2026-12-29, session b032be24): a private-relocation follow is the first watcher move after the pair
+        // leaves for the private room. It must own that beat; it is never displaced by an eligible ladder act and never
+        // re-fires after scene-close/watcher-return. The follow reservation also retains D-315's finish-before-follow
+        // boundary only while the encounter scene is open.
+        ApplyWatcherFollowReservation(evaluations, request);
+        ApplyWatchResponseReservation(evaluations, request);
+
+        // D-363 remains the ladder's ownership rule, but it runs after the relocation follow and watcher response
+        // reservations. If the follow reserved the beat, it excludes the ladder and its alternatives already.
+        ApplyLadderOwnsTheOpenAct(evaluations, request);
 
         ApplyFinishReservation(evaluations, request);
         ApplyFinishResolveReservation(evaluations, request);
