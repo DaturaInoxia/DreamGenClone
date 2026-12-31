@@ -1220,12 +1220,12 @@
     {
       "assetId": "0418de7f155a4544a9ac65bbbecdb14a",
       "dramaId": "bunkies",
-      "label": "Bunkie's - Tiny Cabins on the Property",
-      "description": "Three small sleeping cabins stand in a row along the tree line at the back of the property. Wood siding, metal roofs, one door and one window each, with a narrow strip of grass and pine needles between them and the trees.",
+      "label": "The Bunkie",
+      "description": "A single small sleeping cabin stands at the tree line at the back of the property: wood siding, a metal roof, one door and one window. Inside, pine paneling and a plywood floor, a full mattress on a simple frame, a dresser, a wall heater and a hook on the door. A narrow strip of grass and pine needles runs between the cabin and the trees. The heater ticks; the room is close and warm.",
       "cover": [
         {
-          "id": "bunkies.cabin-wall-one",
-          "label": "Cabin One's back wall",
+          "id": "bunkies.cabin-wall",
+          "label": "the cabin's back wall",
           "kind": "wall",
           "height": "full",
           "opacity": "opaque",
@@ -1233,47 +1233,15 @@
           "covers": [
             "whole-body"
           ],
-          "position": "the back of the first cabin, closest to the house",
+          "position": "the back of the cabin, against the trees",
           "note": "Shrunk pine boards leave vertical gaps at eye level when crouched.",
           "maxCoveredParticipants": 3,
           "discoverRisk": 35,
-          "discoverRiskNote": "standing in shadow against the outer cabin boards away from the house carries moderate outdoor risk"
+          "discoverRiskNote": "standing in shadow against the cabin boards by the tree line carries moderate outdoor risk"
         },
         {
-          "id": "bunkies.cabin-wall-two",
-          "label": "Cabin Two's back wall",
-          "kind": "wall",
-          "height": "full",
-          "opacity": "opaque",
-          "fixed": "fixed",
-          "covers": [
-            "whole-body"
-          ],
-          "position": "the back of the middle cabin",
-          "note": "The same shrunk boards and vertical gaps.",
-          "maxCoveredParticipants": 3,
-          "discoverRisk": 35,
-          "discoverRiskNote": "standing in shadow against the middle cabin boards away from the house carries moderate outdoor risk"
-        },
-        {
-          "id": "bunkies.cabin-wall-three",
-          "label": "Cabin Three's back wall",
-          "kind": "wall",
-          "height": "full",
-          "opacity": "opaque",
-          "fixed": "fixed",
-          "covers": [
-            "whole-body"
-          ],
-          "position": "the back of the far cabin, against the trees",
-          "note": "The tree line is a few steps from the boards.",
-          "maxCoveredParticipants": 3,
-          "discoverRisk": 35,
-          "discoverRiskNote": "standing in shadow against the far cabin boards by the tree line carries moderate outdoor risk"
-        },
-        {
-          "id": "bunkies.cabin-doors",
-          "label": "the cabin doors",
+          "id": "bunkies.cabin-door",
+          "label": "the cabin door",
           "kind": "doorway",
           "height": "full",
           "opacity": "opaque",
@@ -1281,489 +1249,71 @@
           "covers": [
             "whole-body"
           ],
-          "position": "the front of each cabin",
-          "note": "Solid doors; they lock from inside.",
+          "position": "the front of the cabin",
+          "note": "A solid door; it locks from inside.",
           "maxCoveredParticipants": 3,
           "discoverRisk": 15,
-          "discoverRiskNote": "solid locking cabin doors give reliable cover once inside"
+          "discoverRiskNote": "a solid locking cabin door gives reliable cover once inside"
         }
       ],
       "vantages": [
         {
           "id": "bunkies.strip",
-          "label": "the grass strip between the cabins",
+          "label": "the grass strip before the cabin",
           "kind": "standing",
           "height": "standing",
           "occupiedBy": [],
-          "facing": "the cabins",
-          "position": "the row's front"
+          "facing": "the cabin",
+          "position": "the cabin's front"
         },
         {
           "id": "bunkies.tree-line",
-          "label": "the tree line behind the cabins",
+          "label": "the tree line behind the cabin",
           "kind": "kneeling",
           "height": "kneeling",
           "occupiedBy": [],
-          "facing": "the cabin backs",
+          "facing": "the cabin's back wall",
           "position": "the dark edge of the yard"
         },
         {
-          "id": "bunkies.door-one",
-          "label": "Cabin One's door",
+          "id": "bunkies.door",
+          "label": "the cabin door",
           "kind": "door",
           "height": "standing",
           "occupiedBy": [],
           "facing": "the strip",
-          "position": "the first cabin"
+          "position": "the cabin's front"
         }
       ],
       "sightlines": [
         {
-          "id": "bunkies.tree-line->cabin-wall-one",
+          "id": "bunkies.tree-line->cabin-wall",
           "from": "bunkies.tree-line",
-          "to": "bunkies.cabin-wall-one",
+          "to": "bunkies.cabin-wall",
           "blockedBy": [
-            "bunkies.cabin-wall-one"
+            "bunkies.cabin-wall"
           ],
           "state": "partial",
           "reveals": "vertical strips of the interior: light, movement crossing the gaps, the bed frame's creak; not a whole body",
           "note": "Crouched at the back wall, the gaps at eye level."
         },
         {
-          "id": "bunkies.tree-line->cabin-wall-two",
-          "from": "bunkies.tree-line",
-          "to": "bunkies.cabin-wall-two",
-          "blockedBy": [
-            "bunkies.cabin-wall-two"
-          ],
-          "state": "partial",
-          "reveals": "the same vertical strips in the middle cabin",
-          "note": "The middle cabin's back."
-        },
-        {
-          "id": "bunkies.tree-line->cabin-wall-three",
-          "from": "bunkies.tree-line",
-          "to": "bunkies.cabin-wall-three",
-          "blockedBy": [
-            "bunkies.cabin-wall-three"
-          ],
-          "state": "partial",
-          "reveals": "the strips in the far cabin; the tree line is a few steps from its boards",
-          "note": "The far cabin, closest to the trees."
-        },
-        {
-          "id": "bunkies.strip->door-one",
+          "id": "bunkies.strip->door",
           "from": "bunkies.strip",
-          "to": "bunkies.door-one",
+          "to": "bunkies.door",
           "blockedBy": [],
           "state": "clear",
-          "reveals": "Cabin One's door and whoever is before it",
-          "note": "The strip runs along the fronts."
+          "reveals": "the cabin door and whoever is before it",
+          "note": "The strip runs along the front."
         },
         {
-          "id": "bunkies.door-one->strip",
-          "from": "bunkies.door-one",
+          "id": "bunkies.door->strip",
+          "from": "bunkies.door",
           "to": "bunkies.strip",
           "blockedBy": [],
           "state": "clear",
-          "reveals": "the strip and the next cabin",
+          "reveals": "the strip and the tree line beyond",
           "note": "The door opens onto the grass."
-        }
-      ]
-    },
-    {
-      "assetId": "d4e5f6a7b8c94abb22aabbccddeeff04",
-      "dramaId": "bunkie-one",
-      "label": "Bunkie One",
-      "description": "The first cabin, closest to the house: a full mattress on a simple frame, a dresser, a wall heater, and a hook on the door. Pine paneling, a plywood floor, one window facing the yard. The heater ticks; the room is close and warm.",
-      "cover": [
-        {
-          "id": "bunkie-one.door",
-          "label": "the door",
-          "kind": "doorway",
-          "height": "full",
-          "opacity": "opaque",
-          "fixed": "door-swing",
-          "covers": [
-            "whole-body"
-          ],
-          "position": "the cabin door",
-          "note": "Solid pine; it locks from inside.",
-          "maxCoveredParticipants": 3,
-          "discoverRisk": 10,
-          "discoverRiskNote": "solid locking pine cabin door"
-        },
-        {
-          "id": "bunkie-one.dresser",
-          "label": "the dresser",
-          "kind": "dresser",
-          "height": "waist",
-          "opacity": "opaque",
-          "fixed": "fixed",
-          "covers": [
-            "lower-body",
-            "seated-act"
-          ],
-          "position": "against the wall opposite the bed",
-          "note": "A low dresser; it hides a body crouched behind it from the window.",
-          "maxCoveredParticipants": 3,
-          "discoverRisk": 65,
-          "discoverRiskNote": "crouching behind a low dresser in a small cabin is awkward and obvious if the door opens"
-        },
-        {
-          "id": "bunkie-one.bed",
-          "label": "the bed",
-          "kind": "bed",
-          "height": "lap",
-          "opacity": "opaque",
-          "fixed": "fixed",
-          "covers": [
-            "lower-body",
-            "seated-act"
-          ],
-          "position": "the full mattress on its low frame",
-          "note": "From the door the bed hides little standing; from a crouch in front of it, the lap.",
-          "maxCoveredParticipants": 3,
-          "discoverRisk": 70,
-          "discoverRiskNote": "crouching in front of a low bed hides almost nothing from the doorway"
-        }
-      ],
-      "vantages": [
-        {
-          "id": "bunkie-one.on-bed",
-          "label": "the bed",
-          "kind": "bed-edge",
-          "height": "seated",
-          "occupiedBy": [
-            "wife",
-            "other"
-          ],
-          "facing": "the door",
-          "position": "the room's centre"
-        },
-        {
-          "id": "bunkie-one.at-door",
-          "label": "the door",
-          "kind": "door",
-          "height": "standing",
-          "occupiedBy": [],
-          "facing": "the bed",
-          "position": "the south wall"
-        },
-        {
-          "id": "bunkie-one.window",
-          "label": "the window",
-          "kind": "window",
-          "height": "standing",
-          "occupiedBy": [],
-          "facing": "the bed",
-          "position": "the side wall"
-        }
-      ],
-      "sightlines": [
-        {
-          "id": "bunkie-one.door->bed",
-          "from": "bunkie-one.at-door",
-          "to": "bunkie-one.on-bed",
-          "blockedBy": [],
-          "state": "clear",
-          "reveals": "the bed and anyone on it",
-          "note": "A small room, the bed in view."
-        },
-        {
-          "id": "bunkie-one.window->bed",
-          "from": "bunkie-one.window",
-          "to": "bunkie-one.on-bed",
-          "blockedBy": [],
-          "state": "clear",
-          "reveals": "the bed from the side",
-          "note": "The window looks across the room."
-        },
-        {
-          "id": "bunkie-one.window->dresser",
-          "from": "bunkie-one.window",
-          "to": "bunkie-one.dresser",
-          "blockedBy": [
-            "bunkie-one.dresser"
-          ],
-          "state": "blocked",
-          "reveals": "nothing behind the dresser",
-          "note": "The dresser stands against the wall."
-        },
-        {
-          "id": "bunkie-one.door->dresser",
-          "from": "bunkie-one.at-door",
-          "to": "bunkie-one.dresser",
-          "blockedBy": [
-            "bunkie-one.dresser"
-          ],
-          "state": "partial",
-          "reveals": "the dresser and the floor before it; a body behind it hidden",
-          "note": "The dresser's low bulk."
-        }
-      ]
-    },
-    {
-      "assetId": "e5f6a7b8c9da4bcc33aabbccddeeff05",
-      "dramaId": "bunkie-two",
-      "label": "Bunkie Two",
-      "description": "The middle cabin: a full mattress, a dresser, a wall heater, a hook on the door. Pine paneling and a plywood floor, one window facing the yard and the other two cabins. The heater ticks; the room is close and warm.",
-      "cover": [
-        {
-          "id": "bunkie-two.door",
-          "label": "the door",
-          "kind": "doorway",
-          "height": "full",
-          "opacity": "opaque",
-          "fixed": "door-swing",
-          "covers": [
-            "whole-body"
-          ],
-          "position": "the cabin door",
-          "note": "Solid pine; it locks from inside.",
-          "maxCoveredParticipants": 3,
-          "discoverRisk": 10,
-          "discoverRiskNote": "solid locking pine cabin door"
-        },
-        {
-          "id": "bunkie-two.dresser",
-          "label": "the dresser",
-          "kind": "dresser",
-          "height": "waist",
-          "opacity": "opaque",
-          "fixed": "fixed",
-          "covers": [
-            "lower-body",
-            "seated-act"
-          ],
-          "position": "against the wall opposite the bed",
-          "note": "A low dresser; it hides a body crouched behind it from the window.",
-          "maxCoveredParticipants": 3,
-          "discoverRisk": 65,
-          "discoverRiskNote": "crouching behind a low dresser in a small cabin is awkward and obvious if the door opens"
-        },
-        {
-          "id": "bunkie-two.bed",
-          "label": "the bed",
-          "kind": "bed",
-          "height": "lap",
-          "opacity": "opaque",
-          "fixed": "fixed",
-          "covers": [
-            "lower-body",
-            "seated-act"
-          ],
-          "position": "the full mattress on its low frame",
-          "note": "From the door the bed hides little standing; from a crouch in front of it, the lap.",
-          "maxCoveredParticipants": 3,
-          "discoverRisk": 70,
-          "discoverRiskNote": "crouching in front of a low bed hides almost nothing from the doorway"
-        }
-      ],
-      "vantages": [
-        {
-          "id": "bunkie-two.on-bed",
-          "label": "the bed",
-          "kind": "bed-edge",
-          "height": "seated",
-          "occupiedBy": [
-            "wife",
-            "other"
-          ],
-          "facing": "the door",
-          "position": "the room's centre"
-        },
-        {
-          "id": "bunkie-two.at-door",
-          "label": "the door",
-          "kind": "door",
-          "height": "standing",
-          "occupiedBy": [],
-          "facing": "the bed",
-          "position": "the front wall"
-        },
-        {
-          "id": "bunkie-two.window",
-          "label": "the window",
-          "kind": "window",
-          "height": "standing",
-          "occupiedBy": [],
-          "facing": "the bed",
-          "position": "the side wall, onto the other cabins"
-        }
-      ],
-      "sightlines": [
-        {
-          "id": "bunkie-two.door->bed",
-          "from": "bunkie-two.at-door",
-          "to": "bunkie-two.on-bed",
-          "blockedBy": [],
-          "state": "clear",
-          "reveals": "the bed and anyone on it",
-          "note": "A small room, the bed in view."
-        },
-        {
-          "id": "bunkie-two.window->bed",
-          "from": "bunkie-two.window",
-          "to": "bunkie-two.on-bed",
-          "blockedBy": [],
-          "state": "clear",
-          "reveals": "the bed from the side",
-          "note": "The window looks across the room."
-        },
-        {
-          "id": "bunkie-two.window->dresser",
-          "from": "bunkie-two.window",
-          "to": "bunkie-two.dresser",
-          "blockedBy": [
-            "bunkie-two.dresser"
-          ],
-          "state": "blocked",
-          "reveals": "nothing behind the dresser",
-          "note": "The dresser stands against the wall."
-        },
-        {
-          "id": "bunkie-two.door->dresser",
-          "from": "bunkie-two.at-door",
-          "to": "bunkie-two.dresser",
-          "blockedBy": [
-            "bunkie-two.dresser"
-          ],
-          "state": "partial",
-          "reveals": "the dresser and the floor before it; a body behind it hidden",
-          "note": "The dresser's low bulk."
-        }
-      ]
-    },
-    {
-      "assetId": "f6a7b8c9daeb4cdd44aabbccddeeff06",
-      "dramaId": "bunkie-three",
-      "label": "Bunkie Three",
-      "description": "The far cabin, back against the trees: a full mattress, a dresser, a wall heater, a hook on the door. Pine paneling, a plywood floor, one window facing the yard and the dark tree line beyond. The heater ticks; the room is close and warm.",
-      "cover": [
-        {
-          "id": "bunkie-three.door",
-          "label": "the door",
-          "kind": "doorway",
-          "height": "full",
-          "opacity": "opaque",
-          "fixed": "door-swing",
-          "covers": [
-            "whole-body"
-          ],
-          "position": "the cabin door",
-          "note": "Solid pine; it locks from inside.",
-          "maxCoveredParticipants": 3,
-          "discoverRisk": 10,
-          "discoverRiskNote": "solid locking pine cabin door"
-        },
-        {
-          "id": "bunkie-three.dresser",
-          "label": "the dresser",
-          "kind": "dresser",
-          "height": "waist",
-          "opacity": "opaque",
-          "fixed": "fixed",
-          "covers": [
-            "lower-body",
-            "seated-act"
-          ],
-          "position": "against the wall opposite the bed",
-          "note": "A low dresser; it hides a body crouched behind it from the window.",
-          "maxCoveredParticipants": 3,
-          "discoverRisk": 65,
-          "discoverRiskNote": "crouching behind a low dresser in a small cabin is awkward and obvious if the door opens"
-        },
-        {
-          "id": "bunkie-three.bed",
-          "label": "the bed",
-          "kind": "bed",
-          "height": "lap",
-          "opacity": "opaque",
-          "fixed": "fixed",
-          "covers": [
-            "lower-body",
-            "seated-act"
-          ],
-          "position": "the full mattress on its low frame",
-          "note": "From the door the bed hides little standing; from a crouch in front of it, the lap.",
-          "maxCoveredParticipants": 3,
-          "discoverRisk": 70,
-          "discoverRiskNote": "crouching in front of a low bed hides almost nothing from the doorway"
-        }
-      ],
-      "vantages": [
-        {
-          "id": "bunkie-three.on-bed",
-          "label": "the bed",
-          "kind": "bed-edge",
-          "height": "seated",
-          "occupiedBy": [
-            "wife",
-            "other"
-          ],
-          "facing": "the door",
-          "position": "the room's centre"
-        },
-        {
-          "id": "bunkie-three.at-door",
-          "label": "the door",
-          "kind": "door",
-          "height": "standing",
-          "occupiedBy": [],
-          "facing": "the bed",
-          "position": "the front wall"
-        },
-        {
-          "id": "bunkie-three.window",
-          "label": "the window",
-          "kind": "window",
-          "height": "standing",
-          "occupiedBy": [],
-          "facing": "the bed",
-          "position": "the side wall, onto the tree line"
-        }
-      ],
-      "sightlines": [
-        {
-          "id": "bunkie-three.door->bed",
-          "from": "bunkie-three.at-door",
-          "to": "bunkie-three.on-bed",
-          "blockedBy": [],
-          "state": "clear",
-          "reveals": "the bed and anyone on it",
-          "note": "A small room, the bed in view."
-        },
-        {
-          "id": "bunkie-three.window->bed",
-          "from": "bunkie-three.window",
-          "to": "bunkie-three.on-bed",
-          "blockedBy": [],
-          "state": "clear",
-          "reveals": "the bed from the side",
-          "note": "The window looks across the room."
-        },
-        {
-          "id": "bunkie-three.window->dresser",
-          "from": "bunkie-three.window",
-          "to": "bunkie-three.dresser",
-          "blockedBy": [
-            "bunkie-three.dresser"
-          ],
-          "state": "blocked",
-          "reveals": "nothing behind the dresser",
-          "note": "The dresser stands against the wall."
-        },
-        {
-          "id": "bunkie-three.door->dresser",
-          "from": "bunkie-three.at-door",
-          "to": "bunkie-three.dresser",
-          "blockedBy": [
-            "bunkie-three.dresser"
-          ],
-          "state": "partial",
-          "reveals": "the dresser and the floor before it; a body behind it hidden",
-          "note": "The dresser's low bulk."
         }
       ]
     },

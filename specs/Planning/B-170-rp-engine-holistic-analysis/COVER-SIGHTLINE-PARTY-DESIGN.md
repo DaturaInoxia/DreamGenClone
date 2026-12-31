@@ -11,7 +11,7 @@ room graph. The data is `content/drama/room-graph/party.json`; the applier is `D
 | where the graph is authored | new JSON columns on the Asset Manager location row (`DramaCoverJson`, `DramaVantagesJson`, `DramaSightlinesJson`), projected by `DramaLocationsProjector` - ruling B's single author |
 | engine scope | all three: the writer prompt block, the brief's exposure reading, and the deterministic verifier |
 | authoring path | a named DbQuery command (`drama-room-graph`), idempotent, backed up, validated |
-| rooms | all of them (12 location assets in 9 walkable places + 3 cabins) |
+| rooms | all of them (9 location assets in 9 walkable places; the three duplicate bunkie cabins were removed 2026-12-30, D-616) |
 
 **Non-negotiable (D-236).** The data describes the room; it never decides the beat. `ReadFacade` returns the room's
 best covered spot or null, and the caller prints that. Nothing here gates a facade act in, or out; the verifier's check
@@ -52,10 +52,7 @@ pack path; all three or none) -> the brief, the prompt and the verifier.
 | `game-room` | 25 | partial | 4 | 5 | 11 | yes |
 | `garden` | 90 | full | 4 | 4 | 5 | no |
 | `hot-tub` | 85 | partial | 3 | 3 | 3 | no |
-| `bunkies` | 85 | full | 4 | 3 | 5 | no |
-| `bunkie-one` | 90 | full | 3 | 3 | 4 | no |
-| `bunkie-two` | 90 | full | 3 | 3 | 4 | no |
-| `bunkie-three` | 90 | full | 3 | 3 | 4 | no |
+| `bunkies` | 85 | full | 2 | 3 | 3 | no |
 | `den` | 80 | full | 4 | 4 | 4 | no |
 | `guest-room` | 75 | full | 5 | 5 | 5 | no |
 
@@ -303,36 +300,32 @@ Private (85, partial undress). The water hides the lower body; the steam blurs t
 
 ---
 
-### bunkies - Bunkie's - Tiny Cabins on the Property
+### bunkies - The Bunkie
 
-The container: each cabin's back wall hides the interior except the vertical gaps; the strip sees the fronts. No facade.
+A single cabin (D-616, 2026-12-30: the three duplicate cabins were removed and this place rewritten as one cabin): the back wall hides the interior except the vertical gaps; the strip sees the front. No facade.
 
 **Cover zones**
 
 | id | label | kind | height | opacity | fixed | covers | position | note |
 |---|---|---|---|---|---|---|---|---|
-| `bunkies.cabin-wall-one` | Cabin One's back wall | wall | full | opaque | fixed | whole-body | the back of the first cabin, closest to the house | Shrunk pine boards leave vertical gaps at eye level when crouched. |
-| `bunkies.cabin-wall-two` | Cabin Two's back wall | wall | full | opaque | fixed | whole-body | the back of the middle cabin | The same shrunk boards and vertical gaps. |
-| `bunkies.cabin-wall-three` | Cabin Three's back wall | wall | full | opaque | fixed | whole-body | the back of the far cabin, against the trees | The tree line is a few steps from the boards. |
-| `bunkies.cabin-doors` | the cabin doors | doorway | full | opaque | door-swing | whole-body | the front of each cabin | Solid doors; they lock from inside. |
+| `bunkies.cabin-wall` | the cabin's back wall | wall | full | opaque | fixed | whole-body | the back of the cabin, against the trees | Shrunk pine boards leave vertical gaps at eye level when crouched. |
+| `bunkies.cabin-door` | the cabin door | doorway | full | opaque | door-swing | whole-body | the front of the cabin | A solid door; it locks from inside. |
 
 **Vantages**
 
 | id | label | kind | height | occupied by | facing | position |
 |---|---|---|---|---|---|---|
-| `bunkies.strip` | the grass strip between the cabins | standing | standing | - | the cabins | the row's front |
-| `bunkies.tree-line` | the tree line behind the cabins | kneeling | kneeling | - | the cabin backs | the dark edge of the yard |
-| `bunkies.door-one` | Cabin One's door | door | standing | - | the strip | the first cabin |
+| `bunkies.strip` | the grass strip before the cabin | standing | standing | - | the cabin | the cabin's front |
+| `bunkies.tree-line` | the tree line behind the cabin | kneeling | kneeling | - | the cabin's back wall | the dark edge of the yard |
+| `bunkies.door` | the cabin door | door | standing | - | the strip | the cabin's front |
 
 **Sightlines**
 
 | from | to | blocked by | state | reveals | note |
 |---|---|---|---|---|---|
-| `bunkies.tree-line` | `bunkies.cabin-wall-one` | `bunkies.cabin-wall-one` | **partial** | vertical strips of the interior: light, movement crossing the gaps, the bed frame's creak; not a whole body | Crouched at the back wall, the gaps at eye level. |
-| `bunkies.tree-line` | `bunkies.cabin-wall-two` | `bunkies.cabin-wall-two` | **partial** | the same vertical strips in the middle cabin | The middle cabin's back. |
-| `bunkies.tree-line` | `bunkies.cabin-wall-three` | `bunkies.cabin-wall-three` | **partial** | the strips in the far cabin; the tree line is a few steps from its boards | The far cabin, closest to the trees. |
-| `bunkies.strip` | `bunkies.door-one` | - | **clear** | Cabin One's door and whoever is before it | The strip runs along the fronts. |
-| `bunkies.door-one` | `bunkies.strip` | - | **clear** | the strip and the next cabin | The door opens onto the grass. |
+| `bunkies.tree-line` | `bunkies.cabin-wall` | `bunkies.cabin-wall` | **partial** | vertical strips of the interior: light, movement crossing the gaps, the bed frame's creak; not a whole body | Crouched at the back wall, the gaps at eye level. |
+| `bunkies.strip` | `bunkies.door` | - | **clear** | the cabin door and whoever is before it | The strip runs along the front. |
+| `bunkies.door` | `bunkies.strip` | - | **clear** | the strip and the tree line beyond | The door opens onto the grass. |
 
 **Facade spots**
 
@@ -340,114 +333,9 @@ The container: each cabin's back wall hides the interior except the vertical gap
 
 ---
 
-### bunkie-one - Bunkie One
+### den - The Den — Lower Floor
 
-A private cabin: the door and the window both see the bed; the dresser hides a crouch from the window only. The voyeur line is the back-wall gap recorded in the container. No facade.
-
-**Cover zones**
-
-| id | label | kind | height | opacity | fixed | covers | position | note |
-|---|---|---|---|---|---|---|---|---|
-| `bunkie-one.door` | the door | doorway | full | opaque | door-swing | whole-body | the cabin door | Solid pine; it locks from inside. |
-| `bunkie-one.dresser` | the dresser | dresser | waist | opaque | fixed | lower-body, seated-act | against the wall opposite the bed | A low dresser; it hides a body crouched behind it from the window. |
-| `bunkie-one.bed` | the bed | bed | lap | opaque | fixed | lower-body, seated-act | the full mattress on its low frame | From the door the bed hides little standing; from a crouch in front of it, the lap. |
-
-**Vantages**
-
-| id | label | kind | height | occupied by | facing | position |
-|---|---|---|---|---|---|---|
-| `bunkie-one.on-bed` | the bed | bed-edge | seated | wife, other | the door | the room's centre |
-| `bunkie-one.at-door` | the door | door | standing | - | the bed | the south wall |
-| `bunkie-one.window` | the window | window | standing | - | the bed | the side wall |
-
-**Sightlines**
-
-| from | to | blocked by | state | reveals | note |
-|---|---|---|---|---|---|
-| `bunkie-one.at-door` | `bunkie-one.on-bed` | - | **clear** | the bed and anyone on it | A small room, the bed in view. |
-| `bunkie-one.window` | `bunkie-one.on-bed` | - | **clear** | the bed from the side | The window looks across the room. |
-| `bunkie-one.window` | `bunkie-one.dresser` | `bunkie-one.dresser` | **blocked** | nothing behind the dresser | The dresser stands against the wall. |
-| `bunkie-one.at-door` | `bunkie-one.dresser` | `bunkie-one.dresser` | **partial** | the dresser and the floor before it; a body behind it hidden | The dresser's low bulk. |
-
-**Facade spots**
-
-- none.
-
----
-
-### bunkie-two - Bunkie Two
-
-As Cabin One, with the window onto the other cabins. No facade.
-
-**Cover zones**
-
-| id | label | kind | height | opacity | fixed | covers | position | note |
-|---|---|---|---|---|---|---|---|---|
-| `bunkie-two.door` | the door | doorway | full | opaque | door-swing | whole-body | the cabin door | Solid pine; it locks from inside. |
-| `bunkie-two.dresser` | the dresser | dresser | waist | opaque | fixed | lower-body, seated-act | against the wall opposite the bed | A low dresser; it hides a body crouched behind it from the window. |
-| `bunkie-two.bed` | the bed | bed | lap | opaque | fixed | lower-body, seated-act | the full mattress on its low frame | From the door the bed hides little standing; from a crouch in front of it, the lap. |
-
-**Vantages**
-
-| id | label | kind | height | occupied by | facing | position |
-|---|---|---|---|---|---|---|
-| `bunkie-two.on-bed` | the bed | bed-edge | seated | wife, other | the door | the room's centre |
-| `bunkie-two.at-door` | the door | door | standing | - | the bed | the front wall |
-| `bunkie-two.window` | the window | window | standing | - | the bed | the side wall, onto the other cabins |
-
-**Sightlines**
-
-| from | to | blocked by | state | reveals | note |
-|---|---|---|---|---|---|
-| `bunkie-two.at-door` | `bunkie-two.on-bed` | - | **clear** | the bed and anyone on it | A small room, the bed in view. |
-| `bunkie-two.window` | `bunkie-two.on-bed` | - | **clear** | the bed from the side | The window looks across the room. |
-| `bunkie-two.window` | `bunkie-two.dresser` | `bunkie-two.dresser` | **blocked** | nothing behind the dresser | The dresser stands against the wall. |
-| `bunkie-two.at-door` | `bunkie-two.dresser` | `bunkie-two.dresser` | **partial** | the dresser and the floor before it; a body behind it hidden | The dresser's low bulk. |
-
-**Facade spots**
-
-- none.
-
----
-
-### bunkie-three - Bunkie Three
-
-As Cabin One, with the window onto the tree line and the back-wall gaps closest to the trees. No facade.
-
-**Cover zones**
-
-| id | label | kind | height | opacity | fixed | covers | position | note |
-|---|---|---|---|---|---|---|---|---|
-| `bunkie-three.door` | the door | doorway | full | opaque | door-swing | whole-body | the cabin door | Solid pine; it locks from inside. |
-| `bunkie-three.dresser` | the dresser | dresser | waist | opaque | fixed | lower-body, seated-act | against the wall opposite the bed | A low dresser; it hides a body crouched behind it from the window. |
-| `bunkie-three.bed` | the bed | bed | lap | opaque | fixed | lower-body, seated-act | the full mattress on its low frame | From the door the bed hides little standing; from a crouch in front of it, the lap. |
-
-**Vantages**
-
-| id | label | kind | height | occupied by | facing | position |
-|---|---|---|---|---|---|---|
-| `bunkie-three.on-bed` | the bed | bed-edge | seated | wife, other | the door | the room's centre |
-| `bunkie-three.at-door` | the door | door | standing | - | the bed | the front wall |
-| `bunkie-three.window` | the window | window | standing | - | the bed | the side wall, onto the tree line |
-
-**Sightlines**
-
-| from | to | blocked by | state | reveals | note |
-|---|---|---|---|---|---|
-| `bunkie-three.at-door` | `bunkie-three.on-bed` | - | **clear** | the bed and anyone on it | A small room, the bed in view. |
-| `bunkie-three.window` | `bunkie-three.on-bed` | - | **clear** | the bed from the side | The window looks across the room. |
-| `bunkie-three.window` | `bunkie-three.dresser` | `bunkie-three.dresser` | **blocked** | nothing behind the dresser | The dresser stands against the wall. |
-| `bunkie-three.at-door` | `bunkie-three.dresser` | `bunkie-three.dresser` | **partial** | the dresser and the floor before it; a body behind it hidden | The dresser's low bulk. |
-
-**Facade spots**
-
-- none.
-
----
-
-### den - The Den - Other Man's Overnight Room
-
-The other man's room: the door and the desk see the sofa; the utility panel gives a floor-level strip through the baseboard gap; the drawn blinds pass shapes. No facade.
+The den (a communal lower-floor room; operator ruling 2026-12-30 — it is no longer the other man's room): the door and the desk see the sofa; the utility panel gives a floor-level strip through the baseboard gap; the drawn blinds pass shapes. No facade.
 
 **Cover zones**
 
@@ -571,12 +459,10 @@ is written into the journal's `Reasons`.
 
 | place | privacy | encounter risk | what the risk says |
 |---|---|---|---|
-| den | 80 | **20** | his own room; he has a reason to be there and she could be talking to him |
+| den | 80 | 35 | the lower-floor den; the stairs give warning, but the party is loud above and a bang carries up through the floor |
 | garden | 90 | 40 | "we were getting air"; alone at night is noticed but explainable |
 | hot-tub | 85 | 35 | "we were in the tub"; a shared amenity, swimwear and steam |
-| bunkie-one | 90 | **85** | an unassigned cabin, closest to the house; the walk is seen, the door locks |
-| bunkie-two | 90 | 80 | the middle cabin |
-| bunkie-three | 90 | 75 | the far cabin; the dark hides the walk, not the explanation |
+| bunkies | 85 | **80** | unassigned cabins away from the house; nobody has a reason to be in them |
 | guest-room | 75 | **95** | the spare room they are staying in; another man in there is the hardest thing to explain |
 | living / kitchen | 20 / 15 | 5 | the party is in these rooms; being there is what everyone is doing |
 | game-room | 25 | 10 | a shared party room; the act is the risk, not the presence |

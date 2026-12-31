@@ -37,10 +37,10 @@ state ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â is downstream of that chain and is 
 
 **D-610 (2026-12-29, session `a6451b9f` report correction):** pinned selections now carry the live crossed-pair
 `crossingBias` in the eligibility report instead of returning before `ApplyCrossingBias`. Manual ladder acts remain
-untouched at `1`; direct/invitation candidates retain their configured utility shift. Session evidence also confirms
-the sideboard cover admits manual acts, so the second-encounter stall is a draw/utility question, not a sideboard
-cover exclusion. Targeted test: `CrossingUtilityShiftTests.PinnedSelection_ReportStillCarriesTheCrossedPairUtility`.
-Live acceptance remains owed.
+untouched at `1`; direct/invitation candidates retain their configured utility shift. This does not reconstruct the
+director's baseline pool; neither baseline eligibility nor the first failed stage of the earlier stall is established.
+Targeted test: `CrossingUtilityShiftTests.PinnedSelection_ReportStillCarriesTheCrossedPairUtility`. Live acceptance
+remains owed; the reporting change does not fix selection.
 
 **D-608 (2026-12-29, session `9aed5daa` follow-through):** the Q2 waist-cover contract now rejects breast/upper-body cupping behind lower-body covers, `world.commit.a-private-room` is scenario-generic and concealment-preserving, and `conceal.watcher.follow*` establishes concealment instead of requiring it first. Pack `drama-core@2.0.38` is manifested and seeded; targeted behavior/pack union 18/18. Live new-session acceptance remains owed.
 
@@ -97,6 +97,8 @@ Final advisory-pass evidence-grounding review (including planned public checks) 
 
 | change | what it does | where | status |
 |---|---|---|---|
+| **D-616 the party has one bunkie, and it is a single cabin (2026-12-30, operator ruling):** the party carried the `bunkies` container plus three duplicate sub-room rows (`bunkie-one/two/three`), each with its own room graph | The three SceneAssets rows, their location-risk entries and their room-graph blocks are removed, and the `bunkies` place is rewritten as a single cabin ("The Bunkie": one cabin's back wall + door as cover, strip/tree-line/door vantages, three sightlines, singular descriptions and risk note). The party is 10 rooms (33 cover / 41 vantages / 62 sightlines). No adjacency, scenario payload, activity or start-presence referenced the sub-rooms. | dev DB (queries `drama-bunkie-dedupe-delete.sql`, `drama-bunkie-single-cabin.sql`; graph applied by `drama-room-graph --force`); `content/drama/location-risk/party.json`; `content/drama/room-graph/party.json`; `PartyRoomGraphContentTests` + `EncounterRiskContentTests` updated; COVER-SIGHTLINE-PARTY-INVENTORY/DESIGN docs; DECISIONS D-616; backlog D-616 | targeted union **67/67**; new party session is the acceptance (one single-cabin `bunkies` place in the list) |
+| **D-615 location-ownership review (2026-12-30, operator ruling):** the den is no longer the other man's room | The party's den stays ownerRole `shared` in the data; the docs that called it the other man's room are corrected, so `ChooseRoom`'s skip-shared rule is documented as intended (the party's private-room destinations are guest-room, guest-room-two and the bunkies). guest-room-two is confirmed the other man's room (`other`); campground sub-room privacy stays PathHint-derived, only risk inherited. Docs only - no data, code-behaviour or pack change. | `AffairPlacement.cs` doc comments; `COVER-SIGHTLINE-PARTY-INVENTORY.md`; `COVER-SIGHTLINE-PARTY-DESIGN.md`; DECISIONS D-615; backlog D-615 | docs corrected; no acceptance owed beyond the standing rule that a den beat must not call it the other man's room |
 | **D-599 session-level prose-first verification (2026-12-28, plan `GROK-PROSE-FIRST-VERIFICATION-PLAN.md`)** | Per-session Strict/Prose-first profile through one path; one settings form for creation (Strict initial) and mid-session save. Exact replay/recap and explicitly enabled supplied participant feelings can be warnings without rewriting. Advisory public passages cannot mint new facts/check effects; new public evidence is grounded in the remaining scene. Consequential defects remain blocking. One configured repair round; profile/revision stay journaled. | `VerifierPolicy.ProseFirst` + validator/editor, policy content, `SessionSettings`, catalog/resolution, shared narration context + verifier parser/record, `RepairLoop`/`ProseFirstAdvisory`, `DramaStepOrchestrator`(.Retry), `LiteraryEvidence`/`DramaExtractionClient`, shared settings UI/service | Final targeted combined rebuild **498/498**, zero failed/skipped; manifest-only `drama-core@2.0.36` (985), not seeded/published here. Older pins retain external-only narration. Original unrelated converter red is outside these selectors. **Separately approved publication/deployment + new operator session is acceptance**. |
 | **D-595 content-of-speech place probe (2026-12-28, session `3378374a` step 15)** | A place named as the content of a remark/thought ("another remark about the garden") is a background mention, not the page's opening place, when an about-ish preposition and a communication/thought noun share the 4-word window; a bare "walked about the garden" still drifts. | `DeterministicVerifier.IsBackgroundPlaceMention` | targeted `DeterministicVerifierTests` **61/61**; build **0 errors**; no content/pack change; **rebuild + retry/new session is acceptance** |
 | **D-594 act-compatible manual staging (2026-12-27)** | Selects the `3a` act's explicitly hosted seated/kneeling position rather than a contradictory family-wide position; retains covered-facade placement. Step 21's separate open-encounter continuation wording now permits the selected new act without weakening rewind verification. | `ActStaging.Select`, `FrameBands.Positions`, `ContractBuilder`, `SceneBrief` | Staging union **80/80**; step 6 committed. Continuation cases failed before correction; affected union **135/135** after it. After operator re-pin, `1e8c835b` step 21 attempt 2 committed with a different selected act and the corrected clause; ten beats committed through step 30 and replay matched. Uninterrupted new-session acceptance remains open. |
@@ -307,6 +309,14 @@ inside an open encounter is an operator decision.
    Phase C1 (D-137).** C1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“C6, D1, E, F, G unproven until run.
 
 ## 4. The backlog, organised
+
+**D-611 (INVESTIGATION; session `262d594f`):** step 23's allowed lower-body contact was matched as prohibited
+upper-body contact by the fact-family reconciliation path; the act was withheld. The second encounter later switched
+from `8f` to `2d` and `2a`, and a directed display landed at step 45. Trace the route and display pool separately;
+obtain approval before a reconciliation change. Evidence and limits: D-611 ledger.
+
+**D-610 (PARTIAL REPORTING CHANGE):** pinned crossing bias is journaled, but the director baseline is not reconstructed.
+The `a6451b9f` stall's first loss stage remains unproven; see the corrected D-610 ledger.
 
 **D-608 (IMPLEMENTED at source + content + pack `drama-core@2.0.38`; live acceptance owed):** session
 `9aed5daa` follow-through now (1) constrains clothed facade cupping to the resolved cover region, (2) rewrites the
@@ -578,6 +588,7 @@ twice; D-003 is re-scoped as not-a-defect). Archive them on the next pass so the
 |---|---|
 | **HOLISTIC-STATE-2026-11-29.md** (this) | the entry point; status, priorities, plan |
 | **`ENCOUNTER-ENGINE-REFERENCE.md`** | **the canonical safe-change reference for the encounter engine (2026-12-15)**: start/identity, kind and effective act budget, ladder and top rung, finish/resolve/returns, rendered watcher return, channels and D-179/D-378, commit order, extension seams, symptom-to-owner recovery, test/night matrix. Read the subsystem before changing it; update it when the subsystem changes. |
+| **`ENCOUNTER-ACT-SELECTION-ORDER-COOLDOWN-SPEC.md`** | **the gathered selection spec (2026-12-29)**: how an encounter act is chosen — the full `TrySelect` pass order (`SS:1457-2037`) with every exclusion reason, the salience and agent-utility formulas with every multiplier and its authored value, the eligibility gate family, the cooldown data model and authored values, the `EngineSettings.director` knobs, the manager's pick vs. the report, and the 16 document/code contradictions found while gathering — read before changing the selection pipeline |
 | **`NIGHT-INVARIANTS.md`** | the six invariants of the wanted night: prologue/approach/slip → open encounter → finish → resolve/return, with the open-act budget and the watcher's rendered return; one code site, targeted test and night status per invariant |
 | `NEEDS-A-NIGHT-MATRIX.md` | the 17 things that can only be proven by a night |
 | **`NIGHT-INVARIANTS.md`** | **the six invariants of the wanted night**: prologue/approach/slip → open encounter → finish → resolve/return, with the open-act budget and the watcher's release; one code site, targeted test and night status per invariant |

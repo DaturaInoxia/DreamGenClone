@@ -1,4 +1,4 @@
-﻿# The Party - location inventory (what every room already has)
+# The Party - location inventory (what every room already has)
 
 **Source.** Generated from the dev DB (`DreamGenClone.Web/data/dreamgenclone.dev.db`), scenario
 `a3f6e87d-a6b0-4161-9888-efec7db35039` - the scenario's linked location nodes plus every descendant,
@@ -10,10 +10,10 @@ creation - not the pack's `locations[]` (empty for the Party).
 authors; the design (cover objects, viewpoints, sightlines, facade spots) is added room by room, after the
 operator's rulings, in `COVER-SIGHTLINE-PARTY-DESIGN.md`.
 
-**Count.** 12 location assets in 9 walkable places plus 3 bunkie cabins as sub-rooms of the `bunkies`
-container: living-room, kitchen, hallway, game-room, garden, hot-tub, bunkies (container), bunkie-one/two/three,
-den, guest-room. `Locations[]` links 7 nodes (living-room, hallway, game-room, garden, bunkies, den, guest-room);
-kitchen is a child of living-room and hot-tub a child of garden; the three cabins are children of bunkies.
+**Count.** 9 location assets in 9 walkable places: living-room, kitchen, hallway, game-room, garden, hot-tub,
+bunkies, den, guest-room. `Locations[]` links 7 nodes (living-room, hallway, game-room, garden, bunkies, den,
+guest-room); kitchen is a child of living-room and hot-tub a child of garden. (D-616, 2026-12-30: the three
+duplicate bunkie cabins bunkie-one/two/three were removed — `bunkies` is the single cabin location.)
 
 **Field vocabulary (as authored today).**
 
@@ -28,36 +28,6 @@ kitchen is a child of living-room and hot-tub a child of garden; the three cabin
 | `surfaces` | the body can be put against/on: `table`, `seat`, `floor`, `wall`, `bed`, `counter`, `bench`, `water`, `ledge`, `tree` |
 | `facilities` | `water`, `shower`, `mirror`, `blind`, `lock` |
 | `garmentHints` | wardrobe hint (e.g. `Swimwear`) |
-
----
-
-## bunkie-one - Bunkie One
-
-| | |
-|---|---|
-| asset id | `d4e5f6a7b8c94abb22aabbccddeeff04` |
-| drama id | `bunkie-one` |
-| parent | `0418de7f155a4544a9ac65bbbecdb14a` |
-| scenario location id | (sub-room, none) |
-| privacy | 90 |
-| undressLimit | `full` |
-| sound | `muffled` |
-| walkIn | 1 |
-| opportunity | `long` |
-| ownerRole | `none` |
-| garmentHints | (none authored) |
-| pathHints | 41 |
-| surfaces | ['bed','floor','wall','bench'] |
-| facilities | ['lock'] |
-| adjacent | ['bunkies'] |
-
-**Description (verbatim).**
-
-> The first cabin, closest to the house: a full mattress on a simple frame, a dresser, a wall heater, and a hook on the door. Pine paneling, a plywood floor, one window facing the yard. The heater ticks; the room is close and warm.
-
-**Voyeur description (verbatim).**
-
-> At the back wall of the first cabin, the shrunk pine boards leave vertical gaps at eye level when crouched. Interior light spills through them; movement crosses the strips. The floor seam near the bed carries the frame's creak, and the grass behind is quiet.
 
 ---
 
@@ -121,36 +91,6 @@ kitchen is a child of living-room and hot-tub a child of garden; the three cabin
 
 ---
 
-## bunkie-two - Bunkie Two
-
-| | |
-|---|---|
-| asset id | `e5f6a7b8c9da4bcc33aabbccddeeff05` |
-| drama id | `bunkie-two` |
-| parent | `0418de7f155a4544a9ac65bbbecdb14a` |
-| scenario location id | (sub-room, none) |
-| privacy | 90 |
-| undressLimit | `full` |
-| sound | `muffled` |
-| walkIn | 1 |
-| opportunity | `long` |
-| ownerRole | `none` |
-| garmentHints | (none authored) |
-| pathHints | 41 |
-| surfaces | ['bed','floor','wall','bench'] |
-| facilities | ['lock'] |
-| adjacent | ['bunkies'] |
-
-**Description (verbatim).**
-
-> The middle cabin: a full mattress, a dresser, a wall heater, a hook on the door. Pine paneling and a plywood floor, one window facing the yard and the other two cabins. The heater ticks; the room is close and warm.
-
-**Voyeur description (verbatim).**
-
-> At the back wall of the middle cabin, the pine boards leave thin vertical gaps at eye level when crouched. Light and movement show through them; the bed frame creaks through the floor seam. The tree line is close and the grass is quiet.
-
----
-
 ## game-room - Game Room
 
 | | |
@@ -211,36 +151,6 @@ kitchen is a child of living-room and hot-tub a child of garden; the three cabin
 
 ---
 
-## bunkie-three - Bunkie Three
-
-| | |
-|---|---|
-| asset id | `f6a7b8c9daeb4cdd44aabbccddeeff06` |
-| drama id | `bunkie-three` |
-| parent | `0418de7f155a4544a9ac65bbbecdb14a` |
-| scenario location id | (sub-room, none) |
-| privacy | 90 |
-| undressLimit | `full` |
-| sound | `muffled` |
-| walkIn | 1 |
-| opportunity | `long` |
-| ownerRole | `none` |
-| garmentHints | (none authored) |
-| pathHints | 41 |
-| surfaces | ['bed','floor','wall','bench'] |
-| facilities | ['lock'] |
-| adjacent | ['bunkies'] |
-
-**Description (verbatim).**
-
-> The far cabin, back against the trees: a full mattress, a dresser, a wall heater, a hook on the door. Pine paneling, a plywood floor, one window facing the yard and the dark tree line beyond. The heater ticks; the room is close and warm.
-
-**Voyeur description (verbatim).**
-
-> At the back wall of the far cabin, the tree line is a few steps from the pine boards. The shrunk boards leave vertical gaps; interior light and movement show through them. The bed frame carries through the floor seam; the footing outside is pine needles and quiet.
-
----
-
 ## guest-room - Guest Room
 
 | | |
@@ -271,7 +181,7 @@ kitchen is a child of living-room and hot-tub a child of garden; the three cabin
 
 ---
 
-## den - The Den — Other Man's Overnight Room
+## den - The Den — Lower Floor
 
 | | |
 |---|---|
@@ -284,7 +194,7 @@ kitchen is a child of living-room and hot-tub a child of garden; the three cabin
 | sound | `muffled` |
 | walkIn | 1 |
 | opportunity | `long` |
-| ownerRole | `other` |
+| ownerRole | `shared` (operator ruling 2026-12-30: the den is no longer the other man's room) |
 | garmentHints | (none authored) |
 | pathHints | 173 |
 | surfaces | ['bed','seat','floor','wall'] |
@@ -331,7 +241,7 @@ kitchen is a child of living-room and hot-tub a child of garden; the three cabin
 
 ---
 
-## bunkies - Bunkie's — Tiny Cabins on the Property
+## bunkies - The Bunkie
 
 | | |
 |---|---|
@@ -353,11 +263,11 @@ kitchen is a child of living-room and hot-tub a child of garden; the three cabin
 
 **Description (verbatim).**
 
-> Three small sleeping cabins stand in a row along the tree line at the back of the property. Wood siding, metal roofs, one door and one window each, with a narrow strip of grass and pine needles between them and the trees.
+> A single small sleeping cabin stands at the tree line at the back of the property: wood siding, a metal roof, one door and one window. Inside, pine paneling and a plywood floor, a full mattress on a simple frame, a dresser, a wall heater and a hook on the door. A narrow strip of grass and pine needles runs between the cabin and the trees. The heater ticks; the room is close and warm.
 
 **Voyeur description (verbatim).**
 
-> From the tree line behind the cabins, the gaps in the pine board walls show thin vertical lines of interior light. Crouched at the back wall, movement inside crosses the gaps; the bed frame carries through the floor. The grass crossing is open, the footing pine needles and quiet.
+> From the tree line behind the cabin, the gaps in the pine board walls show thin vertical lines of interior light. Crouched at the back wall, movement inside crosses the gaps; the bed frame carries through the floor. The grass crossing is open, the footing pine needles and quiet.
 
 ---
 

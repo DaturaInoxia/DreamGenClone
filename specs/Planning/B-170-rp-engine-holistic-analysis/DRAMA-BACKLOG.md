@@ -6519,13 +6519,106 @@ selection branch evaluated the rest of the catalog for the report but returned b
 candidate evaluation and before constructing `EligibilityReport`. The pin remains unconditional and no selection
 fallback is added.
 
-**Live-session correction [journal].** The sideboard cover does admit manual acts: step 25's journal reports
-`act.manual.him`, `act.manual.her`, `act.manual.mutual`, and their register variants eligible. The stall is therefore
-not proof that the sideboard cover excluded ladder acts; the first failed stage was the draw, and the act-chain report
-must be read against the live pinned/director report.
+**Evidence correction [journal; code].** Step 25's pinned report lists manual acts as eligible before the baseline's
+coherence passes. It is not the director's baseline pool, so it establishes neither baseline eligibility nor the
+first loss stage. `FacadeCoverD601Tests` tests cover geometry, not the complete selection path. D-610 adds only the
+crossing pass to the pinned report; it does not persist or reconstruct the baseline or fix the encounter stall.
 
 **Tests [test].** `CrossingUtilityShiftTests.PinnedSelection_ReportStillCarriesTheCrossedPairUtility`.
 
-**Next action.** Run the targeted crossing selector tests. Rebuild/restart is required to load the code fix, then start
-a new session. Live acceptance is whether crossed-pair direct/invitation utility and act eligibility are reflected
-consistently in the journal and the next beat.
+**Next action.** `CrossingUtilityShiftTests` passed 6/6. The baseline diagnostic gap and the cause of the earlier
+stall remain open; do not infer them from the pinned report. Live selection acceptance remains unproven.
+
+## D-611 - covered-contact verification and second-encounter choices (session `262d594f`, 2026-12-30) - INVESTIGATION
+
+**Evidence [journal].** At step 23 the selected covered `act.touch.clothed` wrote `intimacy-attempt`, not
+`intimacy-step`. The stored final verification treats a quoted lower-body touch as `mustNotPresent` against the
+sideboard clause that permits lower-body contact but prohibits upper-body contact. Step 26 opens a private garden
+encounter, not a covered facade. Step 28 lands `8f`, followed by `2d` at 29 and `2a` at 30; the director chose the
+other man's lower-act proposal at both steps. Step 45 lands `display.kneel.daring`, directed to the other man bound
+there; it is not evidence that displays are completely unavailable.
+
+**Mechanism [code].** `MustNotFactFamilies.Matches` associates the word `touch` with every `forbidden-touch` fact,
+without checking the body region; `FactReconciler.ViolatedMustNotClause` applies that match to the generated
+region-specific clause from `ContractBuilder`. `RungEarned.ActStaged` withholds the act on a position Commitment
+violation. D-462 deliberately removed a hard rung-order rule; D-594's act-variety and band-fit factors are soft.
+The step-26 route-choice cause and the actual director baseline for post-encounter displays remain unproven.
+
+**Next action.** Propose a narrowly scoped reconciliation correction that preserves genuinely prohibited touch and
+other fact-family protections, with per-consumer regression tests and updated design docs; obtain operator approval
+before RP code changes. Separately trace the route decision and display baseline. Do not prescribe a hard act ladder.
+
+## D-612 - slip-away minimum party beat floor (session `c1ffadfb`, 2026-12-30) - IMPLEMENTED
+
+**Evidence [journal].** Session `c1ffadfb` beat 5 played the `brief.slip-away` three beats into the party (beats 2-4: join, display, flirt), before the public escalation had earned it. The operator ruled a minimum beat floor of 7 committed party beats before the slip-away route opener is eligible.
+
+**Mechanism [code].** `StoryletSelector.ApplyRouteOpenerPreEncounterGate` now excludes the `brief.slip-away` family when `CountCommittedBeatsSinceClose` is below `RouteOpenerMinBeats` (7), with failure `route:min-beats-unmet`. The count is the committed `scene-beat` beats since the last scene close (the same window D-598 uses), so a re-encounter's slip-away needs its own seven. Scoped to the slip-away family only; `cover.pair.take` is untouched.
+
+**Tests [test].** `D612_SlipAway_IsBlockedUntilThePartyHasPlayedSevenCommittedBeats` (3 and 6 beats blocked, 7 eligible, count resets after a scene close); the D-598 fixture was given seven party beats so its unlocked case still passes. `EscalationIsNeverExcludedTests` 11/11.
+
+**Next action.** Live acceptance: a new session on the republished build where the slip-away does not fire before seven party beats. The old session is evidence, not the test bed.
+
+## D-613 - the husband's aligned utility scales with his watching trait (session `c1ffadfb`, 2026-12-30) - PLAN
+
+**Evidence [journal].** Session `c1ffadfb` beats 3-5: the husband's proposal utility is a flat 0.80 every beat while the wife's display scores 0.942 and the other man's overture 0.85, so he loses every proposal race and has not acted once in five beats.
+
+**Mechanism [code].** `AgentPolicy.HusbandAlignment` returns a flat `HusbandAlignedUtility` (0.80) for any husband-aligned tag and `HusbandUnalignedUtility` (0.20) otherwise, never scaling with his dims or his storylet's strength - unlike the wife's `DisplayAlignment` (D-182), which scales with exhibitionism. His ceiling is the lowest of the three principals.
+
+**Plan.** [D-613-HUSBAND-ALIGNMENT-SCALING-PLAN.md](D-613-HUSBAND-ALIGNMENT-SCALING-PLAN.md): scale the husband's aligned base on `disposition.voyeurism` with three new required knobs (`husbandVoyeurismScale`, `husbandMinUtility`, `husbandMaxUtility`), mirroring D-182, at seven code sites; targeted tests in `AgentPolicyTests` and `PayloadSchemaValidatorTests`.
+
+**Next action.** Operator to confirm the scale dim (voyeurism recommended) and the required-vs-optional knob shape; then implement at the seven code sites, run the targeted tests, and write the trail (`DECISIONS.md`, this item, `HOLISTIC-STATE` re-stamp). Live acceptance: a new session where the husband takes a beat when his scaled utility is highest.
+
+**Plan detail (2026-12-30, design pass).** The detailed implementation plan is complete in [D-613-HUSBAND-ALIGNMENT-SCALING-PLAN.md](D-613-HUSBAND-ALIGNMENT-SCALING-PLAN.md) sections 4-12: requirements R1-R18, exact before/after edits at the seven code sites plus the two inline director-JSON fixtures, the per-file test plan (including the AgentDirectorTests helper seeding and the utility-flip review rule), the pack drama-core@2.0.40 manifest+seed procedure, the trail list, and the acceptance. Journal evidence re-verified this pass: the husband's proposals are flat 0.80 at steps 3-4 against the wife's 0.94243 and the other man's 0.85, and his dims are voyeurism 74.19 / attentiveness 82.64 across every snapshot. Status remains PLAN; the three open decisions (scale dim, knob shape, authored values) are the operator's. Design closed 2026-12-30 after the ruling conversation: six stance families (watching/facilitate-open/facilitate-covert/participating/couple/confront), Option B required knobs (eight new), the most-specific match rule, and a new reason.permission content entry. The plan body (sections 3-12) is rewritten around the stance map; the detailed implementation plan is ready. Next: implement at the code sites, run the targeted unions, seed pack drama-core@2.0.40, and write the trail.
+
+**D-612 acceptance (2026-12-30, session `eab04ca0`).** Live: at step 5 the party had played three committed beats (2 join, 3 display.kneel, 4 om.flirt); `brief.slip-away`/`.hungry`/`.escaping` were each excluded with `route:min-beats-unmet` and `cover.pair.take` (eligible, salience 2961) was drawn instead. The floor held the slip-away as ruled. Observation: `cover.pair.take` is a route opener not covered by the slip-away-only floor and fired at step 5; whether it needs the same floor is an open question for the operator.
+
+## D-614 - the act.touch.clothed family names the touched place (session `eab04ca0`, 2026-12-30) - IMPLEMENTED
+
+**Evidence [journal].** Session `eab04ca0` beat 6 (`act.touch.clothed.other`) described Dean's touch obliquely - "the round of her", "the soft weight of her" - instead of naming the arse. The operator required the place named plainly on the page while keeping the storylet generic across covered places (breast, waist, ass, crotch, legs, inner thigh), so one storylet covers whichever place the beat touches.
+
+**Mechanism [code].** The must-include clause in `act.touch.clothed` and the four `.other` variants (`.hesitant`, `.hungry`, `.performative`, base) now chooses one covered place from breast/waist/ass/crotch/legs/inner thigh and names it plainly where he touches it; the mutual base names the place her palm rests. Content-only - no code, no EngineSettings. The sideboard's lower-body must-not is cover-generated and still narrows the place per scene.
+
+**Tests [test].** Pack validity 18/18; seed `drama-core@2.0.40` (hash `646d2eea...`) `upgraded=5`.
+
+**Next action.** A new session on the republished build is the acceptance: the touch beat must name the place it touches. The old session is evidence, not the test bed.
+
+**D-614 correction (2026-12-30).** The naming clause's "never describing it around" tail rejected the operator's preferred draft, which named "the front of Dean's trousers" and then described the shape around it. The tail is removed across the five files: the clause now requires the place named plainly and allows the description around it. Pack `drama-core@2.0.41` (hash `f80bf3a0...`), seed `upgraded=5`.
+
+**D-611 implementation (2026-12-30, session `eab04ca0` step 7).** The forbidden-touch family match is now body-region aware: a cover clause forbidding an upper-body touch does not bind a clearly lower-body forbidden-touch fact ("the front of Dean's trousers"), while an upper-body fact and a general touch clause still bind. `MustNotFactFamilies.Matches` takes the clause text and the fact evidence; the single consumer is `FactReconciler.ViolatedMustNotClause`. Tests `D611_UpperBodyCoverClause_DoesNotBindALowerBodyForbiddenTouch` and `D611_GeneralTouchClause_StillBindsALowerBodyForbiddenTouch`; reconciler + pack validity 47/47. The private word target stays advisory (a length miss never rejects, D-059).
+
+## D-615 - location-ownership review: the den is shared, guest-room-two is the other man's, sub-room privacy stays derived (operator, 2026-12-30) - DOCS ONLY
+
+**Evidence [journal].** Dev-DB SceneAssets review (query `drama-locations-review.sql`): the party's den is ownerRole `shared` (privacy 80, risk 35) while the design docs called it the other man's room; guest-room-two is `other` (privacy 75, risk 90); the campground's 12 sub-rooms carry no explicit DramaPrivacy and derive it from PathHints (DramaLocationsProjector.PrivacyFromPathHints). The authored risk sources (content/drama/location-risk/party.json, campground.json) match the DB rows.
+
+**Ruling (operator).** (1) The den is no longer the other man's room - the data was already right; the docs are corrected. (2) guest-room-two is the other man's room - unchanged. (3) Sub-room privacy stays derived, not inherited from the parent.
+
+**Change [docs].** AffairPlacement.cs: the PlaceOwner doc and the ChooseRoom doc no longer call the den the other man's room (the den is shared, so ChooseRoom never names it; the party's private-room destinations are guest-room, guest-room-two and the bunkies). COVER-SIGHTLINE-PARTY-INVENTORY.md and COVER-SIGHTLINE-PARTY-DESIGN.md: the den section is renamed "The Den - Lower Floor" and its ownerRole corrected to `shared`. No data, code-behaviour or pack change.
+
+**Next action.** None owed beyond the standing rule: a future session's den beat must not describe the den as the other man's room. Selection behaviour is unchanged - the den still ranks by privacy minus effective risk for ordinary private-if-needed beats; it is simply never a ChooseRoom destination.
+## D-616 - the three duplicate bunkie locations are removed (operator, 2026-12-30) - IMPLEMENTED
+
+**Evidence [journal].** Dev-DB SceneAssets review: the party carried the `bunkies` container (privacy 85, risk 80, owner none) plus three duplicate sub-room rows `bunkie-one`/`bunkie-two`/`bunkie-three` (privacy 90, risk 80, owner none), each with its own room graph. The operator ruled the three duplicates unneeded.
+
+**Change [data + content + tests].** Deleted the three SceneAssets rows (query `drama-bunkie-dedupe-delete.sql`, 3 rows); removed their entries from `content/drama/location-risk/party.json` and their blocks from `content/drama/room-graph/party.json` (10 rooms; 35 cover / 41 vantages / 64 sightlines). The `bunkies` place and its own graph stay. No adjacency, scenario payload, activity or start-presence referenced the sub-rooms (query `drama-bunkie-references.sql`). Docs: COVER-SIGHTLINE-PARTY-INVENTORY.md (count paragraph, three sections removed) and COVER-SIGHTLINE-PARTY-DESIGN.md (summary table, three sections, risk table — the den row also corrected to its authored risk 35 per D-615). Tests: `PartyRoomGraphContentTests` 10 rooms / 35 / 41 / 64; `EncounterRiskContentTests` 10 party rows, guest-room comparisons against `bunkies`. Targeted union **67/67** (25 pre-existing skips).
+
+**Next action.** A new party session is the acceptance: the place list shows one `bunkies` place, and a private-room relocation ranks it by privacy 85 minus effective risk. The old sessions keep their snapshotted projections.
+**D-616 correction (2026-12-30, operator).** "Only need one" meant the place itself: the `bunkies` place is rewritten as a single cabin, not a container of three. The room-graph block is one cabin (`bunkies.cabin-wall` + `bunkies.cabin-door` cover; strip/tree-line/door vantages; three sightlines), the label and descriptions are singular ("The Bunkie"), the risk note reads "an unassigned cabin away from the house; nobody has a reason to be in it", and the dev-DB row's Name and voyeur description were updated (`drama-bunkie-single-cabin.sql`; graph applied by `drama-room-graph --force`). Party totals 10 rooms / 33 cover / 41 vantages / 62 sightlines; `PartyRoomGraphContentTests` updated; targeted union re-run **67/67**. COVER-SIGHTLINE-PARTY-INVENTORY/DESIGN bunkie sections rewritten to the single cabin.
+## D-615 - the restated appointment is not re-committed (session `2c011991`, 2026-12-30) - IMPLEMENTED
+
+**Evidence [journal].** Session `2c011991` beat 6 committed the seven-o'clock garden appointment (`planned` "coffee on the back step in the garden" + `secret-meeting` atMinute 7); beat 7's prose restated it and the extraction committed it again (`planned` "meet in the garden" horizon later-tonight + `secret-meeting` atMinute 1020). The appointment was duplicated across two beats with inconsistent details.
+
+**Mechanism [code].** The `SecretMeeting` fold's once-only invariant ("one meeting per pair per night") only fired on the engine path; the prose-extraction path wrote a `secret-meeting`/`planned` every time the prose restated the appointment. `AppointmentOnceOnly.FilterDuplicates` now drops a prose-originated `secret-meeting`/`planned` whose pair already has one committed, before reconciliation; the orchestrator journals each discard.
+
+**Tests [test].** `AppointmentOnceOnlyTests` 6/6 (restated prose secret-meeting/planned dropped, first kept, engine kept, different pair kept, reversed pair dropped).
+
+**Next action.** A new session is the acceptance: a restated appointment in a later beat is not re-committed. The old session is evidence, not the test bed.
+
+## D-616 - the private channel is interiority that does not commit facts (session `2c011991`, 2026-12-30) - FEATURE, BY DESIGN
+
+**Operator ruling (2026-12-30).** The private-channel want is a NEW FEATURE, not a defect. The private channel is a character's interiority; it does not commit facts and does not gate the next beats.
+
+**Evidence [journal].** Session `2c011991` step 7, Becky's private channel: "I have never held a man this heavy ... but I want him out of that cloth, want to see it bare in my hand." The want is stated on the page but logged nowhere - steps 6 and 7 commit no `desire-spoken`/`intention`/`wants` fact for it. The nearest logged want-facts are step 5's `desire-spoken` + `wife-desire-other` (Engine) and the steps 6/7 `planned` appointments.
+
+**Behaviour.** A want voiced in the private channel stays interiority: it informs the writer's next page but changes no gate, because the private channel does not commit facts. The want does not affect the next beats' eligibility. This is correct behaviour for the feature, not a gap to close.
+
+**Next action.** None required. If the operator ever wants a private-channel want to drive the next act, it would have to be logged as a fact (`desire-spoken` or `intention`); the private channel does not do that today.

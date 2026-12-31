@@ -1,4 +1,4 @@
-﻿using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -389,10 +389,17 @@ public sealed class EscalationIsNeverExcludedTests
                 var debtMap = new DisplayResponseMap([
                     new DisplayResponseEntry(Wife, Other, new DisplayResponseSnapshot(Owed: true, AnswerStep: 3, OvertureStep: null)),
                 ]);
+                // Seven committed party beats so the D-612 floor is met and the only gate under test is the one this test owns.
                 var engineFacts = new List<Fact>(proseFacts)
                 {
                     new("f3", "advance-started", new(StringComparer.Ordinal) { ["a"] = Other, ["b"] = Wife, ["kind"] = "overture", ["beat"] = "om.flirt" }, "Engine", "Private", true, 3, 35, false, null, null),
                 };
+                for (var sb = 0; sb < 7; sb++)
+                {
+                    engineFacts.Add(new Fact($"sb{sb}", "scene-beat",
+                        new(StringComparer.Ordinal) { ["code"] = "world.join-the-party" },
+                        "Engine", "Public", true, 4 + sb, 40 + sb, false, null, null));
+                }
                 var owedOutcome = TrySelectReal(storylets, agents, DramaFixtures.State(agents: agents, dyads: dyads, facts: engineFacts),
                     new SceneSelectionContext(false, true, false) { DisplayResponses = debtMap }, locations);
                 Assert.Contains(StoryletSelector.RouteDisplayResponseOwedFailure,
@@ -416,6 +423,101 @@ public sealed class EscalationIsNeverExcludedTests
                 Assert.Contains(StoryletSelector.RoutePreEncounterRequiredFailure,
                     resetOutcome.Report.Candidates.Single(c => c.StoryletId == "cover.pair.take").Failed);
                 Assert.Contains(StoryletSelector.RoutePreEncounterRequiredFailure,
+                    resetOutcome.Report.Candidates.Single(c => c.StoryletId == "brief.slip-away").Failed);
+            }
+
+            /// <summary>
+            /// D-612 (operator, 2026-12-30, session c1ffadfb): the slip-away route opener must not fire before the pair has
+            /// been at the party for <see cref="StoryletSelector.RouteOpenerMinBeats"/> committed beats. The count is the
+            /// committed <c>scene-beat</c> beats since the last scene close; a re-encounter's slip-away needs its own seven.
+            /// </summary>
+            [Fact]
+            public void D612_SlipAway_IsBlockedUntilThePartyHasPlayedSevenCommittedBeats()
+            {
+                var storylets = new[] { "brief.slip-away", "display.kneel" }.Select(Load).ToList();
+                var wifeBase = DramaFixtures.Agent(Wife, "wife", arousal: 60m, location: DramaFixtures.LivingRoom);
+                var otherBase = DramaFixtures.Agent(Other, "other", arousal: 60m, location: DramaFixtures.LivingRoom);
+                var agents = new List<AgentRuntime>
+                {
+                    wifeBase with
+                    {
+                        Dims = new SortedDictionary<string, decimal>(wifeBase.Dims, StringComparer.Ordinal)
+                        {
+                            ["need.novelty"] = 50m,
+                            ["need.attention"] = 50m,
+                            ["affect.thrill"] = 50m,
+                            ["disposition.exhibitionism"] = 60m,
+                            ["disposition.receptivity"] = 60m,
+                            ["sex.libido"] = 70m,
+                        },
+                    },
+                    otherBase with
+                    {
+                        Dims = new SortedDictionary<string, decimal>(otherBase.Dims, StringComparer.Ordinal)
+                        {
+                            ["need.attention"] = 50m,
+                            ["sex.libido"] = 70m,
+                            ["sex.sexualConfidence"] = 70m,
+                            ["disposition.assertiveness"] = 60m,
+                            ["drive.pursuit"] = 65m,
+                        },
+                    },
+                    DramaFixtures.Agent(Husband, "husband", location: DramaFixtures.LivingRoom),
+                };
+
+                var dyads = new List<DyadRuntime>
+                {
+                    new(Wife, Other, null, new SortedDictionary<string, decimal>(StringComparer.Ordinal) { ["trust"] = 40m, ["attraction"] = 70m, ["access"] = 50m, ["concealment"] = 20m }),
+                    new(Other, Wife, null, new SortedDictionary<string, decimal>(StringComparer.Ordinal) { ["trust"] = 40m, ["attraction"] = 70m, ["access"] = 50m, ["concealment"] = 20m }),
+                };
+
+                // The Engine pre-encounter step that satisfies D-598, with no display debt owed.
+                var preEncounter = new Fact("f3", "advance-started",
+                    new(StringComparer.Ordinal) { ["a"] = Other, ["b"] = Wife, ["kind"] = "overture", ["beat"] = "om.flirt" },
+                    "Engine", "Private", true, 3, 35, false, null, null);
+
+                List<Fact> WithSceneBeats(int count, int firstStep = 2)
+                {
+                    var facts = new List<Fact> { preEncounter };
+                    for (var i = 0; i < count; i++)
+                    {
+                        facts.Add(new Fact($"sb{firstStep + i}", "scene-beat",
+                            new(StringComparer.Ordinal) { ["code"] = "world.join-the-party" },
+                            "Engine", "Public", true, firstStep + i, 20 + i, false, null, null));
+                    }
+                    return facts;
+                }
+
+                var locations = LocationsWithCover();
+
+                // Three party beats: the slip-away is blocked by the floor; the display is untouched.
+                var shortOutcome = TrySelectReal(storylets, agents, DramaFixtures.State(agents: agents, dyads: dyads, facts: WithSceneBeats(3)),
+                    new SceneSelectionContext(false, true, false), locations);
+                Assert.Contains(StoryletSelector.RouteMinBeatsUnmetFailure,
+                    shortOutcome.Report.Candidates.Single(c => c.StoryletId == "brief.slip-away").Failed);
+                Assert.True(shortOutcome.Report.Candidates.Single(c => c.StoryletId == "display.kneel").Eligible);
+
+                // Six beats: still short.
+                var sixOutcome = TrySelectReal(storylets, agents, DramaFixtures.State(agents: agents, dyads: dyads, facts: WithSceneBeats(6)),
+                    new SceneSelectionContext(false, true, false), locations);
+                Assert.Contains(StoryletSelector.RouteMinBeatsUnmetFailure,
+                    sixOutcome.Report.Candidates.Single(c => c.StoryletId == "brief.slip-away").Failed);
+
+                // Seven beats: the floor is met and the slip-away is eligible.
+                var sevenOutcome = TrySelectReal(storylets, agents, DramaFixtures.State(agents: agents, dyads: dyads, facts: WithSceneBeats(7)),
+                    new SceneSelectionContext(false, true, false), locations);
+                Assert.True(sevenOutcome.Report.Candidates.Single(c => c.StoryletId == "brief.slip-away").Eligible);
+
+                // After a scene close the count resets: a fresh pre-encounter step plus one scene-beat is short again.
+                var postClose = new List<Fact>(WithSceneBeats(7))
+                {
+                    new("f9", "scene-close", new(StringComparer.Ordinal) { ["a"] = Wife, ["b"] = Other, ["scene"] = 1m }, "Engine", "Private", true, 9, 90, false, null, null),
+                    new("f10", "advance-started", new(StringComparer.Ordinal) { ["a"] = Other, ["b"] = Wife, ["kind"] = "overture", ["beat"] = "om.flirt" }, "Engine", "Private", true, 10, 95, false, null, null),
+                    new("sb10", "scene-beat", new(StringComparer.Ordinal) { ["code"] = "world.join-the-party" }, "Engine", "Public", true, 10, 96, false, null, null),
+                };
+                var resetOutcome = TrySelectReal(storylets, agents, DramaFixtures.State(agents: agents, dyads: dyads, facts: postClose),
+                    new SceneSelectionContext(false, true, false), locations);
+                Assert.Contains(StoryletSelector.RouteMinBeatsUnmetFailure,
                     resetOutcome.Report.Candidates.Single(c => c.StoryletId == "brief.slip-away").Failed);
             }
 

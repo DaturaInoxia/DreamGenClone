@@ -48,30 +48,9 @@
     {
       "assetId": "0418de7f155a4544a9ac65bbbecdb14a",
       "dramaId": "bunkies",
-      "label": "Bunkie's - Tiny Cabins on the Property",
+      "label": "The Bunkie",
       "encounterRisk": 80,
-      "riskNote": "unassigned cabins away from the house; nobody has a reason to be in them"
-    },
-    {
-      "assetId": "d4e5f6a7b8c94abb22aabbccddeeff04",
-      "dramaId": "bunkie-one",
-      "label": "Bunkie One",
-      "encounterRisk": 80,
-      "riskNote": "unassigned cabins away from the house; nobody has a reason to be in them"
-    },
-    {
-      "assetId": "e5f6a7b8c9da4bcc33aabbccddeeff05",
-      "dramaId": "bunkie-two",
-      "label": "Bunkie Two",
-      "encounterRisk": 80,
-      "riskNote": "unassigned cabins away from the house; nobody has a reason to be in them"
-    },
-    {
-      "assetId": "f6a7b8c9daeb4cdd44aabbccddeeff06",
-      "dramaId": "bunkie-three",
-      "label": "Bunkie Three",
-      "encounterRisk": 80,
-      "riskNote": "unassigned cabins away from the house; nobody has a reason to be in them"
+      "riskNote": "an unassigned cabin away from the house; nobody has a reason to be in it"
     },
     {
       "assetId": "d80dd80e401c477a91dbfcab4f114c04",

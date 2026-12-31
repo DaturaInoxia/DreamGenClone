@@ -1129,7 +1129,7 @@ public static class FactReconciler
             // Suitor-separation prohibitions forbid swapping one suitor's part onto the other, not a bound-pair touch.
             if (!(IsSuitorSeparationClause(clause)
                     && string.Equals(fact.FactTypeId, "forbidden-touch", StringComparison.Ordinal))
-                && MustNotFactFamilies.Matches(words, fact.FactTypeId))
+                && MustNotFactFamilies.Matches(words, fact.FactTypeId, clause, fact.EvidenceSpan))
             {
                 return clause;
             }

@@ -8267,6 +8267,20 @@ public sealed partial class DramaStepOrchestrator
                 superseded.Reason));
         }
 
+        // D-614 (operator, 2026-12-30, session 2c011991 steps 6-7): the appointment is once-only per pair per night
+        // (SecretMeeting's invariant). A prose-originated secret-meeting/planned that restates an appointment already
+        // committed for the same pair is dropped here, not re-committed - the restated beat must not duplicate it.
+        var droppedAppointments = new List<ExtractedFact>();
+        facts = AppointmentOnceOnly.FilterDuplicates(facts, state.Facts, droppedAppointments);
+        foreach (var dropped in droppedAppointments)
+        {
+            discards.Add(new ExtractionDiscard(
+                null,
+                dropped.AgentId,
+                dropped.FactTypeId,
+                "the appointment is already committed for this pair; a restated one is not re-committed (one meeting per pair per night)."));
+        }
+
         var withheld = new List<string>();
         var reconciliation = FactReconciler.Reconcile(new ReconciliationRequest(
             plan,

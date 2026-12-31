@@ -961,110 +961,264 @@ A state move without `conceal.watcher.return` is a teleport and is the D-378 reg
 
 ## 7. Selection and reservation order — the dependency graph
 
-`StoryletSelector.TrySelect` evaluates candidates once, then the deliberate order of passes decides what may be drawn.
-The full pass list lives in `StoryletSelector.cs:1288-1530`; the encounter-critical order is:
+`[code]` `StoryletSelector.TrySelect` (`StoryletSelector.cs:1457-2037`, verified 2026-12-29) evaluates every candidate
+once, then applies a strict ordered pipeline of filters, reservations, coherence passes, and invariants before drawing.
+The full pass-by-pass table with act-relevant effects and exact exclusion reasons lives in
+[`ENCOUNTER-ACT-SELECTION-ORDER-COOLDOWN-SPEC.md`](ENCOUNTER-ACT-SELECTION-ORDER-COOLDOWN-SPEC.md) §4.5 — read it before
+changing any selection pass.
 
-1. themes/ignition and world/global filters;
-2. `ApplyLadderOwnsTheOpenAct` (or watcher catch-up reservations when it does not own);
-3. `ApplyFinishReservation`;
-4. `ApplyFinishResolveReservation`;
-5. `ApplyWatcherReturnReservation`;
-6. `ApplyFinishReturnReservation`;
-7. `ApplyReturnSettleReservation`;
-7b. `ApplyPrivateRouteReservation` (D-379 S2, 2026-12-15 — the private route is a selected beat, once; see 7.2);
-8. D-284 scene-exit reservation, thread/theme, finishable-last-act, continuity, escalation share, alternation,
-   husband rotation, repeat, stated intention, finish variation, arrival;
-8b. `ApplyAdvanceCompromiseCeiling` (D-446 - while the latest engine answer is a pending compromise, withhold the
-   highest eligible act band so the lower counter-act is the one proposed) and `ApplyPlanNeededReservation` (D-446 -
-   in the pre-scene with an accepted advance, no eligible real act and a proposeable route, reserve that route and
-   exclude the others as `plan:needed`);
-9. `EnforceOpenEncounterHasAction`;
-10. selectable = `Eligible && Salience > 0`; seeded `director.select` draw.
+**Pinned-selection short-circuit (`StoryletSelector.cs:1517-1595`).** `[code]` When `request.PickedStoryletId` is set
+(an operator pin or `DramaStepPlanner`'s re-selection of the director's proposal), `TrySelect` evaluates the picked
+storylet (requiring catalog presence `DRAMA-CFG-001` and a resolved scene location `DRAMA-SEL-001`), evaluates all
+other catalog entries on a scratch tiebreak stream for the journaled report only (D-273), applies `ApplyCrossingBias`
+to the whole report (D-610), and returns unconditionally (D-190 / D-191) — **skipping every post-evaluation pass
+below**.
 
-`[code: `StoryletSelector.cs:1288-1540`]
+**Unpinned pass order (`StoryletSelector.cs:1613-1953`):** `[code]`
 
-### 7.2 The private route once (D-379 S2, 2026-12-15)
+1. **Global, exposure, cover, register, shape, consent & bias filters (`:1613-1663`)**:
+   - `ApplySilentBeatExclusion` (`silent:no-render`);
+   - `ApplyExposureRequirement` — pre-pick exposure legality and `content:route` destination projection across the full
+     encounter inner circle via `EncounterLegalityEvaluator.EvaluateExposureAndRoute`, marking surviving routes
+     `ServesRouteForBlockedAct = true` (D-527 Phase 3 / I-46);
+   - `ApplyDisplayOutOfEncounterExclusion` (`display:act-open`) and `ApplyFrameOutOfEncounterExclusion` (`frame:act-open`);
+   - `ApplyEncounterPolicyRules` (`encounter-policy:finish-not-allowed`, `encounter-policy:route-or-block`);
+   - `ApplyFacadeCover` — shared-zone cover legality via `EncounterLegalityEvaluator.EvaluateSharedCover`
+     (`facade:no-cover`, `contact:no-cover`);
+   - `ApplyExposedContactGate` (`exposure:exposed-contact` under Public + Exposed);
+   - `ApplyRegisterProgression` (`register:hesitant-superseded`, D-597);
+   - `ApplyShapeGate`, `ApplyNearCatchAdjacency` (×1.25), `ApplyConsentFrame`, `ApplyModeBias` (×1.20),
+     `ApplyCrossingBias` (×0.35 courtship / ×1.5 direct & invitation; acts untouched).
+2. **Themes & chain retirement (`:1672-1677`)**: `ApplyThemes` (ignition) and `RetireThemeChain` (excludes `content:theme`
+   chain entries).
+3. **Watcher catch-up & response reservations — BEFORE open-act ownership (`:1690-1699`)**:
+   - `ApplyWatcherTrailReservation` (`watcher:trail-reserved`, one-shot post-slip catch-up when `WatcherTrailPending`,
+     D-397);
+   - `ApplyWatcherFollowReservation` (`watcher:follow-reserved`, private-relocation follow while scene is open, D-609);
+   - `ApplyWatchResponseReservation` (`watcher:response-reserved`, one-shot `watch.join` / `watch.confront` when
+     `WatchResponse` is set, D-315 / D-609).
+4. **Open-encounter ladder ownership (`:1703`, def `:2117-2270`)**: `ApplyLadderOwnsTheOpenAct` — fires on an open
+   encounter (`IsOpen`, `!FinishUnresolved`, `!FinishReturnPending`, `!FinishPending`, and `OpenActCode` set or
+   `ActBudget > 0`, D-590) whenever at least one real ladder act (`ActRungs.CodeOf != null`) is eligible with
+   `Salience > 0`. Keeps ladder acts ready, preserves a promoted finish (zeroing unpromoted finishes and watcher-family
+   salience to `0`), preserves `content:relocation` when `SceneExitRouteNeeded` (D-284 / D-386) or
+   `CoverBlockedEscalationNeeded` (D-535), preserves `content:concealment` / `agenda:conceal` beats (D-580), and
+   excludes every other candidate with `encounter:the-open-act-owns-the-beat`.
+5. **Finish & aftermath reservations (`:1705-1709`)**:
+   - `ApplyFinishReservation` (`finish:reserved-for-the-encounter`; a specific finish beats `content:finish-generic`);
+   - `ApplyFinishResolveReservation` (`finish:resolve-reserved`);
+   - `ApplyWatcherReturnReservation` (`watcher:return-reserved`; missing eligible `content:watcher-return` throws
+     `DRAMA-CFG-003`);
+   - `ApplyFinishReturnReservation` (`finish:return-reserved`);
+   - `ApplyReturnSettleReservation` (`return:settle-reserved`; no-op during `EncounterPhase.PostEncounter`, where
+     `ApplyPostEncounterPhase` owns composure ordering, D-466).
+6. **Open-frame private route & D-284 scene-exit reservations (`:1720-1727`)**:
+   - `ApplyPrivateRouteReservation` (`route:private-reserved` / `route:completed`, D-379 S2 / D-535; see §7.2);
+   - `ApplySceneExitReservation` (`scene:route-out`, D-284 — when `FinishPending` and no eligible his-finish or
+     finishable act can end the encounter, reserves an eligible `content:relocation` via `RouteIndexViaPlanner` →
+     `ExposureRoutePlanner.Plan`).
+7. **Thread, post-encounter window, theme reservation, finishable-last-act, continuity & budget promotion
+   (`:1733-1820`)**:
+   - `ApplyThread` (`thread:<live kind>`);
+   - `ApplyPostEncounterPhase` (D-466 — serializes composure → regular life/world → realization and blocks new
+     approaches during `PostEncounter`);
+   - `ApplyThemeActReservation`;
+   - `ApplyFinishableLastAct` (`budget:must-end-finishable`);
+   - inline scene-continuity stand-down (`:1773-1814`, `scene-continuity`; triggers on `IsEscalation` in pre-scene,
+     `IsSexAct` while open);
+   - `ApplyBudgetAllocation` (D-518 — records `BudgetPromotion` and promotes already-eligible his-finishes at budget
+     ×4.5 or ceiling ×3; forces/excludes no acts — the old every-third-beat escalation share is retired).
+8. **Pacing & coverage coherence passes (`:1826-1841`)**: `ApplyAlternation` (`alternation:<kind>`),
+   `ApplyHusbandRotation` (`husband:due`), `ApplyRecentRepeatExclusion` (`repeat:recent`), `ApplyStatedIntention`
+   (`intention:due`). All four align with `IsOpenEncounterActionCandidate` (D-590f / D-600) so an open encounter is
+   never emptied into `DRAMA-SEL-002`.
+9. **Pre-encounter route-opener gate, cover-starter, finish variation, arrival & late reservations (`:1847-1880`)**:
+   - `ApplyRouteOpenerPreEncounterGate` (D-598 — excludes `cover.pair.take` and `brief.slip-away*` while closed if a
+     display response is owed `route:display-response-owed` or no Engine-committed pre-encounter beat landed since the
+     last scene close `route:pre-encounter-required`);
+   - `ApplyCoverStarterReservation` (D-588 / D-595 — while closed with pair together, reserves eligible
+     `cover.pair.take` as `encounter:the-cover-starter-opens`, preserves `brief.slip-away*`, and damps the previous
+     encounter's opener family by `recentRouteOpenerDamping`);
+   - `ApplyFinishVariation`;
+   - `ApplyArrivalReservation` (`arrival:reserved`);
+   - `ApplyAdvanceCompromiseCeiling` (D-446 — while a compromise is pending for a pair, withholds the highest eligible
+     act band as `advance:compromise-ceiling:<otherId>`);
+   - `ApplyPlanNeededReservation` (D-446 / D-516 — in pre-scene with an accepted advance and no unpaid display debt,
+     no eligible escalation act, and a character-initiated relocation route, reserves that route as `plan:needed`);
+   - `ApplyClosedPairRouteReservation` (D-590 — when an encounter has already opened in this night
+     `Encounter.Epoch > 0`, the scene is closed, and the pair are together, reserves the scene pair's highest-salience
+     eligible `brief.slip-away*` or `cover.pair.take` as `route:reserved-after-close`, yielding to pins, D-588's cover
+     starter, and any earlier reservation in `ReservedFailureNames`).
+10. **Open-encounter action invariant (`:1892`, def `:5647-5797`)**: `EnforceOpenEncounterHasAction` — on an unpinned
+    open encounter with the pair together (`!FinishUnresolved`, `!FinishReturnPending`, and `OpenActCode` set or
+    `ActBudget > 0`), throws `DRAMA-SEL-002` (`encounter:no-act-or-finish`) unless at least one eligible `Salience > 0`
+    candidate satisfies `IsOpenEncounterActionCandidate` **or** one of five designed transitions owns the pool:
+    D-284 scene-exit relocation (`FinishPending`), D-379 S2 frame route producer, D-315 `watch.join`/`watch.confront`
+    (`watcher:response-reserved`), D-315/D-609 `conceal.watcher.follow` (`watcher:follow-reserved`), or D-397
+    `conceal.watcher.trail` (`watcher:trail-reserved`). A pinned initiator alone (`PickedInitiatorAgentId`) does **not**
+    exempt this check (D-590).
+11. **Selectable dedup & weighted draw (`:1894-1953`)**: keeps only `Eligible && Salience > 0`, deduplicated to the
+    best evaluation per storylet id (highest `Salience`, tie-broken by `CompareEvaluationPoolCastOrder`), then runs the
+    seeded weighted draw on `director.select`.
 
-The open encounter's frame owns the route: its `locationPolicy`/`routeRequired`/`routeCompletedAtStep` are the ONE
-trigger source, read from `SceneSelectionContext.Frame` (`SceneBudget` carries the frame it already read).
-
-- **Producer per kind** (`ProducerForFrame`): a `Brief` encounter's route is the `brief.slip-away` family (the actor
-  slip; `RouteIfNeeded` → optional, the manager's preference, never reserved); a `Private` encounter's route is
-  `world.commit.a-private-room` (the actor commitment to a real room; `RouteRequired`). The kinds whose cells carry
-  no route policy (`CurrentOnly`) never reserve one.
-- **Two branches, both named**: the *policy branch* — `routeRequired` and the pair's current place below the frame's
-  own `privacyFloor`; and the *stuck branch* — the scene is open, the budget is not spent, no finish is
-  pending/reserved, no watcher return is pending, and NO real ladder act is eligible (the same predicate
-  `ApplyLadderOwnsTheOpenAct` reads). The producer must already be eligible: the pass never promotes it and never
-  substitutes another route. Exclusions: `route:private-reserved` (the beat is the route's) and `route:completed`
-  (a completed frame never routes again — except D-284's terminal case, which keeps its own trigger).
-- **The frame write**: the plan journals `RouteRelocation`/`RouteApplied` (the beat's own private relocation and
-  whether it fired, W6b's act rule included); `SceneBoundary` Stage 3b appends the successor `encounter-frame` when
-  the route committed and the pair's scene remains open — `RouteDestinationId`/`CurrentLocationId` = the committed
-  place, `RouteCompletedAtStep` = the step, every policy field copied exactly. A refused or suppressed route writes
-  nothing; a routeless open scene is `DRAMA-CFG-003`.
-- **Concealed vs visible occupancy (D-379 S2b, V1)**: `AffairContext.HusbandVisible` (from
-  `ConcealmentState.InForce`) feeds the route ranking; a concealed husband is not an occupant of the room he hides
-  in, a visible husband still blocks it (D-179), all-visible-occupied answers "nowhere" with `presence:scene`. The
-  hidden co-located husband keeps the co-present risk factor (1.25) and the reason names the treatment.
-- **Content**: the acts carry no relocation any more (the route is the producers' beat); the undress gate reads the
-  place (privacy/cover/being alone), never a bare `slipped-away` fact.
-
-**I-59 (2026-12-22).** A private relocation before an encounter opens remains ordinary committed movement, not an
-encounter policy route. `DramaStepOrchestrator` records route metadata only for an opening or open encounter; it
-does not infer that state from an id. `SceneBoundary.ValidateRouteRequest` still fails `DRAMA-CFG-003` for an
-actual policy route without an id and for a repeated route. The pre-encounter and open-route orchestrator regressions
-and `EncounterPolicyResolverTests.PolicyBackedRoute_WithoutDurableEncounterId_FailsExplicitly` passed in the 62-test
-focused run. Live-session acceptance is pending.
-
-`[code: `StoryletSelector.ApplyPrivateRouteReservation`, `EncounterFrame.Routed`, `SceneBoundary` Stage 3b,
-`AffairPlacement.OccupiedByHusband`, `content/drama/ActBudgetPolicy/actbudget.private.*`]`
-
-A pinned storylet bypasses the ordinary draw, but the orchestrator must still route/validate it. The agent-directed
-path has the manager's soft `Unmet` conditions (privacy/cast/cover) and the D-189 routing of covers; the manager may not
-turn a soft condition into a refusal. The old universal `alone` condition was retired in Display Slice 1 (2026-12-15):
-the manager no longer emits it, so a legal public gaze/approach is not pre-empted by a privacy route. A display is not
-an encounter exposure act and never enters `ExposurePolicy` or the encounter route; its own witness/risk/audience seam is
-`DisplayWitness`/`DisplayRisk`/`DisplayAudience` (outside this reference's encounter exposure contract).
-**D-449 (2026-12-18, session c0b256e1 step 3):** the display's witness is the husband's observation of the wife's offer to the other man. A display row tagged `display:knowledge-knows-she-does-not` renders the husband as the observer: he sees and knows, she does not learn, and the display is never directed at him (`DisplayWitness.Resolve` — `sees=true`/`knows`; the contract's mustNot is the telling/her behaving as though she knows). The storylet's `stopCondition` may close on the other man's brief answer to the display. Both plain entry displays (`display.kneel` and, D-502, `display.reach-up`) carry this observer tag; the reach-up stop closes on his brief answer (a look, a lifted glass, a shift in how he watches, a step away) and forbids any exchange beyond it, a bottle handover, or a new arrival. **D-515 (2026-12-20, session 9d5555aa step 8):** `display.pretends` is one of the three knowledge rows (the husband is present, and the witness seam resolves sees/knows/pretends), but the display itself is the wife's offer to the other man. Its old contract targeted "the room" and its old stop refused the other man's brief answer, so a scene that let the party thin out failed even while the display landed on Dean. The storylet now says the display is for the other man, the room is only the deniable surface, and the stop allows his brief answer; the husband stays in the room, which the latest movement gating (D-338) already requires for a principal. `
- `[code: `DramaStepOrchestrator.AgentDirectedSelection`, `EncounterManager.Check`;
-`DRAMA-ENGINE-INTENT.md`]
-
-**D-385 (2026-12-15, complete):** a selected exposure-blocked act is now routed on the agent-directed path by
-`ExposureRoutePlanner` (a named eligible producer whose destination passes both caps; no eligible route means
-re-selection without the unsafe act), and S2's private route / D-284's scene exit call the same planner. The D-189
-manager-unmet substitution, `RoutingCandidateOrNull`, `IsRoutingBeat`, `NoUndressBand`, `SoftPrivacy` and `SoftCast` are
-retired; `EncounterManager.Check` reports no soft unmet. The display is still never an encounter exposure act. `[code: `DramaStepOrchestrator.ResolveExposureSelection`,
-`ExposureRoutePlanner`, `EncounterManager.Check`]
-
-`[code]` `ExposureRoutePlanner.Plan` and `StoryletSelector.ApplyExposureRequirement` require the existing blocked
-gate's failure reason; a missing or blank reason fails `DRAMA-CFG-002` rather than being synthesized or replaced.
-`[code]` `EncounterIdJsonConverter` preserves the committed plan's `{"value":"enc:<step>:<scene>"}` shape and reads
-the identity via `EncounterId.Parse`. `EncounterIdentityTests` and the plan-reading consumer tests cover the round trip;
-the retry parser test exercises that parser directly, not a complete retry.
-`[code]` `ExposureContextReader.Read` always resolves the scenario environment through
-`SceneBriefBuilder.SelectEnvironment`; `ExposurePolicy` and scene-brief construction use that same source.
-`[code]` `RoomGraph.Describe` requires each authored sightline endpoint to resolve to its configured vantage or zone
-and raises `DRAMA-CFG-002` for an invalid reference. Absence of a sightline still does not establish blocked cover.
-`[code]` `AgentDirector.Decide` applies the D-260 consumed-family check only when the storylet names a display family;
-absence is not converted into an empty family.
-
-**D-386 (2026-12-15, fixed in source; night owed):** session `64fcc280` looped `act.gaze`/`act.grind.through-cloth` in a
-spent `facade` budget because `ApplyLadderOwnsTheOpenAct` marked the `content:relocation` route producers
-`encounter:the-open-act-owns-the-beat` before D-284 could reserve. `SceneExitRouteNeeded` is now shared; the open-act
-pass preserves the relocation candidates when the scene needs the D-284 route. `EncounterRouteTests` 9/9; no publish or
-new session yet. `[journal: 64fcc280 step 19 EligibilityJson; code: StoryletSelector.SceneExitRouteNeeded]`
+`[code: StoryletSelector.cs:1457-2037]`
 
 ### 7.1 Why order matters
 
-- open-act ownership must run before watcher catch-up, or a follow beat replaces the act;
-- finish/resolve/return reservations must run before thread/theme/continuity, or those passes exclude the only
-  legal aftermath;
-- the watcher-return reservation must hold the wife return, or she arrives before he is back;
-- the no-act blocker must run after D-284's route reservation, so it can see the route it reserved;
-- the manager must see the same drawable set (`Eligible && Salience > 0`), not the whole report.
+- **Watcher trail, follow, and `join`/`confront` response reservations run *before* open-act ownership** (D-397,
+  D-609): the post-slip trail must catch up before the pair's act runs in the new room, the private-relocation follow
+  must own the beat immediately after the pair leaves (its storylet preconditions require an open scene so it cannot
+  re-fire after finish/resolve/return), and an active `join`/`confront` response changes the scene ahead of the ladder.
+- **Open-act ownership preserves D-284 and D-535 relocation routes** (`SceneExitRouteNeeded`,
+  `CoverBlockedEscalationNeeded`) and `content:concealment` / `agenda:conceal` beats (D-580); otherwise it excludes
+  the very routes the later passes need to reserve (D-386).
+- **Finish / resolve / watcher-return / wife-return / settle reservations run *before* thread, post-encounter, theme,
+  and continuity passes**, or those passes exclude the only legal aftermath.
+- **`ApplyWatcherReturnReservation` runs *before* `ApplyFinishReturnReservation`** so the husband's rendered return
+  always completes before the wife returns.
+- **`ApplyPostEncounterPhase` runs *after* `ApplyThread`** (so the realization can resolve a live conceal thread) and
+  ***before* `ApplyThemeActReservation` and continuity/approach passes** (so a new approach cannot claim a
+  post-encounter beat).
+- **Pre-encounter route passes are strictly ordered**: `ApplyRouteOpenerPreEncounterGate` (D-598) gates invalid openers
+  before `ApplyCoverStarterReservation` (D-588, which preserves `brief.slip-away*`), which runs before
+  `ApplyPlanNeededReservation` (D-446), which runs before `ApplyClosedPairRouteReservation` (D-590, which yields to any
+  earlier reservation).
+- **`EnforceOpenEncounterHasAction` runs *after* every reservation and coherence pass** so it sees both surviving
+  actions and any reserved transition (D-284, D-379 S2, watcher trail/follow/response).
+- **The manager (`AgentDirector.Decide`) must read the same drawable set (`Eligible && Salience > 0`)**, never the full
+  eligibility report (unpromoted finishes and watcher beats zeroed to `Salience == 0` by open-act ownership stay in the
+  report for diagnostics, not as manager candidates).
 
 Any change to a pass must include a test for every consumer family of the shared predicate it touches.
+
+### 7.2 The private route once (D-379 S2, D-535, I-59)
+
+The open encounter's frame owns the route: its `locationPolicy` / `routeRequired` / `routeCompletedAtStep` are the ONE
+trigger source, read from `SceneSelectionContext.Frame` (`SceneBudget` carries the frame it already read).
+
+- **Producer per kind (`ProducerForFrame`, `StoryletSelector.cs:5330`)** `[code]`:
+  - `Facade` → `brief.slip-away` (D-535: facade → brief continuation when room cover blocks escalation);
+  - `Brief` → `brief.slip-away` (`RouteIfNeeded` — optional on the policy branch; reserved only on the stuck branch);
+  - `Private` → `world.commit.a-private-room` (`RouteRequired` on `policy.private.long.*`; `RouteIfNeeded` on
+    `policy.private.brief.*` and `policy.private.some.*`);
+  - `CurrentOnly` / any other kind → `null` (never reserves a route).
+- **Three named branches (`ApplyPrivateRouteReservation`, `StoryletSelector.cs:4939-5100`)** `[code]`:
+  1. *Policy branch* (`routeOwesPolicy`) — `frame.RouteRequired` and the pair's current place (`PairPlace`, wife's
+     location) has `Privacy < frame.PrivacyFloor`;
+  2. *Stuck branch* (`routeOwesStuck`) — scene is open, no finish/resolve/return/watcher-return is pending, and NO real
+     ladder act (`IsLadderActReady`) is eligible with `Salience > 0`;
+  3. *Cover-blocked escalation branch* (`routeOwesCover`, D-535) — `frame.SituationKind == ActSituationKind.Facade`,
+     scene is open with no finish/resolve/return/watcher-return pending, and at least one real ladder act failed
+     `facade:no-cover`.
+  Selection runs through `RouteIndexViaPlanner` → `ExposureRoutePlanner.Plan` (highest-salience eligible matching
+  producer wins). The producer must already be eligible: the pass never promotes an ineligible producer and never
+  substitutes another route. Exclusions: `route:private-reserved` when the route takes the beat, and `route:completed`
+  once `frame.RouteCompletedAtStep is not null` — which excludes every `IsEncounterRelocation` and
+  `StoryletRelocations.IsPrivatePolicy` candidate unconditionally (`SceneExitRouteNeeded` at `:5412` also returns
+  `false` when `RouteCompletedAtStep` is set, matching `SceneBoundary.ValidateRouteRequest`, so a completed frame never
+  routes again).
+- **The frame write (`SceneBoundary.cs`)** `[code]`: the plan journals `RouteRelocation` / `RouteApplied`
+  (`DramaStepOrchestrator.cs:1414-1419`, `:1953-1954`). At commit, `SceneBoundary.ValidateRouteRequest` (`:2258-2285`)
+  enforces private-policy validity (`DRAMA-CFG-002`), durable encounter identity (`DRAMA-CFG-003`), and single-route
+  enforcement (`DRAMA-CFG-003`). Stage 3b (`:781-860`) releases the facade room cover (`ReleaseFacadeCoverOnRoute`,
+  D-540 — so a following concealed watcher can see the pair in the routed room) and writes the legacy
+  `frame.Routed(...)` successor when `PolicyContext is null`; on the live D-527 `PolicyContext` path, `OpeningFrame`
+  (`:2249-2256`) and `AppendPolicySuccessorFrames` (`:2204-2246`) stamp `successor.Routed(SceneLocationId, StepIndex)`
+  onto the committed `encounter-frame`. A refused or suppressed route writes nothing; a routeless open scene is
+  `DRAMA-CFG-003`.
+- **Concealed vs visible occupancy (D-379 S2b, V1)** `[code]`: `AffairContext.HusbandVisible` (from
+  `ConcealmentState.InForce`) feeds route ranking (`AffairPlacement.cs`); a concealed husband is not an occupant of
+  the room he hides in, a visible husband still blocks it (D-179), and all-visible-occupied answers "nowhere" with
+  `presence:scene`. The hidden co-located husband keeps the co-present risk factor (`1.25`) and the scoring reason
+  names the treatment.
+- **Content** `[content]`: the acts carry no relocation any more (the route is the producers' beat); the undress gate
+  reads the place (privacy/cover/being alone), never a bare `slipped-away` fact. Live route policies are authored in
+  `content/drama/EncounterPolicy/policy.*.md` (`content/drama/ActBudgetPolicy/*` is dormant).
+
+**I-59 (2026-12-22).** `[code]` A private relocation before an encounter opens remains ordinary committed movement, not
+an encounter policy route. `DramaStepOrchestrator` records route metadata only when
+`sceneBrief.SceneOpens || sceneContext?.IsOpen == true` (`DramaStepOrchestrator.cs:1414-1419`); it does not infer
+that state from an id. `SceneBoundary.ValidateRouteRequest` still fails `DRAMA-CFG-003` for a policy-backed route
+without a durable encounter id and for a repeated route. The pre-encounter and open-route orchestrator regressions and
+`EncounterPolicyResolverTests.PolicyBackedRoute_WithoutDurableEncounterId_FailsExplicitly` passed in the 62-test
+focused run. Live-session acceptance is pending.
+
+**D-386 / D-535 open-act route preservation.** `[code]` Session `64fcc280` looped `act.gaze`/`act.grind.through-cloth`
+in a spent `facade` budget because `ApplyLadderOwnsTheOpenAct` marked the `content:relocation` route producers
+`encounter:the-open-act-owns-the-beat` before D-284 could reserve (`[journal: 64fcc280 step 19 EligibilityJson]`).
+`SceneExitRouteNeeded` (`StoryletSelector.cs:5405`) and `CoverBlockedEscalationNeeded` (`:5365`) are shared with
+`ApplyLadderOwnsTheOpenAct` so relocation producers survive when either route is needed.
+
+`[code: StoryletSelector.ApplyPrivateRouteReservation, StoryletSelector.ProducerForFrame, StoryletSelector.SceneExitRouteNeeded, StoryletSelector.CoverBlockedEscalationNeeded, EncounterFrame.Routed, SceneBoundary.ValidateRouteRequest, SceneBoundary.AppendPolicySuccessorFrames, AffairPlacement.OccupiedByHusband, content/drama/EncounterPolicy/policy.*.md]`
+
+### 7.3 Agent-directed selection, pre-pick exposure legality, and display separation
+
+**Step planning & director pinning (`DramaStepPlanner.PlanStep`, `DramaStepPlanner.cs:287-415`).** `[code]`
+
+- `PlanStep` runs `StoryletSelector.TrySelect` once to produce the baseline pool, then **bypasses `AgentDirector`**
+  (returning the selector's draw directly) when `!input.AgentDirected`, `outcome.Result is null`,
+  `request.PickedStoryletId is not null`, `IsOpeningArrival` (`StepIndex <= 2` with tag `content:arrival`), or
+  `IsReservedBeat` (`cover.pair.take`, D-590 `route:reserved-after-close` route, `content:finish-resolve`,
+  `content:finish-return`, or `PostEncounter` realization/return-settle/world beats; `DramaStepPlanner.cs:951-983`).
+- Otherwise `Direct` (`:606-778`) calls `AgentDirector.Decide` (`AgentDirector.cs:105-343`), which reads only
+  `Eligible && Salience > 0`, filters by the D-260 consumed-display-family set, the D-466 `OtherManAway` gate, and
+  `EncounterLegalityEvaluator.EvaluateIntentMatch` (preserving `ServesRouteForBlockedAct`), runs `AgentPolicy.Propose`
+  per initiator, and schedules the winner via `TurnScheduler.Next` (resetting the round when all proposers already
+  acted, D-195).
+- If `turn.Proposal is null` with blocked candidates or `turn.Verdict is { Allowed: false }`, `PlanStep` re-selects
+  via `StoryletSelector.Select` with `ExcludedStoryletIds`.
+- When the winning proposal differs from the initial draw, `PlanStep` pins it through `StoryletSelector.TrySelect`
+  (`PickedStoryletId`, `PickedInitiatorAgentId`, `PickedPartnerAgentId`). If the pin does not resolve to the exact
+  storylet and bindings, `PlanStep` throws `DRAMA-SEL-001` and never substitutes the baseline.
+
+**Pre-pick exposure legality & retired paths (D-385, D-527 Phase 3 / I-46).** `[code]`
+
+- Exposure legality and `content:route` destination projection run **pre-pick** inside
+  `StoryletSelector.ApplyExposureRequirement` via `EncounterLegalityEvaluator.EvaluateExposureAndRoute`
+  (`EncounterLegalityEvaluator.cs:154-275`), and shared-zone cover runs pre-pick in `ApplyFacadeCover` via
+  `EncounterLegalityEvaluator.EvaluateSharedCover` (`:281-346`). `AgentDirector` therefore sees only pre-pick legal
+  acts and promoted routes; there is no post-pick exposure substitution or second selector.
+- `ExposureRoutePlanner.Plan` (`ExposureRoutePlanner.cs:34-108`) owns the shared route decision for
+  `ApplyPrivateRouteReservation` and `ApplySceneExitReservation` (via `StoryletSelector.RouteIndexViaPlanner`).
+- **Retired (do not cite or resurrect):** `DramaStepOrchestrator.AgentDirectedSelection`, post-pick
+  `DramaStepOrchestrator.ResolveExposureSelection` / `RouteExposureBlockedActs`, `EncounterManager.Check`
+  (`EncounterManager` now holds only legacy journal label constants), and D-189 soft-unmet substitution
+  (`RoutingCandidateOrNull`, `IsRoutingBeat`, `NoUndressBand`, `SoftPrivacy`, `SoftCast`, and universal `alone`).
+
+**Verified fail-fast contracts (`[code]`):**
+
+- `ExposureRoutePlanner.Plan` and `EncounterLegalityEvaluator.EvaluateCandidate` (called by
+  `StoryletSelector.ApplyExposureRequirement`) require a blocked exposure gate's failure reason; a missing or blank
+  reason fails `DRAMA-CFG-002` rather than being synthesized or replaced.
+- `EncounterIdJsonConverter` (`EncounterIdentity.cs:71`) preserves the committed plan's
+  `{"value":"enc:<step>:<scene>"}` shape and reads the identity via `EncounterId.Parse`. `EncounterIdentityTests` and
+  the plan-reading consumer tests cover the round trip; the retry parser test exercises that parser directly, not a
+  complete retry.
+- `ExposureContextReader.Read` (`ExposureContext.cs:41`) always resolves the scenario environment through
+  `SceneBriefBuilder.SelectEnvironment`; `ExposurePolicy` and scene-brief construction use that same source.
+- `RoomGraph.Describe` (`RoomGraph.cs:685`) requires each authored sightline endpoint to resolve to its configured
+  vantage or zone and raises `DRAMA-CFG-002` for an invalid reference. Absence of a sightline still does not establish
+  blocked cover.
+- `AgentDirector.Decide` (`AgentDirector.cs:193-199`) applies the D-260 consumed-family check only when the storylet
+  names a display family; absence is not converted into an empty family.
+
+**Display separation & witness seam.** `[code]` A display is not an encounter exposure act and never enters
+`ExposurePolicy` or the encounter route; its own witness/risk/audience seam is
+`DisplayWitness` / `DisplayRisk` / `DisplayAudience` (outside this reference's encounter exposure contract).
+- **D-449 (2026-12-18, session `c0b256e1` step 3):** the display's witness is the husband's observation of the wife's
+  offer to the other man. A display row tagged `display:knowledge-knows-she-does-not` renders the husband as the
+  observer: he sees and knows, she does not learn, and the display is never directed at him (`DisplayWitness.Resolve`
+  — `sees=true`/`knows`; the contract's must-not forbids telling or her behaving as though she knows). The storylet's
+  `stopCondition` may close on the other man's brief answer to the display. Both plain entry displays (`display.kneel`
+  and, D-502, `display.reach-up`) carry this observer tag; the reach-up stop closes on his brief answer (a look, a
+  lifted glass, a shift in how he watches, a step away) and forbids any exchange beyond it, a bottle handover, or a
+  new arrival.
+- **D-515 (2026-12-20, session `9d5555aa` step 8):** `display.pretends` is one of the three knowledge rows (the husband
+  is present, and the witness seam resolves `sees`/`knows`/`pretends`), and the display itself is the wife's offer to
+  the other man (the room is only the deniable surface); the stop allows his brief answer, and the husband stays in the
+  room per D-338 principal movement gating.
+
+`[code: DramaStepPlanner.PlanStep, DramaStepPlanner.IsReservedBeat, AgentDirector.Decide, EncounterLegalityEvaluator, ExposureRoutePlanner.Plan, DisplayWitness.Resolve; DRAMA-ENGINE-INTENT.md]`
 
 ---
 

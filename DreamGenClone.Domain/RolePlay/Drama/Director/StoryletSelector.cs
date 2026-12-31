@@ -2476,6 +2476,15 @@ public static class StoryletSelector
     /// <summary>D-598: an encounter route opener requires an Engine-committed pre-encounter step since the last scene close.</summary>
     public const string RoutePreEncounterRequiredFailure = "route:pre-encounter-required";
 
+    /// <summary>D-612 (operator, 2026-12-30, session c1ffadfb): the slip-away route opener must not fire before the pair
+    /// has been at the party for this many committed beats — the private move was landing three beats into the party,
+    /// before the public escalation had earned it. Counted as the committed <c>scene-beat</c> beats since the last scene
+    /// close (the same window D-598 uses), so a re-encounter's slip-away needs its own seven.</summary>
+    public const int RouteOpenerMinBeats = 7;
+
+    /// <summary>D-612: the slip-away was excluded because the party had not yet played its minimum committed beats.</summary>
+    public const string RouteMinBeatsUnmetFailure = "route:min-beats-unmet";
+
     private static void ApplyRouteOpenerPreEncounterGate(List<Evaluation> evaluations, SelectionRequest request)
     {
         if (request.Scene?.IsOpen == true
@@ -2534,8 +2543,48 @@ public static class StoryletSelector
             if (!HasEnginePreEncounterStepSinceClose(celView.State.Facts, request.Recent, wifeId, otherId))
             {
                 Exclude(evaluations, index, RoutePreEncounterRequiredFailure);
+                continue;
+            }
+
+            // D-612: the slip-away must not fire before the party has played its minimum committed beats.
+            if (IsFrameRouteProducer(evaluation.Storylet, "brief.slip-away")
+                && CountCommittedBeatsSinceClose(celView.State.Facts) < RouteOpenerMinBeats)
+            {
+                Exclude(evaluations, index, RouteMinBeatsUnmetFailure);
             }
         }
+    }
+
+    /// <summary>D-612: the number of committed <c>scene-beat</c> beats since the last scene close — the beats the pair has
+    /// played in the current scene window. The scene-beat fact carries no dyad address, so every committed scene-beat in
+    /// the window counts; the prologue and genesis carry no scene-beat and are never counted.</summary>
+    private static int CountCommittedBeatsSinceClose(IReadOnlyList<Fact> facts)
+    {
+        var lastCloseStep = 0;
+        for (var i = 0; i < facts.Count; i++)
+        {
+            var fact = facts[i];
+            if (fact.Truth
+                && string.Equals(fact.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal)
+                && fact.StepIndex > lastCloseStep)
+            {
+                lastCloseStep = fact.StepIndex;
+            }
+        }
+
+        var beats = new HashSet<int>();
+        for (var i = 0; i < facts.Count; i++)
+        {
+            var fact = facts[i];
+            if (fact.Truth
+                && fact.StepIndex > lastCloseStep
+                && string.Equals(fact.FactTypeId, "scene-beat", StringComparison.Ordinal))
+            {
+                beats.Add(fact.StepIndex);
+            }
+        }
+
+        return beats.Count;
     }
 
     private static bool HasEnginePreEncounterStepSinceClose(

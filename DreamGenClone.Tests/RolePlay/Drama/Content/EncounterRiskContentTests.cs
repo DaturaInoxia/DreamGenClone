@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DreamGenClone.Tests.Architecture;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
@@ -6,9 +6,11 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 /// <summary>
 /// D-263 (2026-12-08): the encounter risk is authored content for both shipped scenarios. The private relocation reads
 /// it to rank places; a missing or out-of-range value would silently rank a place as harmless, so this test reads the two
-/// data files and pins the values the design records. D-383 (2026-12-15): the bunkies are one concept (all four rows 80,
-/// the operator's "treat all bunkies the same"), the den carries the owner-shared tuning (35) and its lower-floor label,
-/// and guest-room-two (the other man's room across the hall) joins the file so the risk ids match the room-graph ids.
+/// data files and pins the values the design records. D-383 (2026-12-15): the bunkies are one concept (the operator's
+/// "treat all bunkies the same"), the den carries the owner-shared tuning (35) and its lower-floor label, and
+/// guest-room-two (the other man's room across the hall) joins the file so the risk ids match the room-graph ids.
+/// D-616 (2026-12-30): the three duplicate bunkie cabins were removed from both party files; the bunkies container
+/// row (80) is the single cabin concept.
 /// </summary>
 public sealed class EncounterRiskContentTests
 {
@@ -16,7 +18,7 @@ public sealed class EncounterRiskContentTests
     public void ThePartyRisk_IsAuthoredForEveryRoom_AndTheExpectedOrderHolds()
     {
         var risks = Read("party.json");
-        Assert.Equal(13, risks.Count);
+        Assert.Equal(10, risks.Count);
 
         var graph = ReadGraphIds();
         Assert.Equal(
@@ -24,19 +26,16 @@ public sealed class EncounterRiskContentTests
             risks.Keys.OrderBy(id => id, StringComparer.Ordinal));
 
         Assert.Equal(80, risks["bunkies"]);
-        Assert.Equal(80, risks["bunkie-one"]);
-        Assert.Equal(80, risks["bunkie-two"]);
-        Assert.Equal(80, risks["bunkie-three"]);
         Assert.Equal(35, risks["den"]);
         Assert.Equal(95, risks["guest-room"]);
         Assert.Equal(90, risks["guest-room-two"]);
         Assert.Equal(40, risks["garden"]);
         Assert.Equal(35, risks["hot-tub"]);
 
-        // The operator's rule: the spare room's risk is at least the bunkie's, his room across the hall is nearly as
+        // The operator's rule: the spare room's risk is at least the bunkies', his room across the hall is nearly as
         // hard to explain, and the den is the most explainable of the private rooms.
-        Assert.True(risks["guest-room"] >= risks["bunkie-one"]);
-        Assert.True(risks["guest-room-two"] >= risks["bunkie-one"]);
+        Assert.True(risks["guest-room"] >= risks["bunkies"]);
+        Assert.True(risks["guest-room-two"] >= risks["bunkies"]);
         Assert.True(risks["den"] < risks["garden"]);
         Assert.All(risks.Values, risk => Assert.InRange(risk, 0, 100));
     }

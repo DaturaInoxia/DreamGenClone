@@ -1,4 +1,4 @@
-﻿using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -8,8 +8,12 @@ namespace DreamGenClone.Domain.RolePlay.Drama.World;
 /// Who the place belongs to (the escalation's 2026-11-21 location-ownership payload, <c>LocationDefinition.OwnerRole</c>).
 /// <para>
 /// Privacy alone cannot answer "whose room is this?": the guest room (75) and the den (80) are both private enough to
-/// host an encounter, but one is the marriage bed and the other is the other man's own room. The owner is the authored
-/// fact that makes the relocation rank the places for THIS affair instead of for privacy alone.
+/// host an encounter, but one is the marriage bed and the other is a communal room of the house. The owner is the
+/// authored fact that makes the relocation rank the places for THIS affair instead of for privacy alone.
+/// <para>
+/// Ownership note (operator ruling, 2026-12-30): the den is authored <c>shared</c> — it is no longer the other man's
+/// room; the other man's room at the party is guest-room-two (across the landing from the couple's).
+/// </para>
 /// </para>
 /// </summary>
 public enum PlaceOwner
@@ -440,7 +444,8 @@ public static class AffairPlacement
     /// scoring declared place that is a ROOM (its authored owner is not <c>shared</c>), ALWAYS relocating, because the
     /// beat that declares it is the decision to go somewhere private together. It is <see cref="Choose"/> without the
     /// "the place we are in is already private enough" stay: a garden scores 90 by privacy and would keep the pair
-    /// outside, and the den (the other man's own room, +18) is the destination this policy exists to name.
+    /// outside, and the other man's own room (guest-room-two) or a bunkie is the destination this policy exists to
+    /// name. The den is authored <c>shared</c> (operator ruling, 2026-12-30) and is never this policy's destination.
     /// </summary>
     public static AffairDestination? ChooseRoom(
         LocationMap locations,

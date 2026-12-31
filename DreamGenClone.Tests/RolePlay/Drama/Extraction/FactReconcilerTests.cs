@@ -379,6 +379,52 @@ public sealed class FactReconcilerTests
     }
 
     /// <summary>
+    /// D-611 (session `eab04ca0` step 7): a cover clause that forbids an upper-body touch does not bind a clearly
+    /// lower-body forbidden-touch fact — the clause allows the lower body, so the touch is permitted. An upper-body fact
+    /// against the same clause still violates, and a general touch clause (no body region) still binds.
+    /// </summary>
+    [Fact]
+    public void D611_UpperBodyCoverClause_DoesNotBindALowerBodyForbiddenTouch()
+    {
+        var clause = "The tall oak drinks sideboard hides only lap, lower-body, standing-grope: keep the cupped location to the covered lower body or arse and do not touch or cup the breast or expose an upper-body contact.";
+        var plan = DramaVerifyFixtures.Plan(
+            positions: [DramaVerifyFixtures.Position("becky", DramaVerifyFixtures.Contract("becky", mustNot: [clause]))]);
+
+        ReconciliationRequest Request(string evidence) => new(
+            plan,
+            [DramaVerifyFixtures.Fact("becky", "forbidden-touch",
+                args: new SortedDictionary<string, object>(StringComparer.Ordinal) { ["a"] = "becky", ["b"] = "dean" },
+                evidence: evidence)],
+            [DramaVerifyFixtures.FactType("forbidden-touch", OutcomeClass.Crossing)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(crossing: VerifierAction.AcceptWithDeviation));
+
+        var lower = FactReconciler.Reconcile(Request("her hand settled flat on the front of Dean's trousers"));
+        Assert.DoesNotContain(lower.Violations, v => v.Evidence.StartsWith("mustNotPresent:", StringComparison.Ordinal));
+
+        var upper = FactReconciler.Reconcile(Request("his hand cupped her breast through the cloth"));
+        Assert.Contains(upper.Violations, v => v.Evidence.StartsWith("mustNotPresent:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void D611_GeneralTouchClause_StillBindsALowerBodyForbiddenTouch()
+    {
+        var plan = DramaVerifyFixtures.Plan(
+            positions: [DramaVerifyFixtures.Position("becky", DramaVerifyFixtures.Contract("becky", mustNot: ["no one may touch anyone"]))]);
+
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            plan,
+            [DramaVerifyFixtures.Fact("becky", "forbidden-touch",
+                args: new SortedDictionary<string, object>(StringComparer.Ordinal) { ["a"] = "becky", ["b"] = "dean" },
+                evidence: "his hand settled on the front of her trousers")],
+            [DramaVerifyFixtures.FactType("forbidden-touch", OutcomeClass.Crossing)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(crossing: VerifierAction.AcceptWithDeviation)));
+
+        Assert.Contains(result.Violations, v => v.Evidence.StartsWith("mustNotPresent:", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// An addition for roles the plan never bound: no role binding names the fact's agent or its args, so no decided check
     /// can bind it and the fact commits even though its class is configured <c>RejectStep</c>.
     /// </summary>

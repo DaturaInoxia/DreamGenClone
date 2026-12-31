@@ -26,9 +26,9 @@ public sealed class PartyRoomGraphContentTests
         var rooms = document.RootElement.GetProperty("rooms");
 
         // D-527 Phase 0A/6A: assert the invariants, not stale hard-coded counts from the old 12-room pack. The current
-        // source has 13 rooms (including guest-room-two); totals are 43 cover / 50 vantages / 72 sightlines (including
-        // the two Phase 6A physical sightlines living-room.couch-window->couch-back-hearth and game-room.card-chair->bar).
-        Assert.Equal(13, rooms.GetArrayLength());
+        // source has 10 rooms (D-616, 2026-12-30 removed the three duplicate bunkie cabins and rewrote the bunkies
+        // place as a single cabin); totals are 33 cover / 41 vantages / 62 sightlines.
+        Assert.Equal(10, rooms.GetArrayLength());
 
         var cover = 0;
         var vantages = 0;
@@ -69,11 +69,11 @@ public sealed class PartyRoomGraphContentTests
             sightlines += sightlineList.Count;
         }
 
-        // D-601: 13 rooms, 44 cover zones (added living-room.drinks-sideboard with discoverRisk on every zone),
-        // 50 vantages, 76 sightlines. Update deliberately when room content changes.
-        Assert.Equal(44, cover);
-        Assert.Equal(50, vantages);
-        Assert.Equal(76, sightlines);
+        // D-601/D-616: 10 rooms, 33 cover zones, 41 vantages, 62 sightlines. Update deliberately when room content
+        // changes (D-616 removed the three duplicate bunkie cabins and rewrote the bunkies place as a single cabin).
+        Assert.Equal(33, cover);
+        Assert.Equal(41, vantages);
+        Assert.Equal(62, sightlines);
     }
 
     [Fact]
