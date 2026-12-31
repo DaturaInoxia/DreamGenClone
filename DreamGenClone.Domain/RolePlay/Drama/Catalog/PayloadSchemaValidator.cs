@@ -80,6 +80,9 @@ public static class PayloadSchemaValidator
 {
     private const int ActBudgetCeiling = 8;
 
+    /// <summary>D-619: the maximum length of an OriginType's public writer note (a one-line prompt clause).</summary>
+    private const int MaxOriginWriterNoteLength = 400;
+
     private static readonly string[] VerifierClasses =
     {
         "Crossing", "Disclosure", "Perception", "Commitment", "Presence",
@@ -1285,6 +1288,13 @@ public static class PayloadSchemaValidator
             throw Invalid(kind, entryId, "director", "is required; director utility and urgency bounds have no code defaults.");
         RequireBoundedDecimal(kind, entryId, "director.husbandAlignedUtility", p.Director.HusbandAlignedUtility, 0m, 2m);
         RequireBoundedDecimal(kind, entryId, "director.husbandUnalignedUtility", p.Director.HusbandUnalignedUtility, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.husbandWatchingScale", p.Director.HusbandWatchingScale, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.husbandFacilitateOpenScale", p.Director.HusbandFacilitateOpenScale, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.husbandFacilitateCovertScale", p.Director.HusbandFacilitateCovertScale, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.husbandParticipatingScale", p.Director.HusbandParticipatingScale, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.husbandCoupleScale", p.Director.HusbandCoupleScale, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.husbandConfrontScale", p.Director.HusbandConfrontScale, 0m, 2m);
+        RequireBoundedDecimal(kind, entryId, "director.husbandMaxUtility", p.Director.HusbandMaxUtility, 0m, 2m);
         RequireBoundedDecimal(kind, entryId, "director.displayBaseUtility", p.Director.DisplayBaseUtility, 0m, 2m);
         RequireBoundedDecimal(kind, entryId, "director.displayExhibitionismScale", p.Director.DisplayExhibitionismScale, 0m, 2m);
         RequireBoundedDecimal(kind, entryId, "director.displayMinUtility", p.Director.DisplayMinUtility, 0m, 2m);
@@ -1721,6 +1731,16 @@ public static class PayloadSchemaValidator
             if (fact.Args is null)
                 throw Invalid(kind, entryId, $"backstoryFacts[{i}].args", "is required.");
         });
+
+        // D-619: the writer-facing relationship note is optional, but when present it must be a usable one-line note,
+        // not a blank string or an unbounded essay.
+        if (p.WriterNote is not null)
+        {
+            if (string.IsNullOrWhiteSpace(p.WriterNote))
+                throw Invalid(kind, entryId, "writerNote", "must be a non-empty string when present.");
+            if (p.WriterNote.Length > MaxOriginWriterNoteLength)
+                throw Invalid(kind, entryId, "writerNote", $"must be at most {MaxOriginWriterNoteLength} characters.");
+        }
     }
 
     private static void ValidateCompatibilityRule(string kind, string entryId, CompatibilityRule p)

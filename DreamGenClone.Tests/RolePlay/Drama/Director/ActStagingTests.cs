@@ -470,24 +470,6 @@ public sealed class ActStagingTests
                 EvidenceSpan: null)).ToList());
 
     [Fact]
-    public void TheHerGrind_IsStagedOverHim_NotOnHerBack()
-    {
-        // D-243 (2026-12-08, session 2f921cd8 step 10): the act's own body says "keeping her over him; she is over him",
-        // and the register fallback staged it "on her back beneath him" - the writer followed the act and the verifier
-        // failed the staging for three attempts. The act's mechanics now name the position the way its id does.
-        var payload = Payload("act.grind.her");
-        var staging = ActStaging.Select(payload, BedAndFloor, "full", registerKind: null, entryId: "act.grind.her");
-
-        Assert.NotNull(staging);
-        Assert.Equal("Cowgirl", staging!.Position);
-        Assert.Equal("her", staging.Control);
-        Assert.DoesNotContain("back", staging.Hint, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("bare", staging.Exposure);
-        // The act's own mechanics must not say "naked": the bare exposure is underwear aside, not undressed.
-        Assert.DoesNotContain("naked", payload.Mechanics!.Body!, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public void TheClothedGrind_IsStagedStanding_NotOnTheBed()
     {
         // D-250 (2026-12-08, session 090d789d step 10): the through-cloth's own body says "her hips pushed into his" -
@@ -631,20 +613,6 @@ public sealed class ActStagingTests
         var undressClause = ActStaging.Clause(undress!);
         Assert.Contains("her hand, his cock, her breasts, her bare skin", undressClause, StringComparison.Ordinal);
         Assert.DoesNotContain("her pussy", undressClause, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void OtherInitiatedGrind_IsHisRhythm_TheBaseGrindIsHers()
-    {
-        var other = Select("act.grind.her.other.hungry", ["bench", "floor", "wall"], "full");
-        Assert.NotNull(other);
-        var otherClause = ActStaging.Clause(other!);
-        Assert.Contains("He sets the rhythm.", otherClause, StringComparison.Ordinal);
-        Assert.DoesNotContain("She sets the rhythm.", otherClause, StringComparison.Ordinal);
-
-        var wife = Select("act.grind.her", ["bench", "floor", "wall"], "full");
-        Assert.NotNull(wife);
-        Assert.Contains("She sets the rhythm.", ActStaging.Clause(wife!), StringComparison.Ordinal);
     }
 
     private static StagingChoice? Select(

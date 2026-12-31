@@ -13,5 +13,5 @@ B-193 section 5 origin type 'origin.husband-acquaintance': access mid, familiari
 
 ## Payload
 ```json
-{"ranges":{"access":{"min":35,"max":65},"familiarity":{"min":10,"max":30},"stakes":{"min":35,"max":65},"trustWithHusband":{"min":35,"max":65},"closenessWithHusband":{"min":10,"max":30},"power":null},"discoveryChannels":["mutual-friends"],"impliedRelations":[],"backstoryFacts":[]}
+{"ranges":{"access":{"min":35,"max":65},"familiarity":{"min":10,"max":30},"stakes":{"min":35,"max":65},"trustWithHusband":{"min":35,"max":65},"closenessWithHusband":{"min":10,"max":30},"power":null},"discoveryChannels":["mutual-friends"],"impliedRelations":[],"backstoryFacts":[],"writerNote":"He is an acquaintance of her husband \u2014 they have met through him and are not strangers."}
 ```

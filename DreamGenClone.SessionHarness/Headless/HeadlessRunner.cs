@@ -83,7 +83,8 @@ internal static class HeadlessRunner
                 FinishPolicy: catalog.Engine.RequireFinish(),
                 PostEncounterPolicy: catalog.Engine.RequirePostEncounter(),
                 PrivateTarget: catalog.Engine.RequirePrivateTarget(),
-                AwarenessPolicy: catalog.Engine.RequireAwareness());
+                AwarenessPolicy: catalog.Engine.RequireAwareness(),
+                Reasons: catalog.Reasons);
 
             return HeadlessSimulator.RunBatch(config, runs);
         }

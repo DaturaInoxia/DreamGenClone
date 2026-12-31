@@ -30,7 +30,10 @@ public sealed record DramaJournalDelta(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<ArcInstance>? Arcs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    CastAdmissionDelta? CastAdmission = null)
+    CastAdmissionDelta? CastAdmission = null,
+    /// <summary>D-618: reason track updates (progress/active) the reason pass produced; null for pre-D-618 rows.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<ReasonTrackUpdate>? ReasonUpdates = null)
 {
     /// <summary>
     /// Builds the journal delta from the parts <see cref="StateCommitter.Commit"/> reports. Duplicate dimension paths are
@@ -43,7 +46,8 @@ public sealed record DramaJournalDelta(
         IReadOnlyList<MoveUpdate> moves,
         Completion? completion,
         IReadOnlyList<ArcInstance>? arcs = null,
-        CastAdmissionDelta? castAdmission = null)
+        CastAdmissionDelta? castAdmission = null,
+        IReadOnlyList<ReasonTrackUpdate>? reasonUpdates = null)
     {
         ArgumentNullException.ThrowIfNull(dimensionUpdates);
         ArgumentNullException.ThrowIfNull(beliefs);
@@ -61,7 +65,7 @@ public sealed record DramaJournalDelta(
             }
         }
 
-        return new DramaJournalDelta(dimensions, beliefs, cooldowns, moves, completion, arcs, castAdmission);
+        return new DramaJournalDelta(dimensions, beliefs, cooldowns, moves, completion, arcs, castAdmission, reasonUpdates);
     }
 
     /// <summary>Serializes the delta with the shared canonical <see cref="DramaJson"/> options.</summary>
@@ -148,6 +152,6 @@ public sealed record DramaJournalDelta(
             updates.Add(new DimensionUpdate(pair.Key, pair.Value.Before, pair.Value.After));
         }
 
-        return new StateDelta(updates, [], Beliefs, [], Cooldowns, Moves, Arcs, CastAdmission);
+        return new StateDelta(updates, [], Beliefs, [], Cooldowns, Moves, Arcs, CastAdmission, ReasonUpdates);
     }
 }

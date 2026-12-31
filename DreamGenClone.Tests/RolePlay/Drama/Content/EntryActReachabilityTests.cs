@@ -190,14 +190,14 @@ public sealed class EntryActReachabilityTests
     public void CrossingSupport_IsGoneFromTheModelAndEveryReasonPayload()
     {
         // LEVEL PROOF (d): the field was deleted from the model and the payloads. The four reasons remain, with their
-        // entry/exit/progress/drift, and no payload carries the retired field.
+        // entry/exit/progress/drift, and no payload carries the retired field. D-613 adds reason.permission (fifth).
         Assert.DoesNotContain(
             typeof(ReasonDefinition).GetProperties(),
             property => string.Equals(property.Name, "CrossingSupport", StringComparison.Ordinal));
 
         var reasonDirectory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "ReasonDefinition");
         var files = Directory.GetFiles(reasonDirectory, "*.md", SearchOption.TopDirectoryOnly);
-        Assert.Equal(4, files.Length);
+        Assert.Equal(5, files.Length);
 
         foreach (var file in files)
         {

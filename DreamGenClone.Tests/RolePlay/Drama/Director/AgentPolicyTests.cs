@@ -503,6 +503,13 @@ public sealed class AgentPolicyTests
         var custom = new DirectorPolicySettings(
             HusbandAlignedUtility: 0.95m,
             HusbandUnalignedUtility: 0.25m,
+            HusbandWatchingScale: 0.30m,
+            HusbandFacilitateOpenScale: 0.25m,
+            HusbandFacilitateCovertScale: 0.30m,
+            HusbandParticipatingScale: 0.25m,
+            HusbandCoupleScale: 0.20m,
+            HusbandConfrontScale: 0.20m,
+            HusbandMaxUtility: 1.0m,
             DisplayBaseUtility: 0.50m,
             DisplayExhibitionismScale: 0.40m,
             DisplayMinUtility: 0.55m,
@@ -523,7 +530,7 @@ public sealed class AgentPolicyTests
             DramaRoleNames.Husband,
             AgentGoals.ForRole(DramaRoleNames.Husband),
             [Candidate("husband.check-in")],
-            Dimensions(("disposition.attentiveness", 100m), ("need.attention", 100m)),
+            Dimensions(("disposition.attentiveness", 100m), ("need.attention", 100m), ("disposition.attachment", 0m)),
             custom));
         Assert.NotNull(husbandAligned);
         Assert.Equal(0.60m, husbandAligned!.Urgency);
@@ -538,6 +545,233 @@ public sealed class AgentPolicyTests
             custom));
         Assert.NotNull(wifeDisplay);
         Assert.Equal(0.80m * 0.60m, wifeDisplay!.Utility);
+    }
+
+    [Theory]
+    [InlineData("husband.watchful", "watching")]
+    [InlineData("stag.propose", "facilitate-open")]
+    [InlineData("facilitate.give-the-room", "facilitate-covert")]
+    [InlineData("group.watches-them", "participating")]
+    [InlineData("husband.couple-time", "couple")]
+    [InlineData("husband.confront", "confront")]
+    public void HusbandStanceFamilies_ScaleOnTheirDimensions(string candidateId, string family)
+    {
+        // D-613: each family's aligned base scales on the dimension that family's beats already read.
+        var scale = family switch
+        {
+            "watching" => Policy.HusbandWatchingScale,
+            "facilitate-open" => Policy.HusbandFacilitateOpenScale,
+            "facilitate-covert" => Policy.HusbandFacilitateCovertScale,
+            "participating" => Policy.HusbandParticipatingScale,
+            "couple" => Policy.HusbandCoupleScale,
+            _ => Policy.HusbandConfrontScale,
+        };
+
+        decimal Aligned(double dim)
+        {
+            var input = new AgentPolicyInput(
+                Husband,
+                DramaRoleNames.Husband,
+                AgentGoals.ForRole(DramaRoleNames.Husband),
+                [Candidate(candidateId)],
+                StanceDimensions(family, (decimal)dim),
+                Policy);
+            var proposal = AgentPolicy.Propose(input);
+            Assert.NotNull(proposal);
+            return proposal!.Utility / 0.50m;   // urgency is 0.50m with attentiveness = need.attention = 50m
+        }
+
+        var low = Aligned(0);
+        var high = Aligned(50);
+        Assert.Equal(Policy.HusbandAlignedUtility, low);
+        Assert.Equal(
+            Math.Min(Policy.HusbandAlignedUtility + (scale * 0.50m), Policy.HusbandMaxUtility),
+            high);
+        Assert.True(high > low);
+    }
+
+    [Fact]
+    public void HusbandMostSpecificMatch_ContentTagOutranksAgendaTag()
+    {
+        // facilitate.* carries content:facilitate AND agenda:watchful: it scales on covert facilitating
+        // (encouragement/compersion), not on watching (voyeurism).
+        var dims = Dimensions(
+            ("disposition.attentiveness", 50m),
+            ("need.attention", 50m),
+            ("disposition.voyeurism", 0m),
+            ("disposition.encouragement", 50m),
+            ("disposition.compersion", 50m));
+        var proposal = AgentPolicy.Propose(new AgentPolicyInput(
+            Husband,
+            DramaRoleNames.Husband,
+            AgentGoals.ForRole(DramaRoleNames.Husband),
+            [Candidate("facilitate.give-the-room")],
+            dims,
+            Policy));
+        Assert.NotNull(proposal);
+        Assert.Equal(
+            (Policy.HusbandAlignedUtility + (Policy.HusbandFacilitateCovertScale * 0.50m)) * 0.50m,
+            proposal!.Utility);
+
+        // group.watches-them carries content:group AND agenda:intimacy: it scales on participating (compersion).
+        var groupDims = Dimensions(
+            ("disposition.attentiveness", 50m),
+            ("need.attention", 50m),
+            ("disposition.compersion", 50m));
+        var groupProposal = AgentPolicy.Propose(new AgentPolicyInput(
+            Husband,
+            DramaRoleNames.Husband,
+            AgentGoals.ForRole(DramaRoleNames.Husband),
+            [Candidate("group.watches-them")],
+            groupDims,
+            Policy));
+        Assert.NotNull(groupProposal);
+        Assert.Equal(
+            (Policy.HusbandAlignedUtility + (Policy.HusbandParticipatingScale * 0.50m)) * 0.50m,
+            groupProposal!.Utility);
+    }
+
+    [Fact]
+    public void HusbandStagJoins_ScalesOnParticipatingNotOpenFacilitation()
+    {
+        // stag.joins carries content:facilitate + agenda:encourage (which would resolve facilitating-open), but the
+        // operator map puts the join in participating: compersion. At encouragement 100 / compersion 0 the two families
+        // give different values, so the assertion discriminates.
+        var dims = Dimensions(
+            ("disposition.attentiveness", 50m),
+            ("need.attention", 50m),
+            ("disposition.encouragement", 100m),
+            ("disposition.compersion", 0m));
+        var proposal = AgentPolicy.Propose(new AgentPolicyInput(
+            Husband,
+            DramaRoleNames.Husband,
+            AgentGoals.ForRole(DramaRoleNames.Husband),
+            [Candidate("stag.joins")],
+            dims,
+            Policy));
+        Assert.NotNull(proposal);
+        Assert.Equal(Policy.HusbandAlignedUtility * 0.50m, proposal!.Utility);
+    }
+
+    [Fact]
+    public void HusbandCovertScale_ExceedsOpenScale()
+    {
+        var dims = Dimensions(
+            ("disposition.attentiveness", 50m),
+            ("need.attention", 50m),
+            ("disposition.encouragement", 40m),
+            ("disposition.compersion", 40m));
+        var covert = AgentPolicy.Propose(new AgentPolicyInput(
+            Husband,
+            DramaRoleNames.Husband,
+            AgentGoals.ForRole(DramaRoleNames.Husband),
+            [Candidate("facilitate.give-the-room")],
+            dims,
+            Policy));
+        var open = AgentPolicy.Propose(new AgentPolicyInput(
+            Husband,
+            DramaRoleNames.Husband,
+            AgentGoals.ForRole(DramaRoleNames.Husband),
+            [Candidate("stag.propose")],
+            dims,
+            Policy));
+        Assert.NotNull(covert);
+        Assert.NotNull(open);
+        Assert.Equal(
+            (Policy.HusbandAlignedUtility + (Policy.HusbandFacilitateCovertScale * 0.40m)) * 0.50m,
+            covert!.Utility);
+        Assert.Equal(
+            (Policy.HusbandAlignedUtility + (Policy.HusbandFacilitateOpenScale * 0.40m)) * 0.50m,
+            open!.Utility);
+        Assert.True(covert.Utility > open.Utility);
+    }
+
+    [Fact]
+    public void HusbandUnalignedBranch_StillReturnsUnalignedUtility()
+    {
+        var dims = Dimensions(
+            ("disposition.attentiveness", 100m),
+            ("need.attention", 100m),
+            ("disposition.voyeurism", 100m),
+            ("disposition.compersion", 100m),
+            ("disposition.encouragement", 100m),
+            ("disposition.attachment", 100m),
+            ("disposition.assertiveness", 100m),
+            ("disposition.humiliation", 100m));
+        var proposal = AgentPolicy.Propose(new AgentPolicyInput(
+            Husband,
+            DramaRoleNames.Husband,
+            AgentGoals.ForRole(DramaRoleNames.Husband),
+            [Candidate("husband.games")],
+            dims,
+            Policy));
+        Assert.NotNull(proposal);
+        Assert.Equal(0.20m, proposal!.Utility);   // urgency is 1.0; dims do not lift an unaligned beat
+    }
+
+    [Fact]
+    public void HusbandIntimacyOnlyCandidate_ScoresUnaligned()
+    {
+        // D-613: the old flat list's agenda:intimacy is no longer an aligned tag (no husband-initiated carrier uses it
+        // alone); a candidate aligned only by it must score the unaligned 0.20.
+        var entry = DramaFixtures.MakeStorylet("husband.intimacy-only", initiatorRole: "husband", tags: ["agenda:intimacy"]);
+        var candidate = new AgentCandidate(
+            entry,
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            50m,
+            50m,
+            100m);
+        var dims = Dimensions(
+            ("disposition.attentiveness", 100m),
+            ("need.attention", 100m),
+            ("disposition.voyeurism", 100m),
+            ("disposition.compersion", 100m),
+            ("disposition.encouragement", 100m),
+            ("disposition.attachment", 100m),
+            ("disposition.assertiveness", 100m),
+            ("disposition.humiliation", 100m));
+        var proposal = AgentPolicy.Propose(new AgentPolicyInput(
+            Husband,
+            DramaRoleNames.Husband,
+            AgentGoals.ForRole(DramaRoleNames.Husband),
+            [candidate],
+            dims,
+            Policy));
+        Assert.NotNull(proposal);
+        Assert.Equal(0.20m, proposal!.Utility);
+    }
+
+    [Theory]
+    [InlineData("husband.watchful", "disposition.voyeurism")]
+    [InlineData("stag.propose", "disposition.compersion")]
+    [InlineData("facilitate.give-the-room", "disposition.encouragement")]
+    [InlineData("group.watches-them", "disposition.compersion")]
+    [InlineData("husband.couple-time", "disposition.attachment")]
+    [InlineData("husband.confront", "disposition.humiliation")]
+    public void MissingStanceDimension_FailsDramaCfg002(string candidateId, string missing)
+    {
+        var dims = new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+        {
+            ["disposition.attentiveness"] = 50m,
+            ["need.attention"] = 50m,
+            ["disposition.voyeurism"] = 50m,
+            ["disposition.compersion"] = 50m,
+            ["disposition.encouragement"] = 50m,
+            ["disposition.attachment"] = 50m,
+            ["disposition.assertiveness"] = 50m,
+            ["disposition.humiliation"] = 50m,
+        };
+        dims.Remove(missing);
+
+        var error = Assert.Throws<DramaConfigurationException>(() => AgentPolicy.Propose(new AgentPolicyInput(
+            Husband,
+            DramaRoleNames.Husband,
+            AgentGoals.ForRole(DramaRoleNames.Husband),
+            [Candidate(candidateId)],
+            dims,
+            Policy)));
+        Assert.Equal("DRAMA-CFG-002", error.Code);
+        Assert.Contains(missing, error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -1008,5 +1242,37 @@ public sealed class AgentPolicyTests
         }
 
         return result;
+    }
+
+    private static IReadOnlyDictionary<string, decimal> StanceDimensions(string family, decimal dim)
+    {
+        var values = new List<(string Path, decimal Value)>
+        {
+            ("disposition.attentiveness", 50m),
+            ("need.attention", 50m),
+        };
+        switch (family)
+        {
+            case "watching":
+                values.Add(("disposition.voyeurism", dim));
+                break;
+            case "facilitate-open":
+            case "facilitate-covert":
+                values.Add(("disposition.encouragement", dim));
+                values.Add(("disposition.compersion", dim));
+                break;
+            case "participating":
+                values.Add(("disposition.compersion", dim));
+                break;
+            case "couple":
+                values.Add(("disposition.attachment", dim));
+                break;
+            case "confront":
+                values.Add(("disposition.assertiveness", dim));
+                values.Add(("disposition.humiliation", dim));
+                break;
+        }
+
+        return Dimensions(values.ToArray());
     }
 }

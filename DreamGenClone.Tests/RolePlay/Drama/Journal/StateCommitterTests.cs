@@ -176,6 +176,46 @@ public sealed class StateCommitterTests
         Assert.DoesNotContain(result.Steps, step => step.Stage == "perception" && step.Detail == $"{factId}:becky");
     }
 
+    /// <summary>
+    /// D-619: a lie does not inform its target. <c>lied</c> is recorded for the liar/reader/arc (the fact commits), but
+    /// its fact type carries NO influence, so the target husband gets no belief. His suspicion stays a separate fact:
+    /// <c>noticed</c> (perceiver a) still writes HIS belief.
+    /// </summary>
+    [Fact]
+    public void Commit_LiedDoesNotInformItsTarget_WhileNoticedStillInformsTheHusband()
+    {
+        var liedStorylet = DramaFixtures.MakeStorylet(
+            "wife.conceal",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("husband", order: 1)],
+            effects: ["fact('lied', {a: wife, b: husband}, channel: 'Private')"],
+            checks: []);
+        var lied = Commit(
+            liedStorylet,
+            factTypes: [LiedFactType()],
+            plan: DramaFixtures.Plan("wife.conceal", checks: []));
+
+        Assert.Contains(lied.NewFacts, fact => fact.FactTypeId == "lied");
+        Assert.DoesNotContain(lied.BeliefUpdates, update =>
+            string.Equals(update.HolderId, "ken", StringComparison.Ordinal)
+            && update.PropositionKey.StartsWith("lied(", StringComparison.Ordinal));
+
+        var noticedStorylet = DramaFixtures.MakeStorylet(
+            "husband.observe",
+            roles: [DramaFixtures.Role("husband"), DramaFixtures.Role("wife", order: 1)],
+            effects: ["fact('noticed', {a: husband, b: wife}, channel: 'Private')"],
+            checks: []);
+        var noticed = Commit(
+            noticedStorylet,
+            factTypes: [NoticedFactType()],
+            plan: DramaFixtures.Plan("husband.observe", checks: []));
+
+        var suspicion = Assert.Single(noticed.BeliefUpdates, update =>
+            string.Equals(update.HolderId, "ken", StringComparison.Ordinal)
+            && update.PropositionKey.StartsWith("noticed(", StringComparison.Ordinal));
+        Assert.True(suspicion.BelievedValue);
+        Assert.Equal("noticed(a=ken,b=becky)", suspicion.PropositionKey);
+    }
+
     [Fact]
     public void Commit_PrivateFactThatNamesNoAgentCreatesNoBelief()
     {
@@ -755,6 +795,36 @@ public sealed class StateCommitterTests
                     new FactInfluence(
                         "b",
                         ["believe(perceiver, fact('told', {a: a, b: b}), value: true, confidence: 0.7, level: 2, pretence: '')"]),
+                ],
+                true,
+                "test fact"));
+
+    private static FactTypeEntry LiedFactType()
+        => new(
+            "lied",
+            new FactType(
+                FactCategory.LoadBearing,
+                FactObservability.Observable,
+                OutcomeClass.Disclosure,
+                [new FactArg("a", FactArgType.Agent, true), new FactArg("b", FactArgType.Agent, true)],
+                [],
+                [],
+                true,
+                "test fact"));
+
+    private static FactTypeEntry NoticedFactType()
+        => new(
+            "noticed",
+            new FactType(
+                FactCategory.LoadBearing,
+                FactObservability.Observable,
+                OutcomeClass.Perception,
+                [new FactArg("a", FactArgType.Agent, true), new FactArg("b", FactArgType.Agent, true)],
+                [],
+                [
+                    new FactInfluence(
+                        "a",
+                        ["believe(perceiver, fact('noticed', {a: a, b: b}), value: true, confidence: 0.7, level: 2, pretence: '')"]),
                 ],
                 true,
                 "test fact"));

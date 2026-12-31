@@ -113,7 +113,24 @@ public sealed record DramaStepCatalog(
     /// and all of its automatic repair rounds keep this value; the next explicitly started beat or retry reads the
     /// saved one. Persisted with each step's verification record.
     /// </summary>
-    int SettingsRevision = 0)
+    int SettingsRevision = 0,
+    /// <summary>
+    /// D-618 (A2-02): the pinned reason definitions the step commit evaluates (entry/exit activation, progress rules,
+    /// drift). Optional for the test catalogs that pin no reasons; the real builder always fills it.
+    /// </summary>
+    IReadOnlyList<ReasonDefinitionEntry>? Reasons = null,
+    /// <summary>
+    /// D-618 Phase 3a: the pinned reason definitions' authored descriptions (id -> the catalogue entry's Description), for
+    /// the writer's private motive block. Optional for the test catalogs that pin no reasons; the real builder always
+    /// fills it.
+    /// </summary>
+    IReadOnlyDictionary<string, string>? ReasonDescriptions = null,
+    /// <summary>
+    /// D-619: the writer-facing origin map (id -&gt; title + public writer note) loaded from the pinned <c>OriginType</c>
+    /// rows. <c>RelationshipContext</c> renders <c>RELATIONSHIPS</c> from it. Optional so a fixture that pins no origins
+    /// renders no section; when a present origin pair is missing a note the prompt build fails loudly (DRAMA-CFG-001).
+    /// </summary>
+    IReadOnlyDictionary<string, OriginWriterNote>? OriginWriterNotes = null)
 {
     /// <summary>The storylet with <paramref name="storyletId"/>, or a <c>DRAMA-CFG-001</c> diagnostic.</summary>
     public StoryletEntry RequireStorylet(string storyletId)
@@ -366,6 +383,35 @@ public sealed class DramaStepCatalogBuilder
 
         var driftEntries = await LoadScopedAsync(CatalogKinds.DriftRule, scenarioId, cancellationToken);
         RequirePinned(pinned, CatalogKinds.DriftRule, driftEntries.Values);
+
+        // D-618 (A2-02): the reason definitions the commit evaluates after its facts land.
+        var reasonEntries = await LoadScopedAsync(CatalogKinds.ReasonDefinition, scenarioId, cancellationToken);
+        RequirePinned(pinned, CatalogKinds.ReasonDefinition, reasonEntries.Values);
+        var reasonDefinitions = new List<ReasonDefinitionEntry>();
+        foreach (var pair in ParseAll<ReasonDefinition>(CatalogKinds.ReasonDefinition, reasonEntries))
+        {
+            reasonDefinitions.Add(new ReasonDefinitionEntry(pair.Key, pair.Value));
+        }
+
+        var reasonDescriptions = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in reasonEntries)
+        {
+            reasonDescriptions[pair.Key] = pair.Value.Description;
+        }
+
+        // D-619: the writer-facing origin map. The shared scene writer gets the present cast's seeded dyad origins as
+        // the entry title plus the authored public note; the technical description is never shown to the writer.
+        var originEntries = await LoadScopedAsync(CatalogKinds.OriginType, scenarioId, cancellationToken);
+        RequirePinned(pinned, CatalogKinds.OriginType, originEntries.Values);
+        var originWriterNotes = new SortedDictionary<string, OriginWriterNote>(StringComparer.Ordinal);
+        foreach (var entry in originEntries.Values)
+        {
+            var origin = Parse<OriginType>(CatalogKinds.OriginType, entry);
+            originWriterNotes[entry.EntryId] = new OriginWriterNote(
+                entry.EntryId,
+                entry.Title ?? string.Empty,
+                origin.WriterNote);
+        }
 
         var tendencyEntries = await LoadScopedAsync(CatalogKinds.TendencyBundle, scenarioId, cancellationToken);
         RequirePinned(pinned, CatalogKinds.TendencyBundle, tendencyEntries.Values);
@@ -629,7 +675,10 @@ public sealed class DramaStepCatalogBuilder
             StoryletTitles: storyletTitles,
             EncounterPolicies: encounterPolicies,
             PolicyProfileId: profileId,
-            SettingsRevision: settings.SettingsRevision);
+            SettingsRevision: settings.SettingsRevision,
+            Reasons: reasonDefinitions,
+            ReasonDescriptions: reasonDescriptions,
+            OriginWriterNotes: originWriterNotes);
     }
 
     private static int ResolveEffectiveStepIndex(

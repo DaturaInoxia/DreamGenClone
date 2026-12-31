@@ -13,5 +13,5 @@ B-193 section 5 origin type 'origin.wife-acquaintance': access low, familiarity 
 
 ## Payload
 ```json
-{"ranges":{"access":{"min":10,"max":30},"familiarity":{"min":35,"max":65},"stakes":{"min":10,"max":30},"trustWithHusband":{"min":10,"max":30},"closenessWithHusband":{"min":10,"max":30},"power":null},"discoveryChannels":["mutual-acquaintances"],"impliedRelations":[],"backstoryFacts":[]}
+{"ranges":{"access":{"min":10,"max":30},"familiarity":{"min":35,"max":65},"stakes":{"min":10,"max":30},"trustWithHusband":{"min":10,"max":30},"closenessWithHusband":{"min":10,"max":30},"power":null},"discoveryChannels":["mutual-acquaintances"],"impliedRelations":[],"backstoryFacts":[],"writerNote":"He is an acquaintance of hers \u2014 they have met, but only lightly."}
 ```

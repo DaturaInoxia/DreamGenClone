@@ -47,7 +47,7 @@ public sealed class PreconditionWindowTests
     public void EveryPrivateAct_CarriesTheArmItsRelocationNeeds()
     {
         // The invariant the strip relies on: a private-relocating act has the arm, and the strip removes exactly it.
-        foreach (var id in new[] { "act.grind.bare", "act.grind.her", "act.manual.her", "act.oral.her" })
+        foreach (var id in new[] { "act.grind.bare", "act.manual.her", "act.oral.her" })
         {
             var payload = Load(id);
             Assert.True(PreconditionWindow.HasArm(payload.Preconditions), $"{id} should carry the window arm");

@@ -1,9 +1,11 @@
 # D-613 — the husband's aligned utility scales with his stance (session `c1ffadfb`)
 
-**Status:** PLAN — detailed implementation plan, design closed 2026-12-30 after the operator ruling conversation (§13)
-and the 2026-12-30 review acceptance (§13.2, `D-613-PLAN-REVIEW-2026-12-30.md`). No engine code changed yet. D-612
-(the slip-away beat floor) is implemented at source + targeted tests; its live acceptance is recorded (session
-`eab04ca0`, `DRAMA-BACKLOG.md`).
+**Status:** IMPLEMENTED (2026-12-30) — engine code + content + pack `drama-core@2.0.42` seeded; targeted union
+294/294; build 0 errors. Design closed 2026-12-30 after the operator ruling conversation (§13) and the 2026-12-30
+review acceptance (§13.2, `D-613-PLAN-REVIEW-2026-12-30.md`). Live acceptance (new session) owed. The raised
+`reason.permission` is genesis-active only: the engine does not evaluate `ReasonDefinition.progress` (A2-02, filed as
+D-618); §6.5 is corrected accordingly. D-612 (the slip-away beat floor) is implemented at source + targeted tests;
+its live acceptance is recorded (session `eab04ca0`, `DRAMA-BACKLOG.md`).
 **Origin:** the operator walked session `c1ffadfb` and found the husband (Ken) never chosen across five beats. His proposal utility is a flat 0.80 every beat while the wife's display scores 0.942 and the other man's overture 0.85, so he loses every proposal race. The operator ruled the fix must be the regular engine mechanics — the husband's alignment should scale — not a scheduler or a reserved slot. The design then grew, through the ruling conversation, from "scale on voyeurism" into a full **stance map**: the husband's beats scale per stance family on the dimension that family's storylets already read, he competes on the same director race, and once selected his beats write the facts/dyads/reason effects that make him a contributor to the session's story.
 **Authority:** the session journal, the pinned content and the code are the evidence; this page is the index/plan. Every claim is tagged `[journal]`, `[code]` or `[inference]`.
 **Related:** D-182 (the wife's display alignment scaling, the pattern this mirrors), [DRAMA-BACKLOG.md](DRAMA-BACKLOG.md) D-612 (the slip-away beat floor, the same session), the review [D-613-PLAN-REVIEW-2026-12-30.md](D-613-PLAN-REVIEW-2026-12-30.md) (validation, blocking findings and their accepted solutions — §11 there), `DECISIONS.md`, the wife's cheating-motivation reasons (`content/drama/ReasonDefinition/`, `DESIGN-QUESTIONS-2026-11-02.md` §F.3).
@@ -78,6 +80,8 @@ A new `ReasonDefinition` — `reason.permission` — tracks the wife's felt perm
 ```
 
 Notes: the entry dims are starting values, tunable on the first night (the exit is authored for the pack convention; no engine reads exits at runtime). `condition: null` matches the shipped progress rows (`reason.neglect.md:16`); an optional later refinement can filter the window-closing `to:'brief'` `opportunity-change` writes. The original fact-based entry (`exists(fact('facilitated', {a: husband, b: wife}))`) is not evaluable at genesis (unbound roles, no such fact) and was ruled out (S1-A vs the runtime-pass alternative S1-B — see the review §11).
+
+**Post-implementation correction (2026-12-30):** at the time of the D-613 implementation the "progress carries the rise" premise above was **false on the engine**. `ReasonDefinition.progress` had no runtime consumer (only the migration converter), `StateCommitter` applied a reason-progress delta only when a CEL effect wrote it, and no content wrote or read `reason(...)` — the AREA-2 review recorded this as A2-02, filed as **D-618** in `DRAMA-BACKLOG.md`. `reason.permission` was therefore genesis-active only. **Resolved by D-618 (2026-12-30, engine Phase 1+2):** `ReasonEvaluation` now evaluates entry/exit, progress rules and `driftPerHour` at runtime; `reason.permission`'s entry is restored to the fact-based `exists(fact('facilitated', {a: husband, b: 'wife'}))` (exit keeps `agent(self).disposition.conscience >= 60`); pack `drama-core@2.0.43` seeded. Content that reads `reason(...)` (D-618 Phase 3) is still open. Nothing about the D-613 utility scaling depends on it.
 
 ### 3.6 The knob shape (Option B, required, minus the dead floor)
 
@@ -303,7 +307,7 @@ The `reason.permission` entry per §3.5 (the S1-A payload: subject wife; genesis
 
 ### 6.5 New content test — `reason.permission` (S1-A lifecycle)
 
-- A `ReasonDefinition` validation test matching the **accepted lifecycle**: the entry/exit/progress CEL validates at seed; the progress facts (`facilitated`, `opportunity-change`) are registered FactTypes; the track is born active for a wife whose seed dims satisfy the entry (and inactive otherwise); and a committed `facilitated` fact advances the track's progress by the authored amount. (The original plan asserted a runtime "reason rises on a committed fact" — that behavior does not exist in the engine and was ruled out.)
+- **Achievable now (2026-12-30):** the payload validates at seed (entry/exit/progress CEL; `facilitated` and `opportunity-change` are registered FactTypes — this is covered by `PackValidityTests`) and the entry evaluates true/false at genesis for a wife whose seed dims satisfy/fail it (the engine's one activation point). **Not achievable / deferred to D-618 (A2-02):** "a committed `facilitated` fact advances the track's progress" — the engine has no applier for `ReasonDefinition.progress` (nor `exit`/`driftPerHour`), and no content reads `reason(...)`. `reason.permission` is genesis-active only. No dedicated §6.5 test was added; the achievable assertions are covered by the existing pack-validity and reachability tests. This bullet is corrected from the pre-implementation text, which wrongly asserted the progress half.
 
 ### 6.6 Targeted runs (R18)
 
@@ -345,7 +349,7 @@ The running sessions pin their catalog, so the old sessions keep the old directo
 
 ## 10. Acceptance (R17)
 
-A new session on the republished build: the husband takes beats whose scaled utility is the highest proposal, and his utility visibly tracks his stance dims (a voyeur husband's watching beats outrank the other man's 0.85 overture; a covert facilitator's facilitate beats outrank his open ones; a monogamist's couple beats win while his stag beats stay low). `reason.permission`'s progress climbs only after his covert facilitation commits. The old session (`c1ffadfb`) is evidence, not the test bed.
+A new session on the republished build: the husband takes beats whose scaled utility is the highest proposal, and his utility visibly tracks his stance dims (a voyeur husband's watching beats outrank the other man's 0.85 overture; a covert facilitator's facilitate beats outrank his open ones; a monogamist's couple beats win while his stag beats stay low). `reason.permission`'s progress rising is **not** part of this acceptance: the engine never evaluates `ReasonDefinition.progress` (D-618, A2-02) — the reason is genesis-active only. The old session (`c1ffadfb`) is evidence, not the test bed.
 
 ## 11. Decisions — closed
 
@@ -357,11 +361,12 @@ All four design questions are ruled (§13) and the 2026-12-30 review acceptances
 - **The converter touch is authorized** (2026-12-30, `DECISIONS.md` D-613b). It is compile-forced: `DirectorPolicySettings` is a positional record with `JsonRequired` members, so the converter and `AgentPolicyTests.cs:503` will not compile until they supply the seven values.
 - **The open/covert predicate is resolved** against the authored tags: `agenda:encourage` marks the open stag family, its absence the covert one; `theme:stag-vixen` is on both families and is not used.
 - **`stag.after`** resolves to couple/presence (attachment) — intended, and documented in §3.1.
-- **`reason.permission` is a dormant track** for a wife whose entry dims qualify: active at genesis, progress 0 until his covert beats commit (drift 0). Nothing at runtime reads `active`; the observable quantity is progress.
+- **`husband.covers` ("He covers for them") is outside the six families.** Tags `agenda:conceal` + `content:concealment`, husband-initiated (`husband.covers.md`); it resolves to the unaligned 0.20 — the same as before D-613, so not a regression, but it is a stance beat the map should arguably cover (a 7th "cover" family on `disposition.discretion`, or fold it into covert-facilitating). Deferred as a follow-up.
+- **`reason.permission` is inactive in play until D-618.** The engine never applies `ReasonDefinition.progress` (nor `exit`/`driftPerHour`), and no content reads `reason(...)`; the track is a genesis-time active flag with progress 0, exactly like the four shipped reasons (A2-02). D-613 did not change that; D-618 filed in `DRAMA-BACKLOG.md`. The D-613 utility scaling does not depend on it.
 - **Pinned sessions are unaffected.** The old sessions keep their pinned director values.
 - **Urgency is a separate axis.** The husband's urgency already reads `disposition.attentiveness`/`need.attention`; this change touches only the utility base.
 - **Background agents are unaffected.** `bg.*` agents carry no aligned tag, so they keep the unaligned 0.20 and never reach a `RequireDimension`.
-- **The new reason is content, not code.** `reason.permission` is one `ReasonDefinition` entry in the pack's genesis-time convention; it needs no engine change (the runtime-activation alternative was considered and not approved).
+- **The new reason is content, not code.** `reason.permission` is one `ReasonDefinition` entry in the pack's genesis-time convention; it needs no engine change for the entry (the runtime-activation alternative was not approved). Making its progress meaningful is D-618, not this item.
 
 ## 13. Design conversation log (2026-12-30, operator ruling by ruling)
 
@@ -379,7 +384,7 @@ The design moved past the single-dimension sketch into a full **stance map**, ru
 
 ## 13.2 Review acceptance log (2026-12-30, operator accepted the review's recommendations)
 
-- **S1-A accepted:** `reason.permission` is authored content-only with the genesis-time `agent(self)` entry (§3.5 payload); the ruled "rises when he clears the room" is carried by progress, the engine's runtime quantity. The runtime-activation pass (S1-B) and the deferral (S1-C) were not chosen.
+- **S1-A accepted:** `reason.permission` is authored content-only with the genesis-time `agent(self)` entry (§3.5 payload); the ruled "rises when he clears the room" is carried by progress, the engine's runtime quantity. The runtime-activation pass (S1-B) and the deferral (S1-C) were not chosen. *(Corrected 2026-12-30 after implementation: the progress half is not delivered — the engine does not evaluate `ReasonDefinition.progress` (A2-02, filed as D-618); `reason.permission` is genesis-active only.)*
 - **S2 accepted:** open/covert discriminator = `agenda:encourage` present/absent on `content:facilitate`; `humiliate.admit-it` resolves covert (D2).
 - **S3 accepted:** `stag.joins` special-cases to participating (D3); the `agenda:encourage` branch is covert (`husband.encourage`); `stag.after` stays couple/presence.
 - **S4 accepted:** `agenda:intimacy` leaves the aligned set explicitly, with the code comment and the pinning test (R10).

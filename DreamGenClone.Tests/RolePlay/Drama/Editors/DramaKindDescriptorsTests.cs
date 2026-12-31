@@ -88,6 +88,14 @@ public sealed class DramaKindDescriptorsTests
         Assert.Equal(0.79m, directorExample.RequireActBandFitFloor());
         Assert.Equal(0.50m, directorExample.RequireRecentRouteOpenerDamping());
         Assert.Equal(70m, directorExample.RequireHesitantMaxWifeArousal());
+        Assert.Equal(0.30m, directorExample.HusbandWatchingScale);
+        Assert.Equal(0.25m, directorExample.HusbandFacilitateOpenScale);
+        Assert.Equal(0.30m, directorExample.HusbandFacilitateCovertScale);
+        Assert.Equal(0.25m, directorExample.HusbandParticipatingScale);
+        Assert.Equal(0.20m, directorExample.HusbandCoupleScale);
+        Assert.Equal(0.20m, directorExample.HusbandConfrontScale);
+        Assert.Equal(1.0m, directorExample.HusbandMaxUtility);
+        Assert.Contains("husbandWatchingScale", director.Help, StringComparison.Ordinal);
 
         var claimModes = Assert.Contains("claimModes", fields);
         Assert.Equal(DramaFieldEditor.Json, claimModes.Editor);

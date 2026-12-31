@@ -3,6 +3,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Random;
+using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.World;
 using ArcRecognizerPass = DreamGenClone.Domain.RolePlay.Drama.Director.ArcRecognizer;
@@ -61,7 +62,14 @@ public sealed record CommitInput(
     /// </summary>
     bool Verified = true,
     EncounterPolicyContext? EncounterPolicyContext = null,
-    AwarenessSettings? Awareness = null);
+    AwarenessSettings? Awareness = null,
+    /// <summary>
+    /// D-618 (A2-02): the pinned reason definitions the commit evaluates after its facts land (entry/exit activation,
+    /// progress rules, drift). Null means no reason definitions were supplied and no reason evaluation runs; a pack with
+    /// no reasons passes an empty list. The update list rides <see cref="CommitResult.ReasonUpdates"/> so the journal can
+    /// replay it without re-evaluating.
+    /// </summary>
+    IReadOnlyList<ReasonDefinitionEntry>? Reasons = null);
 
 /// <summary>One entry of the ordered commit log, so the fixed ARCH-7 order is observable and testable.</summary>
 public sealed record CommitStep(string Stage, string Detail);
@@ -92,7 +100,8 @@ public sealed record CommitResult(
     IReadOnlyList<ArcInstance> Arcs,
     Completion? Completion,
     IReadOnlyList<PresenceRejection> PresenceRejections,
-    IReadOnlyList<FactRejection> FactRejections);
+    IReadOnlyList<FactRejection> FactRejections,
+    IReadOnlyList<ReasonTrackUpdate>? ReasonUpdates = null);
 
 /// <summary>
 /// B-170 T-S2-33 / ARCHITECTURE-V2 section 7 stage 10: the state committer. It applies a step in the fixed order ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â
@@ -1315,6 +1324,26 @@ public static class StateCommitter
             completion,
             ctx.NextArcs);
 
+        // D-618 (A2-02): evaluate the pinned reasons against the committed facts (entry/exit hysteresis, progress rules,
+        // drift). The updates ride the commit result and the journal delta; replay applies them without re-evaluating.
+        IReadOnlyList<ReasonTrackUpdate>? reasonUpdates = null;
+        if (input.Reasons is { } reasonDefinitions)
+        {
+            var reasonView = new StateCelView(committed, input.Settings, input.LocationPrivacy, input.Recent);
+            var elapsedHours = (decimal)(input.Plan.ClockEnd - input.Plan.ClockStart) / 60m;
+            var evaluation = ReasonEvaluation.Apply(
+                committed,
+                ctx.NewFacts,
+                reasonDefinitions,
+                reasonView,
+                elapsedHours);
+            if (evaluation.Updates.Count > 0)
+            {
+                reasonUpdates = evaluation.Updates;
+                committed = ApplyReasonUpdates(committed, evaluation.Updates);
+            }
+        }
+
         return new CommitResult(
             committed,
             ctx.Steps,
@@ -1327,7 +1356,25 @@ public static class StateCommitter
             ctx.RecognizedArcs,
             completion,
             ctx.PresenceRejections,
-            ctx.RejectedFacts);
+            ctx.RejectedFacts,
+            reasonUpdates);
+    }
+
+    private static DramaState ApplyReasonUpdates(DramaState state, IReadOnlyList<ReasonTrackUpdate> updates)
+    {
+        var reasons = new SortedDictionary<string, ReasonTrack>(state.Reasons, StringComparer.Ordinal);
+        foreach (var update in updates)
+        {
+            var key = update.AgentId + "|" + update.ReasonId;
+            if (!reasons.TryGetValue(key, out var track))
+            {
+                throw RuntimeError($"reason track '{key}' does not exist.");
+            }
+
+            reasons[key] = track with { Progress = update.Progress, Active = update.Active };
+        }
+
+        return state with { Reasons = reasons };
     }
 
     /// <summary>
@@ -1359,7 +1406,8 @@ public static class StateCommitter
             clockMinute,
             draws,
             delta.Arcs,
-            delta.CastAdmission);
+            delta.CastAdmission,
+            delta.ReasonUpdates);
     }
 
     private static DramaState BuildState(
@@ -1383,7 +1431,8 @@ public static class StateCommitter
             input.Plan.ClockEnd,
             input.Plan.Draws,
             arcs,
-            castAdmission: null);
+            castAdmission: null,
+            reasonUpdates: null);
 
     private static DramaState Compose(
         DramaState state,
@@ -1397,7 +1446,8 @@ public static class StateCommitter
         int clockMinute,
         IReadOnlyList<RngDraw> draws,
         IReadOnlyList<ArcInstance>? arcs,
-        CastAdmissionDelta? castAdmission)
+        CastAdmissionDelta? castAdmission,
+        IReadOnlyList<ReasonTrackUpdate>? reasonUpdates)
     {
         var agents = new SortedDictionary<string, AgentRuntime>(state.Agents, StringComparer.Ordinal);
         var dyads = new SortedDictionary<string, DyadRuntime>(state.Dyads, StringComparer.Ordinal);
@@ -1407,6 +1457,20 @@ public static class StateCommitter
         if (castAdmission is { } admission)
         {
             ApplyCastAdmission(admission, agents, dyads, reasons);
+        }
+
+        if (reasonUpdates is not null)
+        {
+            foreach (var update in reasonUpdates)
+            {
+                var key = update.AgentId + "|" + update.ReasonId;
+                if (!reasons.TryGetValue(key, out var track))
+                {
+                    throw RuntimeError($"reason track '{key}' does not exist.");
+                }
+
+                reasons[key] = track with { Progress = update.Progress, Active = update.Active };
+            }
         }
 
         foreach (var update in updates)

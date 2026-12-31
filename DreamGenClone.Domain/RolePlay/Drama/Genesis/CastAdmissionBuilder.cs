@@ -1511,6 +1511,18 @@ public static class CastAdmissionBuilder
         GenesisCelState celState)
     {
         var reasons = new List<ReasonTrack>();
+
+        // D-618: the same cast-role bindings the runtime reason pass and the genesis reason evaluation supply (first agent
+        // in id order per role), so a role-naming reason entry evaluates at mid-session admission too.
+        var roleBindings = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        foreach (var pair in celState.Agents)
+        {
+            if (!string.IsNullOrWhiteSpace(pair.Value.Role) && !roleBindings.ContainsKey(pair.Value.Role))
+            {
+                roleBindings[pair.Value.Role] = pair.Key;
+            }
+        }
+
         var orderedKeys = input.Reasons.Keys.OrderBy(key => key, StringComparer.Ordinal);
         foreach (var reasonId in orderedKeys)
         {
@@ -1520,7 +1532,7 @@ public static class CastAdmissionBuilder
                 continue;
             }
 
-            var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
+            var bindings = new SortedDictionary<string, object>(roleBindings, StringComparer.Ordinal)
             {
                 ["self"] = candidateId,
             };

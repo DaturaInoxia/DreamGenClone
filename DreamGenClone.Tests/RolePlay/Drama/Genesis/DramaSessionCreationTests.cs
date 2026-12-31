@@ -275,7 +275,8 @@ public sealed class DramaSessionCreationTests
             [],
             [
                 new BackstoryFact("origin-history", new SortedDictionary<string, object>(StringComparer.Ordinal) { ["tag"] = "husband-origin" }),
-            ]);
+            ],
+            "They already know each other; do not stage a first introduction.");
         await db.Catalog.EditAsync(new DramaCatalogEntry(
             CatalogKinds.OriginType,
             FriendOriginId,

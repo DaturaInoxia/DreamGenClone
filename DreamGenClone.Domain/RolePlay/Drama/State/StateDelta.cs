@@ -72,6 +72,9 @@ public sealed record CastAdmissionDelta(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<string>? AddedPinKeys = null);
 
+/// <summary>D-618: one reason track's committed progress and active state after the reason evaluation pass.</summary>
+public sealed record ReasonTrackUpdate(string AgentId, string ReasonId, decimal Progress, bool Active);
+
 /// <summary>
 /// B-170 DATA-MODEL 5.5: a pure description of the changes an effect list makes (dimension updates, new facts, belief
 /// updates, milestone facts, cooldown updates, moves). It never mutates state; the committer applies it.
@@ -86,4 +89,7 @@ public sealed record StateDelta(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<ArcInstance>? Arcs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    CastAdmissionDelta? CastAdmission = null);
+    CastAdmissionDelta? CastAdmission = null,
+    /// <summary>D-618: reason track updates from the reason evaluation pass; null/empty means none.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<ReasonTrackUpdate>? ReasonUpdates = null);

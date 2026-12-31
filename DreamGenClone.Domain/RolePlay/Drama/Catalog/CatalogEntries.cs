@@ -22,3 +22,6 @@ public sealed record DriftRuleEntry(string Id, DriftRule Payload);
 
 /// <summary>One resolved intensity rung; the payload's <c>rung</c> number is its id (DATA-MODEL 3.2 <c>IntensityRung</c>).</summary>
 public sealed record IntensityRungEntry(int Rung, IntensityRung Payload);
+
+/// <summary>One resolved reason definition (DATA-MODEL 3.2 <c>ReasonDefinition</c>); the payload carries no id, the entry does (D-618).</summary>
+public sealed record ReasonDefinitionEntry(string Id, ReasonDefinition Payload);

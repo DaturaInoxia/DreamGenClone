@@ -153,7 +153,8 @@ internal static class GenesisTestData
                     null),
                 ["husband-direct", "mutual-friends"],
                 [],
-                []),
+                [],
+                "They already know each other; do not stage a first introduction."),
         };
 
         return origins;

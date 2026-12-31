@@ -702,7 +702,8 @@ public sealed class DramaCastAdmissionServiceTests
                 new OriginRanges(new Range(15m, 35m), new Range(5m, 20m), new Range(20m, 40m), null, null, null),
                 ["party"],
                 [],
-                []),
+                [],
+                "They are strangers at the party."),
         };
         var setupWithOpenSam = SessionCastBuilder.AddOtherMan(
             baseInput.Setup with { MaxOtherMen = 2 },
@@ -979,7 +980,8 @@ public sealed class DramaCastAdmissionServiceTests
                     new OriginRanges(new Range(35m, 55m), new Range(25m, 45m), new Range(30m, 50m), null, null, null),
                     ["mutual-friends"],
                     [],
-                    []),
+                    [],
+                    "They are mutual friends."),
                 "Global",
                 "Mutual friend");
 
@@ -991,7 +993,8 @@ public sealed class DramaCastAdmissionServiceTests
                     new OriginRanges(new Range(15m, 35m), new Range(5m, 20m), new Range(20m, 40m), null, null, null),
                     ["party"],
                     [],
-                    []),
+                    [],
+                    "They are strangers at the party."),
                 "Global",
                 "Stranger at the party");
 

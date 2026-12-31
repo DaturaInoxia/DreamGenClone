@@ -674,6 +674,20 @@ public sealed class AgentDirectorTests
             values[path] = value;
         }
 
+        // D-613: the husband's stance utility reads these dims; fixtures that do not pass them get neat defaults so the
+        // policy's missing-dimension guard does not throw.
+        if (role == DramaRoleNames.Husband)
+        {
+            foreach (var dim in new[]
+            {
+                "disposition.voyeurism", "disposition.compersion", "disposition.encouragement",
+                "disposition.attachment", "disposition.assertiveness", "disposition.humiliation", "sex.libido",
+            })
+            {
+                values.TryAdd(dim, 50m);
+            }
+        }
+
         return new AgentRuntime(
             agentId,
             role,

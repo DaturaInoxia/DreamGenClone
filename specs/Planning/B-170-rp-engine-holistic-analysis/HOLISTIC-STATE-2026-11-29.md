@@ -35,6 +35,12 @@ state ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â is downstream of that chain and is 
 
 ## 2. What landed this week (code + content)
 
+**D-620 (2026-12-31, session `d0565d6c` step 6) — the route opener keeps its durable encounter id when its rung is withheld:** the D-122 pre-commit cleanup that cleared `plan.EncounterId/EncounterFrame/SpeechModes` on a missed rung is removed (obsolete under D-589, which opens encounters on route/finish facts, not act rungs); the post-commit check clears the plan identity only when no `scene-open` landed. New `RouteOpenerUnearnedRungTests` 1/1; impacted orchestrator/harness union 121 passed with 2 unrelated pre-existing reds. No content/pack/DB change. Rebuild/restart and retry step 6 of `d0565d6c` (or a new session) is the acceptance.
+
+**D-619 (2026-12-31, session `a598ae63` evidence) — the watch is silent; fact ownership, lie perception, and relationship context:** `husband.watchful` now forbids a question/accusation on both branches and keeps the noticing to the husband; a prose `asked` and a mispaired `courted` are rejected by name and journaled in the extraction discards (Engine `asked` and correctly paired `courted` pass); `lied` has no target influence; all 15 `OriginType` entries carry a public `writerNote` and the shared scene prompt renders `RELATIONSHIPS` (after `CHARACTERS`, before the wife-knowledge block) from committed present dyad origins, failing `DRAMA-CFG-001` when a present origin pair has no note. Pack `drama-core@2.0.44` seeded (upgraded=18). Targeted D-619/prompt/catalog/pack union **339/339**; build 0 errors. Live new-session acceptance owed; the D-604 general liar-visibility model remains open. Evidence: D-619 backlog ledger, `DECISIONS.md` D-619, `D-619-SILENT-WATCH-AND-WRITER-CONTEXT-PLAN.md`.
+
+**D-613 (2026-12-30, session `c1ffadfb`) — the husband's aligned utility scales per stance family:** the husband's flat 0.80 base is replaced by a six-family stance map in `AgentPolicy.HusbandAlignment` (watching → voyeurism; facilitating open/covert → max(encouragement, compersion), open = `agenda:encourage`, covert its absence; participating → compersion; couple/presence → attachment; confront → max(assertiveness, humiliation); content tag outranks agenda tag; `stag.joins` special-cases to participating). Seven new required `director` knobs (six family scales + `husbandMaxUtility`; `husbandMinUtility` ruled out as inert), operator-authorized converter touch; `reason.permission` added (fact-based entry and runtime progress since D-618); pack `drama-core@2.0.42` seeded. Targeted: `AgentPolicyTests` 59/59, `AgentDirectorTests` 26/26, `AgentDirectorMultiManTests` 6/6, `PayloadSchemaValidatorTests` 185/185, `DramaKindDescriptorsTests` 3/3, `PackValidityTests` 15/15; build 0 errors. Live acceptance (new session) owed. D-612's slip-away floor is accepted on session `eab04ca0`. Evidence: D-613 backlog ledger, `DECISIONS.md` D-613/D-613a/D-613b.
+
 **D-610 (2026-12-29, session `a6451b9f` report correction):** pinned selections now carry the live crossed-pair
 `crossingBias` in the eligibility report instead of returning before `ApplyCrossingBias`. Manual ladder acts remain
 untouched at `1`; direct/invitation candidates retain their configured utility shift. This does not reconstruct the
@@ -309,6 +315,40 @@ inside an open encounter is an operator decision.
    Phase C1 (D-137).** C1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“C6, D1, E, F, G unproven until run.
 
 ## 4. The backlog, organised
+
+**D-620 (IMPLEMENTED; live acceptance owed — session `d0565d6c` step 6):** route-opener beats keep their plan
+`EncounterId/EncounterFrame/SpeechModes` when the beat's own must-include is missed (rung withheld); the obsolete D-122
+pre-commit cleanup is gone, so the committed `scene-open` carries a durable encounter id instead of throwing
+`DRAMA-CFG-003`. New `RouteOpenerUnearnedRungTests` 1/1. Next: rebuild/restart, retry step 6 of `d0565d6c` or a new
+session.
+
+**D-619 (IMPLEMENTED; live acceptance owed — session `a598ae63`):** the silent watch (`husband.watchful` no-question
+contract), engine-owned `asked` (prose claims rejected/discarded), `lied` no longer informing its target, the `courted`
+other-man -> wife role guard, and the writer-prompt `RELATIONSHIPS` origin notes (title + `writerNote`, no technical
+description). Pack `drama-core@2.0.44` seeded; targeted union **339/339**; build 0 errors. Next: new-session acceptance
+(watch silent, no prose `asked`/mispaired `courted`/`lied` target belief, arc `suspicion` not `confrontation`, origin
+notes in the writer prompt). D-604 general liar visibility remains open.
+
+**D-618 (IMPLEMENTED at engine level, Phase 1+2; Phase 3 content open — A2-02):** `ReasonEvaluation` now runs at the end
+of a commit: entry/exit hysteresis with the role bindings, the `progress` rules on the committed facts for active
+tracks, and `driftPerHour` by elapsed hours; the updates are journaled (`ReasonTrackUpdate`) and replay-safe.
+`reason.permission` is fact-based again (`exists(fact('facilitated', {a: husband, b: 'wife'}))`); genesis/admission
+reason-entry evaluation now binds the cast roles (2026-12-31 correction for `DRAMA-CEL-003: unknown binding 'husband'`);
+pack `drama-core@2.0.43` seeded. Phase 3: 3a her private why-prose IMPLEMENTED (ReasonMood → MOTIVES in the position SELF and the scene prompt; no
+selection change); 3b targeted selection (operator mapping) and 3c advance-response term are open; live acceptance owed.
+
+**D-613 (IMPLEMENTED at source + content + pack `drama-core@2.0.42`; live acceptance owed):** the husband's aligned
+utility is a six-family stance map (watching → voyeurism; facilitating open/covert → max(encouragement, compersion);
+participating → compersion; couple/presence → attachment; confront → max(assertiveness, humiliation)), resolved by
+most-specific tag (content tag outranks agenda tag; `stag.joins` participating special case; covert = `content:facilitate`
+without `agenda:encourage`; `agenda:intimacy` dropped from the aligned set). Seven required knobs (six scales +
+`husbandMaxUtility`; the 0.70 floor was ruled out as inert). `reason.permission` is new content (genesis-time entry;
+its progress rows are evaluated at runtime since D-618). Targeted union **294/294**; build 0 errors. Next: republish,
+then a new-session acceptance where the husband takes the highest-utility beat and his utility tracks his stance dims.
+
+**D-612 (IMPLEMENTED; live acceptance recorded 2026-12-30, session `eab04ca0`):** the slip-away route opener is held
+behind seven committed party beats (`route:min-beats-unmet`); the floor held. Open observation: `cover.pair.take` is a
+route opener outside the floor and fired at step 5 — operator question.
 
 **D-611 (INVESTIGATION; session `262d594f`):** step 23's allowed lower-body contact was matched as prohibited
 upper-body contact by the fact-family reconciliation path; the act was withheld. The second encounter later switched

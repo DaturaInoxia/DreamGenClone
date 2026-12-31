@@ -303,7 +303,9 @@ public static class EngineContentConverter
                 },
                 GraceMinutes: 30,
                 ImportanceOrder: ["critical", "major", "minor"],
-                MaxSurfaced: 2),
+                MaxSurfaced: 2,
+                // D-617 (operator, 2026-12-30): off until a full pass rebuilds the appointment implementation.
+                Enabled: false),
             // Display/encounter separation: this block is encounter-only; display never reads it.
             ExposureRisk: new ExposureRiskSettings(
                 WifeWillingness: new ExposureWillingnessSettings(
@@ -407,6 +409,13 @@ public static class EngineContentConverter
             Director: new DirectorPolicySettings(
                 HusbandAlignedUtility: 0.80m,
                 HusbandUnalignedUtility: 0.20m,
+                HusbandWatchingScale: 0.30m,
+                HusbandFacilitateOpenScale: 0.25m,
+                HusbandFacilitateCovertScale: 0.30m,
+                HusbandParticipatingScale: 0.25m,
+                HusbandCoupleScale: 0.20m,
+                HusbandConfrontScale: 0.20m,
+                HusbandMaxUtility: 1.0m,
                 DisplayBaseUtility: 0.70m,
                 DisplayExhibitionismScale: 0.30m,
                 DisplayMinUtility: 0.70m,

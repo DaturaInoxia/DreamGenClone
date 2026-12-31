@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Components.Shared;
@@ -2050,10 +2050,10 @@ internal sealed class InMemoryDramaCatalogStore : IDramaCatalogStore
 {
     private readonly List<DramaCatalogEntry> _entries = [];
 
-    public void AddPayload<T>(string kind, string entryId, string scope, T payload)
-        => AddPayloadJson(kind, entryId, scope, JsonSerializer.Serialize(payload, DramaJson.Options));
+    public void AddPayload<T>(string kind, string entryId, string scope, T payload, string? title = null)
+        => AddPayloadJson(kind, entryId, scope, JsonSerializer.Serialize(payload, DramaJson.Options), title);
 
-    public void AddPayloadJson(string kind, string entryId, string scope, string payloadJson)
+    public void AddPayloadJson(string kind, string entryId, string scope, string payloadJson, string? title = null)
     {
         _entries.Add(new DramaCatalogEntry(
             kind,
@@ -2063,7 +2063,7 @@ internal sealed class InMemoryDramaCatalogStore : IDramaCatalogStore
             DramaCatalogStatus.Active,
             DramaCatalogOrigin.ContentPack,
             "test-pack",
-            entryId,
+            title ?? entryId,
             "test entry",
             "{\"source\":[\"test\"]}",
             payloadJson,

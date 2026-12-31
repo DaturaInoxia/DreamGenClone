@@ -350,7 +350,14 @@ public sealed record ReconciliationRequest(
     VerifierPolicy Policy,
     ExtractionUnusable? UnusableExtraction = null,
     IReadOnlyList<PlannedFactPair>? PlannedFacts = null,
-    IReadOnlyList<string>? InjectedCommitmentClauses = null);
+    IReadOnlyList<string>? InjectedCommitmentClauses = null,
+    /// <summary>
+    /// D-619: the step's extraction-discard journal. When supplied, a fact the reconciler refuses as engine-owned
+    /// (<c>asked</c> from prose) or structurally mispaired (<c>courted</c> not other-man -> wife) is recorded here with
+    /// its named reason, so it is visible beside the parser's other discards. The refusal is still a rejection (the fact
+    /// does not commit), never a contradiction and never a repair round.
+    /// </summary>
+    List<ExtractionDiscard>? Discards = null);
 
 /// <summary>
 /// B-170 ARCHITECTURE-V2 section 14: the reconciliation result. <see cref="Accepted"/> facts commit;
@@ -404,6 +411,15 @@ public sealed record ReconciliationResult(
 /// Pure: no I/O, no clock, no model, no randomness.
 public static class FactReconciler
 {
+    /// <summary>D-619: the named reason a prose <c>asked</c> claim is discarded.</summary>
+    public const string AskedOwnedByEngineReason =
+        "`asked` is engine-owned; prose may not mint it. The engine writes the fact from the storylet that owns the "
+        + "question (discovery.the-question, om.claim/om.claim.tender/om.proposition, wife.proposition).";
+
+    /// <summary>D-619: the named reason a <c>courted</c> fact with the wrong role pair is discarded.</summary>
+    public const string CourtedRolePairReason =
+        "`courted` must bind the other man to the wife (a = other/other2, b = wife); the prose claim is discarded.";
+
     public static ReconciliationResult Reconcile(ReconciliationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -425,6 +441,35 @@ public static class FactReconciler
         foreach (var fact in request.Facts)
         {
             var factType = RequireFactType(request.FactTypes, fact);
+
+            // D-619 (the silent watch): a prose `asked` is never a fact. The real question storylet writes it with
+            // Engine provenance; the prose extractor's "demands or presses" judgment must not become a disclosure or a
+            // discovery-arc confrontation. A discard, not a contradiction, so the step continues with no repair round.
+            if (string.Equals(fact.FactTypeId, "asked", StringComparison.Ordinal)
+                && string.Equals(fact.Provenance, FactProvenance.Prose, StringComparison.Ordinal))
+            {
+                rejected.Add(fact);
+                request.Discards?.Add(new ExtractionDiscard(
+                    null,
+                    fact.AgentId,
+                    fact.FactTypeId,
+                    AskedOwnedByEngineReason));
+                continue;
+            }
+
+            // D-619: `courted` has a role pair - a is the other man, b is the wife. A prose claim with any other pair
+            // (the beat-3 wife->husband mispair) is not a fact and is rejected by name, never re-paired or repaired.
+            if (string.Equals(fact.FactTypeId, "courted", StringComparison.Ordinal)
+                && !CourtedBindsOtherManToWife(fact, request.Plan.RoleBindings))
+            {
+                rejected.Add(fact);
+                request.Discards?.Add(new ExtractionDiscard(
+                    null,
+                    fact.AgentId,
+                    fact.FactTypeId,
+                    CourtedRolePairReason));
+                continue;
+            }
 
             if (fact.PlannedCheckId is not null)
             {
@@ -897,6 +942,46 @@ public static class FactReconciler
     /// </summary>
     private static bool AuthoredByCheckSubject(ExtractedFact fact, FactType factType, string subjectAgentId)
         => string.Equals(AuthorOf(fact, factType), subjectAgentId, StringComparison.Ordinal);
+
+    /// <summary>
+    /// D-619: whether a <c>courted</c> fact binds the role pair the fact type declares - <c>a</c> is one of the plan's
+    /// other-man bindings (<c>other</c>/<c>other2</c>/...) and <c>b</c> is the wife. Both arguments must be concrete
+    /// agent strings; anything else is not the pair and is rejected by name.
+    /// </summary>
+    private static bool CourtedBindsOtherManToWife(
+        ExtractedFact fact,
+        IReadOnlyDictionary<string, string> bindings)
+    {
+        if (!bindings.TryGetValue(DramaRoles.Wife, out var wife) || string.IsNullOrWhiteSpace(wife))
+        {
+            return false;
+        }
+
+        if (!fact.Args.TryGetValue("a", out var subjectValue)
+            || subjectValue is not string subject
+            || string.IsNullOrWhiteSpace(subject)
+            || !fact.Args.TryGetValue("b", out var objectValue)
+            || objectValue is not string target
+            || string.IsNullOrWhiteSpace(target))
+        {
+            return false;
+        }
+
+        if (!string.Equals(target, wife, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        foreach (var other in DramaRoles.OtherBindings(bindings))
+        {
+            if (string.Equals(other.Value, subject, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>The agent a fact is authored FROM: its agent-typed <c>a</c> argument, else the extracted position.</summary>
     private static string AuthorOf(ExtractedFact fact, FactType factType)

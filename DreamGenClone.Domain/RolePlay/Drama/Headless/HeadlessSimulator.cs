@@ -134,7 +134,9 @@ public sealed record HeadlessRunConfig(
     PrivateTargetSettings? PrivateTarget = null,
     IReadOnlyList<FinishMove>? FinishMoves = null,
     AwarenessSettings? AwarenessPolicy = null,
-    ExposureRiskSettings? ExposureRiskPolicy = null);
+    ExposureRiskSettings? ExposureRiskPolicy = null,
+    /// <summary>D-618 (A2-02): the pinned reason definitions the commit evaluates; optional for configs that pin none.</summary>
+    IReadOnlyList<ReasonDefinitionEntry>? Reasons = null);
 
 /// <summary>
 /// B-170 T-S2-44 / A-44: the headless simulator. It runs Layers 1-2 of the Drama Engine (world advance, drift,
@@ -674,7 +676,8 @@ public static class HeadlessSimulator
                 LiveArenas: liveArenas,
                 NightSkipMinutes: nightSkip,
                 EncounterPolicyContext: policyContext,
-                Awareness: config.AwarenessPolicy));
+                Awareness: config.AwarenessPolicy,
+                Reasons: config.Reasons));
 
             var milestones = new List<HeadlessMilestone>(commit.Milestones.Count);
             foreach (var milestone in commit.Milestones)

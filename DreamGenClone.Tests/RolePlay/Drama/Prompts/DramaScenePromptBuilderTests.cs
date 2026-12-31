@@ -42,6 +42,22 @@ public sealed class DramaScenePromptBuilderTests
         Assert.DoesNotContain("{{NARRATION_RULE}}", prose.SystemText, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void MotiveNotes_RenderTheMotiveSection_AndAreAbsentWithoutThem()
+    {
+        var notes = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["becky"] = "Becky: She feels permitted: he cleared the room and wants this without saying it. (a quiet pull)",
+        };
+        var withNotes = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with { MotiveNotes = notes });
+
+        Assert.Contains(withNotes.Sections, section => section.Heading.StartsWith("MOTIVES", StringComparison.Ordinal));
+        Assert.Contains("She feels permitted", withNotes.Text, StringComparison.Ordinal);
+
+        var plain = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
+        Assert.DoesNotContain(plain.Sections, section => section.Heading.StartsWith("MOTIVES", StringComparison.Ordinal));
+    }
+
     /// <summary>
     /// D-603 (2026-12-29, session 9aed5daa step 14): the narration rule invited only emotional color and pushed the
     /// writer into clipped implication. The prose-first scene now names a listed participant's own residue, decision
@@ -113,6 +129,39 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains("brown", characters, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("green", characters, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("a long, thick cock", characters, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-619: the relationship origins render as their own RELATIONSHIPS section after CHARACTERS and before the wife's
+    /// knowledge block, and the scene-template legend names the section. A fixture without the context renders no
+    /// section and invents no relationship text.
+    /// </summary>
+    [Fact]
+    public void TheRelationshipContext_RendersAfterCharactersAndBeforeWifeKnowledge_AndIsAbsentWhenNotSupplied()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            CharacterDescriptions = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["dean"] = "Dean (other): tall and easy.",
+            },
+            RelationshipContext = "- Becky and Dean \u2014 The wife's friend: They have known each other for years.",
+            WifeCharacterKnowledge = "Dean (other): tall and easy.",
+        });
+
+        var headings = prompt.Sections.Select(section => section.Heading).ToList();
+        var relationships = headings.IndexOf("RELATIONSHIPS");
+        Assert.True(relationships > headings.IndexOf("CHARACTERS"));
+        var wifeKnowledge = headings.FindIndex(
+            heading => heading.Contains("KNOWS OF THE TWO MEN", StringComparison.Ordinal));
+        Assert.True(wifeKnowledge > relationships, "RELATIONSHIPS must sit before the wife-knowledge block.");
+        Assert.Equal(
+            "- Becky and Dean \u2014 The wife's friend: They have known each other for years.",
+            Section(prompt, "RELATIONSHIPS"));
+        Assert.Contains("RELATIONSHIPS", DramaScenePromptBuilder.SceneTemplate, StringComparison.Ordinal);
+
+        var plain = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
+        Assert.DoesNotContain(plain.Sections, section => section.Heading == "RELATIONSHIPS");
     }
 
     /// <summary>Dean's pinned definition, composed by the same helper the orchestrator uses.</summary>

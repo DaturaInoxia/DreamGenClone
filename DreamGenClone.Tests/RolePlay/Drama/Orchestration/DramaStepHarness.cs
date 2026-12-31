@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.ModelManager;
@@ -430,6 +430,22 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             "Global",
             DramaFixtures.DimensionBandsVocabulary());
 
+        // D-619: the writer-facing origin map the scene prompt's RELATIONSHIPS section reads. The head may carry dyads
+        // with these origins; a fixture whose state has no origin dyad renders no section.
+        catalog.AddPayload(
+            CatalogKinds.OriginType,
+            "origin.wife-friend",
+            "Global",
+            FixtureOrigin("They have known each other for years \u2014 an old friendship, not a first meeting."),
+            "The wife's friend");
+        catalog.AddPayload(
+            CatalogKinds.OriginType,
+            "origin.friends-husband",
+            "Global",
+            FixtureOrigin(
+                "They are friends through the husband's own circle \u2014 they already know each other; do not stage a first introduction."),
+            "A friend of both");
+
         // The real catalog's disclosure fact type, so an end-to-end step can commit told{a,b} (Private) and watch the
         // influence block run exactly as it does over the content pack.
         catalog.AddPayload(CatalogKinds.FactType, "told", "Global", ToldFactType());
@@ -508,6 +524,20 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         return catalog;
     }
 
+    private static OriginType FixtureOrigin(string writerNote)
+        => new(
+            new OriginRanges(
+                new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Range(70m, 90m),
+                new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Range(70m, 90m),
+                new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Range(35m, 65m),
+                new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Range(35m, 65m),
+                new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Range(10m, 30m),
+                null),
+            ["her-friends"],
+            [],
+            [],
+            writerNote);
+
     private static FactType PresenceFactType(string id, PresenceEffect effect)
         => new(
             FactCategory.LoadBearing,
@@ -579,7 +609,21 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             Placement: DramaFixtures.PlacementPolicy(),
             PostEncounter: DramaFixtures.PostEncounterPolicy(),
             PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
-            Awareness: DramaFixtures.AwarenessPolicy());
+            Awareness: DramaFixtures.AwarenessPolicy(),
+            // D-620: an encounter-opening step draws speech modes; the fixture pack must state the speech policy (no
+            // code default is substituted). These are the authored-shape values the orchestrator tests use.
+            Speech: new SpeechSettings(
+                ArousalLow: 30m,
+                ArousalHigh: 70m,
+                MidClimb: 1,
+                HighClimb: 2,
+                HesitantPull: -1,
+                FinishClimb: 2,
+                AdorationArousalFloor: 45m,
+                FacadeConversationCeiling: 1,
+                FacadeWhisperCeiling: 2,
+                FacadeWhisperAmount: 2,
+                FacadeNonSpokenIntensity: 2));
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(

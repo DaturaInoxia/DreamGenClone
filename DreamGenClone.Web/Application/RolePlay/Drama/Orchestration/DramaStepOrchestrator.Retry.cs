@@ -555,7 +555,8 @@ public sealed partial class DramaStepOrchestrator
                     catalog.Setup.Activities,
                     ArenaSchedule.MinuteOfDay(catalog.Timeframe, plan.ClockEnd)),
                 retryNightSkip,
-                Awareness: catalog.Engine.RequireAwareness()),
+                Awareness: catalog.Engine.RequireAwareness(),
+                Reasons: catalog.Reasons),
             acceptedProseFacts);
 
         journal.Stage = "completion";
@@ -647,7 +648,8 @@ public sealed partial class DramaStepOrchestrator
             commit.Cooldowns,
             commit.Moves,
             finalState.Completion,
-            finalState.Arcs));
+            finalState.Arcs,
+            reasonUpdates: commit.ReasonUpdates));
 
         var step = new DramaStepRecord(
             stepId,

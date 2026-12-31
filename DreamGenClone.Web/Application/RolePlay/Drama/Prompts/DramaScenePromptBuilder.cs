@@ -113,7 +113,19 @@ public sealed record ScenePromptRequest(
     /// her knowledge (for her spoken lines), not the narrator's reference. Null/empty renders no block.
     /// </summary>
     string? WifeCharacterKnowledge = null,
-    SceneNarrationContext? Narration = null);
+    SceneNarrationContext? Narration = null,
+    /// <summary>
+    /// D-618 Phase 3a: agent id to that agent's active motives in words (ReasonMood.Notes: the authored reason description
+    /// plus its strength phrase, each line named). Private state — the writer may colour the page with it; it is never a
+    /// fact or a line to say. Null/empty renders no section.
+    /// </summary>
+    IReadOnlyDictionary<string, string>? MotiveNotes = null,
+    /// <summary>
+    /// D-619: the present cast's seeded relationship origins, in public writer-facing words (<see cref="RelationshipContext"/>).
+    /// Rendered as the RELATIONSHIPS section after CHARACTERS and before the wife-knowledge block. Null/empty renders no
+    /// section, never an invented relationship.
+    /// </summary>
+    string? RelationshipContext = null);
 
 /// <summary>
 /// The most recent committed prose, for continuity. <see cref="Scene"/> is what the previous scene established and
@@ -152,7 +164,7 @@ public static class DramaScenePromptBuilder
         + "is limited to non-sexual, platonic gestures only.\n\n"
         + "This prompt contains labeled sections. Use them with this priority:\n"
         + "- HARD CONSTRAINT blocks — non-negotiable rules. They override everything else in this prompt.\n"
-        + "- Scene Context (SETTING AND TIME, PLACE, PRESENT, SCENE FRAME, STATE RIGHT NOW, WHAT EVERYONE IS WEARING) — where "
+        + "- Scene Context (SETTING AND TIME, PLACE, PRESENT, CHARACTERS, RELATIONSHIPS, SCENE FRAME, STATE RIGHT NOW, WHAT EVERYONE IS WEARING) — where "
         + "you are and what is true. Build on it, do not re-describe it.\n"
         + "- PREVIOUS PAGE — what already happened in prior beats; use it as established fact, never repeat or contradict it.\n"
         + "- CONTINUE FROM HERE — when present, the previous page's ending; follow the continuation rule and handoff block.\n"
@@ -676,6 +688,18 @@ public static class DramaScenePromptBuilder
             }
         }
 
+        // D-619: the present cast's seeded relationship origins, in public writer-facing words. It sits after CHARACTERS
+        // and before the wife-knowledge block, so the writer knows who already knows whom before writing an introduction
+        // that never happened.
+        if (!string.IsNullOrWhiteSpace(request.RelationshipContext))
+        {
+            sections.Add(new PromptSection(
+                DramaPromptSection.Self,
+                "RELATIONSHIPS",
+                request.RelationshipContext.Trim(),
+                request.Settings.SectionBudgets.Self));
+        }
+
         // D-494 (operator, 2026-12-19): what the wife knows of the two men's bodies, for her spoken lines. The shared
         // scene's CHARACTERS block is the narrator's reference (it can describe Dean before the crossing); this block is
         // HER knowledge. The husband is known always; the other man is full only after the pair has crossed, appearance
@@ -718,6 +742,31 @@ public static class DramaScenePromptBuilder
                     DramaPromptSection.Self,
                     "STATE RIGHT NOW",
                     mood.ToString().TrimEnd(),
+                    request.Settings.SectionBudgets.Self));
+            }
+        }
+
+        // D-618 Phase 3a: the bound agents' active motives in words, one named line per reason (ReasonMood.Notes). Private
+        // state, never a fact; null/empty renders no section.
+        if (request.MotiveNotes is { Count: > 0 })
+        {
+            var motives = new System.Text.StringBuilder();
+            foreach (var pair in request.MotiveNotes)
+            {
+                if (string.IsNullOrWhiteSpace(pair.Value))
+                {
+                    continue;
+                }
+
+                motives.AppendLine(pair.Value.Trim());
+            }
+
+            if (motives.Length > 0)
+            {
+                sections.Add(new PromptSection(
+                    DramaPromptSection.Self,
+                    "MOTIVES (private reasons — they colour what the character thinks and does; never a line to say)",
+                    motives.ToString().TrimEnd(),
                     request.Settings.SectionBudgets.Self));
             }
         }

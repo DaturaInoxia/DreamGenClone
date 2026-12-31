@@ -488,24 +488,65 @@ public static class AgentPolicy
                 : has("agenda:attention-seeking") ? 0.70m
                 : has("agenda:conceal") ? 0.60m
                 : 0.20m,
-            _ => HusbandAlignment(has, input.Policy),
+            _ => HusbandAlignment(has, candidate.Entry.Id, input.Dimensions, input.Policy),
         };
     }
 
+    /// <summary>
+    /// D-613 (2026-12-30, operator: the husband's alignment should scale — his beats reflect his stance). The husband's
+    /// aligned base is no longer one flat constant over ten tags. It scales per stance family on the dimension that
+    /// family's storylets already read: watching on voyeurism, facilitating (open and covert) on encouragement/compersion,
+    /// participating on compersion, couple/presence on attachment, confront on assertiveness/humiliation. The family is
+    /// resolved by most-specific wins (a content tag outranks an agenda tag; within the same specificity the family order
+    /// decides; stag.joins is the operator-mapped participating special case). A missing dimension must be present in the
+    /// agent state. The old flat list's agenda:intimacy is deliberately not an aligned tag here: verified against the
+    /// 2026-12-30 pack, no husband-initiated storylet carries it without a content tag that maps it into a family; a
+    /// candidate aligned only by it scores unaligned.
+    /// </summary>
     private static decimal HusbandAlignment(
         Func<string, bool> has,
+        string entryId,
+        IReadOnlyDictionary<string, decimal> dims,
         DirectorPolicySettings policy)
     {
-        if (has("agenda:couple-time") || has("agenda:watchful") || has("agenda:confront")
-            || has("agenda:encourage") || has("agenda:guard") || has("agenda:intimacy")
-            || has("content:facilitate") || has("content:group") || has("content:watch")
-            || has("content:boundary"))
-        {
-            return policy.HusbandAlignedUtility;
-        }
+        // Most-specific first: content tags outrank agenda tags; within a tier the family order decides.
+        if (has("content:watch"))
+            return Scale(policy, RequireDimension(dims, "disposition.voyeurism"), policy.HusbandWatchingScale);
+        if (entryId == "stag.joins")                                    // operator map: the join is participating
+            return Scale(policy, ParticipateDim(dims), policy.HusbandParticipatingScale);
+        if (has("content:facilitate"))
+            // Open = the stag arrangement (agenda:encourage). Covert = secret facilitation (agenda:watchful),
+            // incl. humiliate.admit-it. theme:stag-vixen is on BOTH families and cannot discriminate.
+            return has("agenda:encourage")
+                ? Scale(policy, FacilitateDim(dims), policy.HusbandFacilitateOpenScale)
+                : Scale(policy, FacilitateDim(dims), policy.HusbandFacilitateCovertScale);
+        if (has("content:group"))
+            return Scale(policy, ParticipateDim(dims), policy.HusbandParticipatingScale);
+        if (has("content:boundary"))
+            return Scale(policy, RequireDimension(dims, "disposition.attachment"), policy.HusbandCoupleScale);
+        if (has("agenda:watchful"))
+            return Scale(policy, RequireDimension(dims, "disposition.voyeurism"), policy.HusbandWatchingScale);
+        if (has("agenda:encourage"))                                    // husband.encourage — the covert encourage
+            return Scale(policy, FacilitateDim(dims), policy.HusbandFacilitateCovertScale);
+        if (has("agenda:couple-time") || has("agenda:guard"))
+            return Scale(policy, RequireDimension(dims, "disposition.attachment"), policy.HusbandCoupleScale);
+        if (has("agenda:confront"))
+            return Scale(policy, ConfrontDim(dims), policy.HusbandConfrontScale);
 
         return policy.HusbandUnalignedUtility;
     }
+
+    private static decimal FacilitateDim(IReadOnlyDictionary<string, decimal> dims)
+        => Math.Max(RequireDimension(dims, "disposition.encouragement"), RequireDimension(dims, "disposition.compersion"));
+
+    private static decimal ParticipateDim(IReadOnlyDictionary<string, decimal> dims)
+        => RequireDimension(dims, "disposition.compersion");
+
+    private static decimal ConfrontDim(IReadOnlyDictionary<string, decimal> dims)
+        => Math.Max(RequireDimension(dims, "disposition.assertiveness"), RequireDimension(dims, "disposition.humiliation"));
+
+    private static decimal Scale(DirectorPolicySettings policy, decimal dim, decimal scale)
+        => Clamp(policy.HusbandAlignedUtility + (scale * (dim / 100m)), 0m, policy.HusbandMaxUtility);
 
     /// <summary>
     /// D-182 (2026-12-04, operator: "Becky should be proposing the Display in this situation"): for the wife, showing

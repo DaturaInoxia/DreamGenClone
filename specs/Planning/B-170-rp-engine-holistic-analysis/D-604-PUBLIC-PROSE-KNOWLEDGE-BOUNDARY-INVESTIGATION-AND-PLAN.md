@@ -231,3 +231,11 @@ Journal queries added for this investigation (checked in under `DreamGenClone.Db
 
 No engine code changed and no tests were run in this investigation pass. When the work lands, update this plan, the
 D-604 backlog item, `HOLISTIC-STATE` §§2/4, and the verification log in the same pass.
+
+## 10. D-619 follow-up note - liar visibility (2026-12-31)
+
+D-619 removed `lied`'s authored target influence (`content/drama/FactType/lied.md` now has `influence: []`), so the
+target no longer receives the authored `lied` belief. This is NOT Workstream A: a retained lie fact's
+`ArgsNameAgent` view visibility on its public/private channel can still expose the fact to the named target's actor
+view. A general liar-only perception rule for retained lie facts remains open here; do not claim the general
+visibility model is solved by D-619. Evidence and scope: `D-619-SILENT-WATCH-AND-WRITER-CONTEXT-PLAN.md` section 4.3.

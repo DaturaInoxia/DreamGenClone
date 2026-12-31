@@ -280,6 +280,13 @@ public sealed record AdvanceResponseSettings(
 public sealed record DirectorPolicySettings(
     [property: JsonRequired] decimal HusbandAlignedUtility,
     [property: JsonRequired] decimal HusbandUnalignedUtility,
+    [property: JsonRequired] decimal HusbandWatchingScale,
+    [property: JsonRequired] decimal HusbandFacilitateOpenScale,
+    [property: JsonRequired] decimal HusbandFacilitateCovertScale,
+    [property: JsonRequired] decimal HusbandParticipatingScale,
+    [property: JsonRequired] decimal HusbandCoupleScale,
+    [property: JsonRequired] decimal HusbandConfrontScale,
+    [property: JsonRequired] decimal HusbandMaxUtility,
     [property: JsonRequired] decimal DisplayBaseUtility,
     [property: JsonRequired] decimal DisplayExhibitionismScale,
     [property: JsonRequired] decimal DisplayMinUtility,
@@ -504,7 +511,10 @@ public sealed record CommitmentsSettings(
     IReadOnlyDictionary<string, int> HorizonMinutes,
     int GraceMinutes,
     IReadOnlyList<string> ImportanceOrder,
-    int MaxSurfaced);
+    int MaxSurfaced,
+    // D-617 (operator, 2026-12-30): the appointment is turned OFF until a full pass rebuilds it. When false the engine
+    // injects no commitment clause, so the actors never talk about the appointment in prose. Default true.
+    bool Enabled = true);
 
 /// <summary>
 /// ENCOUNTER EXPOSURE Slice 2: the persisted actor-risk calculus. Every value is authored/tunable in the pack; a

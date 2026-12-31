@@ -4264,10 +4264,22 @@ public static class StoryletSelector
                             && (IsEscalation(evaluation.Storylet)
                                 || IsPairLeadUpBeat(evaluation.Storylet, evaluation.Bindings, request)
                                 || IsDisplayResponseOverture(evaluation.Storylet, evaluation.Bindings, request)
-                                || IsEncounterRelocation(evaluation.Storylet)))
+                                || IsEncounterRelocation(evaluation.Storylet)
+                                || SceneThread.IsHusbandWatchful(evaluation.Storylet)))
             {
                 row.Decision = "watch-lane";
-                            row.Reason = "escalation / the pair's own lead-up / display-response overture / relocation is independent of the husband's watch";
+                            row.Reason = "escalation / the pair's own lead-up / display-response overture / relocation / the husband's watch is independent of the husband's watch";
+                survivors++;
+                continue;
+            }
+
+            // D-619: the husband's watch is a concurrent lane under ANY live thread. The husband is in the room and
+            // sees what the pair does; his watch beat is not the scene's subject and must not stop the escalation.
+            // (The watch-thread exemption above covers the watch thread; this covers escalation/exposure/conceal.)
+            if (SceneThread.IsHusbandWatchful(evaluation.Storylet))
+            {
+                row.Decision = "watch-lane";
+                row.Reason = "the husband's watch is independent of the live thread";
                 survivors++;
                 continue;
             }

@@ -75,7 +75,6 @@ public static class ActRungs
         "1a", "1b", "1c", "1d", "1e", "1f", "1g",
         "2a", "2b", "2c", "2d", "2e",
         "3a", "3b", "3c",
-        "4a", "4b", "4c", "4d",
         "5a", "5b",
         "6a", "6b",
         "7a", "7b",
@@ -83,14 +82,15 @@ public static class ActRungs
     ];
 
     /// <summary>
-    /// The codes no act carries, and why. 4a/4b/4d (2026-12-02, D-160): the retired ladder's 4-band was "a handjob"
-    /// (4a), "fingering" (4b), "grinding naked" (4c) and "two hands at once" (4d); the hands content moved to 3a/3b/3c,
-    /// and 4c stays. 1a/1b (2026-12-18, D-443 slice 2): gaze and hand-brush were reclassified as pre-encounter
-    /// `content:flirt` beats and no longer write an intimacy-step code. <see cref="LadderPolicy"/> crosses these codes,
+    /// The codes no act carries, and why. 1a/1b (2026-12-18, D-443 slice 2): gaze and hand-brush were reclassified as
+    /// pre-encounter `content:flirt` beats and no longer write an intimacy-step code. Band 4 (4a/4b/4c/4d) was purged
+    /// whole (operator, 2026-12-30): the retired ladder's 4-band was "a handjob" (4a), "fingering" (4b), "grinding naked"
+    /// (4c) and "two hands at once" (4d); the hands content moved to 3a/3b/3c and 4c (the naked grind) was the band's
+    /// only act, so the band was removed and the ladder runs 3c -> 5a. <see cref="LadderPolicy"/> crosses these codes,
     /// and a pack test proves every code NOT in this list has an act, so a new accidental hole fails the suite instead of
     /// hiding.
     /// </summary>
-    public static readonly IReadOnlyList<string> NoActCodes = ["1a", "1b", "4a", "4b", "4d"];
+    public static readonly IReadOnlyList<string> NoActCodes = ["1a", "1b"];
 
     /// <summary>The next code after <paramref name="recorded"/>, or the first code when nothing is recorded yet.</summary>
     public static string? NextAfter(string? recorded)

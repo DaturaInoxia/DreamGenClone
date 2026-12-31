@@ -120,7 +120,12 @@ public sealed record RenderPromptRequest(
     /// <c>affect.arousal=65.48</c> keys. Required whenever the agent carries state dimensions: a missing lexicon is a
     /// named <c>DRAMA-CFG-002</c>, never a raw-key fallback. A caller with no dimensions (a unit fixture) needs none.
     /// </summary>
-    IReadOnlyList<DimensionBandWord>? DimensionBands = null);
+    IReadOnlyList<DimensionBandWord>? DimensionBands = null,
+    /// <summary>
+    /// D-618 Phase 3a: this character's own active motives in words (<c>ReasonMood.Note</c>): the authored reason
+    /// description plus its strength phrase. Rendered under a MOTIVES heading in SELF. Null renders no block.
+    /// </summary>
+    string? MotiveNote = null);
 
 /// <summary>
 /// B-170 T-S2-35 / ARCHITECTURE-V2 section 12.3: composes the render prompt for one position from its
@@ -366,7 +371,7 @@ public static class DramaPromptBuilder
             SettingAndTime.Body(request.View.Setup, request.Timeframe, request.ClockMinute),
             budgets);
 
-        Add(sections, DramaPromptSection.Self, SelfHeading, SelfBody(request.View.Self, request.SelfDescription, request.DimensionBands), budgets);
+        Add(sections, DramaPromptSection.Self, SelfHeading, SelfBody(request.View.Self, request.SelfDescription, request.DimensionBands, motiveNote: request.MotiveNote), budgets);
         // D-494: the wife's knowledge of both men's bodies. D-500 moves it directly after SELF (before LOCATION), so her
         // own knowledge frame reads before the place; the verifier reference carries the same block.
         if (!string.IsNullOrWhiteSpace(request.KnownCharacters))
@@ -827,7 +832,8 @@ public static class DramaPromptBuilder
         ActorFrame frame,
         string? selfDescription = null,
         IReadOnlyList<DimensionBandWord>? dimensionBands = null,
-        bool rawState = false)
+        bool rawState = false,
+        string? motiveNote = null)
     {
         var body = new StringBuilder();
 
@@ -881,6 +887,20 @@ public static class DramaPromptBuilder
                     body.Append("State in words:").AppendLine().AppendLine(stateInWords);
                 }
             }
+        }
+
+        // D-618 Phase 3a: her own primary motive in words — the authored reason description plus its strength phrase.
+        // Private to her SELF (the verifier reference keeps raw state and never gets it); never a fact or a spoken line.
+        if (!string.IsNullOrWhiteSpace(motiveNote))
+        {
+            body.AppendLine();
+            body.AppendLine("MOTIVES (a private reason — it colours what this character thinks and does; never a line to say)");
+            foreach (var line in motiveNote.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                body.Append("- ").AppendLine(line);
+            }
+
+            body.AppendLine();
         }
 
         if (frame.Enums.Count > 0)

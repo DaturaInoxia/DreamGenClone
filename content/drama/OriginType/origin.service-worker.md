@@ -13,5 +13,5 @@ B-193 section 5 origin type 'origin.service-worker': access high, familiarity lo
 
 ## Payload
 ```json
-{"ranges":{"access":{"min":70,"max":90},"familiarity":{"min":10,"max":30},"stakes":{"min":10,"max":30},"trustWithHusband":{"min":10,"max":30},"closenessWithHusband":{"min":0,"max":0},"power":null},"discoveryChannels":["schedule","neighbors"],"impliedRelations":[],"backstoryFacts":[]}
+{"ranges":{"access":{"min":70,"max":90},"familiarity":{"min":10,"max":30},"stakes":{"min":10,"max":30},"trustWithHusband":{"min":10,"max":30},"closenessWithHusband":{"min":0,"max":0},"power":null},"discoveryChannels":["schedule","neighbors"],"impliedRelations":[],"backstoryFacts":[],"writerNote":"He works in the area and they know him by sight \u2014 a familiar service face, not a friend."}
 ```

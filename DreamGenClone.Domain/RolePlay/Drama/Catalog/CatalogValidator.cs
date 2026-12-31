@@ -301,7 +301,9 @@ public static class CatalogValidator
 
         private static void ValidateReasonCel(string id, ReasonDefinition r)
         {
-            var context = new CelContext(CelContextKind.Reason, Bind("self"));
+            // D-618: a reason entry/exit may use the cast roles (e.g. `exists(fact('facilitated', {a: husband}))`), matched
+            // at runtime by the role bindings the reason pass supplies alongside `self`.
+            var context = new CelContext(CelContextKind.Reason, Bind("self", r.SubjectRole, "wife", "husband", "other"));
 
             CheckCel(CatalogKinds.ReasonDefinition, id, "entry", r.Entry, context);
             CheckCel(CatalogKinds.ReasonDefinition, id, "exit", r.Exit, context);

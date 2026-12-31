@@ -122,8 +122,8 @@ top repeat, the step-6 hold, a jump and a non-act all now return `null`.
 | finishable-last-act | on the last allowed act beat a non-finishable warm-up is withheld **only if** a finishable act is eligible | `SS.ApplyFinishableLastAct` `SS:4485`, called `SS:1751` |
 | alternation | no more than `AlternationRun = 3` consecutive beats of one act kind | `SS:1363`, `SS.ApplyAlternation` `SS:2969` |
 | recent repeat | storylets chosen in the last `RecentRepeatWindow = 6` beats are excluded while an alternative exists | `SS:1406`, `SS.ApplyRecentRepeatExclusion` `SS:2833` |
-| rolling act-family variety | the family played in the last `recentActFamilyWindow = 8` beats is penalised | `AP:579-614`, `engine.md:265-267` |
-| register progression | `.hesitant` never follows normal/hungry and never fires above `hesitantMaxWifeArousal = 70` | `SS.ApplyRegisterProgression` `SS:2380`, `engine.md:271` |
+| rolling act-family variety | the family played in the last `recentActFamilyWindow = 8` beats is penalised | `AP:620-655`, `engine.md:272-274` |
+| register progression | `.hesitant` never follows normal/hungry and never fires above `hesitantMaxWifeArousal = 70` | `SS.ApplyRegisterProgression` `SS:2380`, `engine.md:278` |
 | between-scene gap | the escalation family is ineligible for exactly the beat after a scene closes | `SS:8195-8198`, failure `scene-gap` |
 
 **The top rung no longer ends the ladder.** `[code]` D-462 removed the top-rung finish promotion:
@@ -276,29 +276,29 @@ baseUtility = alignment × effectiveUrgency × feasibility × managerBias
 | term | value | source |
 |---|---|---|
 | alignment (PursueSex) | finish 1.0; act with `MayPreferActFor` 1.10; act with an open act code 1.10; any other act 0.15; `agenda:pursue`/`opportunity` 0.85; else 0.15 | `AP:480-485` |
-| alignment (OwnPleasure) | act 0.90; display `clamp(0.70 + 0.30×exhibitionism/100, 0.70, 1.0)`; `agenda:attention-seeking` 0.70; `agenda:conceal` 0.60; else 0.20 | `AP:486-490`, `AP:518-527` |
-| alignment (Husband) | aligned 0.80 / unaligned 0.20 | `AP:495-508` |
-| urgency | PursueSex `max(drive.pursuit, need.sexual)`; OwnPleasure `max(affect.arousal, need.climax)`; else `max(attentiveness, need.attention)`; ÷100 clamped to `[0.0, 1.0]` | `AP:616-627` |
-| feasibility | ladder acts `0.5 + riskTolerance/200`; non-ladder 1 | `AP:644-655` |
-| continuation | `OpenActContinuation = 1.25` when the candidate's code equals `OpenActCode`, `mayContinue`, and `OpenActBeats <= MaxOpenActContinuationBeats` | `AP:155`, `AP:306-315` |
-| registerContinuation | `RegisterContinuation = 1.10` when same code **and** same register kind | `AP:158`, `AP:317-324` |
-| interestFactor | acts only, `0.95 + 0.05 × (interest / maxActInterest)` | `AP:326-340` |
-| partnerArousalFactor | wife only, when continuation == 1: `0.96 + 0.04 × (partnerArousal / max)` | `AP:342-371` |
-| actPreferenceFactor | `bandFit × recentFactor`; `bandFit = clamp(1 − 0.03×|actBand − targetBand|, 0.79, 1)`; `recentFactor = clamp(0.75^hits, 0.40, 1)` over the rolling window | `AP:579-614` |
-| TargetBand | Urgent `6.5 + 3.0×heat`; Ordinary `3.5 + 3.5×heat`; Lingering `1.5 + 4.5×heat`; no frame `1.0 + 7.0×heat`; clamped [1, 8] | `AP:566-577` |
+| alignment (OwnPleasure) | act 0.90; display `clamp(0.70 + 0.30×exhibitionism/100, 0.70, 1.0)`; `agenda:attention-seeking` 0.70; `agenda:conceal` 0.60; else 0.20 | `AP:486-490`, `AP:559-568` |
+| alignment (Husband) | D-613 stance map: aligned base `clamp(0.80 + familyScale × familyDim/100, 0, husbandMaxUtility)` — watching `voyeurism`; facilitating open/covert `max(encouragement, compersion)` (open = `agenda:encourage`, covert its absence; `stag.joins` special-cases to participating); participating `compersion`; couple/presence `attachment`; confront `max(assertiveness, humiliation)`; content tag outranks agenda tag; unaligned 0.20 | `AP:491`, `AP:506-549` |
+| urgency | PursueSex `max(drive.pursuit, need.sexual)`; OwnPleasure `max(affect.arousal, need.climax)`; else `max(attentiveness, need.attention)`; ÷100 clamped to `[0.0, 1.0]` | `AP:657-668` |
+| feasibility | ladder acts `0.5 + riskTolerance/200`; non-ladder 1 | `AP:685-696` |
+| continuation | `OpenActContinuation = 1.25` when the candidate's code equals `OpenActCode`, `mayContinue`, and `OpenActBeats <= MaxOpenActContinuationBeats` | `AP:155`, `AP:347-356` |
+| registerContinuation | `RegisterContinuation = 1.10` when same code **and** same register kind | `AP:158`, `AP:358-365` |
+| interestFactor | acts only, `0.95 + 0.05 × (interest / maxActInterest)` | `AP:367-381` |
+| partnerArousalFactor | wife only, when continuation == 1: `0.96 + 0.04 × (partnerArousal / max)` | `AP:383-412` |
+| actPreferenceFactor | `bandFit × recentFactor`; `bandFit = clamp(1 − 0.03×|actBand − targetBand|, 0.79, 1)`; `recentFactor = clamp(0.75^hits, 0.40, 1)` over the rolling window | `AP:620-655` |
+| TargetBand | Urgent `6.5 + 3.0×heat`; Ordinary `3.5 + 3.5×heat`; Lingering `1.5 + 4.5×heat`; no frame `1.0 + 7.0×heat`; clamped [1, 8] | `AP:607-618` |
 | crossingBias | courtship ids ×0.35, direct/invitation ids ×1.5, else 1; **acts are in no named set → 1** | `CrossingUtility.cs:95,98,101-114` |
 
-**D-522** `[code: AP:241-247, AP:306-308]`: `mayContinue` requires the act's base utility to be **at least** the best
+**D-522** `[code: AP:241-247, AP:347-349]`: `mayContinue` requires the act's base utility to be **at least** the best
 non-act base utility. A better-aligned display, approach or conceal beat is never lifted over by continuity.
 
-**`ActFamilyKey`** `[code: AP:535-549]`: multi-code non-penetrative families share one key (grinding `1g/2e/4c`,
+**`ActFamilyKey`** `[code: AP:576-590]`: multi-code non-penetrative families share one key (grinding `1g/2e/4c`,
 manual `3a/3b/3c`, oral `5a/5b/6a`); penetrative positions (`6b..8g`) and warm-ups (`1c..2d`) keep their own code
 (D-597, so `pen 1 -> pen 2` flows cleanly).
 
-**Threshold and tiebreak** `[code]`: an agent below `DefaultThreshold = 0.15` proposes nothing (`AP:149,416-419`);
-equal-utility ties are broken by the seeded `director.agent-tiebreak` draw (`AP:161,421-430`).
+**Threshold and tiebreak** `[code]`: an agent below `DefaultThreshold = 0.15` proposes nothing (`AP:149,457-460`);
+equal-utility ties are broken by the seeded `director.agent-tiebreak` draw (`AP:161,462-471`).
 
-**Consequence of the authored values:** `maxOpenActContinuationBeats: 0` (`engine.md:264`) makes the continuation
+**Consequence of the authored values:** `maxOpenActContinuationBeats: 0` (`engine.md:271`) makes the continuation
 inert — `OpenActBeats` is ≥ 1 whenever an act is open and 0 only when none is, so neither 1.25 nor 1.10 can fire in the
 authored pack. D-597 set this deliberately: no forced back-to-back same-act repeat.
 
@@ -505,24 +505,31 @@ message, so a storylet missing its cooldown fails identically on both sides. Sco
 
 ## 6. The authored knobs that move act selection
 
-`[code]` `DirectorPolicySettings` (`ES:280-356`); every accessor throws `DRAMA-CFG-002` when missing — **no code
-defaults**. Authored values in `engine.md:255-272`:
+`[code]` `DirectorPolicySettings` (`ES:280-363`); every accessor throws `DRAMA-CFG-002` when missing — **no code
+defaults**. Authored values in `engine.md:255-279`:
 
 | field | authored | read at |
 |---|---|---|
-| `husbandAlignedUtility` | 0.80 | `AP:504` |
-| `husbandUnalignedUtility` | 0.20 | `AP:507` |
-| `displayBaseUtility` | 0.70 | `AP:524` |
-| `displayExhibitionismScale` | 0.30 | `AP:524` |
-| `displayMinUtility` | 0.70 | `AP:525` |
-| `displayMaxUtility` | 1.0 | `AP:525` |
-| `urgencyMin` / `urgencyMax` | 0.0 / 1.0 | `AP:626` |
-| `maxOpenActContinuationBeats` | **0** | `AP:308` — at 0 the continuation multipliers are inert |
+| `husbandAlignedUtility` | 0.80 | `AP:549` |
+| `husbandUnalignedUtility` | 0.20 | `AP:536` |
+| `husbandWatchingScale` | 0.30 | `AP:514`, `AP:528` |
+| `husbandFacilitateOpenScale` | 0.25 | `AP:521` |
+| `husbandFacilitateCovertScale` | 0.30 | `AP:522`, `AP:530` |
+| `husbandParticipatingScale` | 0.25 | `AP:516`, `AP:524` |
+| `husbandCoupleScale` | 0.20 | `AP:526`, `AP:532` |
+| `husbandConfrontScale` | 0.20 | `AP:534` |
+| `husbandMaxUtility` | 1.0 | `AP:549` |
+| `displayBaseUtility` | 0.70 | `AP:565` |
+| `displayExhibitionismScale` | 0.30 | `AP:565` |
+| `displayMinUtility` | 0.70 | `AP:566` |
+| `displayMaxUtility` | 1.0 | `AP:566` |
+| `urgencyMin` / `urgencyMax` | 0.0 / 1.0 | `AP:667` |
+| `maxOpenActContinuationBeats` | **0** | `AP:349` — at 0 the continuation multipliers are inert |
 | `recentActFamilyWindow` | 8 | `AP:196`, `DramaStepPlanner.cs:751-753` |
-| `recentActFamilyPenalty` | 0.75 | `AP:604-608` |
-| `recentActFamilyPenaltyFloor` | 0.40 | `AP:610` |
-| `actBandFitSpread` | 0.03 | `AP:590-593` |
-| `actBandFitFloor` | 0.79 | `AP:593` |
+| `recentActFamilyPenalty` | 0.75 | `AP:645-649` |
+| `recentActFamilyPenaltyFloor` | 0.40 | `AP:651` |
+| `actBandFitSpread` | 0.03 | `AP:631-634` |
+| `actBandFitFloor` | 0.79 | `AP:634` |
 | `recentRouteOpenerDamping` | 0.50 | `SS:2697`, applied `SS:2719-2725` |
 | `hesitantMaxWifeArousal` | 70 | `SS:2387` |
 

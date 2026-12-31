@@ -236,6 +236,10 @@ public sealed class AgentDirectorMultiManTests
             ["disposition.riskTolerance"] = riskTolerance,
             ["disposition.compersion"] = 20m,
             ["disposition.humiliation"] = 20m,
+            ["disposition.voyeurism"] = 50m,
+            ["disposition.encouragement"] = 50m,
+            ["disposition.attachment"] = 50m,
+            ["disposition.assertiveness"] = 50m,
             ["sex.libido"] = 70m,
         };
         return new AgentRuntime(

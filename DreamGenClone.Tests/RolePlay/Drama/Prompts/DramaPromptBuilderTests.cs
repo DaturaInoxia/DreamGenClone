@@ -24,6 +24,21 @@ public sealed class DramaPromptBuilderTests
         Assert.Contains("a length miss never rejects the beat", prompt.SystemText, StringComparison.Ordinal);
         Assert.DoesNotContain("over 80 words is rejected", prompt.SystemText, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void MotiveNote_RendersTheMotiveBlockInSelf_AndIsAbsentWithoutIt()
+    {
+        var withNote = DramaPromptBuilder.Build(Request(View("becky"), Contract("becky")) with
+        {
+            MotiveNote = "She feels permitted: he cleared the room and wants this without saying it. (a quiet pull)",
+        });
+
+        Assert.Contains("MOTIVES", withNote.Text, StringComparison.Ordinal);
+        Assert.Contains("She feels permitted", withNote.Text, StringComparison.Ordinal);
+
+        var without = DramaPromptBuilder.Build(Request(View("becky"), Contract("becky")));
+        Assert.DoesNotContain("MOTIVES", without.Text, StringComparison.Ordinal);
+    }
     /// <summary>
     /// The headings the USER message carries. SYSTEM is deliberately absent: the system block is the system message, and
     /// repeating it in the user message sent the model its own instructions twice (fixed 2026-11-06).

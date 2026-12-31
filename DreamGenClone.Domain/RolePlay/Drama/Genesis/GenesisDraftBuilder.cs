@@ -1608,6 +1608,18 @@ public static class GenesisDraftBuilder
     {
         var reasons = new List<ReasonSeed>();
 
+        // D-618: a reason entry/exit may name the cast roles (e.g. `exists(fact('facilitated', {a: husband}))`); bind every
+        // cast role here with the same rule the runtime reason pass uses (first agent in id order per role), the way the
+        // writer prompts already bind them. A role with no agent (a session with no other man) stays unbound.
+        var roleBindings = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        foreach (var agentPair in agents)
+        {
+            if (!string.IsNullOrWhiteSpace(agentPair.Value.Role) && !roleBindings.ContainsKey(agentPair.Value.Role))
+            {
+                roleBindings[agentPair.Value.Role] = agentPair.Key;
+            }
+        }
+
         foreach (var rulePair in input.Reasons)
         {
             var definition = rulePair.Value;
@@ -1620,7 +1632,10 @@ public static class GenesisDraftBuilder
                     continue;
                 }
 
-                var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal) { ["self"] = agentPair.Key };
+                var bindings = new SortedDictionary<string, object>(roleBindings, StringComparer.Ordinal)
+                {
+                    ["self"] = agentPair.Key,
+                };
                 var active = GenesisCelPredicate.Evaluate(
                     definition.Entry,
                     "reasonDefinition." + rulePair.Key + ".entry",

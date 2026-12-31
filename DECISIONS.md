@@ -1,4 +1,4 @@
-# DECISIONS.md â€” the operator's running decision log
+# DECISIONS.md Ã¢â‚¬â€ the operator's running decision log
 
 Read this before every Drama-engine task, together with `AGENTS.md` and the holistic page. These are the
 **operator's rulings**: where a decision conflicts with a design doc, a backlog item or the code, the decision wins
@@ -15,15 +15,15 @@ Rules for this file:
 
 ---
 
-## 2026-12-06 â€” theme axes, `om.*` pricing, arousal/libido model, content vs migration
+## 2026-12-06 Ã¢â‚¬â€ theme axes, `om.*` pricing, arousal/libido model, content vs migration
 
-### D-001 â€” Tag every claim (mandatory)
+### D-001 Ã¢â‚¬â€ Tag every claim (mandatory)
 
 Every factual claim about the engine, content or a session carries `[code]` (read in the implementation), `[journal]`
 (queried from the session DB) or `[inference]` (unverified). A claim without a tag is not evidence. (Also in
 `AGENTS.md`.) **Status: applied.**
 
-### D-002 â€” The migration/converter code is not the content
+### D-002 Ã¢â‚¬â€ The migration/converter code is not the content
 
 Content/theme work edits `content/drama` only. The migration converters/catalogs (`ThemeFocusActConverter`,
 `ThemeBundleCatalog`, `ThemeConversionCatalog`, `TendencyBundleConverter`, `ConvertRunner`, the scenario/character
@@ -31,22 +31,22 @@ converters) are **not** touched for content/theme work unless the operator expli
 The operator had the migration-code edits reverted; the content pack is the source. **Status: applied** (the three
 migration files reverted; `AGENTS.md`).
 
-### D-003 â€” The theme axes
+### D-003 Ã¢â‚¬â€ The theme axes
 
 Themes are on three axes; the one-theme slot must not conflate them:
 
-- **relationship** â€” fling (the first time, no history) / affair (prior intimacy) / awakening / stag / cuckold /
+- **relationship** Ã¢â‚¬â€ fling (the first time, no history) / affair (prior intimacy) / awakening / stag / cuckold /
   competition / collection;
-- **concealment** â€” public-facade (Under his nose: under the table, close enough to touch, concealed in plain sight) /
+- **concealment** Ã¢â‚¬â€ public-facade (Under his nose: under the table, close enough to touch, concealed in plain sight) /
   brief-disappearance (the private-space rendezvous: they slip away from the party to a private room) / discovery;
-- **display** â€” exhibitionism (the display acts, the wife seducing).
+- **display** Ã¢â‚¬â€ exhibitionism (the display acts, the wife seducing).
 
 A **facade fling**, **brief fling**, **facade affair** and **brief affair** are all coherent. The facade acts are
 `publicfacade.*` / `facade.*`; the brief acts are `brief.*`; the fling/affair are the relationship themes. **Status:
 content** (the B change). The reset to the 9-theme model ("A") is **rejected**: the 2026-11-24 merge had retagged the
 brief/private acts as public-facade, so "public-facade" was always playing the brief/private, never the facade.
 
-### D-004 â€” The theme chain
+### D-004 Ã¢â‚¬â€ The theme chain
 
 A theme's chain is its five stage storylets (`spark` / `pattern` / `risk` / `peak` / `after`), `content:theme`, retired
 from the pool (`RetireThemeChain`); the spark is the ignition. The facade chain is `theme.public-facade.*` (spark "A
@@ -57,60 +57,60 @@ brief chain is `theme.brief-disappearance.*` (spark "A first slip away", `scene-
 are the playable ones (`publicfacade.*`/`facade.*`, `display.*`, `brief.*`). **Status: content** (the brief spark
 added; the facade/exhibitionism existing).
 
-### D-005 â€” The `om.*` pricing
+### D-005 Ã¢â‚¬â€ The `om.*` pricing
 
 The other man's approach interests read his experience and arousal, and the opening beats raw pursuit:
 
-- `om.flirt`: `clamp(4 + 8Â·libido + 6Â·sexualConfidence + 5Â·assertiveness + 6Â·arousal + 5Â·(encounter-not-started) + 2Â·pursuit + 3Â·access, 0, 31)`
-- `om.pursue`: `clamp(4 + 6Â·libido + 5Â·sexualConfidence + 3Â·selfRegard + 8Â·arousal + 5Â·(encounter-not-started) + 2Â·pursuit, 0, 28)`
-- `om.proposition`: `clamp(4 + 5Â·libido + 5Â·sexualConfidence + 3Â·assertiveness + 6Â·arousal + 5Â·(encounter-not-started) + 2Â·stakes, 0, 22)`
+- `om.flirt`: `clamp(4 + 8Ã‚Â·libido + 6Ã‚Â·sexualConfidence + 5Ã‚Â·assertiveness + 6Ã‚Â·arousal + 5Ã‚Â·(encounter-not-started) + 2Ã‚Â·pursuit + 3Ã‚Â·access, 0, 31)`
+- `om.pursue`: `clamp(4 + 6Ã‚Â·libido + 5Ã‚Â·sexualConfidence + 3Ã‚Â·selfRegard + 8Ã‚Â·arousal + 5Ã‚Â·(encounter-not-started) + 2Ã‚Â·pursuit, 0, 28)`
+- `om.proposition`: `clamp(4 + 5Ã‚Â·libido + 5Ã‚Â·sexualConfidence + 3Ã‚Â·assertiveness + 6Ã‚Â·arousal + 5Ã‚Â·(encounter-not-started) + 2Ã‚Â·stakes, 0, 22)`
 
-**No base/ceiling changes** â€” the base `4` and the ceilings `31 / 28 / 22` stay. The operator: *"make the formula
+**No base/ceiling changes** Ã¢â‚¬â€ the base `4` and the ceilings `31 / 28 / 22` stay. The operator: *"make the formula
 changes only. no base ceiling knob changes."* **Status: content** (applied 2026-12-06).
 
-### D-006 â€” Appetite is the genesis attraction, not the runtime formula
+### D-006 Ã¢â‚¬â€ Appetite is the genesis attraction, not the runtime formula
 
-`GenesisAttraction`'s `appetite = 0.45Â·libido + 0.35Â·receptivity + 0.20Â·uninhibited` is consumed at genesis (the dyad
+`GenesisAttraction`'s `appetite = 0.45Ã‚Â·libido + 0.35Ã‚Â·receptivity + 0.20Ã‚Â·uninhibited` is consumed at genesis (the dyad
 attraction). The runtime formulas read the libido **directly** (`om.*`, the wife's `DesireAcceptance`) or the arousal
 (`IntimacyExecutor`, the act gates, `AgentPolicy.OwnPleasure = max(arousal, climax)`); the libido does **not** drive
 `AgentPolicy.OwnPleasure`. **Status: no change** (model note).
 
-### D-007 â€” The arousal genesis seed is flat 25
+### D-007 Ã¢â‚¬â€ The arousal genesis seed is flat 25
 
 `content/drama/GenesisRule/seed.affect.arousal.md`:
-`{"ruleKind":"AffectSeed","target":"affect.arousal","value":"25","predicate":null}` â€” every character starts at 25
+`{"ruleKind":"AffectSeed","target":"affect.arousal","value":"25","predicate":null}` Ã¢â‚¬â€ every character starts at 25
 (the observed 24.23 is the 25 after the prologue drift). Conditional / libido-derived seeds are **rejected** (the
 operator: *"No"*). **Status: rejected / no change.**
 
-### D-008 â€” `drive.pursuit` is static after genesis
+### D-008 Ã¢â‚¬â€ `drive.pursuit` is static after genesis
 
-It is set by the CharacterPreset range (`om.experienced`: 45â€“65; the observed 53.73 is the genesis roll inside it).
+It is set by the CharacterPreset range (`om.experienced`: 45Ã¢â‚¬â€œ65; the observed 53.73 is the genesis roll inside it).
 There is no `DriftRule` for it and the content's effects do not `add` it. It does not rise with play; no change was
 made. **Status: no change.**
 
-### D-009 â€” The theme-split engine
+### D-009 Ã¢â‚¬â€ The theme-split engine
 
 The `ThemeArc` brief-disappearance rule was **removed** (the brief is the concealment, not the relationship; the
 fling/affair are the relationship). The `SparkFormula` brief-disappearance formula is **kept** (the engine's theme
 spark; the brief theme cannot ignite without it). The migration code is untouched. **Status: code** (engine);
 **content** (the brief spark).
 
-### D-010 â€” The display fix
+### D-010 Ã¢â‚¬â€ The display fix
 
 The exhibitionism display acts serve the encounter: `EncounterPhasePolicy.Serves`, `AgentDirector.ActAvailable` and
 the manager include `content:display`; the display acts are chosen/proposed when legal; the display acts are the
 exhibitionism focus acts. **Status: applied** (code; the earlier "exhibitionism should allow the display acts").
 
-### D-011 â€” The other man's approach is in the director's candidate pool
+### D-011 Ã¢â‚¬â€ The other man's approach is in the director's candidate pool
 
 The `om.*` approach acts (`agenda:pursue` / `content:om`) are **not** scene interruptions: `IsSceneInterruption` is
 `content:frame` / `content:watch` / `content:concealment` / `agenda:watchful` / `agenda:confront` only. The selection
 report is the scene's candidate set and did not carry them, so the director never offered Dean's approach. **Fix
 (code):** `DramaStepOrchestrator` adds the catalog's `agenda:pursue` storylets to the `AgentTurnInput` candidates (with
-the roleâ†’agent bindings), so the policy prices them. The `PursueSex` alignment for `agenda:pursue` / `agenda:opportunity`
-was raised **0.70 â†’ 0.85** in `AgentPolicy`. The other's `om.pursue` / `om.proposition` now score â‰ˆ0.45â€“0.85 and can be
+the roleÃ¢â€ â€™agent bindings), so the policy prices them. The `PursueSex` alignment for `agenda:pursue` / `agenda:opportunity`
+was raised **0.70 Ã¢â€ â€™ 0.85** in `AgentPolicy`. The other's `om.pursue` / `om.proposition` now score Ã¢â€°Ë†0.45Ã¢â‚¬â€œ0.85 and can be
 proposed. **Status: code** (applied; build 0 errors). The `om.*` interest formula edit (D-005) does not affect the
-proposal â€” the `AgentPolicy` utility is `Alignment Ã— urgency Ã— Feasibility`.
+proposal Ã¢â‚¬â€ the `AgentPolicy` utility is `Alignment Ãƒâ€” urgency Ãƒâ€” Feasibility`.
 
 ---
 
@@ -120,46 +120,46 @@ proposal â€” the `AgentPolicy` utility is `Alignment Ã— urgency Ã— Fe
   spark and the `brief.*` focus acts are. Not requested.
 - The B content (the brief/facade split; the `om.*` formulas) is not yet re-manifested/seeded; the app needs a
   republish + a new session.
-- The Â§12 encounter state machine (the phase/intent/manager) is in code; its docs/backlog status is tracked separately.
+- The Ã‚Â§12 encounter state machine (the phase/intent/manager) is in code; its docs/backlog status is tracked separately.
 
 ---
 
-## 2026-12-07 â€” the night follows the operator's arc (session efa0d961)
+## 2026-12-07 Ã¢â‚¬â€ the night follows the operator's arc (session efa0d961)
 
 Context: session efa0d961 (The Party, pack 1.9.44, head 5) played the wife's display on beats 3 and 4, the
 husband's discovery/watchful on 5, and never reached an act. The operator's expected arc for the uninhibited wife /
-experienced other man / oblivious husband: **flash â†’ his flirt â†’ facade grope (touch/grope over the clothes) â†’ brief
-private (blow job) â†’ composed return â†’ repeat/escalate â†’ penetration â†’ facial.** The diagnosis (beat-by-beat notes
+experienced other man / oblivious husband: **flash Ã¢â€ â€™ his flirt Ã¢â€ â€™ facade grope (touch/grope over the clothes) Ã¢â€ â€™ brief
+private (blow job) Ã¢â€ â€™ composed return Ã¢â€ â€™ repeat/escalate Ã¢â€ â€™ penetration Ã¢â€ â€™ facial.** The diagnosis (beat-by-beat notes
 rtifacts/analysis/efa0d961-beat-by-beat-notes.md) found the display loop, the other-man proposal absence, the
 theme deadlock and the stop-overrun publication.
 
-### D-012 â€” the display is the encounter's ENTRY, once per encounter
+### D-012 Ã¢â‚¬â€ the display is the encounter's ENTRY, once per encounter
 
 The display is the cover/seduction (ENCOUNTER-MODEL-ONE-PAGE: WarmUp = the cover/seduction, Open = the acts). Once the
 wife has displayed in an encounter (since the last scene-close), the display family is not offered again; the acts
 are. The display also does not count as "an act is available" (EncounterState.ActAvailable), because with only a
-display legal the whole pre-scene pool â€” including the other man's pursuit â€” was filtered as
+display legal the whole pre-scene pool Ã¢â‚¬â€ including the other man's pursuit Ã¢â‚¬â€ was filtered as
 phase:not-the-encounter. AgentPolicy.DisplayAlignment (D-182) is unchanged; the display still outranks the act in
 the entry beat. **Status: code** (AgentDirector.Decide(displayConsumed:), DramaStepOrchestrator.DisplayConsumedThisEncounter,
 AgentDirector ActAvailable). The pre-scene stand-down now spares the other man's approach (genda:pursue /
 genda:opportunity) exactly as it spares the display and the watchful beats (StoryletSelector.IsApproach), so the
 pursuit is a real proposal.
 
-### D-013 â€” the generic slip-away is ungated from the facade theme
+### D-013 Ã¢â‚¬â€ the generic slip-away is ungated from the facade theme
 
-rief.slip-away required 	heme-ignited{public-facade} â€” the facade variant's gate on the generic rendezvous move
-(ENCOUNTER-INTENT-IMPLEMENTATION-DESIGN Â§4.3/Â§9.6 said it belongs on the facade variant, not the generic move). Its
+rief.slip-away required 	heme-ignited{public-facade} Ã¢â‚¬â€ the facade variant's gate on the generic rendezvous move
+(ENCOUNTER-INTENT-IMPLEMENTATION-DESIGN Ã‚Â§4.3/Ã‚Â§9.6 said it belongs on the facade variant, not the generic move). Its
 own theme is rief-disappearance; the act is now present(wife) and present(other) and not slipped-away. **Status:
 content** (content/drama/Storylet/brief.slip-away.md; pack 1.9.45).
 
-### D-014 â€” one reaction per round is wired
+### D-014 Ã¢â‚¬â€ one reaction per round is wired
 
 D-168's scheduler says "the highest utility proposal whose agent has not already acted this round"; the app's
 agent-directed path never passed the round, so every beat was a fresh round and the wife could win every beat. The
 round is now derived from the committed steps: the run since the last scene change, reset when every principal has
 acted, ended by a world beat. **Status: code** (DramaStepOrchestrator.RoundActedAgents, the Decide call).
 
-### D-015 â€” the semantic stop overrun is repairable
+### D-015 Ã¢â‚¬â€ the semantic stop overrun is repairable
 
 RepairLoop.IsLengthViolation treated every stopOverrun as length, so the verifier's semantic overrun (it quotes the
 prose that ran past the moment) was never repaired and published pass=false (session efa0d961 step 4, which also
@@ -167,7 +167,7 @@ moved the husband to the kitchen and changed the next beat's intent). Only the d
 names the band it overran) is length; the semantic form is a shape fault the writer can fix. **Status: code**
 (RepairLoop.IsLengthViolation).
 
-### D-016 â€” the husband's discovery reads his ability
+### D-016 Ã¢â‚¬â€ the husband's discovery reads his ability
 
 discovery.someone-notices (the public-discovery focus act, genda:watchful) proposed at 0.80 from an oblivious
 husband whose attentiveness is 13.86 / perceptiveness 7.87. It now requires
@@ -334,7 +334,7 @@ the audit; the fixes are the next ruling. Full beat-by-beat: rtifacts/analysis/
 
 ### D-205 - the camera plant is the niche remote-voyeur path, not the voyeur path
 
-Operator ruling, 2026-12-07: the camera is not required for the voyeur path. The voyeur path is physical â€” the husband
+Operator ruling, 2026-12-07: the camera is not required for the voyeur path. The voyeur path is physical Ã¢â‚¬â€ the husband
 is there, hides, and watches unseen (conceal.watcher.take). The camera is a **niche path** for the husband who cannot
 watch secretly in person (kept at the party, the room unreachable); he records what happens when he is not there. That
 path is a larger enhancement and needs its own follow-up beats: retrieving the phone, reviewing the video, reacting to
@@ -348,7 +348,7 @@ the next beat could have been manual.him ... the finish could have been him cumm
 finish needs to be alot more dynamic and be situation dependent." The act chain must offer ct.manual.him after
 ct.manual.her (her hand on him while he keeps his fingers on her), and the finish must be the male orgasm from that
 open act. Session 9608e39 beat 13 recorded ct: manual, place: Pull-out while the page laid the wife back for the
-OM â€” the prose and the fact disagreed; the finish's move selection was penetrative-flavoured for a manual act. **Status:
+OM Ã¢â‚¬â€ the prose and the fact disagreed; the finish's move selection was penetrative-flavoured for a manual act. **Status:
 open** (the finish/act-chain dynamic selection and the page/fact agreement).
 
 ### D-207 - the aftermath flow: finish, clean-up, return to the scenario, the wife's ordinary surface
@@ -359,7 +359,7 @@ could be a lie of where she was (if he even asks), there needs to be the duality
 cheated on her husband, has cum on her stomach at the same time talking to her husband about 'the weather'." The order
 is finish -> clean-up -> return -> the wife's ordinary surface, with the duality on the page (the residue under the
 party talk) and the small lie if the husband asks. ling.aftermath played mid-encounter in 9608e39 (beat 10,
-between the watch and the conceal.watcher.take; the encounter resumed at 11) and does not fit there â€” it belongs after
+between the watch and the conceal.watcher.take; the encounter resumed at 11) and does not fit there Ã¢â‚¬â€ it belongs after
 the return or out of the flow. Session 9608e39's return (step 15) never commits (the wardrobe failure), so the
 duality is not reached. **Status: open** (the flow/beat order and the return's wardrobe).
 
@@ -602,7 +602,7 @@ every finish page was "he comes <place>" or "he takes it". Now:
   (Reluctant): <cues + narrative>", so a commanding facial ("On your knees. Open your mouth.") reads differently from a
   deferential one and a wife begging for it reads differently from one tolerating it `[code]`;
 - `finish-control`'s levels carry the operator's phrasing: Commands "On your knees. Open your mouth. Don't move." / "He
-  names the position and the target and she does it"; Leads "He tells her what he wants and where to be â€¦"; Asks "He asks
+  names the position and the target and she does it"; Leads "He tells her what he wants and where to be Ã¢â‚¬Â¦"; Asks "He asks
   her where she wants it and does what she says." `[code, content/drama/Vocabulary/finish-control.md]`.
 
 **Pack** `drama-core@1.9.56` (874 entries, hash `174ec7b7...`), seeded `inserted=0 upgraded=2 skippedOperatorEdited=1
@@ -612,11 +612,11 @@ unchanged=871` (`finish-locations`, `finish-control`), `drama-seed --check` 874.
 `FinishMoveSelectorTests` 7 (two adapted: the mouth is no longer the oral act's own; Begging at 90),
 `FinishResolvePreconditionTests` 22 - **39/39** in one targeted run.
 **Round 6** (seed 150, 3 runs, 24 steps, assertiveness 40 / selfRegard 55; launched before the harness became opt-in, no
-further nights run): two of the three runs landed **`In Mouth Swallow` after a grinding act** â€” run 1 `70c80076` and run 2
+further nights run): two of the three runs landed **`In Mouth Swallow` after a grinding act** Ã¢â‚¬â€ run 1 `70c80076` and run 2
 `cab4b997`, each followed by `finishresolve.mouth.swallow` (`finish-resolved {a: Becky, b: Dean, how: swallow}`); run 0
 `4b0bfd67` landed On Thighs with `body.leave` `[journal]`. That is the parity ruling playing: before D-221 a grind could
 only reach the body. The **facial** did not draw, but the state admitted it in two runs (arousal 51.44/56.48, thrill
-44/54, selfRegard 55, his assertiveness 65.16/62.04 against hers 40 + 15) â€” the face entries were in the permitted set and
+44/54, selfRegard 55, his assertiveness 65.16/62.04 against hers 40 + 15) Ã¢â‚¬â€ the face entries were in the permitted set and
 the step's draw took the thighs and the swallow instead `[journal]`. All three runs then failed a later step on pre-existing
 defects (the grind staging and wardrobe; the `om.proposition` disclosure), not on the finish.
 ### D-222 - the submission landings are offered to every man; the line sets the register, and SHE can ask for it
@@ -641,7 +641,7 @@ is available.
   she is not being taken. Her ask wins over the taken reading - a dominant man does not erase it `[code]`.
 
 (c) **The page is told.** `ContractBuilder` adds "Who asks for it: SHE does. She is the one who wants this finish and she
-says so â€” she asks him for it, and he gives it to her. The page must not read as if he took it." when the willingness is
+says so Ã¢â‚¬â€ she asks him for it, and he gives it to her. The page must not read as if he took it." when the willingness is
 `ask`, beside the D-220 control/register clauses `[code]`.
 
 **No pack change.** The `finish` fact's `willingness` and `control` args are free `Text` (no enum), so adding `ask` and
@@ -824,7 +824,7 @@ no longer forces a first act at band 1, and Ruling B's anti-repeat is the only o
 rewritten to the D-226 shape). The act budget's primary input is the window: `FrameBands.ActBudget` = Brief 2 / Some 4 /
 Long 8 / Open 8, `SceneBrief.ActBudget` reads it, and `SceneBudget` (the finish promotion) derives the opportunity from
 the place + the default environment + the pair's `dyad.opportunity`, with the authored ActSituation budget as the
-fallback. The start rung is the state's (the act gates) â€” the quickie starts high when she is, the long encounter low.
+fallback. The start rung is the state's (the act gates) Ã¢â‚¬â€ the quickie starts high when she is, the long encounter low.
 
 **Pack `drama-core@1.9.58`** (`5787b9cd...`, 874 entries), seeded `upgraded=1` (the verifier policy). **Tests:**
 `StateCommitterTests` (the finish rung drop, the deferral drop, the refused-advance keep) 3/3; `VerifierOutputParserTests`
@@ -1054,19 +1054,19 @@ the room and he follows") was stale after the composed return; the gate `not exi
 'return'}))` was added to make it ineligible.
 
 **Validation against the journal (1d4bfe43 step 19).** The page evidence is validated:
-- the page opens in the bunkie ("She lay there a moment longerâ€¦ the mattress") â€” the step-17 afterglow â€” then she
+- the page opens in the bunkie ("She lay there a moment longerÃ¢â‚¬Â¦ the mattress") Ã¢â‚¬â€ the step-17 afterglow Ã¢â‚¬â€ then she
   dresses, sends Dean ahead and follows him out, and the game-room entry follows `[journal, step 19 render]`;
 - that sequence is the STEP-18 return page (the dressing, the send-ahead, the game-room entry) `[journal, step 18
   render/summary]`, i.e. the page re-staged the immediately preceding beat;
 - the step-19 prompt's memory WAS the step-18 page (`WHAT HAS ALREADY HAPPENED` = the return) `[journal, step 19 render
-  request]`, and the contract's must-include was "She left and he followsâ€¦" â€” the page inverted it (she sends him ahead,
+  request]`, and the contract's must-include was "She left and he followsÃ¢â‚¬Â¦" Ã¢â‚¬â€ the page inverted it (she sends him ahead,
   she follows) `[journal, step 19 contract/render]`;
 - the verifier flagged the missed must-include (`Commitment`) and the step still committed, because the policy is
   `Commitment: AcceptWithDeviation` `[journal, step 19 VerificationJson; code verifier.default perClass]`.
 
 **Where the claimed root cause is only a trigger.** The beat was NOT inherently inapplicable at step 19: the wife was in
 the game room with her husband, and the follow-her could have staged a FRESH departure from the current room (she leaves
-the game room, he follows) â€” the step-9 use shows the follow-her staging the current departure (the hot tub) `[journal,
+the game room, he follows) Ã¢â‚¬â€ the step-9 use shows the follow-her staging the current departure (the hot tub) `[journal,
 step 9 render]`. The page chose the PAST departure instead. So the mechanism is the writer re-staging an EARLIER beat
 (the step 17/18) over the immediate previous page (the step 18) despite the memory and the contract, and the soft
 `Commitment` (plus the accepted `proseAddition` wardrobe facts) committing the inverted page. The same mechanism produced
@@ -1227,7 +1227,7 @@ steps 9-11 (the report: every base `act.*` failed `thread:watch`). A phone frame
 encounter for four beats; the ladder resumed at the deepest act (`8a`, rung withheld). The facade ended at step 4 when the
 flirt's page walked the pair to the garden; the next plan was already private, so no facade act ever played.
 
-**Landed (code + content; pack `drama-core@1.9.62`, `205577a0…`, seed `upgraded=2`).**
+**Landed (code + content; pack `drama-core@1.9.62`, `205577a0â€¦`, seed `upgraded=2`).**
 1. **The frame family is world.** `SceneThread.TagRules` no longer maps `content:frame` to `Watch`; the window/noise frames are
    kindless world beats (capped at 0.35x while a thread is live, never thread-excluded, no thread start/continue). The
    husband's watcher beats keep the watch kind by their id/tag rules (`frame.camera.*`, `content:watch`, `agenda:watchful`).
@@ -1767,7 +1767,7 @@ o-act-available and the form never happened. The form is not a candidate now: wh
 
 **D-271 (2026-12-09) - THE SITUATION MODEL, operator-ruled (the  4cd8e4c brainstorm).** The design the engine is measured against is written at specs/Planning/B-170-rp-engine-holistic-analysis/SITUATION-MODEL.md. In one paragraph: the engine models **one** thing - a married woman's sexual relationship with another man and what it does over time - and the layers are **shape (theme) / modifiers / mode / cast / arc / rung**. The **themes are the four shapes** (quick=public-facade, brief=brief-disappearance, long=fling, extended=affair), each holds a slot and the shape is **replaceable mid-encounter**. **Modifiers** are live flags with beat sets, never slot themes, never forced: **exhibitionism** (the display invitation, never public sex), **stag-vixen** (compersion, the permission set), **cuckold** (humiliation) with **two branches - consensual (his humiliate acts) and NON-CONSENTING (playable: her exclusion acts, his reaction)**. **Wife-reawakening is a per-session mode**, an endgame switch (the NSFW dial to 11), not a modifier. **Cast** carries multiplicity: competition/collection are just two men in the world; a **threesome = three present with the husband among them**, selected by the **offer act as candidate** (stat-built interest, drawn, never forced), the **offer-answered** check (wife and husband must both accept), then the group.* acts; two men without the husband is a two-man fling. **The husband's boundary is a contested claim**: he tries, her check decides **held** or **overridden** - the hard no is what he himself will do, her affair is not his to veto. Arcs: rc.affair for all of it, rc.sanctioned for the consented frame; no rc.discovery. The fling's "first time" is a **history flag**, not the long tier. Nothing of this is implemented yet; the pack is at drama-core@1.9.82 and the engine still carries the old slot shape. **Next:** the implementation plan, one layer at a time, shape first.
 
-**D-272 (2026-12-09) - no session migration; the situation model is a clean-slate build.** Operator ruling: existing session data does not need migration, only new sessions are used going forward. Therefore: retire the wrong entries in the pack, re-point the acts' gates in the same pass, re-author/retire the tendency bundles, replace the old theme suite, and seed a new pack; old journals are history and are not replayed, so no compatibility shims. The removal/mapping plan is specs/Planning/B-170-rp-engine-holistic-analysis/SITUATION-MODEL-MIGRATION.md (companion to SITUATION-MODEL.md, D-271). Order: shapes → modifiers → mode → cast/threesome → arcs → tests → one harness night (opt-in) → the operator's app session. **No engine or pack change has been made for this plan yet.**
+**D-272 (2026-12-09) - no session migration; the situation model is a clean-slate build.** Operator ruling: existing session data does not need migration, only new sessions are used going forward. Therefore: retire the wrong entries in the pack, re-point the acts' gates in the same pass, re-author/retire the tendency bundles, replace the old theme suite, and seed a new pack; old journals are history and are not replayed, so no compatibility shims. The removal/mapping plan is specs/Planning/B-170-rp-engine-holistic-analysis/SITUATION-MODEL-MIGRATION.md (companion to SITUATION-MODEL.md, D-271). Order: shapes â†’ modifiers â†’ mode â†’ cast/threesome â†’ arcs â†’ tests â†’ one harness night (opt-in) â†’ the operator's app session. **No engine or pack change has been made for this plan yet.**
 
 **D-282 (2026-12-09) - the writer-compliance layer: two prose defects fixed, and a night runs clean through a shape transition.** The night 3dc2ac87 failed DRAMA-VER-001 at ct.manual.her with four violations; the two that were the engine's to fix are fixed: (1) the Missionary staging hint demanded "beneath him" for a manual act whose prose had him standing - it is now "on her back, him over her or beside her" (FrameBands.Positions); (2) with an EMPTY wardrobe state the prompt printed no wardrobe instruction at all, so the prologue's writer invented "the evening dress she'd put on for the night - the deep green one" and the verifier flagged wardrobeStateRegression - the prompt now says the state carries no garment and forbids putting one on (DramaPromptBuilder.AppendWardrobe). The ComposedPromptMatrixTests facade-chain test was updated to the new gates (no 	heme-ignited; the at-table arrangement). **Evidence:** the matrix 7/7 and the prompt/staging/shape/pack set 41/41; then session **70290f86-bbbf-4260-8b0e-f4ed22bfc368** committed **16 beats with no failed step**, including the previously failing ct.manual.her (step 10) and a **shape transition** - ctKind=facade through step 9, **private at steps 10-12**, back to **acade at step 13** - through inish.him and inish.her (deviations published, no withheld beat). The remaining deviations are the published-deviation class (A4), not refusals. Code only; pack unchanged at 1.9.94.
 
@@ -1777,11 +1777,11 @@ o-act-available and the form never happened. The form is not a candidate now: wh
 
 **The write point (code).** `PostCrossing.Apply` runs in `StateCommitter` after the effects and the perception pass ("stage 2b-ter"). It reads the step's OWN `intimacy-step` codes: 3a/3b/3c = manual, 5a/5b/6a = oral, 6b and up = penetrative; a gaze, a kiss, a clothed touch, the bare-skin/grind rungs (including the naked grind 4c) are NOT genital contact. A rung that did not verify writes no `intimacy-step` and crosses nobody. The pair is written whether or not the encounter finishes - that is the interrupted case - and never twice. Per pair: in the two-man Party a crossing with one man leaves the other uncrossed.
 
-**The release (code).** `PostCrossing.Release` runs after the scene boundary ("stage 6a") and reads the step's finish, the orgasm facts, the watcher's facts since this encounter's `scene-open`, and the post-step locations. Plan §4 numbers: her arousal -30 (-15 if she did not come; a her-finish in the same scene, a wife-orgasm/orgasm/sexual-release fact this step, or the step's own finish count as "came"), thrill +3, guilt +2 at `disposition.conscience >= 40` (the chosen boundary: below it she carries no conscience to hurt); the man the FINISH named arousal -40, tension -15; the husband tension +3 when he saw or nearly saw, attentiveness +2 when she was away (the post-step locations differ). No cooldown, no counter, no timer is written.
+**The release (code).** `PostCrossing.Release` runs after the scene boundary ("stage 6a") and reads the step's finish, the orgasm facts, the watcher's facts since this encounter's `scene-open`, and the post-step locations. Plan Â§4 numbers: her arousal -30 (-15 if she did not come; a her-finish in the same scene, a wife-orgasm/orgasm/sexual-release fact this step, or the step's own finish count as "came"), thrill +3, guilt +2 at `disposition.conscience >= 40` (the chosen boundary: below it she carries no conscience to hurt); the man the FINISH named arousal -40, tension -15; the husband tension +3 when he saw or nearly saw, attentiveness +2 when she was away (the post-step locations differ). No cooldown, no counter, no timer is written.
 
 **`unfinished` (code).** `PostCrossing.MarkUnfinished` runs after the boundary: a `scene-close` on a pair that had a `sexual-contact` in that scene and no `finish` writes one `unfinished` for the scene. It is read by `om.asks-again`'s interest (the "again" after an interruption), so the fact has a consumer outside its writer.
 
-**The knowledge register - REUSE, per the plan's §10 leaning.** No parallel `husband-knows`/`husband-disclosure`/`wife-knows-he-knows` facts were added: the one stance (`husband-stance`, D-124/D-149) records suspects / knows-and-ignores / confronts and its `knownToWife` tag, and the pack's existing `hides-knows` / `knows-she-does-not` / `accepted` are the register; the ONE gap the plan named that did not exist is `mutual-pretense`, now a fact (the catch writes it; `SituationKnowledge` already derived the `mutual` state from it). So there is still one truth for "what he knows".
+**The knowledge register - REUSE, per the plan's Â§10 leaning.** No parallel `husband-knows`/`husband-disclosure`/`wife-knows-he-knows` facts were added: the one stance (`husband-stance`, D-124/D-149) records suspects / knows-and-ignores / confronts and its `knownToWife` tag, and the pack's existing `hides-knows` / `knows-she-does-not` / `accepted` are the register; the ONE gap the plan named that did not exist is `mutual-pretense`, now a fact (the catch writes it; `SituationKnowledge` already derived the `mutual` state from it). So there is still one truth for "what he knows".
 
 **The utility shift (code).** `CrossingUtility` + `StoryletSelector.ApplyCrossingBias` (after the mode bias): for a pair that has crossed, the courtship moves keep existing but lose their pull (om.flirt / om.pursue / om.pursue.patient / om.leading-question / om.proposition x0.35) and the direct moves and her invitations gain it (om.assumes / om.asks-again / om.hovers and wife.invites / wife.meet-me / wife.waiting x1.5). A multiplier on the existing interest, never an exclusion or a removal; a candidate that does not bind the crossed man is untouched.
 
@@ -1805,7 +1805,7 @@ o-act-available and the form never happened. The form is not a candidate now: wh
 - **Defect 2: `unfinished` was written for any closed scene once the pair had ANY contact** - a genesis history contact (step 0) made every later closed scene "interrupted before the release" (session `55779a03` scene 1, closed after a gaze). Fixed: the scene must have its OWN genital `intimacy-step` (3x/5x/6a/6b+, at or after that scene's `scene-open`), never a step-0 history contact and never a gaze/kiss/clothed scene. The unit case `AnInterruptedEncounter_LeavesOneUnfinishedForThatScene` now covers the genesis-history and the gaze-only refusals, and the committed path (`TheCommit_WritesUnfinished_WhenTheSceneSeparatesBeforeTheRelease`) proves the interrupted encounter through two real commits, not only the pass in isolation.
 - **Defect 3: a check class whose generated contract demanded words the beat did not want.** `om.asks-again`'s `Disclosure` check made `ContractBuilder` require "Becky says the desire out loud to Dean; the disclosure is actually made and heard", and the run failed 4 attempts on it (session `05916abc` step 4: the prose wrote a private intention and ran past the answer). `om.assumes` and `wife.meet-me` carried the same mismatch. Fixed: `om.asks-again` and `wife.meet-me` use the `Commitment` class (the agreement/answer is made and shown), `om.assumes` is a pure move with no generated clause (its contract requires the lead on the page), and `wife.composes` writes the answer as an `alibi` on the Disclosure branch. The re-run committed `om.asks-again` at step 4 on attempt 1, and `om.assumes` and `wife.invites` played on attempt 1 in the next seeded night (session `1906a2ac-d01a-4aa8-a8aa-c10adf2ac362` steps 4/5/16).
 
-**D-284 (2026-12-09) - THE SCENE THAT CANNOT END MUST LET THE PAIR LEAVE (the facade deadlock).** Found on the acceptance session `9e544698-2a1e-496d-8a8d-255f525450a5` (The Party, pack 1.9.95, head 16; the operator: *"i am seeing repeated acts, not esculaton to sex acts"*). The night is not a crossing failure - no `crossed`/`sexual-contact` ever landed, so D-283's `CrossingBias` and content were inert - it is a pre-crossing deadlock in a **facade scene** (the husband in the living-room, budget 2): the room's cover admits only `1g`/`2a`, every finishable act (manual/oral/penetrative, grind-bare) is refused `facade:no-cover` (18 rows at step 16), the open `2a` is in no finish move's `Acts` (`finish:no-permitted-move`) and his finish is `unobservable` with the husband in the room; the pair's route out - `brief.slip-away` / `publicfacade.slip-aside` - was refused **`thread:escalation`** (the live escalation thread excludes the conceal kind) and `world.commit.a-private-room` **`scene-continuity`**. The budget promotion cannot force an ineligible finish, so the ladder cycled `1g`↔`2a` for seven beats (Ruling B deliberately allows a lower rung after a higher one; only the immediate repeat is denied - `LadderPolicy.Deny`).
+**D-284 (2026-12-09) - THE SCENE THAT CANNOT END MUST LET THE PAIR LEAVE (the facade deadlock).** Found on the acceptance session `9e544698-2a1e-496d-8a8d-255f525450a5` (The Party, pack 1.9.95, head 16; the operator: *"i am seeing repeated acts, not esculaton to sex acts"*). The night is not a crossing failure - no `crossed`/`sexual-contact` ever landed, so D-283's `CrossingBias` and content were inert - it is a pre-crossing deadlock in a **facade scene** (the husband in the living-room, budget 2): the room's cover admits only `1g`/`2a`, every finishable act (manual/oral/penetrative, grind-bare) is refused `facade:no-cover` (18 rows at step 16), the open `2a` is in no finish move's `Acts` (`finish:no-permitted-move`) and his finish is `unobservable` with the husband in the room; the pair's route out - `brief.slip-away` / `publicfacade.slip-aside` - was refused **`thread:escalation`** (the live escalation thread excludes the conceal kind) and `world.commit.a-private-room` **`scene-continuity`**. The budget promotion cannot force an ineligible finish, so the ladder cycled `1g`â†”`2a` for seven beats (Ruling B deliberately allows a lower rung after a higher one; only the immediate repeat is denied - `LadderPolicy.Deny`).
 
 **The decisions.**
 1. **The pair's own relocation is the ESCALATION, not a competing thread.** A new `content:relocation` tag on the four relocating entries (`brief.slip-away`, `.hungry`, `.escaping`, `world.commit.a-private-room`); `SceneThread.KindOf` maps it to `Escalation` BEFORE the conceal rule, so a live escalation thread treats the slip as a continuation (`thread-continue escalation`) and the commit resumes the ladder in the new place. The intent page's "the gates are not vetoes, they route" and D-242's "the pair's route is the cover/slip" are the authority.
@@ -1835,7 +1835,7 @@ o-act-available and the form never happened. The form is not a candidate now: wh
 
 **D-286 (2026-12-09) - THE FOLLOW'S CONTRACT IS A DIRECTION, NOT A HOUSE CHASE (and it is not a hard staging).** Found on session `a3290526-d075-4391-9b8b-d28ab80ad9f3` step 22: `om.follow-her` failed `DRAMA-VER-001` on three attempts, 1 remaining violation: `[Staging]` "missed clause: Staged: she has left and he follows: the moment he decides to, the way through the house, and the small distance he keeps until he is close enough" vs the prose "He stopped there with his hand on the frame and the small distance of the landing between him and the door". The raw verifier also carried two more that the repair had to answer: the arrival clause ("Dean comes into this room from elsewhere ... show the walk and the moment of stepping in") and a must-not (Marcus, a background guest, given her attention and the beat's move).
 
-**The two root causes.** (1) The authored `mustInclude` began with **"Staged:"** — the prefix the verifier promotes to the HARD `Staging` class (the class the generated `ActStaging` position clause owns). A narrative instruction borrowed the physical-staging prefix, so a miss was a hard refusal. (2) The clause was written for a house chase — "she has left and he follows ... the way through the house" — while the beat's own state is `move_to('other', 'wife')`: the wife is already in the place the beat is set in, and he comes TO HER. The writer staged her leaving the garden and him following her inside (the plan's place is the garden), which inverts the movement the effect commits.
+**The two root causes.** (1) The authored `mustInclude` began with **"Staged:"** â€” the prefix the verifier promotes to the HARD `Staging` class (the class the generated `ActStaging` position clause owns). A narrative instruction borrowed the physical-staging prefix, so a miss was a hard refusal. (2) The clause was written for a house chase â€” "she has left and he follows ... the way through the house" â€” while the beat's own state is `move_to('other', 'wife')`: the wife is already in the place the beat is set in, and he comes TO HER. The writer staged her leaving the garden and him following her inside (the plan's place is the garden), which inverts the movement the effect commits.
 
 **The decisions.**
 1. **The clause is place-agnostic and direction-explicit:** "Show the follow: she has gone ahead and is already where she now is, and he goes after her - the moment he decides to, the way he takes from where he was to where she is now, and the small distance he keeps until he is close enough to be heard. She does not leave the place she is in during the beat, and the follow ends where she is." The direction now matches `move_to(other, wife)`.
@@ -2013,8 +2013,8 @@ The operator's observation on session `b7ed8b7b` - *"Husband was Watchful but di
 The audit's option D, chosen after A+C landed: the display family's base contract hard-coded the husband's blindness, so a watchful husband could never see one. The **kneel pivot** - the family's first display, the beat `b7ed8b7b` step 3 actually played - now carries a `Perception` check on the husband instead:
 
 - propensity `clamp((agent(husband).disposition.perceptiveness / 100 + agent(husband).disposition.attentiveness / 100) / 2, 0, 1)` - the C2 awareness pair, the AVERAGE (a display is a co-located sighting, not an act of vigilance; the product the watchful beat uses would under-state any husband in the room);
-- `lands` (the first outcome, so the engine takes it below the propensity): *"The husband sees the display and gives no sign at all…"* - writes `watched` on the Covert channel, forbids any sign from him or any catch by her;
-- `falls-flat`: *"the noticing does not happen: the moment passes and he explains it away…"* - and **the blindness clause lives only here**, never at the top level (the top-level must-not is seeded into every position, so leaving it there would forbid the very sighting the landed branch requires);
+- `lands` (the first outcome, so the engine takes it below the propensity): *"The husband sees the display and gives no sign at allâ€¦"* - writes `watched` on the Covert channel, forbids any sign from him or any catch by her;
+- `falls-flat`: *"the noticing does not happen: the moment passes and he explains it awayâ€¦"* - and **the blindness clause lives only here**, never at the top level (the top-level must-not is seeded into every position, so leaving it there would forbid the very sighting the landed branch requires);
 - the husband **renders** in a decided row, so his private states the branch the dice took;
 - `ContractBuilder.TheOtherManIsTheTargetClause` no longer calls the husband *"background - takes no part in it"* when the storylet declares a husband `Perception` check; it defers his part to the resolved outcome. Keyed on the payload's check, never on an id, so any authored beat that decides a perception gets the same treatment.
 
@@ -2034,10 +2034,10 @@ The audit's option D, chosen after A+C landed: the display family's base contrac
 
 **D-312 (2026-12-10) - THE HER-FINISH CONTRACT NAMES HER, AND A CAUGHT PLACE DRIFT IS HARD (session `10ce57e1` step 15).** Two rulings from the night the operator reported: *"step 15 should be a continuation from step 14 - it reads wrong, went back in time."* The operator approved both fixes.
 
-**The evidence.** Step 15 is `finish.her` (den, her finish). Its own contract says *"she comes"*, *"one act per beat"*, and stops on *"her finish"*; its move is a **her**-finish location (`His Mouth`). The built contract nevertheless carried **"The finish: he comes His Mouth."** - the clause is written for the man's finish on every finish, and the man's landing map emitted the raw key for hers - so the beat was unsatisfiable and the writer reset the scene to the kitchen, replaying step 14's lead-in. The deterministic verifier caught the rewind (`locationDrift`: "the page opens in 'Kitchen', but the beat is in 'The Den…'") on renders 1 and 2, but class `Presence` is `AcceptWithDeviation` and is not repaired, so the page shipped. `[journal, step 15 PlanJson/RendersJson/VerificationJson; code]`
+**The evidence.** Step 15 is `finish.her` (den, her finish). Its own contract says *"she comes"*, *"one act per beat"*, and stops on *"her finish"*; its move is a **her**-finish location (`His Mouth`). The built contract nevertheless carried **"The finish: he comes His Mouth."** - the clause is written for the man's finish on every finish, and the man's landing map emitted the raw key for hers - so the beat was unsatisfiable and the writer reset the scene to the kitchen, replaying step 14's lead-in. The deterministic verifier caught the rewind (`locationDrift`: "the page opens in 'Kitchen', but the beat is in 'The Denâ€¦'") on renders 1 and 2, but class `Presence` is `AcceptWithDeviation` and is not repaired, so the page shipped. `[journal, step 15 PlanJson/RendersJson/VerificationJson; code]`
 
 **The rulings.**
-1. **The finish clause names the finisher the move belongs to.** A her-finish move reads *"The finish: she comes …"* in the her list's own words; the man's clause and its overridden register are unchanged.
+1. **The finish clause names the finisher the move belongs to.** A her-finish move reads *"The finish: she comes â€¦"* in the her list's own words; the man's clause and its overridden register are unchanged.
 2. **A detected place drift is hard.** `locationDrift` moves from `Presence` to `Continuity` (`RejectStep`), so a page that opens in another room is repaired rather than accepted. (This is the first increment of D-307; its previous-page verifier input remains.)
 
 **Landed (code only; no pack change, no seed).**
@@ -2079,7 +2079,7 @@ The watcher sees the same act from his own position: his view of her, the explic
 
 Operator, session 0b4c33f8 step 3: the display prose was right, the bottle/flirt exchange is the next beat's; do not force the storylet's stop into a longer scene. A. CheckScenePlace now judges the FIRST named place (not any place label in the first 320 chars), counts the plan's label and significant words (living room = Living and Dining Room), and treats a background/approach mention (from the kitchen doorway) as background; tests DeterministicVerifierTests 27/27. B. The three display.kneel* storylets say ONE line or a look; the must-include/must-not prohibit the bottle handover/flirtatious exchange; pack drama-core@1.9.109 (pack-manifest + drama-seed, 877 entries). Acceptance: a new session on the republished build with 1.9.109.
 
-**D-317 (2026-12-11) - THE CONTINUITY AND ACT-GROUNDED DISCOVERY PLAN IS LANDED (D-303–D-308) AND THE WATCHER CROSS-CHECKS ARE RECORDED.** The ruling is D-302/B1–B5 (`CONTINUITY-AND-DISCOVERY-DESIGN-DISCUSSION.md`). Landed: **D-303** the opening predicate (`SceneOpeningPolicy.ContinuesFromPreviousPage`; unit 7/7, the session/integration leg is blocked by the concurrent `modifier-live` pinned-catalog drift), **D-304** the near-catch act/contact gate + the `b` effects + the required `what` (pack `1.9.110`; 83/83), **D-305** the find is a find (`discovered.what` required, `look-for-wife`'s find contract, the neutral-line stance rule, the converter; pack `1.9.109`; 40/40), **D-306** the "him inside the room" must-not + the adjacency preference (pack `1.9.111`; 53/55 with the two known selector reds), **D-307** the verifier's previous page/placement/`Continue:` prefix promotion (72/72), **D-308** the policy editor's `Staging`/`Continuity` fields.
+**D-317 (2026-12-11) - THE CONTINUITY AND ACT-GROUNDED DISCOVERY PLAN IS LANDED (D-303â€“D-308) AND THE WATCHER CROSS-CHECKS ARE RECORDED.** The ruling is D-302/B1â€“B5 (`CONTINUITY-AND-DISCOVERY-DESIGN-DISCUSSION.md`). Landed: **D-303** the opening predicate (`SceneOpeningPolicy.ContinuesFromPreviousPage`; unit 7/7, the session/integration leg is blocked by the concurrent `modifier-live` pinned-catalog drift), **D-304** the near-catch act/contact gate + the `b` effects + the required `what` (pack `1.9.110`; 83/83), **D-305** the find is a find (`discovered.what` required, `look-for-wife`'s find contract, the neutral-line stance rule, the converter; pack `1.9.109`; 40/40), **D-306** the "him inside the room" must-not + the adjacency preference (pack `1.9.111`; 53/55 with the two known selector reds), **D-307** the verifier's previous page/placement/`Continue:` prefix promotion (72/72), **D-308** the policy editor's `Staging`/`Continuity` fields.
 
 **Watcher cross-checks.** (1) **D-294 vs the follow reservation: no conflict, analyzed.** `ApplyWatcherFollowReservation` is a selector pass that fails the non-serving candidates before the directed path; the director's `ServingAct` therefore sees no serving ladder/finish act, and the `agenda:pursue` approach candidates are not `ServingAct` acts. A directed-harness test is the remaining proof. (2) **The deferred skip leaves the concealed watcher behind: a real gap, filed as D-318.** (3) **The drift doc's F5 is updated:** D-292 was the interim gate; the continuity ruling D-302/B and its items supersede it.
 
@@ -2091,27 +2091,27 @@ Operator, session 0b4c33f8 step 3: the display prose was right, the bottle/flirt
 
 **The night.** `0b4c33f8-47d0-4e61-b0f6-b9013a140d58` ran the whole watcher path: `conceal.watcher.trail` at step 7 (the D-318 catch-up), a `WatcherPov` position on every act from 8 on, `watch-response {pretend}` + `hides-knows` at the first landed act (11). But the covers came back at **20-90 words**, and in three of the five (9, 11, 13) the sight of the act was in the **private**, not the covert: step 9's covert is only his stillness, while "His thumb on her back, slow and patient" sits in the private `[journal RendersJson]`.
 
-**Why `[code]`.** The covert had no word target at all (`ContractBody` printed only `Private words: 40-160`, and the position's own band was suppressed); the POV clause said "Only what his vantage adds â€” do not retell the shared scene", which reads as "be brief"; and the global renderer template repeats "show this character's part in them, not a retelling of the scene" â€” for a watcher, his sight of the act IS the material. The private had a target and the covert did not, so the material migrated.
+**Why `[code]`.** The covert had no word target at all (`ContractBody` printed only `Private words: 40-160`, and the position's own band was suppressed); the POV clause said "Only what his vantage adds Ã¢â‚¬â€ do not retell the shared scene", which reads as "be brief"; and the global renderer template repeats "show this character's part in them, not a retelling of the scene" Ã¢â‚¬â€ for a watcher, his sight of the act IS the material. The private had a target and the covert did not, so the material migrated.
 
 **The ruling.** The watcher's covert is the reader's passage of the act: **180-340 words**, the floor stated as a floor; the sight clause demands explicit, detailed seeing and hearing (the bodies, the act named plainly at the beat's register, the angle and what it hides, what reaches him as sound); the private stays 40-160 for the reaction. A covert under the floor or over the ceiling is a journaled **Style deviation**, never a step failure.
 
-**Landed (code only, no pack change).** `BeatContract.CovertWordTarget`; `ContractBuilder.WatcherCovertWordTarget` (180-340) and the rewritten `WatcherPovSightClause`; the contract's `Covert words: 180-340; 180 is a floor, not a preference â€¦` line; `DeterministicVerifier.CheckCovertWordTarget`. Tests: `DeterministicVerifierTests.AWatcherCovert_UnderItsFloor_IsAStyleDeviation` / `AWatcherCovert_AtLength_Passes`, `WatcherPovContractTests.TheWatchersCovert_CarriesALength_AndTheExplicitDetailClause`, `DramaPromptBuilderTests` (the prompt states 180-340).
+**Landed (code only, no pack change).** `BeatContract.CovertWordTarget`; `ContractBuilder.WatcherCovertWordTarget` (180-340) and the rewritten `WatcherPovSightClause`; the contract's `Covert words: 180-340; 180 is a floor, not a preference Ã¢â‚¬Â¦` line; `DeterministicVerifier.CheckCovertWordTarget`. Tests: `DeterministicVerifierTests.AWatcherCovert_UnderItsFloor_IsAStyleDeviation` / `AWatcherCovert_AtLength_Passes`, `WatcherPovContractTests.TheWatchersCovert_CarriesALength_AndTheExplicitDetailClause`, `DramaPromptBuilderTests` (the prompt states 180-340).
 
-**Acceptance:** a new session on the republished build â€” the covers are 180-340 words, the act is named explicitly in the covert, and the private is the reaction only.
+**Acceptance:** a new session on the republished build Ã¢â‚¬â€ the covers are 180-340 words, the act is named explicitly in the covert, and the private is the reaction only.
 
 ### D-320 - A POSITION'S DISCARDED PUBLIC IS NOT EVIDENCE (operator, session `0b4c33f8`, 2026-12-13)
 
-**The night.** Steps 9 and 10 failed their first attempt, three passes each, on `[Perception] â€¦ knowledgeOutsideView: the render places 'Ken' at 'garden' â€¦ but this character believes 'living-room' (last-known)` `[journal FailureJson]`. The wife's step-9 render: public `Becky stays close to Dean in the gardenâ€¦`, private `â€¦Ken is somewhere in that houseâ€¦`. The check combined both channels and read "Ken at the garden" while she was saying the opposite. The watcher's presence is what makes her think of him, so the POV path provokes this false positive.
+**The night.** Steps 9 and 10 failed their first attempt, three passes each, on `[Perception] Ã¢â‚¬Â¦ knowledgeOutsideView: the render places 'Ken' at 'garden' Ã¢â‚¬Â¦ but this character believes 'living-room' (last-known)` `[journal FailureJson]`. The wife's step-9 render: public `Becky stays close to Dean in the gardenÃ¢â‚¬Â¦`, private `Ã¢â‚¬Â¦Ken is somewhere in that houseÃ¢â‚¬Â¦`. The check combined both channels and read "Ken at the garden" while she was saying the opposite. The watcher's presence is what makes her think of him, so the POV path provokes this false positive.
 
 **The ruling.** With a shared scene, a position's public segment is the engine's structural line and is discarded at commit (`ARCHITECTURE-V2` 12.1a), so it is not evidence for the knowledge check: `CheckUnbelievedLocation` judges only the reader-visible text (the covert and the private). Without a scene the position's public is its text and the check is unchanged.
 
-**Landed (code only).** `DeterministicVerifier.CheckUnbelievedLocation` + `OwnText`; test `ADiscardedPublicLine_IsNotEvidenceForKnowledgeOutsideView` (with a scene â†’ no violation; without â†’ the violation stands).
+**Landed (code only).** `DeterministicVerifier.CheckUnbelievedLocation` + `OwnText`; test `ADiscardedPublicLine_IsNotEvidenceForKnowledgeOutsideView` (with a scene Ã¢â€ â€™ no violation; without Ã¢â€ â€™ the violation stands).
 
 **Acceptance:** a new session where the pair's render names the concealed watcher as believed elsewhere and the beat commits without a false `knowledgeOutsideView` rejection.
 
 ### D-321 (OPEN) - THE DISCOVERY BEAT FIRES AFTER HE HAS ALREADY WATCHED (session `0b4c33f8` step 12)
 
-At step 12 `discovery.someone-notices` committed `noticed {a: husband, b: wife}` and `watched {a: husband, b: wife}` after step 11 had already written `hides-knows` and the `watch-response {pretend}` `[journal]`. Its contract is *"Her husband notices a sign and cannot un-notice it â€¦ his attention going sharp"*, and it rendered him as a Scene position beside the wife: the page says he *notices* the affair the reader just watched him witness. The precondition has no `not exists(hides-knows)` / `not exists(watch-response)` term `[content]`. **Operator's call:** exclude the beat outright after a watch (recommended: add `not exists(fact('hides-knows', {a: husband, b: wife}))`), or re-aim it at the pair. Not changed.
+At step 12 `discovery.someone-notices` committed `noticed {a: husband, b: wife}` and `watched {a: husband, b: wife}` after step 11 had already written `hides-knows` and the `watch-response {pretend}` `[journal]`. Its contract is *"Her husband notices a sign and cannot un-notice it Ã¢â‚¬Â¦ his attention going sharp"*, and it rendered him as a Scene position beside the wife: the page says he *notices* the affair the reader just watched him witness. The precondition has no `not exists(hides-knows)` / `not exists(watch-response)` term `[content]`. **Operator's call:** exclude the beat outright after a watch (recommended: add `not exists(fact('hides-knows', {a: husband, b: wife}))`), or re-aim it at the pair. Not changed.
 
 ### D-321 FIXED - THE HUSBAND-NOTICING DISCOVERY FAMILY CANNOT FIRE AFTER A WATCH (operator: "Defect 3 is a defect", 2026-12-13)
 
@@ -2119,29 +2119,29 @@ Session `0b4c33f8` step 12 committed `discovery.someone-notices` (`noticed` + `w
 
 **Landed.** Content only; pack **`drama-core@1.9.110`** (877 entries, `c6fb8b94f7beb3e26d7a6de874cdd928a8b4b0ab511c7285ea602635a6e16aca`), seeded `upgraded=2`. Test `DiscoveryAfterWatchTests` 2/2.
 
-**Open (D-323).** The same night showed the wider shape: a concealed husband still satisfies `present(husband)`/`together(husband, wife)` for SELECTION, so any husband-pair beat can be enabled by a man the pair cannot see. The general rule â€” a concealed agent should not satisfy "together" with someone who cannot perceive him â€” is D-323, not taken yet.
+**Open (D-323).** The same night showed the wider shape: a concealed husband still satisfies `present(husband)`/`together(husband, wife)` for SELECTION, so any husband-pair beat can be enabled by a man the pair cannot see. The general rule Ã¢â‚¬â€ a concealed agent should not satisfy "together" with someone who cannot perceive him Ã¢â‚¬â€ is D-323, not taken yet.
 
 ### D-322 - THE WATCHER'S RETURN: HE HURRIES BACK AND PRETENDS HE WAS ALWAYS THERE (operator, 2026-12-13)
 
-**The operator.** *"the encounter is broken, it should be exactly the same as if there was no watcher, if it is 2 beat brief, it needs to follow the same flow, with a finish and return, now the watcher needs to 'hurry back and pretend he was always in that location not in the watching location' â€¦ the return is now different, the husband knows what she was doing he saw it."*
+**The operator.** *"the encounter is broken, it should be exactly the same as if there was no watcher, if it is 2 beat brief, it needs to follow the same flow, with a finish and return, now the watcher needs to 'hurry back and pretend he was always in that location not in the watching location' Ã¢â‚¬Â¦ the return is now different, the husband knows what she was doing he saw it."*
 
-**The defect.** The return beat (`finishresolve.return`) is initiated by the wife and gathers HER to HIM (`move_to('wife','husband')`, `present(husband)`), so it resolves to where he is. A watcher still hidden in the garden would have made her return to the watching place, and the encounter's clean-up would have ended there â€” the pair's flow was not the no-watcher flow.
+**The defect.** The return beat (`finishresolve.return`) is initiated by the wife and gathers HER to HIM (`move_to('wife','husband')`, `present(husband)`), so it resolves to where he is. A watcher still hidden in the garden would have made her return to the watching place, and the encounter's clean-up would have ended there Ã¢â‚¬â€ the pair's flow was not the no-watcher flow.
 
-**The ruling.** The moment the encounter finishes, the watcher leaves the dark and is back where she believes he is: the concealment is released and he is moved to the place of the wife's most recent `seen` fact for him â€” exactly "always in that location" as far as she is concerned. If no sighting survives, the engine does not invent a place: it journals `watcher-return-skipped` and leaves him concealed. And the return itself is different because he knows: on the return beat the husband's position carries *"He knows what she was doing â€” he saw her do it â€” and he gives her the ordinary surface â€¦ She does not know he knows, so every ordinary line is a performance"* and the prohibition *"any line in which she knows he saw it"*.
+**The ruling.** The moment the encounter finishes, the watcher leaves the dark and is back where she believes he is: the concealment is released and he is moved to the place of the wife's most recent `seen` fact for him Ã¢â‚¬â€ exactly "always in that location" as far as she is concerned. If no sighting survives, the engine does not invent a place: it journals `watcher-return-skipped` and leaves him concealed. And the return itself is different because he knows: on the return beat the husband's position carries *"He knows what she was doing Ã¢â‚¬â€ he saw her do it Ã¢â‚¬â€ and he gives her the ordinary surface Ã¢â‚¬Â¦ She does not know he knows, so every ordinary line is a performance"* and the prohibition *"any line in which she knows he saw it"*.
 
 **Landed (code only; no pack change for D-322 itself).**
-- `Journal/WatcherReturn` â€” the pure decision: a `finish` in this step + the husband concealed + the wife's newest `seen` place â†’ release (`concealed {agent, cover: none}`, Private) + move + the `watcher-return` journal stage; no sighting â†’ `watcher-return-skipped`.
+- `Journal/WatcherReturn` Ã¢â‚¬â€ the pure decision: a `finish` in this step + the husband concealed + the wife's newest `seen` place Ã¢â€ â€™ release (`concealed {agent, cover: none}`, Private) + move + the `watcher-return` journal stage; no sighting Ã¢â€ â€™ `watcher-return-skipped`.
 - `StateCommitter` stage 2d-bis applies it AFTER the watcher pass (so his response was decided with the concealment in force).
 - `ContractBuilder.IsReturnBeat` + `HusbandKnowsReturnClause`/`HusbandKnowsReturnProhibition` on the husband's position of `finishresolve.return*` whenever his knowledge is not `Unaware`.
 - Tests: `WatcherReturnTests` 4/4, `WatcherPovContractTests` (the return clause on his position, never hers; nothing for an unaware husband).
 
-**Acceptance:** a new session on a republished build â€” a watched encounter ends at its finish, the watcher is released and back at her believed place, the return gathers her to him, and his position carries the knowing clause while she shows nothing.
+**Acceptance:** a new session on a republished build Ã¢â‚¬â€ a watched encounter ends at its finish, the watcher is released and back at her believed place, the return gathers her to him, and his position carries the knowing clause while she shows nothing.
 
 ### D-319 VERIFIED LIVE + D-322 RETURN FAMILY WIDENED (2026-12-13, session `0b4c33f8` steps 19-20)
 
-**D-319 is live in the running build.** The operator reported the prose "does not look any different", but the journal puts the change at **step 19**: the POV render prompts carry `Covert words: 180-340` **0 times at step 18 and 3 times at step 19** (the republish landed 14:37 local; step 19 committed 14:41) `[journal DramaLlmCalls]`. The covers: step 18 = 404 characters, step 19 = **1209 (~250 words)**, step 20 = **932 (~187 words)**, against 129-516 characters in the pre-republish beats `[journal RendersJson]`. The new covers do what was asked: the act seen in slices, the sound that the fountain does not swallow, and the cost of staying still ("Ken did not move on the bench. He had stopped breathing somewhere in the middle of itâ€¦").
+**D-319 is live in the running build.** The operator reported the prose "does not look any different", but the journal puts the change at **step 19**: the POV render prompts carry `Covert words: 180-340` **0 times at step 18 and 3 times at step 19** (the republish landed 14:37 local; step 19 committed 14:41) `[journal DramaLlmCalls]`. The covers: step 18 = 404 characters, step 19 = **1209 (~250 words)**, step 20 = **932 (~187 words)**, against 129-516 characters in the pre-republish beats `[journal RendersJson]`. The new covers do what was asked: the act seen in slices, the sound that the fountain does not swallow, and the cost of staying still ("Ken did not move on the bench. He had stopped breathing somewhere in the middle of itÃ¢â‚¬Â¦").
 
-**D-322's return clause now covers the return FAMILY.** The night's actual return beat was `brief.return-composed` (step 22) â€” *she comes back composed* â€” not `finishresolve.return`, so `IsReturnBeat` now matches `finishresolve.return*`, `brief.return-composed*` and `publicfacade.composed-return*`. `WatcherPovContractTests` is a 3-id theory; 17/17 with `WatcherReturnTests`.
+**D-322's return clause now covers the return FAMILY.** The night's actual return beat was `brief.return-composed` (step 22) Ã¢â‚¬â€ *she comes back composed* Ã¢â‚¬â€ not `finishresolve.return`, so `IsReturnBeat` now matches `finishresolve.return*`, `brief.return-composed*` and `publicfacade.composed-return*`. `WatcherPovContractTests` is a 3-id theory; 17/17 with `WatcherReturnTests`.
 
 **Still open from the same night:** the encounter had not finished by step 22 (no `finish`), which is the budget/ladder question (D-323 and the 8-act window), not D-319/D-322.
 
@@ -2155,11 +2155,11 @@ The step died with `DRAMA-VER-001: The DramaVerifier answer stayed unusable afte
 
 **The operator.** *"Yes D-325 now, he should have full memory of what he saw each act, is this what is going to happen?"*
 
-**The evidence.** At `0b4c33f8` step 22 (`brief.return-composed`) the husband's 39k-character render request carried **no** `hides-knows` and no knowledge sentence, and his private read "He said leaf, and she laughed, and it was nothing â€¦ He'll let it go" â€” a man who suspects, not a man who watched `[journal DramaLlmCalls step 22]`. `SituationKnowledge.Of` resolves Secret from his fact and the orchestrator passes it as `ContractRequest.Knowledge`, but only the frame selection and the return clause ever read it: the view never told him.
+**The evidence.** At `0b4c33f8` step 22 (`brief.return-composed`) the husband's 39k-character render request carried **no** `hides-knows` and no knowledge sentence, and his private read "He said leaf, and she laughed, and it was nothing Ã¢â‚¬Â¦ He'll let it go" Ã¢â‚¬â€ a man who suspects, not a man who watched `[journal DramaLlmCalls step 22]`. `SituationKnowledge.Of` resolves Secret from his fact and the orchestrator passes it as `ContractRequest.Knowledge`, but only the frame selection and the return clause ever read it: the view never told him.
 
 **The ruling.** On every position of his (never the watcher POV position, never the wife's side), a husband whose knowledge is not `Unaware` carries:
-1. the knowledge state in words â€” Secret: "he watched it tonight, and she does not know he knows â€¦ what he saw lives in his private";
-2. the **act-by-act record of what he watched**, derived from the journal: every committed step that carried a `WatcherPov` position for him, with the act its own `act-in-progress` fact recorded ("his hands on her bare skin", "his mouth on her breast"), in order, deduped â€” his full memory of the watched acts, engine-derived, never fabricated;
+1. the knowledge state in words Ã¢â‚¬â€ Secret: "he watched it tonight, and she does not know he knows Ã¢â‚¬Â¦ what he saw lives in his private";
+2. the **act-by-act record of what he watched**, derived from the journal: every committed step that carried a `WatcherPov` position for him, with the act its own `act-in-progress` fact recorded ("his hands on her bare skin", "his mouth on her breast"), in order, deduped Ã¢â‚¬â€ his full memory of the watched acts, engine-derived, never fabricated;
 3. for Secret, the absence rule: "any line in which she knows he saw it".
 
 **Landed (code only).**
@@ -2167,27 +2167,27 @@ The step died with `DRAMA-VER-001: The DramaVerifier answer stayed unusable afte
 - `DramaStepOrchestrator.WatchedActsFor` (journal-derived: the plan's `WatcherPov` position + the step's `act-in-progress` `what`; deduped; an unreadable row is skipped).
 - Tests: `WatcherPovContractTests.AHusbandWhoKnows_CarriesTheKnowledgeAndTheActsHeWatched_OnHisPositionOnly` (his position only, never hers; nothing for an unaware husband), `WatcherMemoryTests` 2/2 (journal order + dedupe; a step without his POV is not his memory); the batch **39/39**.
 
-**Answer to the operator's question:** yes â€” that is exactly what happens now. On the night's own record, his return/confront prompt will read: *"He knows what she has been doing: he watched it tonight, and she does not know he knows â€¦ What he has already watched tonight, act by act, and remembers: looking too long; his hands on her bare skin; his mouth on her breast; his mouth on her breast; looking too long"* â€” with his private free to name them and the room forbidden to.
+**Answer to the operator's question:** yes Ã¢â‚¬â€ that is exactly what happens now. On the night's own record, his return/confront prompt will read: *"He knows what she has been doing: he watched it tonight, and she does not know he knows Ã¢â‚¬Â¦ What he has already watched tonight, act by act, and remembers: looking too long; his hands on her bare skin; his mouth on her breast; his mouth on her breast; looking too long"* Ã¢â‚¬â€ with his private free to name them and the room forbidden to.
 
-**Acceptance:** a new session on a republished build â€” the return and the confrontation name what he actually saw, act by act, and the wife's side never learns he watched.
+**Acceptance:** a new session on a republished build Ã¢â‚¬â€ the return and the confrontation name what he actually saw, act by act, and the wife's side never learns he watched.
 
 ### D-326 - A REPAIRED POSITION IS GIVEN THE PAGE IT ANSWERS (operator "DO A", 2026-12-13)
 
-**The failure.** Session `064fd41b` beat 9 (`act.manual.her`, the first watched act above the gaze rung) died with `DRAMA-VER-001` after three passes: the scene missed the explicit-naming and `trousers open` clauses, and â€” the engine defect â€” the watcher's cover said Dean *"stood with his back three-quarters turned â€¦ the shift of his shoulders under his shirt"* while the scene had him **seated in the desk chair with her in his lap** `[journal FailureJson]`.
+**The failure.** Session `064fd41b` beat 9 (`act.manual.her`, the first watched act above the gaze rung) died with `DRAMA-VER-001` after three passes: the scene missed the explicit-naming and `trousers open` clauses, and Ã¢â‚¬â€ the engine defect Ã¢â‚¬â€ the watcher's cover said Dean *"stood with his back three-quarters turned Ã¢â‚¬Â¦ the shift of his shoulders under his shirt"* while the scene had him **seated in the desk chair with her in his lap** `[journal FailureJson]`.
 
 **The cause.** A first-pass position already receives the page through `SCENE SO FAR` (the scene render runs first and seeds the context, `RenderSceneAsync` inserts it). The REPAIR path did not: it re-rendered the failing position from its original prompt plus the violation text, so the repaired render rebuilt the staging from the contract and contradicted the page it was being repaired against. The model verifier caught the contradiction, the repair re-rendered just as blind, and the step died.
 
-**The ruling.** A repaired position is given the page it answers: a `THE SCENE ON THE PAGE` block carrying the current scene text and the alignment clause â€” *"the same bodies in the same positions, the same clothing and wardrobe state, the same moment, the same words already spoken. Do not restate it or copy its sentences â€” answer it, from where your character is, and never contradict it."* It is **context, not a channel**: the position's own public stays ignored (12.1a). The first pass keeps `SCENE SO FAR` and does not duplicate the block.
+**The ruling.** A repaired position is given the page it answers: a `THE SCENE ON THE PAGE` block carrying the current scene text and the alignment clause Ã¢â‚¬â€ *"the same bodies in the same positions, the same clothing and wardrobe state, the same moment, the same words already spoken. Do not restate it or copy its sentences Ã¢â‚¬â€ answer it, from where your character is, and never contradict it."* It is **context, not a channel**: the position's own public stays ignored (12.1a). The first pass keeps `SCENE SO FAR` and does not duplicate the block.
 
 **Landed (code only, no pack change).** `DramaPromptBuilder.SceneOnThePageHeading` / `SceneOnThePageSection`; `RepairLoop.RepairAsync` appends it to the repair message with the pass's current scene text. Tests: `RepairLoopTests.Run_ThePositionPrompt_CarriesThePageItAnswers` (the repaired prompt carries the heading, the scene and the anti-restate clause), `DramaPromptBuilderTests.TheSceneOnThePageSection_StatesThePageAndForbidsRestatingIt`; the repair/prompt/watcher/verifier/pack batch **125/125**.
 
-**Not fixed here.** The scene's own two misses (the missing "pussy" and the unopened trousers) are the scene writer failing its contract â€” a content/register question (B), deliberately not bundled.
+**Not fixed here.** The scene's own two misses (the missing "pussy" and the unopened trousers) are the scene writer failing its contract Ã¢â‚¬â€ a content/register question (B), deliberately not bundled.
 
-**Acceptance:** a new session on a republished build â€” a watched act whose position repairs still agrees with the scene (no standing/seated contradiction, no wardrobe or knowledge mismatch), and the step commits.
+**Acceptance:** a new session on a republished build Ã¢â‚¬â€ a watched act whose position repairs still agrees with the scene (no standing/seated contradiction, no wardrobe or knowledge mismatch), and the step commits.
 
 ### D-328 - A CONCEALED HUSBAND DOES NOT SEND THE "I AM COMING" TEXT (operator, 2026-12-13)
 
-**The night.** Session `064fd41b` beat 11 fired `frame.window.shrinks.phone` while the husband was concealed in the den's wall cavity watching the pair. The frame's own must-include is *"A phone lights up with a message **from her husband**: he is in the house, and the message is a time, a room, or a reason **he will come to her**"* â€” so the engine staged him texting that he was on his way to the room he was already in, and the beat's `set(dyad.opportunity, 15)` â†’ `opportunity-change {to: "brief"}` then **promoted the finish** off that impossible text. None of the `frame.window.*` storylets gates on the husband at all; a concealed, co-located husband satisfies `present`/`together` and the frame fires.
+**The night.** Session `064fd41b` beat 11 fired `frame.window.shrinks.phone` while the husband was concealed in the den's wall cavity watching the pair. The frame's own must-include is *"A phone lights up with a message **from her husband**: he is in the house, and the message is a time, a room, or a reason **he will come to her**"* Ã¢â‚¬â€ so the engine staged him texting that he was on his way to the room he was already in, and the beat's `set(dyad.opportunity, 15)` Ã¢â€ â€™ `opportunity-change {to: "brief"}` then **promoted the finish** off that impossible text. None of the `frame.window.*` storylets gates on the husband at all; a concealed, co-located husband satisfies `present`/`together` and the frame fires.
 
 **The ruling (operator).** *"Your option 2 makes no sense, 1 should be done, a concealed husband should not do this, UNLESS he wants the encounter to end, then the storylet would be him sending a text and the next beat of her getting it or doing this in one beat, for the current fix it should be 1."*
 
@@ -2201,17 +2201,17 @@ The step died with `DRAMA-VER-001: The DramaVerifier answer stayed unusable afte
 
 ### D-330 - A PLACE PROBE MATCHES ON WORD BOUNDARIES, DOWN TO THREE LETTERS (2026-12-13, session `1af48d4a` beat 8)
 
-**The failure.** `act.gaze` in the den failed `locationDrift` on all three passes: *"the page opens in 'Living', but the beat is in 'The Den â€” Other Man's Overnight Room'"* â€” while the page actually opened *"in the lamplit den"* `[journal the failed scene]`. The plan's label is long (`The Den â€” Other Man's Overnight Room`); `PlaceProbes` took the short label (`The Den`) and then kept only words of **four or more characters**, so the head noun **"Den"** (three) was dropped and the only probe was "The Den", which the page never says. `ownIndex` was -1, and the page's legitimate mention of the party next door (*"the party out in the living room"*) became the page's opening place.
+**The failure.** `act.gaze` in the den failed `locationDrift` on all three passes: *"the page opens in 'Living', but the beat is in 'The Den Ã¢â‚¬â€ Other Man's Overnight Room'"* Ã¢â‚¬â€ while the page actually opened *"in the lamplit den"* `[journal the failed scene]`. The plan's label is long (`The Den Ã¢â‚¬â€ Other Man's Overnight Room`); `PlaceProbes` took the short label (`The Den`) and then kept only words of **four or more characters**, so the head noun **"Den"** (three) was dropped and the only probe was "The Den", which the page never says. `ownIndex` was -1, and the page's legitimate mention of the party next door (*"the party out in the living room"*) became the page's opening place.
 
-**Landed (code only).** `PlaceProbes` keeps words of **three or more** characters, and both the plan's and the other places' probes are matched by `IndexOfPlaceProbe` on **word boundaries** â€” so "den" is found in "the lamplit den" and **not** inside "garden". Tests: `DeterministicVerifierTests.ADenPage_ThatMentionsThePartyInTheLivingRoom_HasNotDrifted`, `APageThatOpensInAnotherRoom_IsStillADrift`, `AShortPlaceProbe_DoesNotMatchInsideALongerWord`.
+**Landed (code only).** `PlaceProbes` keeps words of **three or more** characters, and both the plan's and the other places' probes are matched by `IndexOfPlaceProbe` on **word boundaries** Ã¢â‚¬â€ so "den" is found in "the lamplit den" and **not** inside "garden". Tests: `DeterministicVerifierTests.ADenPage_ThatMentionsThePartyInTheLivingRoom_HasNotDrifted`, `APageThatOpensInAnotherRoom_IsStillADrift`, `AShortPlaceProbe_DoesNotMatchInsideALongerWord`.
 
 ### D-331 - A PROSE MOVEMENT MAY NOT UNDO THE PLACEMENT THE BEAT MADE (2026-12-13, session `1af48d4a` beat 7)
 
-**The failure.** The trail's plan arrived the husband at the **den** (`sceneLocationId: den`, `arrivedAgentIds: [ken]`), and the prose walked him down *"the back hall"*; the extraction wrote `moved {a: ken, loc: "hallway"}` (Provenance **Prose**). The presence stage applied the prose move over the plan's placement, so at beat 8 the husband was in the hallway, not co-located with the den â€” `WatcherPov.AgentId` returned null, no watcher position was built, and the whole POV path silently vanished from the act. The existing guard (`GatheredIntegrity`) only protects a `gathered` fact; the trail declared an **arrival**, not a gather.
+**The failure.** The trail's plan arrived the husband at the **den** (`sceneLocationId: den`, `arrivedAgentIds: [ken]`), and the prose walked him down *"the back hall"*; the extraction wrote `moved {a: ken, loc: "hallway"}` (Provenance **Prose**). The presence stage applied the prose move over the plan's placement, so at beat 8 the husband was in the hallway, not co-located with the den Ã¢â‚¬â€ `WatcherPov.AgentId` returned null, no watcher position was built, and the whole POV path silently vanished from the act. The existing guard (`GatheredIntegrity`) only protects a `gathered` fact; the trail declared an **arrival**, not a gather.
 
 **Landed (code only).** `GatheredIntegrity.Filter` takes the plan's `ArrivedAgentIds` + the scene location; an agent the beat itself placed at the scene cannot be walked out by a PRESENCE move (an authored effect still can). `StateCommitter` passes them. Tests: `GatheredIntegrityTests.AProseMoveThatWalksAPlacedArrivalOutOfTheScene_IsDropped`, `AProseMoveOfAnAgentThePlanDidNotPlace_IsKept`; the batch **71/71**.
 
-**WHY THE LAST NIGHT WORKED AND THIS ONE DID NOT â€” two coin flips, no guardrails.** In `064fd41b` the beat-8 page never named another room in its opening (it said *"the party a muffled pulse on the far side of the solid door"*), so the drift probe had nothing to fire on; and that session's journal contains **no `moved` facts at all**, so the trail's arrival at the den stood and the POV attached. In `1af48d4a` the page happened to mention *"the living room"* and the extractor happened to write `moved {hallway}` (plus bogus `moved {hallway}` for both spouses at step 1). Neither outcome was designed â€” the same presets produced a working watcher one night and a vanished one the next because two nondeterministic prose/extraction outputs had no guardrail. D-330 and D-331 remove both coin flips.
+**WHY THE LAST NIGHT WORKED AND THIS ONE DID NOT Ã¢â‚¬â€ two coin flips, no guardrails.** In `064fd41b` the beat-8 page never named another room in its opening (it said *"the party a muffled pulse on the far side of the solid door"*), so the drift probe had nothing to fire on; and that session's journal contains **no `moved` facts at all**, so the trail's arrival at the den stood and the POV attached. In `1af48d4a` the page happened to mention *"the living room"* and the extractor happened to write `moved {hallway}` (plus bogus `moved {hallway}` for both spouses at step 1). Neither outcome was designed Ã¢â‚¬â€ the same presets produced a working watcher one night and a vanished one the next because two nondeterministic prose/extraction outputs had no guardrail. D-330 and D-331 remove both coin flips.
 
 ### D-332 - NUMERALS AND ORDINALS ARE NOT PLACE PROBES (2026-12-13, session `45e7a979` beat 7)
 
@@ -2223,15 +2223,15 @@ The step died with `DRAMA-VER-001: The DramaVerifier answer stayed unusable afte
 
 ### D-333 - THE TRAIL'S CONTRACT IS TWO SHORT CLAUSES AND A STOP THAT NAMES THE LAST LINE (2026-12-13, session `45e7a979` beat 7)
 
-**The failure.** `conceal.watcher.trail` failed three passes with `stopOverrun` (the scene wrote **677 words**, past the band 140-624), `mustIncludeMissing` (*"What he sees of them from the new place is the last thing on the page"* â€” the page ended on the couple instead), and a second `stopOverrun` naming the same drift. The contract was one sentence carrying five sub-instructions (leaving, crossing, the ways out, finding the angle, settling unseen, the ending), and the stop condition was a single line the writer ignored; the model filled the words with the couple's exchange.
+**The failure.** `conceal.watcher.trail` failed three passes with `stopOverrun` (the scene wrote **677 words**, past the band 140-624), `mustIncludeMissing` (*"What he sees of them from the new place is the last thing on the page"* Ã¢â‚¬â€ the page ended on the couple instead), and a second `stopOverrun` naming the same drift. The contract was one sentence carrying five sub-instructions (leaving, crossing, the ways out, finding the angle, settling unseen, the ending), and the stop condition was a single line the writer ignored; the model filled the words with the couple's exchange.
 
 **The ruling (operator: "IS THIS GOING TO KEEP HAPPING?").** It would. The operator's question is the answer: a contract that cannot be followed on three passes is structural, not variance.
 
-**Landed (content).** `conceal.watcher.trail`'s contract is now two short clauses â€” *"He leaves the place he was in and follows them: the doorway, the turn, or down the hall - show the move itself, not a summary of it."* and *"He finds the angle from which he can see them and settles into the dark there, unseen. The page ends on what he sees of them from that place, and neither of them notices him."* â€” with the stop *"Stop the moment he is hidden with his angle on them; the last thing on the page is what he sees of them."* and a new must-not *"their conversation past the moment he finds his angle."* Pack **`drama-core@1.9.114`** (877, `b22becceâ€¦`), seeded `upgraded=1`. Tests: `WatcherTrailTests` + pack + contract builder **56/56**.
+**Landed (content).** `conceal.watcher.trail`'s contract is now two short clauses Ã¢â‚¬â€ *"He leaves the place he was in and follows them: the doorway, the turn, or down the hall - show the move itself, not a summary of it."* and *"He finds the angle from which he can see them and settles into the dark there, unseen. The page ends on what he sees of them from that place, and neither of them notices him."* Ã¢â‚¬â€ with the stop *"Stop the moment he is hidden with his angle on them; the last thing on the page is what he sees of them."* and a new must-not *"their conversation past the moment he finds his angle."* Pack **`drama-core@1.9.114`** (877, `b22becceÃ¢â‚¬Â¦`), seeded `upgraded=1`. Tests: `WatcherTrailTests` + pack + contract builder **56/56**.
 
 **Also on that beat:** the `locationDrift 'Two'` was D-330's regression, fixed as D-332 (numerals/ordinals are not place probes).
 
-**Acceptance:** a republished build and a fresh session â€” the trail's page ends on what he sees, inside the band, and no `Two` drift.
+**Acceptance:** a republished build and a fresh session Ã¢â‚¬â€ the trail's page ends on what he sees, inside the band, and no `Two` drift.
 
 ### D-334 - A DISPLAY IS THE INVITATION, NOT AN INTERMISSION (2026-12-13, session `45e7a979` step 12)
 
@@ -2283,9 +2283,9 @@ Four act beats rendered oral and skin acts while the state recorded only `intima
 
 ### D-339 - THE WATCHER'S VANTAGE IS A FACT, NOT PROSE (2026-12-13, session `0b4c33f8` beats 9-10)
 
-**What was seen.** Beat 9's cover: *"the quarter-inch gap under the baseboard â€¦ he could not see her face from down here, only the pale line of her calf â€¦ the shadow of Dean's arm"*. Beat 10's cover, the same gap: *"he saw Dean's hands take her knees â€¦ saw her eyes go wide â€¦ her pussy stretched tight around the girth of him."* The sightline widened beat to beat because nothing in the engine held it: `concealed(cover: dark)` says he is hidden, not what his hiding place gives him, and the POV contract demands the explicit act.
+**What was seen.** Beat 9's cover: *"the quarter-inch gap under the baseboard Ã¢â‚¬Â¦ he could not see her face from down here, only the pale line of her calf Ã¢â‚¬Â¦ the shadow of Dean's arm"*. Beat 10's cover, the same gap: *"he saw Dean's hands take her knees Ã¢â‚¬Â¦ saw her eyes go wide Ã¢â‚¬Â¦ her pussy stretched tight around the girth of him."* The sightline widened beat to beat because nothing in the engine held it: `concealed(cover: dark)` says he is hidden, not what his hiding place gives him, and the POV contract demands the explicit act.
 
-**Landed.** A `vantage` fact type (`content/drama/FactType/vantage.md`: `agent`, `detail`), written by the hiding beat's own effect â€” `conceal.watcher.trail` and `conceal.watcher.take` now write it; the orchestrator derives the newest one for the POV agent and `ContractBuilder.WatcherVantageClause` states it FIRST in the POV contract (*"His vantage is what his hiding place gives him: â€¦ He sees only what that allows and hears what carries; name the act only within it, and say plainly what it hides."*). Pack `drama-core@1.9.116` (878, `cb553718...`), seeded `inserted=1 upgraded=2`. Tests: `WatcherPovContractTests.TheWatchersVantage_IsStatedFirst_AndBoundsTheSight`, the trail/pack suites **24/24**.
+**Landed.** A `vantage` fact type (`content/drama/FactType/vantage.md`: `agent`, `detail`), written by the hiding beat's own effect Ã¢â‚¬â€ `conceal.watcher.trail` and `conceal.watcher.take` now write it; the orchestrator derives the newest one for the POV agent and `ContractBuilder.WatcherVantageClause` states it FIRST in the POV contract (*"His vantage is what his hiding place gives him: Ã¢â‚¬Â¦ He sees only what that allows and hears what carries; name the act only within it, and say plainly what it hides."*). Pack `drama-core@1.9.116` (878, `cb553718...`), seeded `inserted=1 upgraded=2`. Tests: `WatcherPovContractTests.TheWatchersVantage_IsStatedFirst_AndBoundsTheSight`, the trail/pack suites **24/24**.
 
 **Why a fact and not a prompt instruction.** The vantage is a property of where he hides, decided by the hiding beat; every later beat must read the same one. Prose cannot hold a state across beats, which is exactly what the two covers show.
 
@@ -2316,7 +2316,7 @@ items each. Append-only correction, no renumbering of the earlier items:
 
 | number | earlier item (keep the number) | the night-series item (this series; referred to by its working number in the register) |
 |---|---|---|
-| D-316 | the watcher's POV is the Covert channel (design) | â€” (the same item; the series worked under it) |
+| D-316 | the watcher's POV is the Covert channel (design) | Ã¢â‚¬â€ (the same item; the series worked under it) |
 | D-318 | the deferred skip leaves the concealed watcher behind (filed 2026-12-11, not started) | the catch-up beat (landed, `conceal.watcher.trail`) |
 | D-319 | the `BeatLocationTests` prose-move model vs the Continuity drift (open test gap) | the watcher's covert is the passage (landed, 180-340) |
 | D-320 | the app's unhandled error on concurrent play (fixed 2026-12-11) | a position's discarded public is not evidence (landed) |
@@ -2381,7 +2381,7 @@ Pack **`drama-core@1.9.120`** (878), seeded `upgraded=3`. Tests: `PairPlacementI
 
 ### D-348 - THE SCENE PROMPT PRINTS THE GARMENT'S DESCRIPTION (2026-12-13, session `ce96016a` step 1)
 
-**What happened.** The prologue page said *"The evening dress was a deep green"*; the wardrobe records *"a semi-formal black dress"*, and `WardrobeContinuity` failed the step. The prompt's `WHAT EVERYONE IS WEARING` block printed only *"Becky: dress â€” Evening Dress; underwear â€” Lacy Underwear"* `[journal the scene render request]`: the scene writer never saw the colour. The **position** prompt prints `WornGarment.Description`; the **scene** prompt did not. The verifier enforced a fact the prompt withheld.
+**What happened.** The prologue page said *"The evening dress was a deep green"*; the wardrobe records *"a semi-formal black dress"*, and `WardrobeContinuity` failed the step. The prompt's `WHAT EVERYONE IS WEARING` block printed only *"Becky: dress Ã¢â‚¬â€ Evening Dress; underwear Ã¢â‚¬â€ Lacy Underwear"* `[journal the scene render request]`: the scene writer never saw the colour. The **position** prompt prints `WornGarment.Description`; the **scene** prompt did not. The verifier enforced a fact the prompt withheld.
 
 **Landed (code only).** `DramaScenePromptBuilder` appends the article's authored `Description` to the scene wardrobe line (after the garment name), the same state the position prompt and the check read. Test: `DramaScenePromptBuilderTests.TheSceneWardrobe_PrintsTheGarmentsAuthoredDescription`; the scene-prompt suite **26/26**.
 
@@ -2607,7 +2607,7 @@ Verified after the reverts: build clean; `EscalationIsNeverExcludedTests` 2 pass
 - **Severity (the D-307 Q2 open, resolved).** The near-catch geometry check and the `Continue:`-prefix rewind promotion are **hard from the start** - no advisory measurement night. `perClass.Continuity` stays `RejectStep` in the default policy: a caught place drift, a detected rewind, or a staged in-room husband is repaired (max 2 re-renders), never shipped. False positives, if the acceptance night shows any, are fixed as filters (the D-315 wardrobe precedent), not by severity.
 - **The geometry check's class: `Continuity`.** It joins `locationDrift` and `facadeInPlainSight` (the place checks); no policy row changes. `Staging` stays the model verifier's staged-body-clause class.
 - **The phrase table lives in code**, next to `DiscoveryProse`; the storylet's mustNot ("him inside the room with them") stays the content authority. No new pack catalog kind.
-- **The three proposals are confirmed as the ruling:** `near-discovery` moves her - the one nearly caught - by selfRegard −2, conscience −1, libido +1, thrill +2; the near-catch writes `what: 'the act'`; the near-catch adjacency preference is `NearCatchAdjacencyInterestBonus = 1.25`.
+- **The three proposals are confirmed as the ruling:** `near-discovery` moves her - the one nearly caught - by selfRegard âˆ’2, conscience âˆ’1, libido +1, thrill +2; the near-catch writes `what: 'the act'`; the near-catch adjacency preference is `NearCatchAdjacencyInterestBonus = 1.25`.
 - **Implementation is gated on the operator's explicit start** (2026-12-13: not yet). The one-night acceptance (the plan's R4) follows the republish; the harness is opt-in.
 
 ### D-372 - HER IN-ACT CLIMAX DOES NOT END THE ENCOUNTER; THE LADDER STAYS DYNAMIC (2026-12-14, session `a83efe65` steps 10-11)
@@ -2767,11 +2767,11 @@ reading the director's `Intent` as the duration selector. A missing packet, sele
 `DRAMA-CFG-002` with names. This replaces the earlier loose "one policy row per situation kind" phrasing in D-379A,
 not its rule that one selected policy produces one budget.
 
-**Design.** `ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md` §2B.1-§2B.2 and §4/§8 carry the packet model and tests.
+**Design.** `ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md` Â§2B.1-Â§2B.2 and Â§4/Â§8 carry the packet model and tests.
 `DurationIntentKind` is used to avoid the director-intent collision. A future state-driven selector is allowed only as
 another authored, persisted packet selector that still yields exactly one cell. [operator/design]
 
-**Status: S1 APPLIED (2026-12-14 — source + targeted tests; the design doc §12 carries the implementation record).**
+**Status: S1 APPLIED (2026-12-14 â€” source + targeted tests; the design doc Â§12 carries the implementation record).**
 The runtime is still on the pre-D-379 build until the operator republishes and reseeds; no harness run or night is
 part of this decision's application. Existing D-378 work remains separate.
 
@@ -2984,13 +2984,13 @@ DRAMA-VENUE-FIT-PLAN.md. No engine code.
    out, the couple's own room scores ~81 at 3 a.m. and outranks the den; `OccupiedByHusband` blocks the in-it case,
    but "he's passed out on the couch, they take her own bed" is the model's #1 dead-hours venue. The operator
    rules either way.
-6. **The room-graph den label synced** to "The Den — Lower Floor" (it was the hyphen form there; the DB and the
+6. **The room-graph den label synced** to "The Den â€” Lower Floor" (it was the hyphen form there; the DB and the
    risk file already carried the em dash).
 
 ### D-384 reconciliation (2026-12-16, operator: "ok then reconcile it")
 
 The plan is now structurally reconciled against the current route code (D-379 S2, D-385 completion, D-386) and
-against no-fallback configuration. It remains **PLAN — not approved, not implemented**. No code, content, DB,
+against no-fallback configuration. It remains **PLAN â€” not approved, not implemented**. No code, content, DB,
 test, app, or harness change.
 
 - One route authority: `ExposureRoutePlanner` stays the route decision; the new venue layer supplies eligible,
@@ -3017,9 +3017,9 @@ test, app, or harness change.
   separate approved one-time snapshot migration is the only exception; no dual run path.
 - Open operator decisions remain: both-scenario values, score coefficients, shared target scope, duration cell
   table, husband environments, privacy-consumer re-baseline, marital bed, across-the-landing, legacy posture,
-  prompt scope, data writers, and den name source. See `DRAMA-VENUE-FIT-PLAN.md` §3.
+  prompt scope, data writers, and den name source. See `DRAMA-VENUE-FIT-PLAN.md` Â§3.
 
-Files: `DRAMA-VENUE-FIT-SPEC.md` §5A–D, `DRAMA-VENUE-FIT-PLAN.md` (reconciled sections 1–8). The 2026-12-15
+Files: `DRAMA-VENUE-FIT-SPEC.md` Â§5Aâ€“D, `DRAMA-VENUE-FIT-PLAN.md` (reconciled sections 1â€“8). The 2026-12-15
 review amendments remain history except where the 2026-12-16 document says they are superseded.
 
 ### D-385 completion - Slice 2 finished in source/content/tests (2026-12-15)
@@ -3056,8 +3056,8 @@ the other low acts fail `budget:must-end-finishable`, and the route producers `b
 `world.commit.a-private-room` are all marked `encounter:the-open-act-owns-the-beat`.
 
 **Cause [code: StoryletSelector.ApplyLadderOwnsTheOpenAct / ApplySceneExitReservation].** The open-act ownership pass ran
-before the D-284 scene-exit reservation and marked every non-ladder candidate — including the `content:relocation` route
-producers — ineligible whenever any real ladder act was eligible. On the spent facade budget the only eligible act was the
+before the D-284 scene-exit reservation and marked every non-ladder candidate â€” including the `content:relocation` route
+producers â€” ineligible whenever any real ladder act was eligible. On the spent facade budget the only eligible act was the
 low `act.grind.through-cloth`, so D-284's cannot-finish check could never see an eligible route. The scene looped on the two
 low rungs while the budget was already spent. This is the D-372/D-284 invariant gap, independent of the exposure metadata.
 
@@ -3077,7 +3077,7 @@ run a fresh non-harness session to accept the loop fix.
 
 **Ruling.** Remove the storylet-level `Intentions:` line (`storylet id (agenda:tag, strength N)`) from the writer's SELF
 section. The engine keeps the full `AgentIntention` snapshot for the selector and the journal; the writer keeps the
-character's writable wants — Desires, Fantasies, Attractions, state, limits and the self description. If a short "drawn
+character's writable wants â€” Desires, Fantasies, Attractions, state, limits and the self description. If a short "drawn
 toward" line is ever wanted, it must be the top intention in plain language, never the storylet catalog. The `SELF`
 budget stays 11,000.
 
@@ -3105,7 +3105,7 @@ The operator expects a Display, not Gaze. [journal]
 
 **Cause [code: AgentPolicy.Propose + StartRungRanking.FactorOrOne].** The display alignment for exhibitionism 88.59 is
 0.9658, but the state-opened band boosted `act.gaze` by 2.5x; the ladder act outbid the legal display in the wife's
-proposal. The other's 0.85 court did not cause the gaze pick — the wife's act did. The selector's baseline draw was
+proposal. The other's 0.85 court did not cause the gaze pick â€” the wife's act did. The selector's baseline draw was
 also act.gaze, so fixing only the manager would not by itself make the display the played beat; the proposal is the
 first stage.
 
@@ -3143,7 +3143,7 @@ session's journal has no `DRAMA-CFG-002` route failure at the committed steps; t
 **Cause [code: DramaStepOrchestrator.ResolveExposureSelection].** After a no-route decision, the fallback called
 `StoryletSelector.TrySelect(request with { ExcludedStoryletIds = excluded })`, keeping the original
 `RouteExposureBlockedActs=true`. `ApplyExposureRequirement` therefore skipped every exposure act, the selector kept the
-whole blocked pool eligible, and each iteration excluded only the picked act — after sixteen blocked acts the guard
+whole blocked pool eligible, and each iteration excluded only the picked act â€” after sixteen blocked acts the guard
 threw. The exposure acts in session 8ea8c5b2's hot-tub scene were all blocked; the pool is larger than the guard.
 
 **Fix [code].** The no-route fallback and its `afterAll` call now set `RouteExposureBlockedActs=false`, applying the
@@ -3166,7 +3166,7 @@ fallback. [code]
 **Finding.** The display witness at step 3 made the husband Secret through `hides-knows`/`display-response` (perception
 sees, knowledge knows, response pretends). The finish at step 11 was at the garden; the isolation diagnostics keep Ken in
 the living room at steps 11-12. Yet the step-13 `finishresolve.return` contract for Ken said "He knows what she was doing
-— he saw her do it" and "The finish he watched: he finished Pearl Necklace, during grinding"; his private repeated the
+â€” he saw her do it" and "The finish he watched: he finished Pearl Necklace, during grinding"; his private repeated the
 garden finish. The only committed watch evidence is the display witness; no WatcherPov was committed for the encounter.
 The step-13 prose also invented a separate `secret-voyeur-watch(a=Graham)` (a proseAddition) while Ken's private and the
 summary disagreed about who watched. The display witness's knowledge is knowledge of the **display**, not watch memory of
@@ -3215,7 +3215,7 @@ crash, and the D-393 display/witness/return check must hold.
 three attempts with `[Continuity] locationDrift: the page opens in 'Floor', but the beat is in 'Living and Dining Room'`
 and a `[Tempo] stopOverrun` (Priya returning / Dean getting up). The scene's first narrative sentence is in the living
 room and says the glass was "set on the floor beside her knee"; no den is named. The `ShortPlaceLabel` separator list in
-`DeterministicVerifier` was stored as mojibake (`" â€” "`, `" â€“ "`), so the real label "The Den — Lower Floor" was not
+`DeterministicVerifier` was stored as mojibake (`" Ã¢â‚¬â€ "`, `" Ã¢â‚¬â€œ "`), so the real label "The Den â€” Lower Floor" was not
 shortened to "The Den"; its second segment contributed the probe "Floor", which matched the ordinary surface word. The
 new Continuity policy (D-394) correctly made this false positive RejectStep, so the repair loop could not commit. The
 Tempo stopOverrun alone is AcceptWithDeviation; it was not the blocker. [journal: 24a5a4a7 step 6; code:
@@ -3320,7 +3320,7 @@ question, not an implemented change.
 - **D-394 pack confirmed**: the session is `drama-core@1.9.135`; the verifier ran without the missing-policy crash.
   `[journal]`
 - **D-395 negative confirmed**: no `locationDrift` fact in the 28 recorded f093d9bb steps, including the living-room
-  step 11 with "The Den — Lower Floor" in the setup. `[journal]`
+  step 11 with "The Den â€” Lower Floor" in the setup. `[journal]`
 - **D-392 remains open** with the new steps 13/14 evidence: manager picks `act.penetrative.lap` and `act.manual.her`
   are refused `exposure:hard-ceiling`; the garden is `undressLimit=full` but the party environment is high traffic. The
   fallback plays kiss/grind. No change without the operator's ruling.
@@ -3356,7 +3356,7 @@ elevated stats, not fall to kissing. The eligibility report shows **every** manu
 legal manual/oral; they were unavailable. [journal: f093d9bb steps 13-14]
 
 **Scope.** The expectation is a D-392 exposure/venue decision, not a fallback-ranking bug. D-384 is the venue-fit plan
-(documentation only, not approved, no code); its §5B says the venue layer does not select the act, and its §5A keeps
+(documentation only, not approved, no code); its Â§5B says the venue layer does not select the act, and its Â§5A keeps
 the live ExposurePolicy gate. The current hard ceiling is D-385. If the operator wants manual/oral hostable at the
 garden (or at a venue), that is D-392/venue policy and an implementation go-ahead; no code was changed here.
 
@@ -3406,7 +3406,7 @@ kiss and grind.through-cloth (Cloth) were eligible. The garden is `undressLimit=
 high traffic" environment is being used as a global hard cap even at the garden where there are no visible bystanders;
 the authored `hardCeilings` block cannot be tuned because it is ignored, and `publicContact` is dead. The manual/oral
 availability is the issue; D-392 is reclassified from an open design to this defect. The D-384 venue-fit plan remains
-documentation only; its §5A still calls the live ExposurePolicy, so D-384 as written **does not fix this** and would
+documentation only; its Â§5A still calls the live ExposurePolicy, so D-384 as written **does not fix this** and would
 still refuse the acts. D-384 needs an amendment or a separate exposure-policy decision before it can deliver the
 desired venue behavior.
 
@@ -3476,7 +3476,7 @@ not a storylet rename. [code; journal; inference]
   ExposureStateTests.CoveredContact_UnderAPairCover_WithAVisibleGuest_IsNotHardCapped]
   Staging/contract/verifier consumers of publicContact are still not wired; that is the remaining D-385 requirement-10
   piece, not done here.
-- Garden `undressLimit` changed **full → partial** in the source asset DB (`SceneAssets.DramaUndressLimit='partial'`;
+- Garden `undressLimit` changed **full â†’ partial** in the source asset DB (`SceneAssets.DramaUndressLimit='partial'`;
   row `9ad981cc7450441ca0ca7ad39c6dfb08`, backed up at
   `artifacts/tmp/db-backup-garden-undress-20261216-131500.db`) and in the venue-fit spec table. The garden's privacy is
   unchanged (90); the D-384 proposed 45 is not implemented.
@@ -3500,7 +3500,7 @@ not a storylet rename. [code; journal; inference]
   `OtherManTargetClauseTests.AnActWithContentOm_NamesTheOtherManWithoutAnAgendaPursueTag`.
 - Pack 1.9.136; 120 act storylets upgraded; source DB seeded. The act.gaze/hand-brush/touch/kiss/grind semantics were
   not rewritten; the "gaze = flirt; hand-brush = innocent touch; grind = physical crossing" mapping already exists. The
-  observed gaze→grind skip is a B.1/B.3 selection question, not a missing storylet.
+  observed gazeâ†’grind skip is a B.1/B.3 selection question, not a missing storylet.
 - **B.1/B.3 evidence** is in `artifacts/analysis/serving-intent-and-act-priority-evidence.md`: D-294 history and code;
   step-10 utilities (act.gaze 2.055 vs om.proposition 0.85; both serve; the act would win without D-294); the
   phase/tag classification; options, examples, pros/cons for narrowing/removing D-294 and for rebalancing the wife's
@@ -3515,7 +3515,7 @@ published; no late-arrival code was added. [operator; code]
 ### D-384 / D-392 status (2026-12-16, after A/B.2)
 
 The venue-fit spec table now records garden `undressLimit=partial` (the runtime DB row is partial too); the plan
-remains **PLAN, not approved, not implemented**. D-384's §5A still calls ExposurePolicy; the D-402 correction changes
+remains **PLAN, not approved, not implemented**. D-384's Â§5A still calls ExposurePolicy; the D-402 correction changes
 that gate (authored hard ceilings + publicContact), but D-384 is still not implemented. D-392's high-traffic blocker is
 now corrected in the gate; the venue layer is still separate and unapproved.
 
@@ -3539,7 +3539,7 @@ hand-brush (the latter via D-405). No publish; the source DB/app has the code on
 **Evidence [code/journal: 356c6a3d step 6]**. `act.hand-brush` initiator is wife; mechanics: "her fingertips along his
 forearm, a palm across his shoulder as she passes"; response: "he looks at where she touched him, then at her". The
 generated mustInclude said "fingertips on her forearm, his palm on her shoulder" and `betrayalWhat` said "his hand on
-her arm" — the opposite direction. The new harness step 6 staged the man's hand; the ActDefining check missed; the
+her arm" â€” the opposite direction. The new harness step 6 staged the man's hand; the ActDefining check missed; the
 writer combined it with the "when she has stepped away" stopHint and left the room. The B.2 audit had missed this
 content contradiction.
 
@@ -3569,7 +3569,7 @@ brief `actKind=open`, `recording=camera`) has three positions: wife, other, and 
 `e5043e83...`). The pair's hand-brush sound says "the room noise; neither of them says anything." The watcher's
 contract unconditionally included `WatcherPovSpeechClause`: "What she says reaches him as sound across the room ... the
 words as he hears them ..." and the sight clause said "the bodies, the hands and the mouths." The writer produced "He
-could not make out if she had spoken to Dean, or if Dean had said anything back; their mouths moved in the flicker" —
+could not make out if she had spoken to Dean, or if Dean had said anything back; their mouths moved in the flicker" â€”
 the Perception verifier rejected it as `knowledgeOutsideView` (the scene states neither says anything; the
 perceivedContext supplies no exchange). The same step's `[Style] wordBandMissed` (covert 342 words vs 180-340; over by 2)
 was a separate overshoot. The pair's "her husband is somewhere else" clause is the D-316 conceal frame seen from her
@@ -3627,10 +3627,10 @@ not reverted. Pack **1.9.138** (`bb7ba87b93a179404a6d7577bcddecb0223401926502301
 `artifacts/tmp/db-backup-agenda-pursue-20261216-1945.db`. [code/content]
 
 **Tests.** `PackValidityTests|OtherManTargetClauseTests|AgendaPropensityTests|PursuitIsNeverExcludedTests|
-D142ActSituationTests|EncounterPhaseTests|ExposureStateTests` **62 passed / 2 failed** — the two failures are the known
+D142ActSituationTests|EncounterPhaseTests|ExposureStateTests` **62 passed / 2 failed** â€” the two failures are the known
 pre-existing `EncounterPhaseTests.ANonAct_DoesNotServe_WhenAnActIsLegal_AndDoesWhenNoActIs` and
 `TheManager_ReportsThePropositionAsNotServing_WhenTheActIsLegal`. `AgentDirectorTests|AgentPolicyTests|EncounterPhaseTests`
-**28 passed / 4 failed** — the same two plus the known pre-existing `AgentPolicyTests.TheOtherMan_ProposesTheAct_WhenItIsAvailable`
+**28 passed / 4 failed** â€” the same two plus the known pre-existing `AgentPolicyTests.TheOtherMan_ProposesTheAct_WhenItIsAvailable`
 and `AgentDirectorTests.TheDirector_DoesNotProposeAnActTheManagerWouldVeto`. No new red. No harness was run; no publish.
 
 **Still owed.** A same-seed run/new app session to confirm the act/approach route and the facade timing after the
@@ -3641,8 +3641,8 @@ the running app needs a restart/new session to load it.
 
 **Evidence [journal/code].** Step 9 `act.penetrative.lap` at **garden** (brief; Ken `WatcherPov`). The scene opens
 "The steam curled up around them both at the overlook ... the low cedar bench beside the tub." The garden is
-"Secluded Garden — Hot Tub Overlook" and its bench is the stone bench under the pergola; the separate Hot Tub Deck has
-the cedar bench and the tub. The verifier's `locationDrift` ("Tub" vs "Secluded Garden — Hot Tub Overlook") is therefore
+"Secluded Garden â€” Hot Tub Overlook" and its bench is the stone bench under the pergola; the separate Hot Tub Deck has
+the cedar bench and the tub. The verifier's `locationDrift` ("Tub" vs "Secluded Garden â€” Hot Tub Overlook") is therefore
 **correct**: the page moved to the hot tub. The `D-395` short label is "Secluded Garden"; the full label's second segment
 "Hot Tub Overlook" is the garden's view, not its furniture. [journal/code]
 
@@ -3652,7 +3652,7 @@ change remains. The same step's `[Style] wordBandMissed` is the WatcherPov cover
 floor; the lap's sound is breath/chair, not the D-406 "neither says anything" case, so the speech clause applies and
 the shortfall is a writer miss (D-407/D-319). The verifier is right on both.
 
-**Root / proposal [no code].** The full place anchor "Secluded Garden — Hot Tub Overlook" invites the writer to set the
+**Root / proposal [no code].** The full place anchor "Secluded Garden â€” Hot Tub Overlook" invites the writer to set the
 beat at the hot tub. Use the primary/short name "Secluded Garden" in the place anchor/contract and say explicitly that
 the garden overlooks the hot tub and the beat must not move to the hot tub deck; or, if the pair are actually at the hot
 tub, correct the plan to `hot-tub`. Pending the operator's ruling; no verifier weakening, no band/tolerance change.
@@ -3740,8 +3740,8 @@ reset them" clauses but no position, and `ActStaging.Select` is not used for fin
 
 **Fix [code].** The act plan now records `StagingPosition` (`ContractSet.Staging`, selected by `ActStaging.Select`). For
 a `finish-renderer` landing in `FrameBands.InsideFinishLocations` (`Creampie`, `Inside Her`),
-`DramaStepOrchestrator.OpenActStagingHint` reads the open act's plan at its `act-in-progress` start step — the plan
-field, or the old plan's `Staged:` clause for a live retry — and `ContractBuilder` prints a concrete `Staged:` plus
+`DramaStepOrchestrator.OpenActStagingHint` reads the open act's plan at its `act-in-progress` start step â€” the plan
+field, or the old plan's `Staged:` clause for a live retry â€” and `ContractBuilder` prints a concrete `Staged:` plus
 "Stay in that staging through the finish" clause. Off-body finishes may still reposition. This is the position-memory
 half of D-411; the `pounding` positionless-act rule remains open. No pack change.
 
@@ -3752,8 +3752,8 @@ the F2 path. Source + tests only; no publish; night owed.
 
 ### D-414 - the private channel is the character's first person (session beb2e274 step 10, 2026-12-16)
 
-**Finding [journal/code].** Every private block in the beat-1–15 read is first person except Ken's at step 10: "He
-should walk back to the party … his feet would not carry him … He wanted to see all of it". `DramaPromptBuilder` asked
+**Finding [journal/code].** Every private block in the beat-1â€“15 read is first person except Ken's at step 10: "He
+should walk back to the party â€¦ his feet would not carry him â€¦ He wanted to see all of it". `DramaPromptBuilder` asked
 for the character's "own voice" and "interiority only" but never stated grammatical person.
 
 **Fix [code].** The position system rule and the OUTPUT FORMAT both require first-person (I/me/my), present-tense
@@ -3838,11 +3838,11 @@ The operator directed that gaze should behave like a display and that the early-
 Operator grouping: gaze 1a is display/flirt; hand-brush 1b is innocent touch/display; kiss 1c can be combined with hold 1e, clothed touch 1f and grind 1g, and 1d (neck) was meant as making out/passionate kissing/necking. These five form one combined making-out beat, not separate acts. Whether it is the first true encounter act or pre-encounter, and how the codes are handled, remain open. See D442-PRE-ENCOUNTER-REFACTOR.md.
 ### D-443 - act agency: the pursuer initiates; the wife's active stats encode willingness (operator, 2026-12-18) - OPEN discovery
 
-The operator corrected the current content: ladder acts were never meant to be fixed to the wife as initiator; the wife is the willingness side, based on her active stats. Design reference: A-39 and Content Migration Plan §10 (initiator = whoever holds the pursue intention; partner willingness is a check/propensity). Current acts fix `initiator: wife`, read wife arousal and a boundary/conscience threshold, and have empty checks; D-405's wife-hand hand-brush followed that regression. Agency and willingness are separate; see D443-ACT-AGENCY-AND-WILLINGNESS.md.
-### D-440 slice 1 (2026-12-18) — gaze and hand-brush no longer open the encounter
+The operator corrected the current content: ladder acts were never meant to be fixed to the wife as initiator; the wife is the willingness side, based on her active stats. Design reference: A-39 and Content Migration Plan Â§10 (initiator = whoever holds the pursue intention; partner willingness is a check/propensity). Current acts fix `initiator: wife`, read wife arousal and a boundary/conscience threshold, and have empty checks; D-405's wife-hand hand-brush followed that regression. Agency and willingness are separate; see D443-ACT-AGENCY-AND-WILLINGNESS.md.
+### D-440 slice 1 (2026-12-18) â€” gaze and hand-brush no longer open the encounter
 
 Implemented the smallest slice: `ActRungs.OpensEncounter` returns false for 1a/1b; `SceneBoundary` pair and group openers and `DramaStepOrchestrator.OpensEncounter` share it. 1c is the first opening rung. Gaze/hand-brush still play and still write `intimacy-step`; reclassification to display/flirt is a later slice. Tests: SceneBoundaryTests 22/22 (new gaze/brush/kiss opening test); targeted union 77/78 with an unrelated S4 exposure red. Not published; new-session acceptance owed.
-### D-443 A+B (2026-12-18) — pre-scene priority and opening gate
+### D-443 A+B (2026-12-18) â€” pre-scene priority and opening gate
 
 An opening ladder/finish act for the wife/other pair requires `asked`, `desire-spoken`, and a plan/route (`slipped-away` or `secret-meeting`); `crossed`/`lovers-before` pairs are exempt. Implemented in `PreEncounterGate` read by `StoryletSelector.OpeningGate`; while unmet, acts are ineligible so pre beats are the legal path (A), and gate satisfaction ends that priority (stop rule). Tests: PreEncounterGateTests/PreEncounterContentTests; gate-S4-content set 31/32 with a pre-existing S4 exposure red. No publish or new session.
 ---
@@ -3911,7 +3911,7 @@ The model copied the examples verbatim ('Hmm,' ... 'Taste so good. Give me all o
 
 ### D-446 - advance/response/optional-plan model: rulings and implementation (operator, 2026-12-18) - APPLIED (stages 2-5)
 
-**Operator rulings (answers to the plan's §9 open decisions).** (1) Response mechanism: an engine-side resolver like `WatcherPass`, pure, reading the target's state and returning accept/refuse/compromise/defer, journaled as plan data and written as an engine `advance-answered` fact - not an extension of the two-outcome check primitive. (2) Willingness: reuse the proposition/touch blend (libido, arousal and dyad attraction positive; conscience, boundaryFirmness, guilt and place openness negative) plus the role terms - wife: receptivity, marriage satisfaction, attention; other man: pursuit, trust, stakes. Bands: accept >= 0.55, compromise >= 0.35, defer >= 0.20, else refuse. (3) Compromise: the engine selects/plays the lower counter-act; no higher act rendered and negotiated down in prose. (4) Encoding: mirrored wife/other content; display stays wife-side. (5) Plan: a defer writes the appointment (`secret-meeting` with `atMinute`); when a plan is needed the route producer is reserved so it is proposed and selected. (6) Scope: all remaining stages 2-5, incrementally.
+**Operator rulings (answers to the plan's Â§9 open decisions).** (1) Response mechanism: an engine-side resolver like `WatcherPass`, pure, reading the target's state and returning accept/refuse/compromise/defer, journaled as plan data and written as an engine `advance-answered` fact - not an extension of the two-outcome check primitive. (2) Willingness: reuse the proposition/touch blend (libido, arousal and dyad attraction positive; conscience, boundaryFirmness, guilt and place openness negative) plus the role terms - wife: receptivity, marriage satisfaction, attention; other man: pursuit, trust, stakes. Bands: accept >= 0.55, compromise >= 0.35, defer >= 0.20, else refuse. (3) Compromise: the engine selects/plays the lower counter-act; no higher act rendered and negotiated down in prose. (4) Encoding: mirrored wife/other content; display stays wife-side. (5) Plan: a defer writes the appointment (`secret-meeting` with `atMinute`); when a plan is needed the route producer is reserved so it is proposed and selected. (6) Scope: all remaining stages 2-5, incrementally.
 
 **Applied [code/content/tests].** `AdvanceResponse` (Domain/Director) is the engine-side response: `Willingness` / `VerdictForScore` / `Resolve`; a formal proposition carries `advance:formal`, a display offer is the storylet whose effect writes `displayed`; `advance-answered {a: initiator, b: target, kind, beat, verdict, score}` is the new FactType. On formal accept the resolver writes `desire-spoken` and the gate's formal path passes; on display accept/refuse it writes `display-answered taken/refused`; on formal refusal it writes `advance-refused` with the D-299 approach marker (`agenda:pursue:approach`) so the rebuffed phase still holds; on defer it writes `secret-meeting` at clock+60; on compromise it writes only the compromise verdict (the ceiling pass selects the lower act). `StepPlan.AdvanceResponse` carries the decision; `ContractBuilder` adds the verdict clauses to the initiator's and target's positions; the orchestrator resolves it once after selection and the retry re-commits the plan's effects. `AcceptedAdvanceGate` now treats the latest engine verdict as authoritative (accept/compromise pass; refuse/defer fail; a later refusal overrides an older formal pair) and checks the target's state for a spontaneous band-1 immediate offer, naming `opening:response-<verdict>`. `StoryletSelector.ApplyAdvanceCompromiseCeiling` withholds the highest eligible act band while a compromise is pending (until an act lands or a newer answer); `ApplyPlanNeededReservation` reserves a proposeable route when an accepted advance has no eligible act (the 9cc8eeaa deadlock) and excludes the other candidates with `plan:needed`; an immediate eligible act means no route is forced. Content: `om.proposition`/`wife.proposition` now carry `advance:formal`, no checks, top-level `asked` only; new `wife.leading-question`, `wife.pursue.patient`, `wife.opportunity`, `wife.read-the-room` mirror the other-man pre-advance menu (all `content:flirt`, wife initiator, no ladder/intimacy-step). Pack `drama-core@1.9.148` (903 entries, hash `55012623...`); `drama-seed --check` 903. Inspect: `DirectorPanelViewBuilder` projects the advance answer (initiator, kind, target, verdict, willingness, appointment) and `DirectorPanel` renders "Advance response"; the D-444 thread and D-445 round sections remain.
 
@@ -3937,15 +3937,15 @@ Operator: "remember Recent-use preference as a good option as well". Option: on 
 
 Operator: "Kissing in plain site of the husband and other people, not sure what do say, you iether do not understand the specs, cand code to them, or my specs are not clear." And on the hidden covered contact: "She could grab is crotch, it is hidden from view. Is this too much to have this engine figure out? Should not be ALL the data is there."
 
-**Ruling.** D-187's public-facade contact tier is superseded for physical contact. The display, flirt and approach stay public; a contact act is not legal in plain sight. The room's own graph decides what is hidden: the cover's capacity (`lap` / `lower-body` / `standing-grope` vs `faces` / `whole-body`) and **every visible audience vantage** — the husband and the other people present. A waist/chest cover hides the lap and the hands, so the over-the-clothes crotch grab (`act.touch.clothed` 1f) behind the couch with Ken and the guests present is legal. The same cover leaves the heads/faces over it and the guests at the dining end see them, so `act.kiss` (1c) and `act.neck` (1d) are not hidden there and are not legal. A face/whole-body cover can hide a kiss from the visible audience; if no cover fits the act family the act is not the beat, and the D-446 plan-needed route/slip takes the pair to a place that can host it. This is not a "no contact in company" rule: all the data — room cover zones, sightlines, vantages, the act's authored family/contract and its exposure/contact metadata — is read.
+**Ruling.** D-187's public-facade contact tier is superseded for physical contact. The display, flirt and approach stay public; a contact act is not legal in plain sight. The room's own graph decides what is hidden: the cover's capacity (`lap` / `lower-body` / `standing-grope` vs `faces` / `whole-body`) and **every visible audience vantage** â€” the husband and the other people present. A waist/chest cover hides the lap and the hands, so the over-the-clothes crotch grab (`act.touch.clothed` 1f) behind the couch with Ken and the guests present is legal. The same cover leaves the heads/faces over it and the guests at the dining end see them, so `act.kiss` (1c) and `act.neck` (1d) are not hidden there and are not legal. A face/whole-body cover can hide a kiss from the visible audience; if no cover fits the act family the act is not the beat, and the D-446 plan-needed route/slip takes the pair to a place that can host it. This is not a "no contact in company" rule: all the data â€” room cover zones, sightlines, vantages, the act's authored family/contract and its exposure/contact metadata â€” is read.
 
 **Implemented [code].** `RoomGraph`: `FacadeFamily` maps kiss/neck (1c/1d) to `warm-up-face`, `HidingPartsOf(warm-up-face)` = faces/whole-body, `warm-up` keeps the lap/lower-body/standing family, and the higher acts keep their finish family; `ReadFacadeForAudience` requires a cover for **every** audience role and returns the least occluded reading (a partial guest line beats a blocked husband line). `StoryletSelector.ApplyFacadeCover` runs for facade **and open** scenes when there is a visible audience: the husband and visible non-principal guests (concealed agents excluded); an act is excluded with `facade:no-cover` (facade) or `contact:no-cover` (open) when the room cannot hide it. `SceneBriefBuilder` uses the same audience and family for the facade sightline; `DeterministicVerifier` reads the least-occluded reading and words the failure for the people present. `FacadeFamily` is the one family reader shared by the selector, brief and verifier.
 
-**Content [content].** The five low contact families — `act.kiss`, `act.neck`, `act.hold`, `act.touch.clothed`, `act.grind.through-cloth` and their `.hesitant` / `.hungry` / `.performative` registers (20 files) — changed `publicContact` from `Open` to `Covered`. The lap-level cover still supports the clothed grope; the face-level kiss/neck need a face/whole-body cover. Pack `drama-core@1.9.149` (903 entries, hash `0ea853d51412e8a737bf26f36e88468024ff70215b41a1f27d5daea5b4c047a2`); `drama-seed --check` validates 903 entries.
+**Content [content].** The five low contact families â€” `act.kiss`, `act.neck`, `act.hold`, `act.touch.clothed`, `act.grind.through-cloth` and their `.hesitant` / `.hungry` / `.performative` registers (20 files) â€” changed `publicContact` from `Open` to `Covered`. The lap-level cover still supports the clothed grope; the face-level kiss/neck need a face/whole-body cover. Pack `drama-core@1.9.149` (903 entries, hash `0ea853d51412e8a737bf26f36e88468024ff70215b41a1f27d5daea5b4c047a2`); `drama-seed --check` validates 903 entries.
 
 **Evidence [journal 673b3591 step 5].** The session's step 5 `act.kiss` (1c) was selected in the living-room with Ken, Priya, Dana and Graham present. The brief's `facadeSightline` read only the husband's vantage (blocked by the couch back) and the EligibilityJson marked the kiss eligible; the kiss's `publicContact` was `Open`. The other people's vantage and the face-level capacity were never read. The operator's "she could grab his crotch, it is hidden" is the lap-level contact; the test below uses `act.touch.clothed` 1f in the same room with the husband and guests.
 
-**Tests.** `FacadeCoverCapacityTests` **8/8** — the existing facade cover tests plus: a kiss behind a lap cover with the party present is not drawable (while `act.touch.clothed` behind the same lap cover is drawable); a kiss behind a face cover with only the husband present is drawable; a kiss behind a face cover is not drawable when the guests have a clear line; an open room with guests and no husband is `contact:no-cover`. `RoomGraphTests` (audience, face-level, family mapping), `SceneBriefBuilderTests` (guests take the facade sightline), `FacadeSightlineTests` and the content pack suites: the facade/room/brief/verifier union is **60 passed / 1 pre-existing red** (`PartyRoomGraphContentTests.EveryPartyRoom_ValidatesAndTheCountsAreTheAuthoredOnes`: expected 12 rooms, content has 13; no room-graph content was changed here). The new `PartyRoomGraphContentTests.TheLivingRoom_DoesNotHideAFaceLevelKiss_FromTheParty` **passes**; `PackValidityTests` + `EncounterExposureMetadataTests` + `PreEncounterContentTests` **37/37**. `StoryletSelectorTests` **32/34**, the two reds being the two pre-existing stale selector pin/band tests (D-446 wider union). Build **0 errors**; `pack-manifest` 1.9.149; `drama-seed --check` 903. No publish, no restart, no new session.
+**Tests.** `FacadeCoverCapacityTests` **8/8** â€” the existing facade cover tests plus: a kiss behind a lap cover with the party present is not drawable (while `act.touch.clothed` behind the same lap cover is drawable); a kiss behind a face cover with only the husband present is drawable; a kiss behind a face cover is not drawable when the guests have a clear line; an open room with guests and no husband is `contact:no-cover`. `RoomGraphTests` (audience, face-level, family mapping), `SceneBriefBuilderTests` (guests take the facade sightline), `FacadeSightlineTests` and the content pack suites: the facade/room/brief/verifier union is **60 passed / 1 pre-existing red** (`PartyRoomGraphContentTests.EveryPartyRoom_ValidatesAndTheCountsAreTheAuthoredOnes`: expected 12 rooms, content has 13; no room-graph content was changed here). The new `PartyRoomGraphContentTests.TheLivingRoom_DoesNotHideAFaceLevelKiss_FromTheParty` **passes**; `PackValidityTests` + `EncounterExposureMetadataTests` + `PreEncounterContentTests` **37/37**. `StoryletSelectorTests` **32/34**, the two reds being the two pre-existing stale selector pin/band tests (D-446 wider union). Build **0 errors**; `pack-manifest` 1.9.149; `drama-seed --check` 903. No publish, no restart, no new session.
 
 **Status.** Code + content; the running app and session `673b3591` remain on `1.9.148` and the step-5 kiss remains in its journal as the defect evidence. A republish/restart and a new session on `1.9.149` are the acceptance. The D-446 validation of the step-3 display path stands; the step-5 kiss is not an accepted D-446 path, and the D-446 formal/refusal/compromise/defer paths remain untested in the new session. The D-446 F1/F2 items (display response vs must-not; the immediate kiss response not journaled) remain open and separate from this place/contact fix.
 
@@ -3953,7 +3953,7 @@ Operator: "Kissing in plain site of the husband and other people, not sure what 
 
 Operator: "I think this is Ok, i read this as the other man keeps trying in the next beat, my only complaint it that Ken can see it BUT he is Obvervant Voyuer, but Dean is also speaking to Ken directly saying YOu wont say anything?"
 
-**Ruling.** Ken watching the facade is the authored watch frame: the resolved setup has `voyeur: true`, step 5's `husband-stance` is `watches`, and the observation is in character for the Observant Voyeur husband; the D-460 cover is about the lap/hands, not hiding the fact of the watching. The step's contract says, in every position, "He is in the room and excluded from it: he watches, his hands do not touch her, and he is not spoken to." Dean directly addresses Ken — "Well. One person is. But he's not going to say anything, are you." — which breaks the exclusion. The raw verifier flagged exactly this as `Commitment mustNotPresent`; the stored attempt was `pass: true, violations: []` with the finding in `discardedMustNots`, so the engine threw it away.
+**Ruling.** Ken watching the facade is the authored watch frame: the resolved setup has `voyeur: true`, step 5's `husband-stance` is `watches`, and the observation is in character for the Observant Voyeur husband; the D-460 cover is about the lap/hands, not hiding the fact of the watching. The step's contract says, in every position, "He is in the room and excluded from it: he watches, his hands do not touch her, and he is not spoken to." Dean directly addresses Ken â€” "Well. One person is. But he's not going to say anything, are you." â€” which breaks the exclusion. The raw verifier flagged exactly this as `Commitment mustNotPresent`; the stored attempt was `pass: true, violations: []` with the finding in `discardedMustNots`, so the engine threw it away.
 
 **Cause [code/journal].** `MustNotDeviations.Corroborated` only resolves the plan's **must-not** clauses. "He is not spoken to" is a negative must-include; a must-include cannot be keyword-corroborated as an event, so the deterministic matcher could not confirm the model's finding and the corroboration dropped it. The model is the only reader of that absence.
 
@@ -3961,7 +3961,7 @@ Operator: "I think this is Ok, i read this as the other man keeps trying in the 
 
 **Status.** Session `d55745e8` step 5 remains the evidence: the raw verifier caught the direct address and the stored attempt dropped it. A new session on the republished build must keep the finding and repair the line (or, if the writer repeats it after the repair budget, journal a must-not deviation rather than silently dropping it). The D-460 fix is active in this session: step 5's facade sightline is the guests' partial line and the act is the lap-level `act.touch.clothed`, not the face-level kiss.
 
-**Related, not fixed.** Step 5's extraction wrote `husband-stance {a: Ken, b: Becky, knownToWife: false, stance: watches}` (Prose) while Becky's private says "Ken is watching…" and Dean's direct address shows she knows; the `husband-stance` hint says `knownToWife` is true when she has seen or heard his position. That state should be true; it is a separate extraction/state issue, not the speech-corroboration fix.
+**Related, not fixed.** Step 5's extraction wrote `husband-stance {a: Ken, b: Becky, knownToWife: false, stance: watches}` (Prose) while Becky's private says "Ken is watchingâ€¦" and Dean's direct address shows she knows; the `husband-stance` hint says `knownToWife` is true when she has seen or heard his position. That state should be true; it is a separate extraction/state issue, not the speech-corroboration fix.
 
 ### D-462 - the act ladder is removed from the choice; act.hold is face-level; the open touch continues/escalates (operator, 2026-12-18) - FIXED (code + content; pack 1.9.150; republish + new session)
 
@@ -3986,7 +3986,7 @@ Operator: "a better choice should have been made her, it has lost any intelligen
 
 Operator: "session 707bef99-bc65-452a-a985-caaf2291fd3c step 6 lost the concealed, out of place? make suggestion before doing changes." Then: "Do your suggested changes for step 6 in a subagent." Ruling: after `conceal.watcher.trail`, the pair's eligible act is the next beat, with the concealed husband appended as WatcherPov/covert; the generic `husband.watchful` must not be the act's substitute (it stays available for its pre-trail/other use); the `watch` thread must not suppress the pair's act or boost the generic watch over an eligible concealed act; `conceal.watcher.take` is an alternative, never made eligible after the trail. The garden bench under the wisteria pergola is a real pair cover: the room graph's `garden.pergola`/`garden.bench` is the pair's cover, the brief/state read it, and the path seeing the bench makes the band Partly; the hard-coded indoor vantage is removed.
 
-**Evidence [journal].** Session 707bef99, head 6, pack 1.9.150: step 5 `conceal.watcher.trail` wrote `concealed {agent: husband, cover: dark}` + `vantage`, started a `watch` thread; step 6 selected `husband.watchful` at 0.8 over the wife's eligible `act.neck.performative` at 0.780075; the live watch thread continued the watchful ×3 and the step had no WatcherPov/covert position; the page had no act and no contact. `conceal.watcher.take` failed `fact:intimacy-step` and `fact:concealed` — it is the not-concealed alternative, not the trail's successor. The step-5 `vantage` fact was the indoor "a gap or a door-width: a strip of the floor and the low edge of the furniture at his eye level…" while the page is the garden trellis/pergola with "above the flowers and not below"; the step-6 brief was `concealment: exposed`, `coverKind: none` while the page staged the pair hidden by wisteria/dark bench. The authored room graph already has `garden.pergola` (whole-body, faces; over the bench), `garden.bench` (wife/other), `garden.house-door->bench` partial and `garden.path->bench` clear.
+**Evidence [journal].** Session 707bef99, head 6, pack 1.9.150: step 5 `conceal.watcher.trail` wrote `concealed {agent: husband, cover: dark}` + `vantage`, started a `watch` thread; step 6 selected `husband.watchful` at 0.8 over the wife's eligible `act.neck.performative` at 0.780075; the live watch thread continued the watchful Ã—3 and the step had no WatcherPov/covert position; the page had no act and no contact. `conceal.watcher.take` failed `fact:intimacy-step` and `fact:concealed` â€” it is the not-concealed alternative, not the trail's successor. The step-5 `vantage` fact was the indoor "a gap or a door-width: a strip of the floor and the low edge of the furniture at his eye levelâ€¦" while the page is the garden trellis/pergola with "above the flowers and not below"; the step-6 brief was `concealment: exposed`, `coverKind: none` while the page staged the pair hidden by wisteria/dark bench. The authored room graph already has `garden.pergola` (whole-body, faces; over the bench), `garden.bench` (wife/other), `garden.house-door->bench` partial and `garden.path->bench` clear.
 
 **Implementation [code].**
 - `SceneThread.IsHusbandWatchful`/`WatchYieldsToActFailure`; `StoryletSelector.ApplyThread` excludes the generic `husband.watchful` when the `watch` thread is live, the husband is concealed, and a pair escalation act is eligible. The pair act stays in the watch lane; the report names `watch:yields-to-act`; the generic watchful still competes when the husband is not concealed (pre-trail/other use). No change to `AgentPolicy` utility, the D-462 ladder/start-rung policy, the take preconditions, or the watcher's own take/follow lane.
@@ -4001,7 +4001,7 @@ Operator: "session 707bef99-bc65-452a-a985-caaf2291fd3c step 6 lost the conceale
 
 Operator: "Kens concealed needs to say what he is seeing not talk all around it, she is wiping cum of her face and putting in her mouth." Added while D-463 was being implemented; the step-6 fix was completed first and this was included without broadening the step-6 change.
 
-**Evidence [journal].** Session 707bef99, head 11, pack 1.9.150: step 11 selected `finishresolve.facial.eat` (her own fingers/tongue cleaning his cum from her cheek, lip, under-eye and chin, tasting and swallowing). The Scene contract required "Name the cum, where it was, and how she takes it"; the appended WatcherPov contract still carried the D-436 hard-coded clause "Where the residue is the facial feed, name his cum-wet cock at her mouth…"—the wrong residue. The committed covert named her hand to her cheek, her lips closing on her fingers and her tongue on her lip, but never his cum, the taste or the swallow. Step-11 `VerificationJson` attempt 1 is `pass: false` (the scene named the cum only once at the lip; the cheek/under-eye streaks were "it"/"the streak"), with no watcher finding; the step status is `Committed`. That pass:false committed state is a **separate commit-path defect** and was not fixed in this pass.
+**Evidence [journal].** Session 707bef99, head 11, pack 1.9.150: step 11 selected `finishresolve.facial.eat` (her own fingers/tongue cleaning his cum from her cheek, lip, under-eye and chin, tasting and swallowing). The Scene contract required "Name the cum, where it was, and how she takes it"; the appended WatcherPov contract still carried the D-436 hard-coded clause "Where the residue is the facial feed, name his cum-wet cock at her mouthâ€¦"â€”the wrong residue. The committed covert named her hand to her cheek, her lips closing on her fingers and her tongue on her lip, but never his cum, the taste or the swallow. Step-11 `VerificationJson` attempt 1 is `pass: false` (the scene named the cum only once at the lip; the cheek/under-eye streaks were "it"/"the streak"), with no watcher finding; the step status is `Committed`. That pass:false committed state is a **separate commit-path defect** and was not fixed in this pass.
 
 **Ruling [operator].** The watcher's finish-residue clause follows the actual selected residue, not the facial feed by default: the facial eat is his cum on her cheek, lip, under-eye and chin gathered by her fingers/tongue into her mouth, tasted and swallowed, with the cum named explicitly; the facial feed keeps the feed clause; every other finish-residue beat names its own selected action. The no-euphemism rule ("cum", not "it"/"the wet"/"the mess") and "where it was and how she takes it" apply to the WatcherPov residue contract too.
 
@@ -4203,20 +4203,20 @@ Fix (code only): new `WatcherTrailCue.Pending(facts, agents, stepIndex)` in `Wat
 Tests: new `WatcherTrailCueTests` (repeat pending; concealed/same-room/pair-apart false; no cue false; fresh slip true; overheard history true); targeted filter (WatcherTrailCue, WatcherTrail, WatcherReturn, PostEncounter, PostEncounterContent, PackValidity, WatcherPovContract, S4WatcherArc) 108/108; build 0 errors. Harness run 9 (`harness/d479-profile-iter09`, 1.9.166, content fix only) was aborted; run 10 (`harness/d479-profile-iter10`, same profiles/seed, 40 beats, rebuilt harness) is the acceptance attempt: the second encounter should now get a concealed watcher trail/watch/watcher-return. No app seed/publish/restart.
 ### D-488 - the repeat catch-up waits until the previous encounter has returned (run 10 b1aa840f step 13, 2026-12-19)
 
-Run 10 `b1aa840f` (pack 1.9.166, D-487 cue) exposed an over-broad repeat: first encounter `conceal.watcher.trail` 7 -> watch -> `conceal.watcher.return` 12 (release `concealed none`), then at step 13 the repeat cue fired immediately — `conceal.watcher.trail` 13 re-concealed the husband and moved him back to the pair while the wife's `finishresolve.return` was still pending. Step 14 then failed verification (the return beat was written in the hot tub with the watcher re-hidden, missed the return/contract clauses and a perception clause). The repeat catch-up belongs to the NEXT encounter, not the encounter whose watcher just returned.
+Run 10 `b1aa840f` (pack 1.9.166, D-487 cue) exposed an over-broad repeat: first encounter `conceal.watcher.trail` 7 -> watch -> `conceal.watcher.return` 12 (release `concealed none`), then at step 13 the repeat cue fired immediately â€” `conceal.watcher.trail` 13 re-concealed the husband and moved him back to the pair while the wife's `finishresolve.return` was still pending. Step 14 then failed verification (the return beat was written in the hot tub with the watcher re-hidden, missed the return/contract clauses and a perception clause). The repeat catch-up belongs to the NEXT encounter, not the encounter whose watcher just returned.
 
 Fix (code only): in `WatcherTrailCue.Pending`, the repeat path additionally requires the latest terminal `finish` to have the wife's `aftermath return` after it (or no finish yet); the fresh slip/overheard path is unchanged. So after the watcher-return the wife's own return/compose/world/realization play without a re-trail; the next encounter's together-away state re-cues the catch-up. Pack `drama-core@1.9.166` unchanged. Test: new `WatcherTrailCueTests.ARepeatCatchUp_DoesNotFire_BeforeThePreviousEncountersReturn`; targeted filter (WatcherTrailCue, WatcherTrail, WatcherReturn, PostEncounter, PostEncounterContent, PackValidity, WatcherPovContract) 80/80; build 0 errors. Harness run 11 (`harness/d479-profile-iter11`, exact profiles/seed, 40 beats, rebuilt harness) is the acceptance attempt. No app seed/publish/restart.
 ### D-489 - the watcher catch-up is never reserved inside the post-encounter window (run 11 25b35ab5 step 18, 2026-12-19)
 
-Run 11 `25b35ab5` (pack 1.9.166, D-488): first encounter `conceal.watcher.trail` 9 -> watch -> `conceal.watcher.return` 14 -> wife's return 15 -> compose 16 -> world 17. At step 18 the selector failed `DRAMA-SEL-001` with no eligible storylet: every candidate carried `watcher:trail-reserved`, while `conceal.watcher.trail` itself failed `post-encounter:other-man-away`. The D-487 repeat cue fired during the post window; `ApplyWatcherTrailReservation` runs before the post phase filter, so it reserved the trail and excluded every other beat, then `ApplyPostEncounterPhase` excluded the trail (the phase keeps the other man away) — nothing left.
+Run 11 `25b35ab5` (pack 1.9.166, D-488): first encounter `conceal.watcher.trail` 9 -> watch -> `conceal.watcher.return` 14 -> wife's return 15 -> compose 16 -> world 17. At step 18 the selector failed `DRAMA-SEL-001` with no eligible storylet: every candidate carried `watcher:trail-reserved`, while `conceal.watcher.trail` itself failed `post-encounter:other-man-away`. The D-487 repeat cue fired during the post window; `ApplyWatcherTrailReservation` runs before the post phase filter, so it reserved the trail and excluded every other beat, then `ApplyPostEncounterPhase` excluded the trail (the phase keeps the other man away) â€” nothing left.
 
-Fix (code only): `WatcherTrailCue.Pending` returns false when `PostEncounterState.Of(facts, agents, stepIndex)` is `{ Active: true }`; the catch-up is never reserved inside the post window (the next encounter's cue resumes after the window closes on its realization or a new scene). Pack `drama-core@1.9.166` unchanged. Tests: new `WatcherTrailCueTests.ARepeatCatchUp_DoesNotFire_InsideThePostEncounterWindow`; the previous-return test updated for the post window; targeted filter 81/81; build 0 errors. Validation continues the SAME session `25b35ab5` from head 17 with `drama --session` (23 more steps to beat 40; no new session) — per the operator's three-session limit. No app seed/publish/restart.
+Fix (code only): `WatcherTrailCue.Pending` returns false when `PostEncounterState.Of(facts, agents, stepIndex)` is `{ Active: true }`; the catch-up is never reserved inside the post window (the next encounter's cue resumes after the window closes on its realization or a new scene). Pack `drama-core@1.9.166` unchanged. Tests: new `WatcherTrailCueTests.ARepeatCatchUp_DoesNotFire_InsideThePostEncounterWindow`; the previous-return test updated for the post window; targeted filter 81/81; build 0 errors. Validation continues the SAME session `25b35ab5` from head 17 with `drama --session` (23 more steps to beat 40; no new session) â€” per the operator's three-session limit. No app seed/publish/restart.
 ### D-490 - the voyeur watcher repeat is live-validated on the second encounter (same session 25b35ab5, pack 1.9.166, 2026-12-19)
 
-No new code/content change; the evidence. Under the operator's three-session limit the SAME session `25b35ab5` (run 11) was continued from head 17 with `drama --session` after D-489 (no new session). The continuation: step 18 `world.movement.husband-cards` (the post window's second world beat, after the failed trail-reservation step 18 retried), step 19 `wife.realizes` (`got-away`), 20 `om.pursue.patient`, 21-22 acts (scene 2), 23 `world.commit.a-private-room`, **24 `conceal.watcher.trail`** (`concealed dark` — the second encounter's own concealed watch), 25-26 acts, 27 `finish.him` (On Pussy), 28 `finishresolve.body.leave`, **29 `conceal.watcher.return`** (`watcher-returned` + `concealed none` — the second watcher-return), 30 `finishresolve.return` (`aftermath return`), 31 `wife.composes`, 32 `world.misses-the-couple`, 33 `world.movement.husband-turns-in`, 34 `wife.realizes` failed verification (continuity clause, writer/repair; head 33). This validates D-486/D-487/D-488/D-489 live: the voyeur watcher concealed-watches the second encounter and returns again, and the second post window reaches its realization step. The step-34 failure is a writer continuity issue, not a watcher code defect; the same session continues from head 33 (7 more steps to beat 40, no new session). No app seed/publish/restart.
+No new code/content change; the evidence. Under the operator's three-session limit the SAME session `25b35ab5` (run 11) was continued from head 17 with `drama --session` after D-489 (no new session). The continuation: step 18 `world.movement.husband-cards` (the post window's second world beat, after the failed trail-reservation step 18 retried), step 19 `wife.realizes` (`got-away`), 20 `om.pursue.patient`, 21-22 acts (scene 2), 23 `world.commit.a-private-room`, **24 `conceal.watcher.trail`** (`concealed dark` â€” the second encounter's own concealed watch), 25-26 acts, 27 `finish.him` (On Pussy), 28 `finishresolve.body.leave`, **29 `conceal.watcher.return`** (`watcher-returned` + `concealed none` â€” the second watcher-return), 30 `finishresolve.return` (`aftermath return`), 31 `wife.composes`, 32 `world.misses-the-couple`, 33 `world.movement.husband-turns-in`, 34 `wife.realizes` failed verification (continuity clause, writer/repair; head 33). This validates D-486/D-487/D-488/D-489 live: the voyeur watcher concealed-watches the second encounter and returns again, and the second post window reaches its realization step. The step-34 failure is a writer continuity issue, not a watcher code defect; the same session continues from head 33 (7 more steps to beat 40, no new session). No app seed/publish/restart.
 ### D-491 - the same session's 40-beat continuation closes the second window and trails the third encounter (session 25b35ab5, 2026-12-19)
 
-No new session and no code/content change; the evidence. Continuing the SAME session `25b35ab5` from head 33 for 7 steps (`drama --session`, no new session) reached beat 40: step 34 `wife.realizes` succeeded on attempt 2 (`got-away`) — the second window is now closed (return 30, compose 31, world 32/33, got-away 34); 35 `closing.arc.affair.fling-ended`; 36 scene 3 open; 37 `act.touch.clothed.performative`; 38 `world.commit.a-private-room`; **39 `conceal.watcher.trail`** (`concealed dark` — the THIRD encounter's conceal); 40 `act.touch.clothed`. Head 40, no step failure on this pass (the step-34 first attempt was a writer continuity failure, retried successfully). So across the three encounters the watcher trails at 9, 24 and 39 and returns at 14 and 29; the third encounter's watcher-return will follow its finish (beyond beat 40). D-486/D-487/D-488/D-489 are live-validated; the three-session limit was respected (run 11 is the third session; all continuations are the same session). No app seed/publish/restart.
+No new session and no code/content change; the evidence. Continuing the SAME session `25b35ab5` from head 33 for 7 steps (`drama --session`, no new session) reached beat 40: step 34 `wife.realizes` succeeded on attempt 2 (`got-away`) â€” the second window is now closed (return 30, compose 31, world 32/33, got-away 34); 35 `closing.arc.affair.fling-ended`; 36 scene 3 open; 37 `act.touch.clothed.performative`; 38 `world.commit.a-private-room`; **39 `conceal.watcher.trail`** (`concealed dark` â€” the THIRD encounter's conceal); 40 `act.touch.clothed`. Head 40, no step failure on this pass (the step-34 first attempt was a writer continuity failure, retried successfully). So across the three encounters the watcher trails at 9, 24 and 39 and returns at 14 and 29; the third encounter's watcher-return will follow its finish (beyond beat 40). D-486/D-487/D-488/D-489 are live-validated; the three-session limit was respected (run 11 is the third session; all continuations are the same session). No app seed/publish/restart.
 ### D-492 - bent-over is staged bent over, and the penetrative body-word clause accepts pussy/cunt (app session 933d9c50 step 27, 2026-12-19)
 
 The operator pasted the failed step 27 (`act.penetrative.bent-over`; app session `933d9c50`, pack `drama-core@1.9.166`, head 26). Two code defects:
@@ -4231,7 +4231,7 @@ The operator pasted step 39 of app session `933d9c50` (pack `drama-core@1.9.166`
 - `act.penetrative.standing`: id had no mapping; "standing" / "lifted against the wall, her feet off the floor" fell to the register fallback (Cowgirl performative / Missionary base).
 - `act.penetrative.ride`: id had no mapping ("ride", not "cowgirl"); non-performative registers fell to Missionary against the act's "her on top, astride him, setting the angle and the pace".
 - `act.penetrative.legs-up`: id had no mapping; "lying on her back, her legs up and back" fell to Missionary/Cowgirl.
-- `act.penetrative.pounding`: id had no mapping; the act is a PACE whose body says "in any position except her on top, he is the one driving into her", and the performative register fell to Cowgirl — the one position the act forbids.
+- `act.penetrative.pounding`: id had no mapping; the act is a PACE whose body says "in any position except her on top, he is the one driving into her", and the performative register fell to Cowgirl â€” the one position the act forbids.
 
 Fix (code only; pack 1.9.166 unchanged): `ActStaging.ChooseForAct` now maps:
 - `cowgirl`/`ride` -> `Cowgirl` -> `Reverse Cowgirl` -> `Amazon` -> `Seated Lap` (control her, the act's own on-top identity).
@@ -4310,11 +4310,11 @@ The operator accepted the two recommendations from the step 40.2 diagnosis: (1) 
 
 ### D-499 - the scenario goals and pressures leave the writer prompts (operator, 2026-12-19)
 
-The operator ruled, after reviewing the static ORIENTATION block ("What this evening is reaching for" goals, "Pressures in the situation" conflicts), that both lists leave the prose prompts entirely — no dynamic replacement, no one-line tone fallback; removing them altogether is valid. The block came from the migrated legacy `Plot.Goals`/`Plot.Conflicts`, rendered by `ScenarioOrientation.Append` into the system prompt of the shared scene and every position render on every call [code].
+The operator ruled, after reviewing the static ORIENTATION block ("What this evening is reaching for" goals, "Pressures in the situation" conflicts), that both lists leave the prose prompts entirely â€” no dynamic replacement, no one-line tone fallback; removing them altogether is valid. The block came from the migrated legacy `Plot.Goals`/`Plot.Conflicts`, rendered by `ScenarioOrientation.Append` into the system prompt of the shared scene and every position render on every call [code].
 
-Reasons: the goals are standing commands toward eventfulness — "Say yes once more than usual" prescribes a character's answer against the state-driven willingness model; several conflicts are false or superseded as the night changes (a short night in the morning, a full house when the house is asleep, a readiness claim that belongs in STATE/BELIEFS); "late hours and a door that closes makes inhibitions vanish" contradicts the state-gated consent model; the two risk lines state opposite assumptions as simultaneous truths; the "evening" heading is wrong for the multi-day Campground. The D-497 principle applies: scenario design intent is not beat-playing instruction. The moment's direction is the CONTRACT, the scene frame and the state; the dynamic ambient layer that already exists is the authored environment (surfacing its description is a separate, uncommitted candidate, not part of this pass).
+Reasons: the goals are standing commands toward eventfulness â€” "Say yes once more than usual" prescribes a character's answer against the state-driven willingness model; several conflicts are false or superseded as the night changes (a short night in the morning, a full house when the house is asleep, a readiness claim that belongs in STATE/BELIEFS); "late hours and a door that closes makes inhibitions vanish" contradicts the state-gated consent model; the two risk lines state opposite assumptions as simultaneous truths; the "evening" heading is wrong for the multi-day Campground. The D-497 principle applies: scenario design intent is not beat-playing instruction. The moment's direction is the CONTRACT, the scene frame and the state; the dynamic ambient layer that already exists is the authored environment (surfacing its description is a separate, uncommitted candidate, not part of this pass).
 
-**Fix [code].** Removed the `ScenarioOrientation.Append` calls from `DramaScenePromptBuilder` and `DramaPromptBuilder`; deleted `ScenarioOrientation.cs`; the `ScenarioPremise` payload fields stay as designer notes (schema/migration/content/pack unchanged). The standing situation lines (Where this is / Where you are in the story, The place, The span) remain. Tests rewritten to assert absence with an authored premise: scene builder, position builder, and prologue harness (the pack still carries 3 goals/7 conflicts; no prompt carries them). Targeted set **95/102** — the 7 reds are pre-existing `PrologueTests` reds (5× "no scene prompt was sent for the prologue step"; 1× seeded `char.becky` missing `speechProfile`, the documented D-496 gap; 1× test-side index), proven by a HEAD worktree before-run where the same class was **13 failed / 12 passed**. The pass also completed `PartySetupFixture`'s places with the already-authored `encounterRisk` values (D-263), which the committed validator requires and whose absence masked every prologue test at HEAD. Build 0 errors. No content/pack change; no seed; no publish/restart. A new session on a rebuilt app is the acceptance. [code; test]
+**Fix [code].** Removed the `ScenarioOrientation.Append` calls from `DramaScenePromptBuilder` and `DramaPromptBuilder`; deleted `ScenarioOrientation.cs`; the `ScenarioPremise` payload fields stay as designer notes (schema/migration/content/pack unchanged). The standing situation lines (Where this is / Where you are in the story, The place, The span) remain. Tests rewritten to assert absence with an authored premise: scene builder, position builder, and prologue harness (the pack still carries 3 goals/7 conflicts; no prompt carries them). Targeted set **95/102** â€” the 7 reds are pre-existing `PrologueTests` reds (5Ã— "no scene prompt was sent for the prologue step"; 1Ã— seeded `char.becky` missing `speechProfile`, the documented D-496 gap; 1Ã— test-side index), proven by a HEAD worktree before-run where the same class was **13 failed / 12 passed**. The pass also completed `PartySetupFixture`'s places with the already-authored `encounterRisk` values (D-263), which the committed validator requires and whose absence masked every prologue test at HEAD. Build 0 errors. No content/pack change; no seed; no publish/restart. A new session on a rebuilt app is the acceptance. [code; test]
 ### D-499 - the trait guide and pair cross-reference are completed and the mapping bugs are fixed (operator, 2026-12-19); content-driven trait catalog remains a proposed design
 
 The operator accepted the D-496 caveat list and asked to fix it: the pair omitted his stamina/recovery/ejaculation/oral/drive; the pair's "with a lover this skilled" was tied to her orgasm band instead of his skill; "Very low" drive was mapped to the "Very" branch ("craves sex daily"); the orgasmic top band described "Above average" as multi/easy; the endowment article produced "a above average length"; and the guide tests pinned the current Becky/Dean values.
@@ -4322,8 +4322,8 @@ The operator accepted the D-496 caveat list and asked to fix it: the pair omitte
 **Fix [code only].**
 - `SexualTraitGuide.Pair` now prints both sides' authored traits. His side: sexual skill (tier quality + raw value), drive, confidence, oral skill, cock, stamina, recovery, finish. Her side: sexual skill (tier quality + raw), drive, confidence, oral skill, cunt, sensitivity, lubrication, orgasms. The presence check uses all of those fields, so any of them keeps the pair present.
 - The pair's orgasm clause is now explicitly conditioned. For Multi-orgasmic/Easily orgasmic it uses "with a lover this skilled" only when his `SexualSkill` is in the top band; for Multi-orgasmic it also checks top stamina/recovery and otherwise says what his body can sustain; if his skill is not top it says `his skill is {value}` and "not more than he is bringing" (no "this skilled"). Above average/Average/Needs significant effort/Rarely/Anorgasmic use the exact option meaning and never the "this skilled" phrase. The high tight/wet "good pussy" clause now requires the exact top tightness/wetness options rather than the whole top third. His oral skill gets a cross-reference line when her sensitivity/lubrication are present. Ordinary scenes carry both drives and his confidence.
-- `SexualTraitGuide.DriveMeaning` now matches full prefixes (`Insatiable`, `Very high`, `High`, `Average`, `Very low`, `Low`), so "Very low — seldom interested" is "has little appetite..." not "craves sex daily".
-- `SexualTraitGuide.OrgasmicMeaning` maps each authored option: Multi-orgasmic / Easily orgasmic / Above average / Average / Needs significant effort / Rarely / Anorgasmic; "Above average — reliably reaches climax" no longer gets "again and again".
+- `SexualTraitGuide.DriveMeaning` now matches full prefixes (`Insatiable`, `Very high`, `High`, `Average`, `Very low`, `Low`), so "Very low â€” seldom interested" is "has little appetite..." not "craves sex daily".
+- `SexualTraitGuide.OrgasmicMeaning` maps each authored option: Multi-orgasmic / Easily orgasmic / Above average / Average / Needs significant effort / Rarely / Anorgasmic; "Above average â€” reliably reaches climax" no longer gets "again and again".
 - `SexualTraitGuide.EndowmentPhrase` is public and selects "a"/"an" from the first descriptor's vowel; `CharacterDescriptionBuilder` now uses it for the raw Body line too, fixing both the guide and the raw prose for "Above average"/"Exceptionally"/"Extremely" options.
 - `SexualTraitGuideTests` now overrides fixed attribute values over the loaded base definitions instead of asserting the authored Becky/Dean values; it adds tests for every missing pair field, average-skill pair (no "this skilled"), Very low/Very high drive, Above average orgasmic, and the above-average endowment article. `CharacterDescriptionBuilderTests` remains the content-shape test for the actual authored characters.
 
@@ -4334,7 +4334,7 @@ The operator accepted the D-496 caveat list and asked to fix it: the pair omitte
 No app publish/restart. The guide code requires a rebuild; the combined tree still needs the 1.169 pack seed after the rebuild for D-496/D-498. D-496's guide values are read from the character content; with this fix, changing an authored character among existing options updates the guide values and the pair without editing `SexualTraitGuide` (the tests now use fixed attribute overrides).
 ### D-502 - display.reach-up: the stop allows the other man's brief closing answer; the husband is the DisplayWitness observer; the reach is generic over her outfit (session 72718500 step 3, 2026-12-19) - IMPLEMENTED (content; pack 1.9.170; needs a new session)
 
-**Evidence [journal; code].** Session `72718500-a09a-4b56-afd0-1b77427aebec` step 3 (`display.reach-up`, plan `displayWitness` for Ken `e5043e83-e414-4ced-9f79-239623df0ab3`: `knowledgeMode: auto`, `perception: misses`, `knowledge: miss`, `response: misses`, draw `0.8744` > propensity `0.8363`) failed `DRAMA-VER-001` after 4 attempts with `[Tempo] scene: stopOverrun` (the page ran past the display into the next party exchange; attempt 4's overrun starts "He came away from the mantel then, unhurried, and crossed to the corner of the couch... His eyes came back to her once more, and stayed, and he drank") and `[Perception] knowledgeOutsideView` on Ken ("Ken stayed by the stairs with his glass, watching the two of them across the rug" / "I don't know what I'm feeling — something warm and uneasy at once"). The plan's husband contract was the `misses` branch ("He is in the room but does not register the display..." / mustNot "the husband seeing, registering or answering the display"), while the prose and Ken's genesis (`husband.observer`, `sexself.voyeur`, perceptiveness 78.42, attentiveness 88.84) had him watching. This is the D-449 kneel shape on the other plain entry display. The operator also corrected the row's body: "display.reach-up as is does not actually make sense when the actor is wear[ing] a dress i think it tries to show off the belly, so either this should not be allowed while in a dress or the instructions should be generic enough to handle a dress, skirt, pants and shirt etc."
+**Evidence [journal; code].** Session `72718500-a09a-4b56-afd0-1b77427aebec` step 3 (`display.reach-up`, plan `displayWitness` for Ken `e5043e83-e414-4ced-9f79-239623df0ab3`: `knowledgeMode: auto`, `perception: misses`, `knowledge: miss`, `response: misses`, draw `0.8744` > propensity `0.8363`) failed `DRAMA-VER-001` after 4 attempts with `[Tempo] scene: stopOverrun` (the page ran past the display into the next party exchange; attempt 4's overrun starts "He came away from the mantel then, unhurried, and crossed to the corner of the couch... His eyes came back to her once more, and stayed, and he drank") and `[Perception] knowledgeOutsideView` on Ken ("Ken stayed by the stairs with his glass, watching the two of them across the rug" / "I don't know what I'm feeling â€” something warm and uneasy at once"). The plan's husband contract was the `misses` branch ("He is in the room but does not register the display..." / mustNot "the husband seeing, registering or answering the display"), while the prose and Ken's genesis (`husband.observer`, `sexself.voyeur`, perceptiveness 78.42, attentiveness 88.84) had him watching. This is the D-449 kneel shape on the other plain entry display. The operator also corrected the row's body: "display.reach-up as is does not actually make sense when the actor is wear[ing] a dress i think it tries to show off the belly, so either this should not be allowed while in a dress or the instructions should be generic enough to handle a dress, skirt, pants and shirt etc."
 
 **Fix [content only]** - `content/drama/Storylet/display.reach-up.md`:
 - tags add `display:knowledge-knows-she-does-not`: the DisplayWitness observer mode (D-449) - the husband sees/knows, the wife does not learn, and the display is still the wife's offer to the other man.
@@ -4348,7 +4348,7 @@ Pack `drama-core@1.9.170` (959 entries, hash `0c1fdd121215d39f537600631c4fdd7aa0
 **Open.** Content-only; the migration converter still emits the generic display stop/tags and the old reach-up text (per the working agreement the converter is not the content; do not run `convert` over content without re-applying D-449/D-502). No app publish/restart (the dev DB is seeded to 1.9.170); sessions pinned to earlier packs cannot pick the new storylet. Acceptance: rebuild + reseed `drama-core@1.9.170` + a new session - the observer contract should accept Ken watching without a sign, the stop should accept the other man's brief closing answer and nothing after it, and the reach should render in the outfit she has on (a dress in the failing session).
 ### D-503 - the scene handoff invited the previous page's closing paragraph to be copied; the continuation rule and verifier now forbid replay (session 72718500 step 10, 2026-12-19) - FIXED (code; needs a republish + retry/new session)
 
-**Evidence [journal].** Session `72718500-a09a-4b56-afd0-1b77427aebec` step 10 (`act.grind.bare.other`, attempt 3, after attempts 1-2 on `act.manual.him`) failed `DRAMA-VER-001` after 3 attempts with `[Continuity] mustIncludeMissing: Continue: the encounter already open is this beat's scene - the next part of the same act, not a cut back to the party and not a restart of the moment`, because the scene opened with the previous page's closing paragraph verbatim: "“Not stopping,” Dean said, and his hips kept their quick time, and her hips rose to meet it each time, and the steam closed over the two of them, and the bamboo stood green and close and did not care." Step 9's scene ended on exactly that sentence. Attempt 2 also replayed the turn onto her back ("Then his hands came off her hips and found her waist and turned her... her back came down onto the rim") before repeating the closing. The scene prompt's handoff block sat immediately before the contract and read `Begin this page on the last sentence of this paragraph:` followed by that paragraph; the writer copied it. The verifier's REWIND rule named the previous page's opening but not its closing.
+**Evidence [journal].** Session `72718500-a09a-4b56-afd0-1b77427aebec` step 10 (`act.grind.bare.other`, attempt 3, after attempts 1-2 on `act.manual.him`) failed `DRAMA-VER-001` after 3 attempts with `[Continuity] mustIncludeMissing: Continue: the encounter already open is this beat's scene - the next part of the same act, not a cut back to the party and not a restart of the moment`, because the scene opened with the previous page's closing paragraph verbatim: "â€œNot stopping,â€ Dean said, and his hips kept their quick time, and her hips rose to meet it each time, and the steam closed over the two of them, and the bamboo stood green and close and did not care." Step 9's scene ended on exactly that sentence. Attempt 2 also replayed the turn onto her back ("Then his hands came off her hips and found her waist and turned her... her back came down onto the rim") before repeating the closing. The scene prompt's handoff block sat immediately before the contract and read `Begin this page on the last sentence of this paragraph:` followed by that paragraph; the writer copied it. The verifier's REWIND rule named the previous page's opening but not its closing.
 
 **Fix [code].** `DramaScenePromptBuilder`: `SceneHandoffLead` now reads "This is where the previous page ended. Do not repeat, quote or paraphrase it - open this page on the next action or sentence after it:"; `SceneContinuationRule`, `ScenePairContinuationRule`, `SceneWatcherHandoffLead`, the STYLE continuation line and the contract Format line all say the page opens with the next action after the previous sentence, never a repeat/quote/paraphrase of the previous page's closing. `VerifierPromptTemplate` REWIND: a restart now also names the scene's opening repeating, quoting or paraphrasing the previous page's closing sentence or paragraph (the handoff paragraph is context, not a line to reproduce); the D-450 guard (only a literal `Continue:` clause) and general-clause Commitment handling remain.
 
@@ -4446,7 +4446,7 @@ Pack `drama-core@1.9.170` (959 entries, hash `0c1fdd121215d39f537600631c4fdd7aa0
 - Isolated verification copy (used while a concurrent speech pass owned the main tree): build 0 errors; D-508 targeted union **161/161**: `AcceptedAdvanceGateTests`, `AdvanceResponseTests`, `DisplayResponse*`, `DisplayAnswerChainTests`, `OmTouchReactionTests`, `DisplayOvertureContentTests`, `AgentDirectorTests`, `DramaSessionInspectorDirectorPanelTests`.
 - `PackValidityTests`: **5/5**; pack validation **960 entries**. `DramaSessionInspectorDirectorPanelTests`: **14/14**. `AcceptedAdvanceGateTests`: **12/12**. `OmTouchReactionTests`: **4/4**. `DisplayAnswerChainTests`: **3/3**. `DisplayOvertureContentTests`: **3/3**.
 
-**Docs.** DRAMA-BACKLOG D-508; D-446 plan addendum; ENCOUNTER-ENGINE-REFERENCE §3.2; DRAMA-ENGINE-INTENT display/advance section; D442 source-pack note; HOLISTIC-STATE re-stamp.
+**Docs.** DRAMA-BACKLOG D-508; D-446 plan addendum; ENCOUNTER-ENGINE-REFERENCE Â§3.2; DRAMA-ENGINE-INTENT display/advance section; D442 source-pack note; HOLISTIC-STATE re-stamp.
 
 **Open.** Code + content. The running app needs a rebuild, reseed to `drama-core@1.9.172`, and one operator session. Acceptance: a display writes `display-answered taken`; contact fails `opening:display-response-owed`; the other man remains eligible with `om.*`; his overture writes `advance-started`; the later act still receives its own target response; no `ServingAct` appears anywhere in the journal. No harness/full-suite run. The main tree also passes the D-508 union **99/99**; the isolated full targeted union is **160/160**.
 ### D-506 (2026-12-20) - prompt-contract corrective after D-500 live review (implemented at source + targeted tests; operator session acceptance owed)
@@ -4467,15 +4467,15 @@ Pack `drama-core@1.9.170` (959 entries, hash `0c1fdd121215d39f537600631c4fdd7aa0
 
 **Tests.** `D506` targeted set: `ActStagingTests`, `BeliefWriterTests`, `D500WriterPromptTests`, `ActorMemoryBuilderTests`, `DramaPromptBuilderTests`, `DramaScenePromptBuilderTests`, `ContractBuilderTests`, `D142ActSituationTests`, `SceneHistorySplitTests`, `SettingAndTimePromptTests`, `PresenceBeliefTests` - **261/261** at the last green run before the concurrent speech refactor touched the shared tree; see `VERIFICATION-LOG.md` for the final run/reds. No content-pack change (pack remains `drama-core@1.9.172` at this recording).
 
-**Docs.** `D506-PROMPT-CONTRACT-CORRECTIVE-HANDOFF.md` status; `PROMPT-SECTIONS.md`; `ACT-STAGING-AND-NEXT-CONTENT-PASS.md` §1b; `D500-PER-CHARACTER-MEMORY-HANDOFF.md` §11; `ARCHITECTURE-V2.md` §12.2/12.3; `ENCOUNTER-ENGINE-REFERENCE.md` §8; `ISSUES.md` I-29..I-35; `DRAMA-BACKLOG.md` D-506; `VERIFICATION-LOG.md`; `HOLISTIC-STATE-2026-11-29.md` §2/§4.
+**Docs.** `D506-PROMPT-CONTRACT-CORRECTIVE-HANDOFF.md` status; `PROMPT-SECTIONS.md`; `ACT-STAGING-AND-NEXT-CONTENT-PASS.md` Â§1b; `D500-PER-CHARACTER-MEMORY-HANDOFF.md` Â§11; `ARCHITECTURE-V2.md` Â§12.2/12.3; `ENCOUNTER-ENGINE-REFERENCE.md` Â§8; `ISSUES.md` I-29..I-35; `DRAMA-BACKLOG.md` D-506; `VERIFICATION-LOG.md`; `HOLISTIC-STATE-2026-11-29.md` Â§2/Â§4.
 
 **Open.** Rebuild + one operator app session is the acceptance (open act has no finish contradiction; garment adjustment is shown as a transition and the wrong article is not removed; watcher handoff once; BELIEFS useful or absent; SELF has no raw numeric state; scene system and previous scene not duplicated). D-506 is not `done done` on unit tests alone. D-507 stays a design gap (no configurable wardrobe-transition instruction).
 
 ### D-512 - the third speech axis is a role-relative adoration ladder, not husband reference (operator, 2026-12-20) - IMPLEMENTED (code + content; pack 1.9.172; needs a rebuild + new session)
 
-**Operator correction.** The D-437 third axis was meant to be her cock adoration of the other man, with her comparing it to her husband (naming him) as one item; what shipped was entirely husband-reference (None / Mention / Compare / Humiliate). Operator: "there was a misunderstanding around the husband compare scale, it was meant to be her cock adoration of the other man scale with one of the items was her comparing it to her husband naming him, what was created was all husband related, now i see it i I may want to combine or something, but I do want at level for her where she is verbally adoring his cock." The review found the misunderstanding in the spec itself: `D437-DIALOGUE-DURING-SEX.md` §2.C was written as a husband-reference mode and the code followed it; no adoration band existed.
+**Operator correction.** The D-437 third axis was meant to be her cock adoration of the other man, with her comparing it to her husband (naming him) as one item; what shipped was entirely husband-reference (None / Mention / Compare / Humiliate). Operator: "there was a misunderstanding around the husband compare scale, it was meant to be her cock adoration of the other man scale with one of the items was her comparing it to her husband naming him, what was created was all husband related, now i see it i I may want to combine or something, but I do want at level for her where she is verbally adoring his cock." The review found the misunderstanding in the spec itself: `D437-DIALOGUE-DURING-SEX.md` Â§2.C was written as a husband-reference mode and the code followed it; no adoration band existed.
 
-**Operator ruling (2026-12-20, after the review questions).** (1) **One adoration ladder** replaces the Husband allowance. (2) The wife's **cock-adoration** bands are None / Praise / Adore / Compare / Claim; Compare compares his cock to her husband's and names her husband (naming is already in the old Compare and is kept); Claim uses the comparison against him. (3) The other man's **pussy-adoration** ladder is None / Praise / Adore; the husband uses the same male ladder. (4) Activation is the mechanism already implemented: the per-character allowance is copied into the encounter mode and activates from the arousal floor; it is not a per-beat climb. (5) Existing character profiles map mechanically — wife None→None, Mention→Praise, Compare→Compare, Humiliate→Claim; male None→None, Mention→Praise, Compare→Adore, Humiliate→Adore. (6) The comparison is specifically the cock, not the old "any concrete axis". `Mention` and `Humiliate` are no longer separate modes.
+**Operator ruling (2026-12-20, after the review questions).** (1) **One adoration ladder** replaces the Husband allowance. (2) The wife's **cock-adoration** bands are None / Praise / Adore / Compare / Claim; Compare compares his cock to her husband's and names her husband (naming is already in the old Compare and is kept); Claim uses the comparison against him. (3) The other man's **pussy-adoration** ladder is None / Praise / Adore; the husband uses the same male ladder. (4) Activation is the mechanism already implemented: the per-character allowance is copied into the encounter mode and activates from the arousal floor; it is not a per-beat climb. (5) Existing character profiles map mechanically â€” wife Noneâ†’None, Mentionâ†’Praise, Compareâ†’Compare, Humiliateâ†’Claim; male Noneâ†’None, Mentionâ†’Praise, Compareâ†’Adore, Humiliateâ†’Adore. (6) The comparison is specifically the cock, not the old "any concrete axis". `Mention` and `Humiliate` are no longer separate modes.
 
 **Id note.** Working comments first penned this as D-506; D-506 is the prompt-contract corrective (`D506-PROMPT-CONTRACT-CORRECTIVE-HANDOFF.md`), so this decision takes the next free id, **D-512**.
 
@@ -4487,7 +4487,7 @@ Pack `drama-core@1.9.170` (959 entries, hash `0c1fdd121215d39f537600631c4fdd7aa0
 - `SpeechBands.cs`: the third prompt bullet is **Cock adoration** for the wife and **Pussy adoration** for the other man/husband; instructions cover None/Praise/Adore/Compare/Claim for her and None/Praise/Adore for him; the wife's Compare/Claim require the aloud lines, name both men, and Claim uses the comparison against her husband; the composition rule and role guard (`SpeechAdorationRules.Validate`) are wired; the old Husband/Mention/Humiliate instructions are gone.
 - `EngineSettings.cs`: `SpeechSettings.AdorationArousalFloor` replaces `HusbandArousalFloor`; editor field `speech.adorationArousalFloor`.
 - `SessionPresetOverride.SpeechAdoration`, `AgentSeed.SpeechAdoration`, the create-page pins, `DramaCastPresetOptions`, `GenesisDraftBuilder.SelectSpeechProfile` (validates the standing and drawn profile against the cast role), `DramaGenesisService` (validates the pinned effective profile), `DramaSessionCreation` (offers the role ladder up to the standing allowance and rejects out-of-ladder values), `DramaKindDescriptors`, `DramaGenesisReview.razor` and `DramaSessionOptions.razor` all use the adoration axis; the create-page label is **Cock adoration** for the wife and **Pussy adoration** for the other man/husband.
-- `CharacterDefinitionConverter.SpeechProfiles`: the migrated cast maps mechanically (QuietWife Mention→Praise; ConfidentCharmer Compare→Adore; the rest None; speech options follow the same mapping).
+- `CharacterDefinitionConverter.SpeechProfiles`: the migrated cast maps mechanically (QuietWife Mentionâ†’Praise; ConfidentCharmer Compareâ†’Adore; the rest None; speech options follow the same mapping).
 
 **Content [content].** The 13 `content/drama/CharacterDefinition/char.*.md` profiles and `speechOptions` are migrated (both Beckys `adoration: Praise`, both Deans `adoration: Adore`, every other character `adoration: None`); `content/drama/EngineSettings/engine.md` carries `"adorationArousalFloor":45`.
 
@@ -4495,10 +4495,10 @@ Pack `drama-core@1.9.170` (959 entries, hash `0c1fdd121215d39f537600631c4fdd7aa0
 
 **Tests [test].** New `SpeechAdorationRulesTests`; rewritten `SpeechBandsTests` (every V/X band, the wife's Praise/Adore/Compare/Claim, the male pussy ladder, the husband speaker, inactive/None, the male Compare/Claim ceiling); updated `DialoguePlannerTests`, `SpeechModeFactTests` (the `adoration` fact arg), `DramaScenePromptBuilderTests.TheSpeechSection*`, `WatcherPovContractTests`, `GenesisSpeechProfileTests` (role-ceiling failure and old-profile deserialization failure), `DramaSessionCreationTests`, `DramaGenesisPresetChangeTests`, `CharacterDefinitionConverterTests`, `PayloadSchemaValidatorTests`, and the orchestration/harness speech fixtures. Targeted speech/pack/editor set: **230/230**; build 0 errors. The broader run's 6 failures in `DramaScenePromptBuilderTests` are from the concurrent D-499/D-506 prompt-contract work (pre-existing/unrelated; none in the speech section).
 
-**Docs.** `D437-DIALOGUE-DURING-SEX.md` §0, §2.C/D, §3-§7, §8/§10 historical notes, §11 ruling, §12 implementation; `DRAMA-BACKLOG.md` D-437 correction note + D-512; `HOLISTIC-STATE-2026-11-29.md` D-512 addendum; `ENCOUNTER-ENGINE-REFERENCE.md` speech section (if the reference carries it).
+**Docs.** `D437-DIALOGUE-DURING-SEX.md` Â§0, Â§2.C/D, Â§3-Â§7, Â§8/Â§10 historical notes, Â§11 ruling, Â§12 implementation; `DRAMA-BACKLOG.md` D-437 correction note + D-512; `HOLISTIC-STATE-2026-11-29.md` D-512 addendum; `ENCOUNTER-ENGINE-REFERENCE.md` speech section (if the reference carries it).
 
 **Open/acceptance.** No publish/restart. Rebuild the app, keep the seeded `drama-core@1.9.172`, and start a **new** session: old sessions carrying the old `speech-mode` fact (`husband` arg) or an old pinned `SpeechProfile` fail by name and need re-creation. Expected on the next speech beat: the wife's active Claim/Compare/Adore emits the cock-adoration instruction (naming her husband where the band requires it); the other man's active Adore emits pussy adoration; the create page's third select reads Cock adoration (wife) / Pussy adoration (other man/husband); the operator-edited Becky row is Claim. No harness/night run; the operator session is the acceptance.
-**Seed note.** The concurrent D-510/D-511 pass had already seeded `drama-core@1.9.172` (21 upgrades) before this pass; the D-512 seed run was therefore a no-op for ContentPack rows and its only DB change was the operator-edited `char.becky` row migration (Operator v5 → v6).
+**Seed note.** The concurrent D-510/D-511 pass had already seeded `drama-core@1.9.172` (21 upgrades) before this pass; the D-512 seed run was therefore a no-op for ContentPack rows and its only DB change was the operator-edited `char.becky` row migration (Operator v5 â†’ v6).
 **Final wording check.** After the CompositionRule wording tweak ("male speaker's pussy adoration"), the side-output build was 0 errors and `SpeechBandsTests`, `SpeechAdorationRulesTests` and `DramaScenePromptBuilderTests.TheSpeechSection*` were **33/33**.
 ### D-506 verification addendum (2026-12-20)
 
@@ -4604,7 +4604,7 @@ Final verification on the D-506 code state: `dotnet build DreamGenClone.Tests --
 **Decision / implementation [code].**
 - Restore `AgentPolicy.OpenActContinuation = 1.25` for the exact open act code and `RegisterContinuation = 1.10` for the same code+register. These are preferences only: a different act/register stays eligible and can win on state/alignment.
 - Keep `ApplyBudgetAllocation`; the every-third-beat forced reservation and `escalation:reserved` exclusion stay removed.
-- Do not restore start-rung ranking, rung ordering, repeat bans, or a forced touch→manual→oral→penetrative sequence.
+- Do not restore start-rung ranking, rung ordering, repeat bans, or a forced touchâ†’manualâ†’oralâ†’penetrative sequence.
 - Reversing my earlier proposal to change D-476's unearned-tone semantics: that is a separate design question, not part of this fix.
 
 **Tests [test].** `TheOpenAct_IsPreferred_OverADifferentAct_WithoutExcludingIt`, `TheOpenActRegister_IsPreferred_WithoutExcludingOtherTones`. Focused affected union **323/323**; Domain/Test builds 0 errors. No content/pack change, harness, or full suite.
@@ -4676,7 +4676,7 @@ Final verification on the D-506 code state: `dotnet build DreamGenClone.Tests --
 **Open.** A new session must show step 5's other-initiated touch landing on his hand (scene opens), and step 6 the wife's reaction rather than the other man's grind. The session still showed the facade act menu allowing oral/penetrative behind the sofa cover (steps 7/14); if the operator wants a facade encounter capped to low-contact acts, that is a separate act-menu rule. The touch cover gate (state fact) and the display selection are also still separate.
 ### D-525 - the other man's husband-reference ladder is restored as a fourth, independent speech axis (operator, 2026-12-21) - IMPLEMENTED (code + content + UI; pack 1.9.178; rebuild/new session owed)
 
-**Operator request.** The other man was supposed to have a setting for mentioning the husband too ("your husband can't make you cum like this, can he") — it disappeared when D-512 folded the male Compare/Humiliate into Adore. Operator then chose the separate-axis shape over extending the pussy-adoration ladder, ruled that the wife does not get a second husband-reference control (her reference stays her cock-adoration Compare/Claim), and asked for it "fully and completely, including the UI for characters, the session creation defaults, the prompts".
+**Operator request.** The other man was supposed to have a setting for mentioning the husband too ("your husband can't make you cum like this, can he") â€” it disappeared when D-512 folded the male Compare/Humiliate into Adore. Operator then chose the separate-axis shape over extending the pussy-adoration ladder, ruled that the wife does not get a second husband-reference control (her reference stays her cock-adoration Compare/Claim), and asked for it "fully and completely, including the UI for characters, the session creation defaults, the prompts".
 
 **Decision / implementation [code].**
 - New `SpeechHusbandReference` enum (None/Mention/Compare/Claim) and `SpeechProfile.HusbandReference` (`JsonRequired`). `SpeechHusbandReferenceRules` gives the other-man pool the full ladder (ceiling Claim) and every other role None only; an over-ceiling band fails `DRAMA-CFG-002` by name, never silently lowered.
@@ -4691,7 +4691,7 @@ Final verification on the D-506 code state: `dotnet build DreamGenClone.Tests --
 
 **Tests [test].** New `SpeechHusbandReferenceRulesTests`; extended `SpeechBandsTests`, `DialoguePlannerTests`, `SpeechModeFactTests`, `DramaScenePromptBuilderTests.TheSpeechSection*` (including the three-speaker budget with the other man's Claim active), `GenesisSpeechProfileTests`, `DramaSessionCreationTests` (offer/pin validation and UI source assertions), `PayloadSchemaValidatorTests`, `CharacterDefinitionConverterTests`, `DramaGenesisPresetChangeTests`, `DramaStepOrchestratorTests`, `WatcherPovContractTests`. Targeted union **170/170**; pack validity/catalog **12/12**; schema/editor union **96 passed / 1 pre-existing red** (`PurposeBuiltEditorWiringTests.EngineCap_ReadsTheEngineEntry_AndReportsAbsenceWithoutSubstituting`, the fixture EngineSettings lacking D-513's `advanceResponse`, unrelated). Build 0 errors. No harness, publish/restart, or full suite.
 
-**Open/acceptance.** Rebuild/re-seed to `drama-core@1.9.178` and start a new operator session (old sessions whose `speech-mode` fact lacks `husbandReference` fail by name). Expected: on the other man's active Compare/Claim band the scene SPEECH section shows "Husband reference (Compare/Claim, active)" with the aloud comparison/use-against-husband instruction naming the cast; the wife's line has no separate Husband-reference bullet (her Claim still reads Cock adoration); the Character Definition editor shows a Husband reference field in the Speech profile and per-option cards; the create page shows the "Husband reference" select for other-man cast members only; the genesis review shows the drawn band; Dean stands at Compare and the operator-edited Becky row stays adoration Compare + husband reference None. The old D-437 §4 watcher-audibility bullet is corrected to the built watcher-blind contract. No harness run; the operator session is the acceptance.
+**Open/acceptance.** Rebuild/re-seed to `drama-core@1.9.178` and start a new operator session (old sessions whose `speech-mode` fact lacks `husbandReference` fail by name). Expected: on the other man's active Compare/Claim band the scene SPEECH section shows "Husband reference (Compare/Claim, active)" with the aloud comparison/use-against-husband instruction naming the cast; the wife's line has no separate Husband-reference bullet (her Claim still reads Cock adoration); the Character Definition editor shows a Husband reference field in the Speech profile and per-option cards; the create page shows the "Husband reference" select for other-man cast members only; the genesis review shows the drawn band; Dean stands at Compare and the operator-edited Becky row stays adoration Compare + husband reference None. The old D-437 Â§4 watcher-audibility bullet is corrected to the built watcher-blind contract. No harness run; the operator session is the acceptance.
 ### D-525 - the husband behind the pair's cover is hidden, not a watcher (session `1077f996` steps 5-6, 2026-12-21) - IMPLEMENTED (code + tests; new operator session owed)
 
 **Ruling [operator].** In this condition the husband cannot see and is not watching; he must not be a watcher. The session had `watched` facts at steps 3/5/6 and `hides-knows` at step 3, and the watch frame gave him a watcher POV at steps 5-6 even though the `cover {sofa, scope: facade}` made the pair invisible to him.
@@ -4784,7 +4784,7 @@ using a guessed cost. **Status: RULED, NOT IMPLEMENTED** (the cap owner remains 
 
 ### D-527 addendum - DQ-4 mid-encounter joining consent (operator, 2026-12-21) - RULED
 
-**Ruling: B � only the wife and the joining man.** The wife's response and the joining man's own response are required;
+**Ruling: B ï¿½ only the wife and the joining man.** The wife's response and the joining man's own response are required;
 existing non-departed men are not separately asked and no `requireExistingMenConsent` gate is introduced by this
 ruling. This is a join decision only: it does not make one participant consent for another to a specific later act,
 and per-act/finish/boundary consent remain separate (DQ not reopened here). Existing men keep their own boundaries;
@@ -4839,14 +4839,14 @@ men holding her arms/body, bracing/positioning around her, ordinary physical con
 generalize the boundary into "no bodily contact between men at all" or force unrealistic no-contact staging.
 
 **Implementation consequence.** Enforce it at the semantic/act-and-position legality layer, staging/composition and
-prompt/verification rules � not only in generated prose. A legal storylet cannot require male-male sexual touch; a
+prompt/verification rules ï¿½ not only in generated prose. A legal storylet cannot require male-male sexual touch; a
 pose that would require it is ineligible/routed explicitly; the boundary is not selected by per-storylet preference
 and has no fallback. Where an authored pose combines permitted incidental contact with forbidden sexual contact, the
 sexual-contact form is not legally executable. **Status: RULED, NOT IMPLEMENTED.**
 
 ### D-527 addendum - DQ-9b cover-zone participant capacity (operator, 2026-12-21) - RULED
 
-**Ruling: Option 1 � required `CoverZone.maxCoveredParticipants`.** Each cover zone declares how many participants it
+**Ruling: Option 1 ï¿½ required `CoverZone.maxCoveredParticipants`.** Each cover zone declares how many participants it
 can conceal, and the cover check counts every participant who must be hidden from each required visible outsider,
 including uninvolved principal other men. Capacity 0/missing is invalid configuration, not an implicit "unlimited" or
 "cannot cover" default. An act/participant combination that exceeds capacity is not cover-legal: it fails or takes an
@@ -4858,7 +4858,7 @@ explicit route before the pick; it never silently drops a participant or becomes
 **DQ-10a Private setting: B.** `Private` means there are no visible outsiders perceiving the encounter (the other men
 in the encounter are not "outsiders"; an uninvolved principal other man is an outsider). Room privacy magnitude is a
 separate `ExposurePolicy` concern, not a second ad-hoc privacy floor in `Setting`; a genuinely empty room is Private
-even if its numeric privacy is low. Act exposure/cover/safety still has to pass independently � Private does not make
+even if its numeric privacy is low. Act exposure/cover/safety still has to pass independently ï¿½ Private does not make
 every act legal. "They think they are alone" remains the established perception semantics, not an excuse to ignore a
 perceived outsider.
 
@@ -4888,7 +4888,7 @@ inventing a generic proposition. Audit and author the concrete `what` on direct 
 `watch.confront` and its converter; missing required `what` fails content validation by name. `SightingWriter`-derived
 presence beliefs stay suppressed from writer BELIEFS because LOCATION owns them.
 
-**D-442 is a separate follow-on track**, not part of D-527's 1�N/encounter refactor phases. This is the classification,
+**D-442 is a separate follow-on track**, not part of D-527's 1ï¿½N/encounter refactor phases. This is the classification,
 not an implementation approval for D-442's making-out merge/`content:pre`; its own open classification/gate decisions
 must be ruled before that work. The D-514 phase must not silently absorb D-442 just because both touch early content.
 
@@ -5012,9 +5012,9 @@ The operator expanded D-527 scope with four binding requirements, downstream of 
    genesis through the normal app flow (not only copy an existing accepted genesis). Copying/pinning a known genesis
    stays a separate regression test mode for validating changes against a fixed starting world.
 2. **Declarative situation-coverage & preset-sensitivity validation through the harness.** The harness must know how
-   to configure, run, and verify target situations — oblivious husband, watchful/concealed watcher, wife preset
+   to configure, run, and verify target situations â€” oblivious husband, watchful/concealed watcher, wife preset
    sensitivity (including restraint: not all wife attributes should trigger `Public + Covered`), 2+ man group with
-   added other-man actor(s), and mid-session cast introduction — and prove that changing an actor's preset produces
+   added other-man actor(s), and mid-session cast introduction â€” and prove that changing an actor's preset produces
    explainable differences in session decisions and outcomes, without scripting or forcing arcs (I-18; an unobserved
    situation is `Inconclusive`, never a pass).
 3. **Add/remove other men at `/roleplay/create`.** Operators (and the harness) must be able to add or remove other men
@@ -5038,7 +5038,7 @@ No runtime code, content, pack, DB, or app change accompanies this entry.
 **Phase 0C exit gate (supersedes 2026-12-22 "Phase 0C guard ordering").** Finish all genuinely standalone Phase 0C
 runtime fallback fixes and clean Bucket 4/5 scanner classifications in `FallbackScanner` (zero entries added to legacy
 `rp-fallback-debt.json`, zero real fallbacks hidden). Track the remaining ~50 architecture-coupled findings whose
-authoritative fixes belong to Phases 2–7 (`EncounterFrame` v2 cutover in Phase 2; UI-backed `EngineSettings` weights
+authoritative fixes belong to Phases 2â€“7 (`EncounterFrame` v2 cutover in Phase 2; UI-backed `EngineSettings` weights
 and targets in Phases 3/5/6; `EncounterBinder`, participant-set `other ??=` removal, and legacy finish retirement in
 Phase 4; `DramaStepPlanner` unification in Phase 7) under an explicit, test-enforced **per-phase ratchet** in
 `RolePlayNoFallbackGuardTests`: zero new Drama fallbacks may ever enter, every phase retires its assigned hits, and
@@ -5315,7 +5315,7 @@ same). It needs its own diagnosis; do not attribute it to this pass.
 **Phase 8 acceptance.** The Phase 8 acceptance list is the 18-row matrix in `DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md` section 7. The **accepted-advance / encounter-start path** is ACCEPTED on session `1be74b5d` steps 3-5 (D-447/D-542). The full row 1 cycle and rows 2-18 remain open; Phase 8 acceptance is not complete. The same session's step-8 watcher miss and D-521/D-534/D-540 facade-cover issues are separate open acceptance items (D-540 is not in the 15:55 running app). No code/content/pack change in this pass; docs/acceptance trail only.
 ### D-544 - the opening facade contact reads the room cover at contract time (operator report, session 1be74b5d step 5, 2026-12-24) - FIXED (code + targeted tests; rebuild + new session acceptance owed)
 
-**Operator report (near-verbatim).** "the did a Grind in public view not concealed" — session `1be74b5d` step 5 (`act.grind.through-cloth.other`).
+**Operator report (near-verbatim).** "the did a Grind in public view not concealed" â€” session `1be74b5d` step 5 (`act.grind.through-cloth.other`).
 
 **Defect [journal; code].** The opening facade contact was staged in the open at the dining table with the room full and the husband watching, even though the plan carried the sofa `FacadeSightline` (`reveals: heads above the back; the hands and lap behind it hidden`) and the commit wrote `cover {kind: sofa, scope: facade}`. The step-5 contract used the `watch` frame and committed `watched`/`husband-stance watches`; the page showed Ken watching. Cause: `DramaStepPlanner.Direct` and `DramaStepOrchestrator` read only the committed concealment, which is empty on the opening beat because `FacadeCover.Effects` writes the cover in the same commit; `ContractBuilder` applied `FacadeCoverClause` only when the frame was `conceal`. The authored Take Cover beats are post-open and D-521 pre-empts them.
 
@@ -5355,7 +5355,7 @@ same). It needs its own diagnosis; do not attribute it to this pass.
 
 **Operator direction (verbatim).** "Do not look at this one, it needs to be designed, D-546 this is special situation."
 
-**Ruling.** D-546 is **not a defect**, **not a Phase 8 acceptance row**, and **not to be judged or implemented from session `21984a4b`** (including the step-12 `conceal.watcher.return`). It needs a **dedicated design** for the special situation: the husband hides in a closet to watch; he does not need to return; he needs to keep hiding. No ad-hoc code/content change and no session acceptance until that design is agreed. The D-546 handoff/backlog are marked **PARKED — DESIGN REQUIRED**; the design questions remain for a separate design pass. Session `21984a4b`'s D-543/D-544/D-540 acceptance is unaffected.
+**Ruling.** D-546 is **not a defect**, **not a Phase 8 acceptance row**, and **not to be judged or implemented from session `21984a4b`** (including the step-12 `conceal.watcher.return`). It needs a **dedicated design** for the special situation: the husband hides in a closet to watch; he does not need to return; he needs to keep hiding. No ad-hoc code/content change and no session acceptance until that design is agreed. The D-546 handoff/backlog are marked **PARKED â€” DESIGN REQUIRED**; the design questions remain for a separate design pass. Session `21984a4b`'s D-543/D-544/D-540 acceptance is unaffected.
 ### D-550 - the catch requires an active encounter and a hidden watcher (operator, 2026-12-24) - APPLIED (content, pack 2.0.2; new-session acceptance owed)
 
 **Operator correction (near-verbatim).** "Step 19 wife.catches-him - i disagree, this should not even fire, she needs to be in an encoutnter and husband needs to be watching secretly or is behind cover and she catches the husband watching, it leads to the she know he knows but both pretend not to paths."
@@ -5385,14 +5385,14 @@ same). It needs its own diagnosis; do not attribute it to this pass.
 
 **Implemented [code].** Root cause was the live `ActSituationDerivation` having only the visible-husband reading for `Facade`, while the frozen D-527 frame was Public+Covered/Facade. Added the required `ActSituationFacts.PublicCovered` reading; `ActSituationDerivation.Derive` treats it as `Facade` (after Brief/Private precedence), and `DramaStepPlanner.SceneSituationFacts` reads the frame's Public+Covered axes (both `SceneBudget` and the orchestrator's live derivation). The orchestrator now resolves the opening beat's pending frame before the live kind/brief (`DramaStepOrchestrator.cs`), passes it into the derivation and `BuildSceneBrief`, and the brief carries the frozen frame's budget/finish in the plan situation row for both an open encounter and the opening pending frame; a missing pending frame on an opening beat throws `DRAMA-CFG-003`. `SceneBriefBuilder` accepts `EncounterActBudget`/`EncounterSituation` on `OpensScene`. The Public+Covered encounter no longer derives/plans the old `Open/0` row; D-544/D-545's `FacadeSightline`, hidden/cover clauses and `FacadeCover.Effects` can run on the opening beat. Exhibitionism in Public wiring/content was not changed (out of scope per the operator ruling above). Selector pre-pick kind remains a follow-up (the selected opening act is not shape-exclusive).
 
-**Tests [test].** New `D142ActSituationTests.APublicCoveredEncounter_IsAFacade_EvenWithoutAVisibleHusband`, `SceneActBudgetTests.APublicCoveredFrame_MakesTheLiveKindAFacade_WhenTheHusbandIsConcealed`, `SceneActBudgetTests.AnOpeningPendingFrame_FeedsTheBriefBudgetAndFinish`; fixtures updated for the required `PublicCovered` reading and the opening-beat `SceneBriefBuilder` message. Build **0 errors**. Targeted union (`D142ActSituationTests`, `WatcherVisibilityTests`, `SceneActBudgetTests`, `DramaStepOrchestratorTests`, `FacadeCoverCapacityTests`, `SceneFrameContentTests`, `SceneBriefBuilderTests`, `EncounterBudgetAccountantTests`, `DramaStepPlannerTests`, `ContractBuilderTests`, `FacadeCoverTests`, `ExclusivePairContractTests`, `RolePlayNoFallbackGuardTests`, `SceneFrameStateTests`, `EncounterFrameTests`, `ActBudgetPolicyTableTests`, `EncounterRouteTests`, `PrivateRouteTests`) **382 passed / 4 pre-existing skipped / 1 pre-existing red** — the red is the stale `D142ActSituationTests.ActSituation_IsRefusedWhenARuleIsBroken` (budget 7 vs the current `ActBudgetCeiling = 8`), unrelated to this change. No full suite/harness.
+**Tests [test].** New `D142ActSituationTests.APublicCoveredEncounter_IsAFacade_EvenWithoutAVisibleHusband`, `SceneActBudgetTests.APublicCoveredFrame_MakesTheLiveKindAFacade_WhenTheHusbandIsConcealed`, `SceneActBudgetTests.AnOpeningPendingFrame_FeedsTheBriefBudgetAndFinish`; fixtures updated for the required `PublicCovered` reading and the opening-beat `SceneBriefBuilder` message. Build **0 errors**. Targeted union (`D142ActSituationTests`, `WatcherVisibilityTests`, `SceneActBudgetTests`, `DramaStepOrchestratorTests`, `FacadeCoverCapacityTests`, `SceneFrameContentTests`, `SceneBriefBuilderTests`, `EncounterBudgetAccountantTests`, `DramaStepPlannerTests`, `ContractBuilderTests`, `FacadeCoverTests`, `ExclusivePairContractTests`, `RolePlayNoFallbackGuardTests`, `SceneFrameStateTests`, `EncounterFrameTests`, `ActBudgetPolicyTableTests`, `EncounterRouteTests`, `PrivateRouteTests`) **382 passed / 4 pre-existing skipped / 1 pre-existing red** â€” the red is the stale `D142ActSituationTests.ActSituation_IsRefusedWhenARuleIsBroken` (budget 7 vs the current `ActBudgetCeiling = 8`), unrelated to this change. No full suite/harness.
 
 **Status / acceptance.** FIXED at source + targeted tests; **rebuild/restart + a new operator session is the acceptance**: the second Public+Covered encounter has plan `Facade` with frame budget/finish, the pair at the authored room cover, hidden frame/cover clause, no public-view page and no old `Open/0`; watcher POV remains (D-546 parked); D-545 acceptance still separate.
 ### D-551/D-552 clarification - scope, take-cover flow, displays, act order, D-552 split (operator, 2026-12-24) - RULED
 
 **Scope.** Operator: "I do not want new layers or mechanisms or rewriting, i do not want this change request to break other things becuse i am asking for it i want it to fit into the system that is already designed." Existing content state preconditions are allowed; no new gate/counter type, no new layer, no manager rewrite; preserve D-447, D-462's menu/no band order, D-522, D-508/D-516/D-520, and the closed D-441/D-442.
 
-**Budget.** The D-552 budget observation is withdrawn ("you said budget was fine i just misinterpeted it"); no budget/table/axis change. The D-552 §4.1 evidence correction (first encounter private-some 3 / three acts; second private-long 5 / five acts) is documentation only.
+**Budget.** The D-552 budget observation is withdrawn ("you said budget was fine i just misinterpeted it"); no budget/table/axis change. The D-552 Â§4.1 evidence correction (first encounter private-some 3 / three acts; second private-long 5 / five acts) is documentation only.
 
 **Boundary.** "After the first encounter" = `crossed` (first genital contact), not `scene-close`.
 
@@ -5408,7 +5408,7 @@ same). It needs its own diagnosis; do not attribute it to this pass.
 
 ### D-553 - a Covert watcher near-discovery is risk/knowledge for the watcher, not a pair-facing scene close (operator, 2026-12-24) - FIXED at source; new-session acceptance owed
 
-**Operator rulings (verbatim).** "Ken’s covert POV — his belief that he had been seen - This is fine fact Maybe she did, 'A covert near-discovery must be a risk/knowledge fact for the watcher, not a scene-close' CORRECT" / "Ok that is the bug then... WHY WOULD a interuption - Becky and Dean DO NOT KNOW THEY WERE INTERRUPTED... they were having sex, next second they still are but they dont know they are?" / "interuptions are fine and something wanted in the system except this did not properly end the encounter wiith a interuption (i dont care what was recorded as fact it is not what was read on page)."
+**Operator rulings (verbatim).** "Kenâ€™s covert POV â€” his belief that he had been seen - This is fine fact Maybe she did, 'A covert near-discovery must be a risk/knowledge fact for the watcher, not a scene-close' CORRECT" / "Ok that is the bug then... WHY WOULD a interuption - Becky and Dean DO NOT KNOW THEY WERE INTERRUPTED... they were having sex, next second they still are but they dont know they are?" / "interuptions are fine and something wanted in the system except this did not properly end the encounter wiith a interuption (i dont care what was recorded as fact it is not what was read on page)."
 
 **Ruling.** Interruptions and the husband's camera/watcher POV stay enabled, and the Covert near-discovery fact stays as Ken's risk/knowledge. A Covert (or Private) watcher near-discovery is **not** a pair-facing interruption and must never close the pair's encounter; only a fact stated on the shared page (Public channel) can be a pair-facing interruption. The step-9 `enc:5:1` close in session `27b5ca1e` was therefore wrong and its downstream `enc:13:2` at step 13 was a spurious second encounter. D-552 is a future feature request, notes only, not this defect; D-546 is parked; D-549's opening at step 5 passes and its acceptance waits on this fix's new-session acceptance.
 
@@ -5438,7 +5438,7 @@ same). It needs its own diagnosis; do not attribute it to this pass.
 
 **Pack/DB.** `drama-core@2.0.3` (979 entries, hash `216c100bbba10260f07f95be4badb52619af69437b54b9ca84d6133dbbdcd70d`); `drama-seed --check` 979 entries; `drama-seed` upgraded=177 skippedOperatorEdited=2 unchanged=800.
 
-**Tests.** Build 0 errors. Targeted union (PreEncounterPacingContentTests, CrossingUtilityShiftTests, AgentPolicyTests, ExposureStateTests, PrivateRouteContentTests, RefusalEndsTheEncounterTests, DisplayAnswerTests, DisplayAnswerChainTests, EntryActReachabilityTests, PackValidityTests, ConsequenceWiringTests, ActRelocationTests, ClothedTouchEndowmentTests, CrossingContentTests): **132 passed / 2 failed**; the 2 are the pre-existing `PrivateRouteContentTests.ContinuationAct`/`SubsequentAct` reds (also red at the HEAD baseline). Content-namespace sweep at HEAD baseline: 75 failed / 807 passed / 82 skipped / 964. After the change: 75 failed / 811 passed / 82 skipped / 968 — the same 46 pre-existing failing test methods, the 4 new tests passing. Pre-existing reds not touched: ActCycleTests (group acts other2 in the helper), DisplayContentTests/DisplayEaseTests (display.multi-viewer count 20 vs 19), FacadeTableauTests/ThemeFocusActTests (missing theme spark files), SceneThreadTests/SelectionAlternationTests (D-513 fixture gaps), ActFamilyHygiene mojibake, PackMappingAudit, ObservabilityCatalogue count, AgendaPropensityDerivation, D136HisState count, AffectParity, PacingAcceptance maxOtherMen, OrchestratorEmergentSelectionTests ignition, ArenaChooser setup, HusbandApproach presence, ProfileDrivenDivergenceTests, PrivateRoute ContinuationAct/SubsequentAct, ActMechanics, ActAgency group counterpart.
+**Tests.** Build 0 errors. Targeted union (PreEncounterPacingContentTests, CrossingUtilityShiftTests, AgentPolicyTests, ExposureStateTests, PrivateRouteContentTests, RefusalEndsTheEncounterTests, DisplayAnswerTests, DisplayAnswerChainTests, EntryActReachabilityTests, PackValidityTests, ConsequenceWiringTests, ActRelocationTests, ClothedTouchEndowmentTests, CrossingContentTests): **132 passed / 2 failed**; the 2 are the pre-existing `PrivateRouteContentTests.ContinuationAct`/`SubsequentAct` reds (also red at the HEAD baseline). Content-namespace sweep at HEAD baseline: 75 failed / 807 passed / 82 skipped / 964. After the change: 75 failed / 811 passed / 82 skipped / 968 â€” the same 46 pre-existing failing test methods, the 4 new tests passing. Pre-existing reds not touched: ActCycleTests (group acts other2 in the helper), DisplayContentTests/DisplayEaseTests (display.multi-viewer count 20 vs 19), FacadeTableauTests/ThemeFocusActTests (missing theme spark files), SceneThreadTests/SelectionAlternationTests (D-513 fixture gaps), ActFamilyHygiene mojibake, PackMappingAudit, ObservabilityCatalogue count, AgendaPropensityDerivation, D136HisState count, AffectParity, PacingAcceptance maxOtherMen, OrchestratorEmergentSelectionTests ignition, ArenaChooser setup, HusbandApproach presence, ProfileDrivenDivergenceTests, PrivateRoute ContinuationAct/SubsequentAct, ActMechanics, ActAgency group counterpart.
 
 **Acceptance.** Rebuild/restart the app; new operator session (harness opt-in, one only): pre-crossed first encounter shows the two word beats before the first act; post-crossed the court moves are less likely and the deliberate displays/invitations more likely; the display raises his drive; the unaware variants only fire in the inattentive/intoxicated state. Pack `drama-core@2.0.3` seeded.
 ---
@@ -5462,11 +5462,11 @@ same). It needs its own diagnosis; do not attribute it to this pass.
 
 **What the rule was (D-383, 2026-12-15).** `DisplayAudience` / CEL `display_safe_audience(wife, other)` refused explicit nudity in front of any visibly present uninvolved person, while allowing the other man and the wife's own husband. Only the four explicit rows carried it: `display.flash.ass`, `display.flash.pussy`, `display.flash.tits`, `display.upskirt.showpussy` (all tagged `display:explicit-nudity`, all showing bare ass/pussy/breasts). The other display rows (bend/kneel/upskirt plain+daring, down-blouse, reach-up, self-touch, etc.) show panties/thighs/cleavage and never carried the gate. In session `5e1e9345` steps 21-22 the living-room held `guest-1`, `guest-3`, `host` visibly (plus the concealed watcher husband, who is exempt), so the flash rows failed `display_safe_audience` while bend/kneel/upskirt passed it.
 
-**Ruling.** The bare flash is the offer and is allowed in front of the party. `display_safe_audience(wife, other)` is removed from the four explicit rows; the `display:explicit-nudity` tag, the `display:witness` seam, the pair/place clauses, the contract's `mustNot` (`public nudity`, `a stranger watching`) and the display-only vs encounter-exposure separation stay. The D-383 audience rule is retired from content. The `DisplayAudience`/`display_safe_audience` code, CEL binding and `DisplayAudienceTests` remain in place but no storylet calls the function; the legacy `DisplayStoryletConverter.cs:611` still emits the gate if the migration is re-run — the content pack is the source. [content: 4 rows; code: DisplayAudience.cs, CelFunctions.cs, CelEvaluator.cs, CelTypeChecker.cs; converter left untouched per the migration rule]
+**Ruling.** The bare flash is the offer and is allowed in front of the party. `display_safe_audience(wife, other)` is removed from the four explicit rows; the `display:explicit-nudity` tag, the `display:witness` seam, the pair/place clauses, the contract's `mustNot` (`public nudity`, `a stranger watching`) and the display-only vs encounter-exposure separation stay. The D-383 audience rule is retired from content. The `DisplayAudience`/`display_safe_audience` code, CEL binding and `DisplayAudienceTests` remain in place but no storylet calls the function; the legacy `DisplayStoryletConverter.cs:611` still emits the gate if the migration is re-run â€” the content pack is the source. [content: 4 rows; code: DisplayAudience.cs, CelFunctions.cs, CelEvaluator.cs, CelTypeChecker.cs; converter left untouched per the migration rule]
 
 **Content/pack.** The four rows' Description carries the ruling note; pack `drama-core@2.0.5` (979 entries, hash `00a28a01da70a48d532caeec5c2532a26673a03c1352acef3012e214a7a522fd`); `drama-seed` upgraded=4 skippedOperatorEdited=2 unchanged=973.
 
-**Tests.** `DisplayContentTests.UpskirtShowPussy_IsTheChainsFourthRung_AndNamesTheRemovedPanties` updated (no gate; tag stays); new `DisplayContentTests.ExplicitDisplays_AreAllowedInFrontOfTheParty_AndCarryNoAudienceGate`; display run 38 passed / 2 failed — the 2 are the pre-existing 20-vs-19 `display.multi-viewer` count reds in `DisplayContentTests`/`DisplayEaseTests`; `DisplayAudienceTests`, `DisplaySightlineTests`, `DisplayExposureSeparationTests`, `ExhibitionismCompleteTests`, `PreEncounterPacingContentTests`, `EntryActReachabilityTests` green. `[content; code; test]`
+**Tests.** `DisplayContentTests.UpskirtShowPussy_IsTheChainsFourthRung_AndNamesTheRemovedPanties` updated (no gate; tag stays); new `DisplayContentTests.ExplicitDisplays_AreAllowedInFrontOfTheParty_AndCarryNoAudienceGate`; display run 38 passed / 2 failed â€” the 2 are the pre-existing 20-vs-19 `display.multi-viewer` count reds in `DisplayContentTests`/`DisplayEaseTests`; `DisplayAudienceTests`, `DisplaySightlineTests`, `DisplayExposureSeparationTests`, `ExhibitionismCompleteTests`, `PreEncounterPacingContentTests`, `EntryActReachabilityTests` green. `[content; code; test]`
 
 **Acceptance.** Rebuild/restart + one operator session: the bare flash is an eligible offer in front of the party (with D-563 it survives the watch thread too); visible guests no longer block it.
 ---
@@ -5554,17 +5554,17 @@ stance rules; D-568 neither creates nor removes one.
 **Fix direction.** (1) count genesis `crossed`/`sexual-contact` (and/or origin.her-ex + lovers-before) as prior cheating -> repeat-cheating clause; operator to decide the "pre-marriage romance" exception for lovers-before without crossed/sexual-contact; (2) history-aware directive: she knows his body and size, no "first well-endowed man"/"never been this deep"/"something I didn't know was there" framing; (3) review SpeechBands size comparison + tightness wording; (4) tests (orchestrator/ContractBuilder repeat-cheating in the first encounter; history-aware size directive; `--runs 1` her-ex session check). OPEN; backlog only; no code/content change.
 ---
 
-## D-568 facade-voice ruling set (2026-12-25) — the eight rev. 3 rulings (R1-R8) plus the two review clarifications; IMPLEMENTED at source
+## D-568 facade-voice ruling set (2026-12-25) â€” the eight rev. 3 rulings (R1-R8) plus the two review clarifications; IMPLEMENTED at source
 
 **D-568 facade-voice ruling set (operator, 2026-12-25, rev. 3 with the review clarifications), binding:**
-- **R1 — Layer A, the conversation:** an ordinary conversation at the character's own **normal volume** (deniable small talk about the surroundings - party, drinks, music, cards, husband's nearness), never talk about the act. The conversation *is* the added cover; the vocal band is **not** lowered.
-- **R2 — Layer B, whispered dirty talk:** minimal dirty talk about the act, **whispered**, interleaved with the conversation. A second spoken layer, not a replacement for Layer A.
-- **R3 — Layer B vocabulary:** X2 - the body and the act named plainly, but whispered (character `ExplicitMax` and rung ceiling may lower it).
-- **R4 — Layer B amount:** 2 fragments per speaker per beat (authored ceiling, not a quota; independent of the X range), never sustained talk.
-- **R5 — Scope:** covered facades only (frame Public + Covered, the D-549 reading). Exposed public facades unchanged.
-- **R6 — Live-cover release:** facade voice is active while the facade-scoped cover is in force; leaving cover restores the ordinary D-437 climb from the same baseline, and retaking facade cover can resume it. An ordinary private-room cover is not facade cover. Replaces the earlier "for the rest of the encounter" wording.
-- **R7 — The non-spoken channel stays:** breath, caught breath, body sound and the prose carry the act's weight at an authored intensity, including for a V0 speaker.
-- **R8 — Participants:** wife + every bound other man (including joiners); the husband only when bound and `HusbandRole.Participant`; outsider/known-watcher husbands and background roles keep ordinary speech.
+- **R1 â€” Layer A, the conversation:** an ordinary conversation at the character's own **normal volume** (deniable small talk about the surroundings - party, drinks, music, cards, husband's nearness), never talk about the act. The conversation *is* the added cover; the vocal band is **not** lowered.
+- **R2 â€” Layer B, whispered dirty talk:** minimal dirty talk about the act, **whispered**, interleaved with the conversation. A second spoken layer, not a replacement for Layer A.
+- **R3 â€” Layer B vocabulary:** X2 - the body and the act named plainly, but whispered (character `ExplicitMax` and rung ceiling may lower it).
+- **R4 â€” Layer B amount:** 2 fragments per speaker per beat (authored ceiling, not a quota; independent of the X range), never sustained talk.
+- **R5 â€” Scope:** covered facades only (frame Public + Covered, the D-549 reading). Exposed public facades unchanged.
+- **R6 â€” Live-cover release:** facade voice is active while the facade-scoped cover is in force; leaving cover restores the ordinary D-437 climb from the same baseline, and retaking facade cover can resume it. An ordinary private-room cover is not facade cover. Replaces the earlier "for the rest of the encounter" wording.
+- **R7 â€” The non-spoken channel stays:** breath, caught breath, body sound and the prose carry the act's weight at an authored intensity, including for a V0 speaker.
+- **R8 â€” Participants:** wife + every bound other man (including joiners); the husband only when bound and `HusbandRole.Participant`; outsider/known-watcher husbands and background roles keep ordinary speech.
 - **Review clarification 1:** "any facade encounter with people nearby" is implemented as the existing `Public + Covered` reading; the `Public + Exposed` (visible/uncovered) case remains explicitly out of scope (R5).
 - **Review clarification 2:** the facade watcher clause is only reachable on beats that already carry a `WatcherPov` under the existing D-534/D-544 stance rules; D-568 neither creates nor removes a watcher position.
 
@@ -5577,7 +5577,7 @@ Superseded: rev. 1's vocal cap (V1) and whisper manner clause; rev. 2's "nothing
 
 **Operator ruling (verbatim).** "This is wrong - camera_plant(holder) places the camera at state.LocationOf(holder) ... He is trying to anctipate where an encounter will happen, if he has evidence of where they plan to meet then he should be planting it there. It should follow he same lines as him hiding before the encounter beat, he is anticpating where it will happen, it may not happen there though. 1. Yes that should be the case, or he just guesses 2. Yes has to be a location where encounter CAN happen. 3. He can still place it the room he is in it is not a restriction, a flow may be he places in the room he is in then leave to see what they do when alone."
 
-**Ruling.** The plant target is the anticipated encounter place: (1) if he has a plan/evidence — a Public pair plan he actually saw, or his own evidence note naming a declared place — plant there; otherwise he guesses; (2) the target must be a location where an encounter CAN happen (a declared, reachable place with an authored surface; public/facade encounters count, so privacy alone is not the gate); (3) the room he is in is a valid guess and is not excluded, and a target elsewhere is staged as his move there. The encounter may still not happen there; the camera captures only what actually occurs.
+**Ruling.** The plant target is the anticipated encounter place: (1) if he has a plan/evidence â€” a Public pair plan he actually saw, or his own evidence note naming a declared place â€” plant there; otherwise he guesses; (2) the target must be a location where an encounter CAN happen (a declared, reachable place with an authored surface; public/facade encounters count, so privacy alone is not the gate); (3) the room he is in is a valid guess and is not excluded, and a target elsewhere is staged as his move there. The encounter may still not happen there; the camera captures only what actually occurs.
 
 **Implementation [code/content].** New `CameraPlacement.AnticipatedPlace` (`Director`) resolves, newest evidence first: a Public `secret-meeting`/`decided`/`planned` plan that the husband saw (a `seen` fact for him at the same step) and whose `atMinute` is not past; or his own `evidence-found` note whose `what` names exactly one declared location. Unusable/ambiguous/undeclared evidence and no evidence fall back to the room he is in; the target must be a declared, reachable place with a surface. New relocation policy `anticipated-place` (`StoryletRelocations`/`ScenePlacement`) returns that target, moves **only the husband** when it differs from where he is, and returns no target rather than a default. The three `frame.camera.plant*` beats declare the relocation and their contract says the place is the room he is in or the place he has gone to. `camera_plant(holder)` now writes `camera-planted` at the beat's recorded place via `EffectContext.SceneLocationId`, not at the holder's pre-step location. The capture pass and camera_here therefore see the camera at the target. The relocation contract walk clause is emitted only when he actually moves. This is the camera analog of choosing a hiding place before the encounter: anticipation, which may be wrong.
 
@@ -5597,7 +5597,7 @@ Superseded: rev. 1's vocal cap (V1) and whisper manner clause; rev. 2's "nothing
 
 **Defect [journal; code].** Session `827f0dcc-3978-49a6-bd05-6faa9e87b36c` step 35 (`om.asks-again`) failed `DRAMA-EXT-001`: the extraction confirmed `answer=lands`, the verifier reported the scene missed the D-161 early appointment clause for Dean's step-27 `planned` ("come to me in the back hall by the coats"; clock 304, due 544), while the page said a new small-room appointment ("The small room at the end of the landing... A quarter hour"). The step-34 `planned` (wife->other "she'll come to him with a soft knock"; clock 392, due 632) does not collapse the older other->wife promise because `OpenCommitments` collapses per `(declarer, aimed-at)` (D-179); no settlement exists. The session stayed at head 34. See backlog D-574 and [827f0dcc-beat-by-beat-notes.md](artifacts/analysis/827f0dcc-beat-by-beat-notes.md).
 
-**Fix [code; test].** `ReconciliationRequest` gains an optional `InjectedCommitmentClauses` list; `FactReconciler.EnsureNoContradiction` skips a `mustIncludeMissing` violation whose detail quotes one of the engine-injected D-161 appointment clauses (the early reminder, the due-now clause, the lapsed clause), so a missed reminder no longer contradicts a confirmed planned outcome. Authored storylet/contract clauses still throw. `DramaStepOrchestrator` passes the same `commitmentClauses` list it already passes to `RungOwnedClauses` (D-367) through `RunProseGateAsync` into the reconciler. New `FactReconcilerTests.ExtractionConfirmingABeat_WithAMissedInjectedCommitmentClause_DoesNotThrow`; targeted `FactReconcilerTests` **27/27**; build 0 errors. `ARCHITECTURE-V2.md` §14 updated. This is option C of D-574; option A (collapse a newer appointment statement by either person over the older promise) remains a separate design follow-up.
+**Fix [code; test].** `ReconciliationRequest` gains an optional `InjectedCommitmentClauses` list; `FactReconciler.EnsureNoContradiction` skips a `mustIncludeMissing` violation whose detail quotes one of the engine-injected D-161 appointment clauses (the early reminder, the due-now clause, the lapsed clause), so a missed reminder no longer contradicts a confirmed planned outcome. Authored storylet/contract clauses still throw. `DramaStepOrchestrator` passes the same `commitmentClauses` list it already passes to `RungOwnedClauses` (D-367) through `RunProseGateAsync` into the reconciler. New `FactReconcilerTests.ExtractionConfirmingABeat_WithAMissedInjectedCommitmentClause_DoesNotThrow`; targeted `FactReconcilerTests` **27/27**; build 0 errors. `ARCHITECTURE-V2.md` Â§14 updated. This is option C of D-574; option A (collapse a newer appointment statement by either person over the older promise) remains a separate design follow-up.
 
 **Status.** Fixed at source + targeted tests; no content/pack/seed change; rebuild/restart and retry step 35 or a new session is the acceptance. D-573 (step-29 rung) and D-575 (display/facade eligibility) are unchanged; the session is evidence.
 
@@ -5628,7 +5628,7 @@ Superseded: rev. 1's vocal cap (V1) and whisper manner clause; rev. 2's "nothing
 
 **Implementation.** Code: `ContractBuilder` (route exemption, wife-initiated gate, guard call, "moves" wording), `ContractContradictionGuard` (new), `ActStaging` other-grind control, `AdvanceResponse` "accepts the act", `ActContinuity` comment. Content: 12 `act.grind.*.other*` storylets, `FactType/overheard` extractionHint, `FactType/act-closed` source description. Pack `drama-core@2.0.11`; manifest + seed (981; `upgraded=13`, `skippedOperatorEdited=2`, `unchanged=966`; the 12 grind acts + `overheard` have 2.0.11 rows with the corrections; the `act-closed` 2.0.11 row is absent because its DB entry is operator-edited). Tests: new/extended `ContractBuilderTests`, `ActStagingTests`, `ActAgencyContentTests`, `AdvanceResponseTests`; targeted union **153/153**; pack/content run **44/45**, the one red pre-existing `PackMappingAuditTests.EveryFactTypeAndDimension_AStoryletNames_Exists` (`wife.realizes` names `thread-start`, unrelated); a separate `D142ActSituationTests` run **19/20**, the red pre-existing `ActSituation_IsRefusedWhenARuleIsBroken` (`actBudget:7` not refused; in the modified `PayloadSchemaValidator`/ActSituation schema, not the contract composer). The pre-existing `ActAgencyContentTests` counterpart policy now skips `content:group` group acts (the multi-participant `act.group.shared-intimacy` has other+other2, not a single other counterpart).
 
-**Status.** FIXED at source + tests + pack/seed; no app publish/restart, no harness run. Acceptance is a **new session** on the republished build + pack 2.0.11: the slip-away page shows the pair leaving together; the other-initiated clothed-touch wife private does not claim her palm on him; `act.grind.her` → `act.grind.her.other.hungry` continues with him moving first and no replay; the finish remains its own beat. Still open: D-575 (display reveal/flash/facade weighting), the D-568 watcher-hearing-facade acceptance, D-574 option A, the two pre-existing reds above, and the operator-edited `act-closed` FactType description.
+**Status.** FIXED at source + tests + pack/seed; no app publish/restart, no harness run. Acceptance is a **new session** on the republished build + pack 2.0.11: the slip-away page shows the pair leaving together; the other-initiated clothed-touch wife private does not claim her palm on him; `act.grind.her` â†’ `act.grind.her.other.hungry` continues with him moving first and no replay; the finish remains its own beat. Still open: D-575 (display reveal/flash/facade weighting), the D-568 watcher-hearing-facade acceptance, D-574 option A, the two pre-existing reds above, and the operator-edited `act-closed` FactType description.
 ### D-580 - the dedicated take-cover beat is un-starved: the pre-encounter flirt window + the mid-act concealment exemption (operator, 2026-12-25) - FIXED at source + content + pack
 
 **Operator.** "I have never seen 2. Taken by a dedicated take-cover beat so i assume this path is broken, can you look into it." -> "I do not want to revert the changes but i want them to fire with these new changes what do you suggest" -> "Do B".
@@ -5740,7 +5740,7 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 
 **Operator (verbatim).** "the storylet is supposed to be played by the husband to record his wife cheating on him, he must at least suspect that she is in order to do this, if he has evidence of where they plan to go he will place he camear there, this should not be a other man storylet,"
 
-**Evidence [journal: ec027a37].** Step 5 `frame.camera.plant` (initiator husband, plan place living-room, only rendering position Ken) rendered the PLANTER as Dean: the scene page has Dean draw his phone, prop it between the bowl and a bottle, aim it at the room and say "Playlist's mine now"; Ken only watches and says "It's pointed at the room." The engine's effect wrote `camera-planted {holder: husband, loc: living-room}` (f5:2), so the device was the husband's while the prose gave the planting to the other man. [code] The authored `mustInclude` says "He hides a phone or a small camera..." and the scene contract never named the bound husband; the other man is a reference role on the camera lane. [journal] The step-5 scene prompt said `Ken's stance right now: unaware.`; the state had no `suspected`/`evidence-found`/`discovered` fact and no `husband-stance` fact — only the display witness's step-3 `hides-knows` (Engine/Backstory). The plant precondition then required only `present(husband)`, `voyeurism >= 45` and no planted camera.
+**Evidence [journal: ec027a37].** Step 5 `frame.camera.plant` (initiator husband, plan place living-room, only rendering position Ken) rendered the PLANTER as Dean: the scene page has Dean draw his phone, prop it between the bowl and a bottle, aim it at the room and say "Playlist's mine now"; Ken only watches and says "It's pointed at the room." The engine's effect wrote `camera-planted {holder: husband, loc: living-room}` (f5:2), so the device was the husband's while the prose gave the planting to the other man. [code] The authored `mustInclude` says "He hides a phone or a small camera..." and the scene contract never named the bound husband; the other man is a reference role on the camera lane. [journal] The step-5 scene prompt said `Ken's stance right now: unaware.`; the state had no `suspected`/`evidence-found`/`discovered` fact and no `husband-stance` fact â€” only the display witness's step-3 `hides-knows` (Engine/Backstory). The plant precondition then required only `present(husband)`, `voyeurism >= 45` and no planted camera.
 
 **Fix [content; code; tests].**
 - **Suspicion gate (content).** The three `frame.camera.plant*` preconditions now require a `husband-stance` whose recorded stances are not all `unaware`, or a `suspected`, `evidence-found` or `discovered` fact on `{a: husband, b: wife}`, in addition to the voyeurism and one-camera gates. A display he merely watched (`hides-knows` from the display witness) is not enough; this session's step 5 fails the new gate (`fact:suspected`, `fact:husband-stance`).
@@ -5750,7 +5750,7 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 
 **Tests.** `CameraViewSelectionTests` (`ACameraPlant_IsNotEligible_WhenTheHusbandOnlyWatchedADisplay`, `ACameraPlant_RequiresTheHusbandStanceToMoveOffUnaware`, existing plant targeting fixture now carries `suspected`), `ContractBuilderTests.AHusbandCameraBeat_NamesTheBoundHusband_AndForbidsTheOtherManFromTakingIt` (plant + view), `S4WatcherArcTests.EveryCameraPlant_RequiresTheHusbandToSuspectTheAffair`; targeted camera/contract/S4/pack union **120/120**; related camera/content run **115 passed / 5 failed**, the five the pre-existing `SceneThreadTests` D-513 fixture reds (four ladder band gaps + the open-scene frame; `SceneThreadTests` 59/64 exactly as before). Test project build 0 errors (the running SessionHarness locked its own output; the test project was built `--no-dependencies` against the rebuilt Domain/Web). Pack `drama-core@2.0.22` (982 entries, hash `052efd4d3ea5a5b99b78c4f087c0e96386e22e25917c86c64e6c06646ceb173b`).
 
-**Status.** FIXED at source + content + tests + pack; no app publish/restart, no dev-DB seed, no harness session. Acceptance: rebuild/restart (the app seeds content on startup) + a new session — an unaware husband is never offered the camera plant; once a suspicion/stance/evidence exists the plant uses the known plan/evidence place; the page shows the husband, not the other man, planting and checking the device.
+**Status.** FIXED at source + content + tests + pack; no app publish/restart, no dev-DB seed, no harness session. Acceptance: rebuild/restart (the app seeds content on startup) + a new session â€” an unaware husband is never offered the camera plant; once a suspicion/stance/evidence exists the plant uses the known plan/evidence place; the page shows the husband, not the other man, planting and checking the device.
 
 
 ## D-590 - the ROUTE beat opens the encounter, never an act (operator, 2026-12-27)
@@ -5764,52 +5764,52 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 **Ruling.** The ROUTE beat opens the encounter. `brief.slip-away` opens a **Private** encounter; `cover.pair.take` opens a **Public + Covered** encounter. An act never opens one: acts before the route are pre-encounter beats in the room, acts after it are inside the encounter. The frame is created by the route beat and the budget starts there.
 
 **Fix [code; tests].** One opener predicate, read by every consumer:
-- `ActRungs.OpensEncounter(code)` (Slice 1: 1a/1b did not open, 1c and above did) is **replaced** by `ActRungs.WritesRouteOpener(payload)` — a beat opens when it writes `fact('slipped-away'…)` or `fact('cover'…)`, or carries the `finish` tag.
+- `ActRungs.OpensEncounter(code)` (Slice 1: 1a/1b did not open, 1c and above did) is **replaced** by `ActRungs.WritesRouteOpener(payload)` â€” a beat opens when it writes `fact('slipped-away'â€¦)` or `fact('cover'â€¦)`, or carries the `finish` tag.
 - `DramaStepPlanner.MayOpenEncounter` reads it, so the plan's predicted open, the orchestrator's `OpensScene` brief flag and the headless simulator's opening frame all move together.
-- `StateCommitter`'s `openingTriggered` (which decides whether the planned encounter id reaches the boundary) now fires on a finish, a `group-scene`, a `slipped-away` or a `cover` — not on an opening-rung act.
+- `StateCommitter`'s `openingTriggered` (which decides whether the planned encounter id reaches the boundary) now fires on a finish, a `group-scene`, a `slipped-away` or a `cover` â€” not on an opening-rung act.
 - `SceneBoundary` Stage 1 and `HasGroupIntimacy` open on `slipped-away` / `cover` / `finish`; an intimacy-step opens nothing.
-- `SceneBoundary.RequireV2Lifecycle` no longer demands an encounter id from an act purely because its rung "opens": an act carries the id only when the boundary stamped it inside an encounter — the test is a **non-zero** `scene` (the boundary stamps every scene-scoped fact with `scene`, using 0 for "no scene open") or an explicit `encounter` arg. An act before the route belongs to no encounter.
+- `SceneBoundary.RequireV2Lifecycle` no longer demands an encounter id from an act purely because its rung "opens": an act carries the id only when the boundary stamped it inside an encounter â€” the test is a **non-zero** `scene` (the boundary stamps every scene-scoped fact with `scene`, using 0 for "no scene open") or an explicit `encounter` arg. An act before the route belongs to no encounter.
 
 **Tests.** Fixtures that pinned "the first intimacy-step opens the scene" now commit a route fact: `SceneBoundaryTests`, `EncounterIdentityGapTests` (opener facts + `ActBeatsInScene`/`ActsLanded` now 0 for a route-only beat), `EncounterBudgetAccountantTests`, `GroupCollectionCompleteTests`, `EncounterPolicyResolverTests`, `PrivateRouteTests` fixtures, `ConfessionGroundingTests`, `PostCrossingFactsTests`, `StateCommitterTests`, `HeadlessSimulatorTests`, `ConcealmentContentTests`, `D142ActSituationTests`.
 
-**Status.** IMPLEMENTED at source + tests. No app publish/restart, no harness session yet — acceptance is a new session on the republished build.
+**Status.** IMPLEMENTED at source + tests. No app publish/restart, no harness session yet â€” acceptance is a new session on the republished build.
 ## D-591 - the ROUTE beat satisfies the advance gate itself (operator, 2026-12-27)
 
-**Operator.** *"I think my intention was 2. the route beat must satisfy the advance gate itself,"* — chosen from two remedies for the dead ladder D-590 exposed.
+**Operator.** *"I think my intention was 2. the route beat must satisfy the advance gate itself,"* â€” chosen from two remedies for the dead ladder D-590 exposed.
 
-**Evidence [run trace; code; content].** `ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene` (the `far`/Nymphomaniac night) threw `DRAMA-SEL-002: Open encounter has no eligible ladder act, finish, or route-out (act 'collect-one', scene 1, kind 'brief', budget 1/5)` at step 21. The night: step 19 the ROUTE beat opens `enc:19:1` in the hot-tub; step 20 `collect.sees-one-then-the-other` plays (a non-ladder act — its own preconditions are presence/together only) and writes two `advance-answered … verdict=accept`; step 21 every rung-coded candidate is ineligible. The wife's dims satisfy every floor (arousal 54.26 against bare-skin's 42.99 and gaze's 19.3) and the pair are together, so the binding clause is the ladder's advance gate, authored in every ladder act: `((courted or wife-desire-other) and desire-spoken) or crossed`. The state had `desire-spoken` (steps 3, 11) but no `courted`, no `wife-desire-other` and no `crossed`. No designed transition applied: budget 1/5, `finishPending=False`, and world/social beats may not take the encounter's beat. [code] `AcceptedAdvanceGate.Fail` is NOT the blocker — it returns null for an Act-kind storylet, leaving per-act consent to `AdvanceMatrix`; the blocker is the authored CEL clause.
+**Evidence [run trace; code; content].** `ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene` (the `far`/Nymphomaniac night) threw `DRAMA-SEL-002: Open encounter has no eligible ladder act, finish, or route-out (act 'collect-one', scene 1, kind 'brief', budget 1/5)` at step 21. The night: step 19 the ROUTE beat opens `enc:19:1` in the hot-tub; step 20 `collect.sees-one-then-the-other` plays (a non-ladder act â€” its own preconditions are presence/together only) and writes two `advance-answered â€¦ verdict=accept`; step 21 every rung-coded candidate is ineligible. The wife's dims satisfy every floor (arousal 54.26 against bare-skin's 42.99 and gaze's 19.3) and the pair are together, so the binding clause is the ladder's advance gate, authored in every ladder act: `((courted or wife-desire-other) and desire-spoken) or crossed`. The state had `desire-spoken` (steps 3, 11) but no `courted`, no `wife-desire-other` and no `crossed`. No designed transition applied: budget 1/5, `finishPending=False`, and world/social beats may not take the encounter's beat. [code] `AcceptedAdvanceGate.Fail` is NOT the blocker â€” it returns null for an Act-kind storylet, leaving per-act consent to `AdvanceMatrix`; the blocker is the authored CEL clause.
 
-**Why D-590 caused it.** Before the change the encounter opened AT the first act, so the beat that opened it was itself the chosen beat and the guard never met an empty ladder. The route now opens it one beat earlier, a non-ladder act consumes the next beat, and the ladder — whose gate the pair never satisfied — is left with nothing.
+**Why D-590 caused it.** Before the change the encounter opened AT the first act, so the beat that opened it was itself the chosen beat and the guard never met an empty ladder. The route now opens it one beat earlier, a non-ladder act consumes the next beat, and the ladder â€” whose gate the pair never satisfied â€” is left with nothing.
 
 **Ruling.** The route beat is the advance. It must write the facts the ladder's gate admits, so the encounter it opens can be played.
 
 **Fix [content; pack 2.0.25].** The four route storylets now write the pair's advance gate beside their route fact:
-- `brief.slip-away`, `brief.slip-away.hungry`, `brief.slip-away.escaping`, `cover.pair.take` each add `fact('wife-desire-other', {a: wife, b: other})` and `fact('desire-spoken', {a: wife, b: other})` (both Private), and their contracts require the line where she tells him she wants him — blunt in the hungry register, under her breath in the escaping and cover registers.
-- **`crossed` was rejected** for this: [code/content] its own fact-type definition says it is "written by the engine at the pair's first genital contact … and never for a pair that only flirted, touched over clothes or ground against each other", and "it gates nothing". The route cannot claim it before any contact.
+- `brief.slip-away`, `brief.slip-away.hungry`, `brief.slip-away.escaping`, `cover.pair.take` each add `fact('wife-desire-other', {a: wife, b: other})` and `fact('desire-spoken', {a: wife, b: other})` (both Private), and their contracts require the line where she tells him she wants him â€” blunt in the hungry register, under her breath in the escaping and cover registers.
+- **`crossed` was rejected** for this: [code/content] its own fact-type definition says it is "written by the engine at the pair's first genital contact â€¦ and never for a pair that only flirted, touched over clothes or ground against each other", and "it gates nothing". The route cannot claim it before any contact.
 - Pack `drama-core@2.0.25`, 982 entries, hash `8fa8d81de7e1520dee6ddac88ebcfbd1e2f33f426296caae935b3540163d55b6`; seeded `upgraded=4 skippedOperatorEdited=2`.
 
 **Tests.** `ProfileDrivenDivergenceTests` 10/10 (was 9/10 with the dead-end); `PackValidityTests.Pack_ManifestHash_MatchesTheEntryPayloads` green. Pre-existing reds unchanged: `PackMappingAuditTests` (`wife.realizes: unknown fact type 'thread-start'`), the `ThemeFocusActTests` theme-gating family, `PrivateRouteTests.D284_DoesNotTreatAHealthyPrivateEncounter_AsUnfinishable` (verified red at HEAD `5267d1fb` in a detached worktree).
 
-**Status.** IMPLEMENTED at content + pack; no app publish/restart, no harness session yet — acceptance is a new session on the republished build.
+**Status.** IMPLEMENTED at content + pack; no app publish/restart, no harness session yet â€” acceptance is a new session on the republished build.
 
 ### D-590 addendum (harness, 2026-12-27) - the encounter's open act must be an act INSIDE the encounter
 
-**Evidence [harness: db827bab].** The first validation night dead-ended at step 9: `cover.pair.take` opened `enc:8:1` at step 8, but the open act was still the step-6 `1f` from `act.touch.clothed` — a beat that played BEFORE the encounter existed. The encounter opened already mid-act, the open-act ownership pass excluded its entry rungs (`act.gaze`/`act.hand-brush` write no intimacy-step, so they are not ladder-ready), the concealment thread reserved the rest, and `DRAMA-SEL-002` fired with budget 0/2.
+**Evidence [harness: db827bab].** The first validation night dead-ended at step 9: `cover.pair.take` opened `enc:8:1` at step 8, but the open act was still the step-6 `1f` from `act.touch.clothed` â€” a beat that played BEFORE the encounter existed. The encounter opened already mid-act, the open-act ownership pass excluded its entry rungs (`act.gaze`/`act.hand-brush` write no intimacy-step, so they are not ladder-ready), the concealment thread reserved the rest, and `DRAMA-SEL-002` fired with budget 0/2.
 
 **Fix [code].** `DramaStepPlanner.SceneBudget` reads the open act through `OpenActCodeInScene`: an act is the encounter's open act only when its `act-in-progress` carries the encounter's scene number. A pre-route act keeps `scene: 0` and is not the encounter's open act. Commit `08233498`.
 
-**Validation [harness: f0ba0e67].** Same seed and presets, one session. Step 6 `act.touch.clothed` writes `intimacy-step code=1f scene=0` — a pre-encounter beat. Step 8 `cover.pair.take` writes `cover {encounter: enc:8:1, scene: 1}` plus `scene-open` and the frame: Public / Covered / Absent / **Facade** / Spontaneous / One, policy `policy.public.covered.brief`, budget 2, `situation: "Facade"`. Step 9 writes the successor frame with `materialChangeSeq: 1` and the table in its material context. The night runs on past the route (steps 9-11: `frame.camera.plant`, `conceal.watcher.follow`, `display.upskirt.daring`) with no `DRAMA-SEL-002`.
+**Validation [harness: f0ba0e67].** Same seed and presets, one session. Step 6 `act.touch.clothed` writes `intimacy-step code=1f scene=0` â€” a pre-encounter beat. Step 8 `cover.pair.take` writes `cover {encounter: enc:8:1, scene: 1}` plus `scene-open` and the frame: Public / Covered / Absent / **Facade** / Spontaneous / One, policy `policy.public.covered.brief`, budget 2, `situation: "Facade"`. Step 9 writes the successor frame with `materialChangeSeq: 1` and the table in its material context. The night runs on past the route (steps 9-11: `frame.camera.plant`, `conceal.watcher.follow`, `display.upskirt.daring`) with no `DRAMA-SEL-002`.
 
-**Observed harness defect (not this change's).** The run stopped at 11 of 14 steps on `JsonReaderException: '0x0A' is invalid within a JSON string … BytePositionInLine: 67170` while the report was being assembled. No step column, session column or state snapshot in the session carries a raw newline, so the reader is hitting something built in memory by the harness report path. The engine steps and facts are all committed and readable; the transcript ends on a complete page.
+**Observed harness defect (not this change's).** The run stopped at 11 of 14 steps on `JsonReaderException: '0x0A' is invalid within a JSON string â€¦ BytePositionInLine: 67170` while the report was being assembled. No step column, session column or state snapshot in the session carries a raw newline, so the reader is hitting something built in memory by the harness report path. The engine steps and facts are all committed and readable; the transcript ends on a complete page.
 
-## D-592 - discovery requires an observed wife–other-man interaction proved by authored spatial data (operator, 2026-12-27)
+## D-592 - discovery requires an observed wifeâ€“other-man interaction proved by authored spatial data (operator, 2026-12-27)
 
 **Operator rulings (session `96fee7d5` beats 3 and 4).**
-1. A directed public wife–other-man exchange with response (e.g. banter/courting and answer) qualifies without physical contact; private, backstory, genesis, presence-only (`seen`), and ungrounded facts never qualify.
+1. A directed public wifeâ€“other-man exchange with response (e.g. banter/courting and answer) qualifies without physical contact; private, backstory, genesis, presence-only (`seen`), and ungrounded facts never qualify.
 2. Husband awareness (`perceptiveness`/`attentiveness`) determines whether he notices subtle evidence (`discovery.someone-notices*`).
 3. Physical traces (`discovery.evidence-appears*` and `AffairSuspicion`'s `evidence-found`) may only corroborate an already established observed interaction; they cannot trigger discovery alone.
 4. `discovery.near-catch` stays distinct and unseen (`how: heard`, `mustNot: him actually seeing them`), eligible only when an act is **currently open** (`ActContinuity.Open`) and an authored adjacent sound path carries it (`FrameBands.Audibility == SoundBand.Carries`).
-5. Observation must be proved from existing authored spatial data (`RoomGraph` sightlines for visual cues; `FrameBands.Audibility` / `LocationDefinition.Sound` for spoken/audible paths) — never co-location or adjacency alone.
+5. Observation must be proved from existing authored spatial data (`RoomGraph` sightlines for visual cues; `FrameBands.Audibility` / `LocationDefinition.Sound` for spoken/audible paths) â€” never co-location or adjacency alone.
 
 **Implementation [code; content; pack 2.0.27].**
 - New `FactType` `observed-interaction` (`Engine`, `Backstory` channel, `Interpretive` observability; args `a`, `b`, `c`, `how`, `source`, `kind`).
@@ -5826,10 +5826,10 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 
 ## D-593 - `cover.pair.take` opens an Escalation thread with facade-scoped cover; `cover.pair.slip` requires a landed act (operator, 2026-12-27)
 
-**Operator ruling (session `96fee7d5` beats 14–15).** *"do all the proposed fixes as you see fit"* after tracing why `cover.pair.slip` fired on the very next beat after `cover.pair.take` and closed `enc:14:1` with 0 acts landed.
+**Operator ruling (session `96fee7d5` beats 14â€“15).** *"do all the proposed fixes as you see fit"* after tracing why `cover.pair.slip` fired on the very next beat after `cover.pair.take` and closed `enc:14:1` with 0 acts landed.
 
-**Root cause [journal: `96fee7d5` beats 14–15; code].**
-1. `SceneThread.KindOf` mapped `cover.pair.take` to `Conceal` (unlike `brief.slip-away`, which maps to `Escalation` via `content:relocation`). Because `cover.pair.take` now opens the encounter (D-590, `IsOpen == true`), on beat 15 `StoryletSelector.ApplyLadderOwnsTheOpenAct` preserved `cover.pair.slip` (D-580), and then `ApplyThread` excluded all 8 eligible ladder acts (`act.kiss*`, `act.touch.clothed*`) with `thread:conceal` (its escalation exemption was gated on `IsOpen != true`) while giving `cover.pair.slip` 3x salience — leaving `cover.pair.slip` as the director's sole proposal (`utility: 0.60`), whose exposure contract triggered Public `near-discovery {how: "saw"}` and closed `enc:14:1` as `interruption` with 0 acts.
+**Root cause [journal: `96fee7d5` beats 14â€“15; code].**
+1. `SceneThread.KindOf` mapped `cover.pair.take` to `Conceal` (unlike `brief.slip-away`, which maps to `Escalation` via `content:relocation`). Because `cover.pair.take` now opens the encounter (D-590, `IsOpen == true`), on beat 15 `StoryletSelector.ApplyLadderOwnsTheOpenAct` preserved `cover.pair.slip` (D-580), and then `ApplyThread` excluded all 8 eligible ladder acts (`act.kiss*`, `act.touch.clothed*`) with `thread:conceal` (its escalation exemption was gated on `IsOpen != true`) while giving `cover.pair.slip` 3x salience â€” leaving `cover.pair.slip` as the director's sole proposal (`utility: 0.60`), whose exposure contract triggered Public `near-discovery {how: "saw"}` and closed `enc:14:1` as `interruption` with 0 acts.
 2. `cover.pair.take` wrote `cover {kind: 'table'}` without `scope: 'facade'`, so `ActSituationDerivation` flipped beat 15 from `Facade` to `Brief` (breaking D-588c and unlocking `penetrative` in the living room).
 3. `cover.pair.slip` required only `exists(fact('cover', ...))` with no landed-act gate, and `cover.pair.take`'s `mustNot` did not explicitly forbid kissing or hands under clothing / sexual touching.
 
@@ -5847,9 +5847,9 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 ## D-594 - encounter-scoped register, D-459 rolling act-family variety, and D-226 situation+arousal band-fit pacing (operator, 2026-12-27)
 
 **Operator rulings (session `d5d7bda7` encounter `enc:22:4`).**
-1. Keep D-462's menu (no hard ladder or rung-order gate) and D-519's `maxOpenActContinuationBeats = 1`, while fixing the flat-tie repetition (`4c -> 4c -> 2e -> 2e` — 4 grind beats of 5).
+1. Keep D-462's menu (no hard ladder or rung-order gate) and D-519's `maxOpenActContinuationBeats = 1`, while fixing the flat-tie repetition (`4c -> 4c -> 2e -> 2e` â€” 4 grind beats of 5).
 2. Implement D-459 as a **rolling last-N beats** act-family soft penalty (across encounters for greater variety), keyed by act family (`FinishMoveSelector.ActFamilyOf(code) ?? code`) so `1g`/`2e`/`4c` all share `"grinding"`.
-3. Restore D-226's situation + character-arousal opening/pacing preference via `EngineSettings.director` (one global formula over `DurationIntent` + live actor urgency/arousal — no step/act counters, honoring I-18): the first act is NOT always the lowest band; a 2-beat urgent quickie opens high while a 5–8-beat lingering encounter starts lower when cool and opens higher when characters are already heated.
+3. Restore D-226's situation + character-arousal opening/pacing preference via `EngineSettings.director` (one global formula over `DurationIntent` + live actor urgency/arousal â€” no step/act counters, honoring I-18): the first act is NOT always the lowest band; a 2-beat urgent quickie opens high while a 5â€“8-beat lingering encounter starts lower when cool and opens higher when characters are already heated.
 4. Fix the cross-encounter `act-register` leak by scoping `ActRegisters.LatestKind` to `scene.EncounterId?.OpenedAtStep`.
 
 **Implementation [code; content; pack 2.0.29].**
@@ -5864,11 +5864,11 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 
 **Status.** IMPLEMENTED at source + content + pack + dev-DB seed + targeted tests; no app publish/restart, no harness run. Acceptance is a new operator session on the republished build.
 
-## D-595 - rebalance `cover.pair.take` vs. `brief.slip-away*` on the 0–100 scale + soft route-opener variety damping (operator, 2026-12-28)
+## D-595 - rebalance `cover.pair.take` vs. `brief.slip-away*` on the 0â€“100 scale + soft route-opener variety damping (operator, 2026-12-28)
 
 **Operator ruling (session `3378374a`).** *"I needs to be rebalanced, slip away was set like this attempting to make it work and be selected but that was not what the issue was, i do not want there to be only one facade encounter in the session but it will need something else so that slip away can be selected evean after the rebalance."*
 
-**Evidence [journal: `3378374a`; code].** At steps 3 and 14, `ApplyCoverStarterReservation` (D-588) left only `cover.pair.take` and `brief.slip-away*` in the weighted draw, where D-584's cap-720 `cover.pair.take` scored salience `6,362` / `41,916` vs. `brief.slip-away.hungry` `1,182` / `1,204` (~35:1) — locking every encounter into `policy.public.covered.brief` behind the living-room lap cover, where `oral`/`penetrative` are `facade:no-cover` and only `1f`/grinding/`act.manual.her` are legal.
+**Evidence [journal: `3378374a`; code].** At steps 3 and 14, `ApplyCoverStarterReservation` (D-588) left only `cover.pair.take` and `brief.slip-away*` in the weighted draw, where D-584's cap-720 `cover.pair.take` scored salience `6,362` / `41,916` vs. `brief.slip-away.hungry` `1,182` / `1,204` (~35:1) â€” locking every encounter into `policy.public.covered.brief` behind the living-room lap cover, where `oral`/`penetrative` are `facade:no-cover` and only `1f`/grinding/`act.manual.her` are legal.
 
 **Implementation [code; content; pack 2.0.31].**
 - Rebalanced `cover.pair.take` interest cap `720 -> 100` (proportional scaling, `affect.venturesome` retained) and `brief.slip-away` / `.hungry` / `.escaping` caps `34/40 -> 96-100` with `arousal`/`libido`/`crossed` lift and `max(1 + need.*, affect.arousal)` intention strength on base/hungry.
@@ -5876,7 +5876,7 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 - `SelectionRequest.DirectorPolicy` wired from `DramaStepPlanner.PlanStep`; `StoryletSelector.ApplyCoverStarterReservation` softly scales the salience of whichever opener family (`cover` vs. `slipped-away`) opened the previous encounter by `recentRouteOpenerDamping` (`0.50x`). Multiple facade encounters remain legal; private `brief.slip-away` encounters are now genuinely competitive.
 - Pack `drama-core@2.0.31` (984 entries, hash `db435dbf806b5251e05fe1cc5cf5b518a892d366d9b46f7da466c07fb63b45bc`), seeded into dev DB (`upgraded=5`, `unchanged=977`).
 
-**Tests.** `ConcealmentContentTests` (updated `cover.pair.take` 80–100 bound + new `D595_BriefSlipAway_CompetesOnTheSameScaleAsCoverPairTake_AndLiftsAfterCrossed`), `EscalationIsNeverExcludedTests`, `AgentPolicyTests`, `DramaStepPlannerTests`, `PayloadSchemaValidatorTests` (+2 bounds cases), `DramaKindDescriptorsTests`, `PurposeBuiltEditorWiringTests`: **276/276 passed**; `PackValidityTests` **14/14 passed**; build 0 errors.
+**Tests.** `ConcealmentContentTests` (updated `cover.pair.take` 80â€“100 bound + new `D595_BriefSlipAway_CompetesOnTheSameScaleAsCoverPairTake_AndLiftsAfterCrossed`), `EscalationIsNeverExcludedTests`, `AgentPolicyTests`, `DramaStepPlannerTests`, `PayloadSchemaValidatorTests` (+2 bounds cases), `DramaKindDescriptorsTests`, `PurposeBuiltEditorWiringTests`: **276/276 passed**; `PackValidityTests` **14/14 passed**; build 0 errors.
 
 **Status.** IMPLEMENTED at source + content + pack + dev-DB seed + targeted tests; no app publish/restart, no harness run. Acceptance is a new operator session on the republished build.
 
@@ -5902,8 +5902,8 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 3. `.hesitant` is the lowest/threshold tone (`hesitant -> normal -> hungry`) and must never follow normal or `.hungry` (e.g. `act.oral.him -> act.oral.him.hesitant`) or fire at high wife arousal.
 
 **Implementation [code; content; pack 2.0.33].**
-- Set `EngineSettings.director.maxOpenActContinuationBeats = 0` in `content/drama/EngineSettings/engine.md` (and `DramaKindDescriptors` example), stopping `×1.25` back-to-back same-act repeats so D-459 variety runs on every beat.
-- Updated `AgentPolicy.ActFamilyKey(code)`: keeps `"grinding"` (`1g`/`2e`/`4c`), `"manual"` (`3a`/`3b`/`3c`), and `"oral"` (`5a`/`5b`/`6a`) grouped by family, while keying `"penetrative"` (`6b`–`8g`) by position code so distinct penetrative positions (`pen 1 -> pen 2`) are not penalized as repeats.
+- Set `EngineSettings.director.maxOpenActContinuationBeats = 0` in `content/drama/EngineSettings/engine.md` (and `DramaKindDescriptors` example), stopping `Ã—1.25` back-to-back same-act repeats so D-459 variety runs on every beat.
+- Updated `AgentPolicy.ActFamilyKey(code)`: keeps `"grinding"` (`1g`/`2e`/`4c`), `"manual"` (`3a`/`3b`/`3c`), and `"oral"` (`5a`/`5b`/`6a`) grouped by family, while keying `"penetrative"` (`6b`â€“`8g`) by position code so distinct penetrative positions (`pen 1 -> pen 2`) are not penalized as repeats.
 - Applied `interestFactor` to all acts in `AgentPolicy.Propose` (no longer skipped when continuation is enabled), so register variants differentiate by state-matched interest.
 - Added UI-backed `EngineSettings.director.hesitantMaxWifeArousal = 70` (`EngineSettings.cs`, `PayloadSchemaValidator.cs`, `DramaKindDescriptors.cs`, `engine.md`) and `StoryletSelector.ApplyRegisterProgression` (named failure `register:hesitant-superseded`): excludes `.hesitant` ladder acts when wife arousal exceeds `hesitantMaxWifeArousal` or a non-hesitant `intimacy-step` has already landed in the current encounter (guarded so at least one non-hesitant act remains eligible).
 - Pack `drama-core@2.0.33` (984 entries, hash `054766ba74a48a50cf9f56f8396bf87a53592eb44a4d6bc8a015216f2592a4a9`), seeded into dev DB (`upgraded=1`, `unchanged=980`).
@@ -5916,7 +5916,7 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 
 **Operator observation (session `df82e9a6` beat 3).** `cover.pair.take` still fired on beat 3 right after `world.join-the-party` despite D-596's CEL precondition.
 
-**Evidence [journal: `df82e9a6` step 2–3; code].** At step 2 (`world.join-the-party`), prose extraction emitted `courted {a: other, b: wife}` (`Provenance: Prose`) from Dean walking over and looking at Becky. CEL's `exists(fact('courted', ...))` cannot distinguish `Provenance: Prose` from `Provenance: Engine`, so `cover.pair.take` unlocked on step 3 and `ApplyCoverStarterReservation` (D-588) wiped out `display.kneel`, `om.flirt`, and `wife.flirt` with `encounter:the-cover-starter-opens`.
+**Evidence [journal: `df82e9a6` step 2â€“3; code].** At step 2 (`world.join-the-party`), prose extraction emitted `courted {a: other, b: wife}` (`Provenance: Prose`) from Dean walking over and looking at Becky. CEL's `exists(fact('courted', ...))` cannot distinguish `Provenance: Prose` from `Provenance: Engine`, so `cover.pair.take` unlocked on step 3 and `ApplyCoverStarterReservation` (D-588) wiped out `display.kneel`, `om.flirt`, and `wife.flirt` with `encounter:the-cover-starter-opens`.
 
 **Implementation [code; content; pack 2.0.34].**
 - Added `StoryletSelector.ApplyRouteOpenerPreEncounterGate` directly before `ApplyCoverStarterReservation`: while no encounter is open, `cover.pair.take` and `brief.slip-away*` are excluded with (a) `route:display-response-owed` whenever a taken display still owes the other man's overture, and (b) `route:pre-encounter-required` until at least one **Engine-committed** (`Provenance == "Engine"`, `StepIndex > lastSceneCloseStep`, never `"Prose"` or step-0 `"Genesis"`) pre-encounter move (`advance-started`, `asked`, `secret-meeting`, Engine `courted`/`desire-spoken`/`wife-desire-other`, or post-close `om.assumes`) has landed since the last `scene-close`.
@@ -5929,10 +5929,10 @@ The venturesome-scale coefficients (cap 300) still left cover at ~4% of the weig
 
 
 
-## D-592 clarification — general signs versus affair knowledge (operator, 2026-12-27)
+## D-592 clarification â€” general signs versus affair knowledge (operator, 2026-12-27)
 
 The operator chose: "Keep general noticing, but prevent it from becoming affair-specific suspicion or knowledge"
-before an actual, plausibly observable wife–other-man interaction. The shared `noticed` fact can still describe a
+before an actual, plausibly observable wifeâ€“other-man interaction. The shared `noticed` fact can still describe a
 generic sign; it must not by itself establish affair-specific knowledge. This ruling is not yet implemented.
 Session `1e8c835b` step 3 also exposed a display-witness knowledge decision that contradicts the page; the witness
 path and affected consumers need a scoped plan before code changes.
@@ -5957,7 +5957,7 @@ outcome must be linked to a qualifying interaction, rather than attributed to an
    read one shared `ContractBuilder.SceneContractFor(StepPlan, WordRange)` carrying public `DisplayWitness.SceneClauses`
    without leaking private interiority.
 3. Plan-time `DiscoveryGround.Resolve` deterministically selects the most recent committed `observed-interaction` for
-   `discovery.someone-notices*` (once per husband–wife couple, failing fast with `DRAMA-CFG-002` if missing), grounds
+   `discovery.someone-notices*` (once per husbandâ€“wife couple, failing fast with `DRAMA-CFG-002` if missing), grounds
    the scene contract on that specific interaction and other man, and `StateCommitter` stamps `observationId` and
    `other` onto the engine-written `noticed{source: 'discovery'}` fact. `DiscoveryObservation.Apply` also suppresses
    `observed-interaction` when a resolved `DisplayWitness` missed the display.
@@ -6121,9 +6121,9 @@ explicit Strict profile, never a silent fallback. A profile id that names no act
 whose pins omit its selected profile, fails with a named `DRAMA-CFG-001`; an empty selection fails `DRAMA-CFG-002`.
 Genesis now pins every VerifierPolicy entry, so new sessions' profiles keep their pinned versions.
 
-**Open (not decided here).** The extraction-attribution remedy for step `12:1`'s first two attempts (plan �6: trace
+**Open (not decided here).** The extraction-attribution remedy for step `12:1`'s first two attempts (plan §6: trace
 the cause before deciding; do not blanket-soften Disclosure) and the optional journaled soft-deviation acceptance
-action (plan �5: needs its own ruling). No monetary improvement threshold; no live/paid comparison authorized.
+action (plan §5: needs its own ruling). No monetary improvement threshold; no live/paid comparison authorized.
 
 **Evidence.** Pack `drama-core@2.0.35` (985 entries) seeded inserted=1; new tests `ProseFirstVerificationTests`
 12/12, `ProseFirstPolicyResolutionTests` 6/6, `DramaSessionSettingsServiceTests` 6/6,
@@ -6213,7 +6213,7 @@ Final combined rebuilt filter (affected classes + pack): **498/498**, zero faile
 **Rule [code].** While an encounter is open (`request.Scene is { IsOpen: true }`), every coverage/alternative pass
 that excludes other candidates only when an alternative survives (`ApplyAlternation`, `ApplyHusbandRotation`,
 `ApplyRecentRepeatExclusion`, `ApplyStatedIntention`) must require `IsOpenEncounterActionCandidate` on that
-alternative — the same predicate `EnforceOpenEncounterHasAction` enforces. A preserved concealment risk beat
+alternative â€” the same predicate `EnforceOpenEncounterHasAction` enforces. A preserved concealment risk beat
 (`cover.pair.slip`, D-580) with no matching live thread, or a world/closing beat, is not an admissible open-encounter
 alternative and may not exclude the encounter's remaining ladder acts. Pre-encounter alternation, genuinely admissible
 different-kind encounter actions, budgets, finish/route reservations, and the loud `DRAMA-SEL-002` guard are unchanged.
@@ -6221,39 +6221,39 @@ different-kind encounter actions, budgets, finish/route reservations, and the lo
 **Proof [code].** Reproduced exact `DRAMA-SEL-002` before the edit in `SelectionAlternationTests` (cover-slip
 alternation and world-beat stated-intention). Post-fix targeted selector tests passed **54/54**, zero failed/skipped
 (pre-existing unrelated fixture reds reported separately in `DRAMA-BACKLOG.md` D-600 and `VERIFICATION-LOG.md`).
-Updated `ENCOUNTER-ENGINE-REFERENCE.md` §7.4, `DRAMA-BACKLOG.md` D-600, `HOLISTIC-STATE-2026-11-29.md` §§2/4 and
+Updated `ENCOUNTER-ENGINE-REFERENCE.md` Â§7.4, `DRAMA-BACKLOG.md` D-600, `HOLISTIC-STATE-2026-11-29.md` Â§Â§2/4 and
 `VERIFICATION-LOG.md`. No content/pack change, DB mutation, app publish/restart, paid call or harness night. Acceptance
 requires a republished build and live operator session.
 ## D-601 the facade is standing; crouching behind furniture is not the concept
 
 **Operator ruling (2026-12-28, session `227283c1`).** A covered facade encounter is a pair **standing** in a public
-room; the cover is the publicness itself — the crowd, the room, the husband's averted attention — not furniture they
+room; the cover is the publicness itself â€” the crowd, the room, the husband's averted attention â€” not furniture they
 drop behind. The model crouched them behind a couch because that was the only viable option; it must not be viable.
 They remain standing. The acts available in a facade are therefore the standing ones: **touch, or manuals below the
 waist**. No MUST BE STANDING clause is added.
 
-**Evidence [journal].** Session `227283c1` step 6: the pair "dropped down together behind the long couch's back… The
+**Evidence [journal].** Session `227283c1` step 6: the pair "dropped down together behind the long couch's backâ€¦ The
 back of the couch stood between them and Ken at chest height," and the act was `act.breast` (`2d`); step 7
 `act.grind.her` (`4c`) had her riding him on the floor behind the couch. The cover storylet `cover.pair.take`
-offers "a hand pulls the other down, … the back of a sofa or the dark at the edge of the room" as the cover
+offers "a hand pulls the other down, â€¦ the back of a sofa or the dark at the edge of the room" as the cover
 [content: cover.pair.take.md:27].
 
 **Remedy [content/component].** (1) `cover.pair.take`'s contract no longer offers the furniture-hiding options; the
 pair remains standing and the cover is the facade. (2) The facade kind's act eligibility is limited to the standing
-acts — touch (`1f`) and manuals below the waist (`3b`); breast, grind, oral, penetrative, hold, kiss, neck and the
+acts â€” touch (`1f`) and manuals below the waist (`3b`); breast, grind, oral, penetrative, hold, kiss, neck and the
 rest are not viable in a facade. No MUST BE STANDING clause.
 
 **Status.** Ruling recorded; **superseded on universal-standing phrasing and implemented below by D-601 addendum (2026-12-29).**
 
-## D-601 addendum — cover-driven facade eligibility, CoverZone `DiscoverRisk`, single-move zone pinning, clean take-cover contracts, and live facade discovery risk (operator, 2026-12-29, session `227283c1`) - IMPLEMENTED (code + content + pack 2.0.37 + dev DB seeded; publish/restart and live acceptance owed)
+## D-601 addendum â€” cover-driven facade eligibility, CoverZone `DiscoverRisk`, single-move zone pinning, clean take-cover contracts, and live facade discovery risk (operator, 2026-12-29, session `227283c1`) - IMPLEMENTED (code + content + pack 2.0.37 + dev DB seeded; publish/restart and live acceptance owed)
 
 **Operator rulings (2026-12-29, correcting the earlier universal-standing wording above):**
-1. **No universal "facade is standing" rule or MUST BE STANDING clause.** What is playable depends on the **actual authored cover**, and overly conspicuous hiding moves (like crouching on the floor behind a couch in a crowded party room) are ruled out by a required **`CoverZone.DiscoverRisk`** (0–100) attribute checked against persisted **`EngineSettings.exposureRisk.hardCeilings.maxCoverDiscoverRisk`** (`60`). Every `CoverZone` in `content/drama/room-graph/party.json` was analysed and authored with `discoverRisk` + `discoverRiskNote`.
+1. **No universal "facade is standing" rule or MUST BE STANDING clause.** What is playable depends on the **actual authored cover**, and overly conspicuous hiding moves (like crouching on the floor behind a couch in a crowded party room) are ruled out by a required **`CoverZone.DiscoverRisk`** (0â€“100) attribute checked against persisted **`EngineSettings.exposureRisk.hardCeilings.maxCoverDiscoverRisk`** (`60`). Every `CoverZone` in `content/drama/room-graph/party.json` was analysed and authored with `discoverRisk` + `discoverRiskNote`.
 2. **Viable cover zone in `living-room` + room relocation + empty room = Private.** Added `living-room.drinks-sideboard` (waist standing cover, `discoverRisk: 25`) with sightlines from all occupied living-room vantages while marking `living-room.couch-back-hearth` (`85`) and `couch-back-window` (`80`) above ceiling. `ScenePlacement.TryResolve` (`relocation: "covered"`) now stays only when the origin room has a viable cover zone (via `RoomGraph.HasViableCoverZone`), otherwise relocates to a room with viable cover (preferring an occupied room; if the destination room has no outsiders, `EncounterAxesDerivation` classifies it `Private` / `Exposure.None`, never `Public+Covered`).
-3. **Act cover classification (`RoomGraph.FacadeFamily` + `FacadeFamilyForCode` + `HidingPartsOf`).** `2a` (`act.bare-skin`) and `2d` (`act.breast`) map to `UpperBodyActFamily` (`["upper-body", "whole-body"]`); `2b` (`act.undress`) and **all grinding** (`1g` clothed, `2e` bare, `4c` her grind) map to `FullBodyActFamily` (`["whole-body"]`) — clothed grinding (`1g`) is NOT allowed behind a waist/standing cover (same as kissing). Touch (`1f`), `2c` (`act.show.him`), and manuals (`3a`/`3b`/`3c`) remain admitted behind waist/lap covers.
+3. **Act cover classification (`RoomGraph.FacadeFamily` + `FacadeFamilyForCode` + `HidingPartsOf`).** `2a` (`act.bare-skin`) and `2d` (`act.breast`) map to `UpperBodyActFamily` (`["upper-body", "whole-body"]`); `2b` (`act.undress`) and **all grinding** (`1g` clothed, `2e` bare, `4c` her grind) map to `FullBodyActFamily` (`["whole-body"]`) â€” clothed grinding (`1g`) is NOT allowed behind a waist/standing cover (same as kissing). Touch (`1f`), `2c` (`act.show.him`), and manuals (`3a`/`3b`/`3c`) remain admitted behind waist/lap covers.
 4. **One move owned by the cover beat + persisted zone pinning + cover-aware staging.** `SceneBriefBuilder` now resolves `FacadeSightline` on `cover.pair.take` and `frame.cover.take` (`FacadeCover.IsCoverTakeBeat`); `ContractBuilder.FacadeTakeCoverClause` names the exact `CoverZone`; `StateCommitter` stamps the resolved `kind`, `zoneId`, and `scope: 'facade'` onto committed `cover` / `cover-change` facts; `EncounterFrame.CoverZoneId` pins all subsequent acts in the open facade encounter to that committed zone; `ContractBuilder.FacadeCoverClause(..., alreadyAtCover: true)` and `ActStaging.FacadeCoverContinuationClause` keep acts at the committed cover with no second move; and `ActStaging.Select` prefers cover-compatible upright posture (excluding `Missionary`/floor positions behind partial covers, with `"Standing Close"` for `3a` behind standing covers).
 5. **Clean LLM-ready take-cover contracts.** Removed brainstorming menus, leftover `brief.slip-away` room-leaving copy, and design-rationale prose from `cover.pair.take.md` and `frame.cover.take.md`.
-6. **Live discovery risk in covered facades.** Added same-room `facade.near-catch.md` (`colocated(husband, wife)` + `scope: 'facade'` + current-scene `intimacy-step` → `Public` `near-discovery {how: 'saw'}`), wired `DiscoveryObservation` to ground same-room covered-facade `near-discovery` / `cover-change` (`slipped`/`failed`) through authored `RoomGraph` sightlines (preserving D-592), feeding `AwarenessPass` (+3 attentiveness / +1 perceptiveness) and `observed-interaction`.
+6. **Live discovery risk in covered facades.** Added same-room `facade.near-catch.md` (`colocated(husband, wife)` + `scope: 'facade'` + current-scene `intimacy-step` â†’ `Public` `near-discovery {how: 'saw'}`), wired `DiscoveryObservation` to ground same-room covered-facade `near-discovery` / `cover-change` (`slipped`/`failed`) through authored `RoomGraph` sightlines (preserving D-592), feeding `AwarenessPass` (+3 attentiveness / +1 perceptiveness) and `observed-interaction`.
 
 **Verification [code].** Full solution build 0 errors; targeted 20-class union (`FacadeCoverD601Tests` + `RoomGraph` + `FacadeCover` + `EncounterLegality` + `SceneBriefBuilder` + `ActStaging` + `ContractBuilder` + `SceneFrameContent` + `ConcealmentContent` + `DiscoveryObservation` + `AwarenessAndDiscovery` + `PackValidity` + `FacadeSightline` + `EncounterAxes` + `EncounterFrame` + `DramaLocationsProjector` + `SceneAssetServiceDramaAuthoring` + `StateCommitter` + `EscalationIsNeverExcluded` + `DramaStepPlanner`) passed **481/481** (0 failed, 0 skipped); `DramaFolders_HaveNoFallbacks` verified **0 new findings** (6 pre-existing untouched worktree hits separate); pack `drama-core@2.0.37` (986 entries, hash `905b73c3...`) validated, `drama-room-graph --force` updated 12 Party rooms in dev DB, and `drama-seed` applied (`inserted=1`, `upgraded=5`). **Acceptance:** publish/restart app (separate approval) + a new operator session.
 
@@ -6460,7 +6460,7 @@ D-610 is a partial reporting change, not a fix for second-encounter selection. `
 
 **D-615 (operator, 2026-12-30): the den is no longer the other man's room; guest-room-two is the other man's room; sub-room privacy stays derived.** Review of the drama locations (dev DB SceneAssets rows + the two location-risk files) surfaced three owner/stat questions; the operator ruled. (1) The den (party) stays ownerRole `shared` in the data; the docs that called it the other man's room are corrected (AffairPlacement.cs doc comments, COVER-SIGHTLINE-PARTY-INVENTORY.md, COVER-SIGHTLINE-PARTY-DESIGN.md). Consequence, already true in code: ChooseRoom skips shared places, so the den is never a private-room destination; the party's private-room destinations are guest-room (husband-wife), guest-room-two (other) and the bunkies (none). (2) guest-room-two (across the landing) is confirmed as the other man's room - ownerRole `other`, unchanged. (3) Campground sub-rooms keep deriving privacy from their PathHints (DramaLocationsProjector.PrivacyFromPathHints), not from the parent trailer/building; only encounterRisk is inherited. No data change; docs only.
 
-**D-616 (operator, 2026-12-30): the three duplicate bunkie locations are removed.** The party's bunkie cabins existed twice: the `bunkies` container place (privacy 85, risk 80, owner none) plus three sub-room rows `bunkie-one`/`bunkie-two`/`bunkie-three` (privacy 90, risk 80, owner none, each with its own room graph). The operator ruled the duplicates unneeded. Removed: the three SceneAssets rows (dev DB), their three entries in `content/drama/location-risk/party.json`, and their three room-graph blocks in `content/drama/room-graph/party.json` (10 rooms remain; 35 cover / 41 vantages / 64 sightlines). The `bunkies` place and its own authored graph (cabin walls, strip, doors, tree line) stay — the cabins remain one concept at one place. Tests updated to the new counts: `PartyRoomGraphContentTests` (10 rooms, 35/41/64) and `EncounterRiskContentTests` (10 party risk rows; the guest-room comparisons now read `bunkies`). Targeted union 67/67. No scenario payload, adjacency or start-presence referenced the sub-rooms.
+**D-616 (operator, 2026-12-30): the three duplicate bunkie locations are removed.** The party's bunkie cabins existed twice: the `bunkies` container place (privacy 85, risk 80, owner none) plus three sub-room rows `bunkie-one`/`bunkie-two`/`bunkie-three` (privacy 90, risk 80, owner none, each with its own room graph). The operator ruled the duplicates unneeded. Removed: the three SceneAssets rows (dev DB), their three entries in `content/drama/location-risk/party.json`, and their three room-graph blocks in `content/drama/room-graph/party.json` (10 rooms remain; 35 cover / 41 vantages / 64 sightlines). The `bunkies` place and its own authored graph (cabin walls, strip, doors, tree line) stay â€” the cabins remain one concept at one place. Tests updated to the new counts: `PartyRoomGraphContentTests` (10 rooms, 35/41/64) and `EncounterRiskContentTests` (10 party risk rows; the guest-room comparisons now read `bunkies`). Targeted union 67/67. No scenario payload, adjacency or start-presence referenced the sub-rooms.
 
 **D-616 correction (operator, 2026-12-30): one bunkie, and it is a single cabin.** The operator's "only need one" meant the place itself, not three cabins in a container: the `bunkies` place is rewritten as a single cabin. The room-graph block is now one cabin (cover `bunkies.cabin-wall` + `bunkies.cabin-door`, vantages strip/tree-line/door, three sightlines), the label and both descriptions are singular ("The Bunkie"; the risk note reads "an unassigned cabin away from the house"), and the dev-DB row's Name and voyeur description were updated (query `drama-bunkie-single-cabin.sql`) with the graph applied by `drama-room-graph --force`. Party totals: 10 rooms, 33 cover / 41 vantages / 62 sightlines; `PartyRoomGraphContentTests` updated and the targeted union re-run **67/67**.
 
@@ -6479,3 +6479,43 @@ A reason's Active is decided once at genesis with only `self` bound (`GenesisDra
 Explicit operator approval, per the D-568 gate: the `EngineContentConverter` `DirectorPolicySettings` initializer gains the seven new knobs as part of D-613. **Status: ruled 2026-12-30; implementation pending.**
 
 **D-615 (operator, 2026-12-30, session `2c011991` steps 6-7): the restated appointment is not re-committed.** The appointment is once-only per pair per night (`SecretMeeting`'s invariant); the prose-extraction path duplicated it when a later beat restated it. `AppointmentOnceOnly.FilterDuplicates` drops a prose-originated `secret-meeting`/`planned` whose pair already has one committed, before reconciliation; the orchestrator journals each discard. Code; `AppointmentOnceOnlyTests` 6/6.
+
+**D-617 (operator, 2026-12-30): the appointment is turned OFF until a full pass rebuilds it.** `CommitmentsSettings.Enabled` (default true) gates `OpenCommitmentClauses`; the pack's `EngineSettings` carries `Enabled: false`, so no commitment clause is injected and the actors never talk about the appointment in prose. The full pass (the fire leg, the clause wording, the horizon anchor) is pending. Code; `AppointmentClauseTests`/`OpenCommitmentsTests` 8/8.
+
+## 2026-12-31 -- D-618 reason evaluation: reasons now move and activate at runtime (engine, Phase 1+2)
+
+### D-618 -- reason tracks are evaluated after genesis (operator: "go with your recommendations", 2026-12-30)
+
+The operator approved the D-618 proposal (C1 progress, C2 entry/exit activation, C3 drift, C4 content reads; runtime entry re-evaluation; subject-named-or-condition match rule; advance-response term first for Phase 3). Implemented Phase 1+2 (engine):
+
+- `ReasonEvaluation` (pure, Domain): per commit, entry/exit hysteresis with the full role bindings, the progress rules on the committed facts for active tracks, and `driftPerHour` by elapsed hours. Progress/drift accrue only on active tracks (the implementation reading of D4): a row with a `condition` is filtered by it, a row with none pays only when the fact names the subject (agent id or role token `wife`/`husband`/`other`).
+- The pass runs at the end of `StateCommitter.Commit` when the pinned reason definitions are supplied; its updates ride a new journaled `ReasonTrackUpdate` list (CommitResult -> DramaJournalDelta -> StateDelta -> StateCommitter.ApplyDelta), so replay reproduces them without re-evaluating.
+- The reason definitions are carried by `DramaStepCatalog.Reasons` (loaded+pinned) -> commit input -> `HeadlessRunConfig.Reasons`.
+- The reason entry/exit CEL may now use the cast roles (`wife`/`husband`/`other`) in `CatalogValidator.ValidateReasonCel`.
+- `reason.permission`'s entry is restored to the fact-based `exists(fact('facilitated', {a: husband, b: 'wife'}))`; exit stays `agent(self).disposition.conscience >= 60`. (The original dyad-opportunity threshold was dropped to avoid a hard dependency on an `other` binding in a session without an other man.)
+- Pack `drama-core@2.0.43` seeded (upgraded=1).
+
+Phase 3 (content reads: an advance-response reason term, storylets reading `reason(...)`) remains open; live acceptance owed. **Status: engine implemented (Phase 1+2); Phase 3 pending.**
+
+## 2026-12-31 -- D-618 Phase 3a: the wife's active motives in her private prose (operator: "go for 3a")
+
+### D-618b -- 3a implemented: MOTIVES from ReasonMood (operator, 2026-12-30)
+
+`ReasonMood` (Domain/Director) renders the bound agents' active reason tracks (progress > 0) as writer-facing lines: the authored catalog Description plus a 34/67 band phrase (a quiet pull / a real pull / a driving need), own tracks only, bound agents only, no digits. `DramaStepCatalog.ReasonDescriptions` (entry Description, loaded with the pinned reason entries) feeds it. The position prompt's SELF carries a MOTIVES block (`RenderPromptRequest.MotiveNote`); the scene prompt carries a MOTIVES section of named lines (`ScenePromptRequest.MotiveNotes`, from `plan.RoleBindings.Values`). Private state only: never a fact, never in another agent's prompt, no selection/interest/precondition/advance-response change, verifier untouched. No pack change (the descriptions were already seeded). Tests: `ReasonMoodTests` 3/3, `DramaPromptBuilderTests` 46/46, `DramaScenePromptBuilderTests` 55/55, `DramaStepOrchestratorTests` 61/61, `DramaRetryTests` 6/6, `PackValidityTests` 15/15, `EntryActReachabilityTests` 4/4, `PayloadSchemaValidatorTests` 185/185; build 0 errors. **Status: implemented; 3b (targeted selection, operator mapping owed) and 3c (advance-response term) open; live acceptance owed.**
+
+### D-618c -- genesis/admission reason-entry role bindings (implementation correction, 2026-12-31)
+
+`DRAMA-CEL-003: unknown binding 'husband'` on `drama create`: the fact-based `reason.permission` entry names `husband`, and genesis evaluated a reason entry with only `self` bound. `GenesisDraftBuilder.BuildReasons` and `CastAdmissionBuilder.BuildReasons` now bind the cast roles (first agent in id order per role), the same rule the runtime reason pass uses; a role with no agent stays unbound. Test `ReasonEntryRoleBindingsTests`; genesis/admission suites green. App rebuild/restart needed to take effect.
+
+## 2026-12-31 -- D-619 the watch is silent: fact ownership, lie perception, and relationship context
+
+### D-619 -- operator rulings (session `a598ae63`)
+
+1. **The watch is silent.** `husband.watchful` is observation, not questioning. A question, accusation, confrontation or spoken challenge belongs to `discovery.the-question` or `husband.confront`. The watch's landed branch has Ken notice and keep it to himself; the base and falls-flat contracts forbid asking/accusing.
+2. **A lie does not inform its target.** A `lied` fact may record the lie for the liar, the reader and the arc, but it must not give the target `b` the belief that he was lied to. The target's suspicion is a separate `noticed`/`suspected` fact, and his knowledge requires evidence, discovery or being told. `lied` now carries `influence: []`.
+3. **`asked` is storylet-owned, not prose-extracted.** The extractor's "demands or presses" judgment must not become a disclosure or close `arc.discovery`'s confrontation. `FactReconciler` rejects a Prose `asked` by name and journals the discard; the question storylets still write `asked` with Engine provenance (their target influence stays).
+4. **`courted` has a role pair.** `a` is the other man and `b` is the wife. A prose `courted` with any other pair (the beat-3 wife -> husband mispair) is rejected and journaled as a discard.
+5. **Relationship origins are prompt context.** The shared scene writer receives the present cast's seeded dyad origins (`origin.wife-friend`, `origin.friends-husband`, ...) as the origin title plus an authored public `writerNote`, in a `RELATIONSHIPS` section after `CHARACTERS` and before the wife-knowledge block. A present origin pair with no writer note fails `DRAMA-CFG-001`; the technical `OriginType` description is never shown to the writer.
+6. **Beat selection is unchanged.** D-613's watch utility stays; this decision changes what the watch is, what the extractor may mint, and what the writer is told.
+
+**Implementation [code/content].** `content/drama/Storylet/husband.watchful.md`, `content/drama/FactType/asked.md`, `content/drama/FactType/lied.md`, `content/drama/OriginType/*.md` (writerNote on all 15); `OriginType.WriterNote` + bounded validator + editor field; `DramaStepCatalog.OriginWriterNotes` / `DramaStepCatalogBuilder`; `RelationshipContext.Build`; `DramaScenePromptBuilder` (`RELATIONSHIPS`, legend); `DramaStepOrchestrator` (builds/passes the context, passes the discard journal); `FactReconciler` (prose `asked` and mispaired `courted` guards). Pack `drama-core@2.0.44` (979 entries, hash `8b7180622bb559874d05405b7abfa48671ecbb78e2c44f87335c3c4e8fd25226`) manifested and seeded; dev DB active pack state verified. **Known limitation (D-604, not this pass):** removing `lied`'s influence removes the authored target belief, not every possible view exposure of a retained lie fact; the general liar-only visibility model remains a D-604 follow-up. **Status: implemented; new operator-session acceptance owed.** Tests and evidence: `DRAMA-BACKLOG.md` D-619; plan `D-619-SILENT-WATCH-AND-WRITER-CONTEXT-PLAN.md`.

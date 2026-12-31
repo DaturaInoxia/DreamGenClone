@@ -2701,7 +2701,8 @@ public static class ContractBuilder
     /// </summary>
     public static string WatcherVantageClause(string vantage)
         => "The limit on his sight is his hiding place: " + vantage
-            + " He sees only what that allows and hears what carries; name the act within that limit and say plainly what "
+            + " He is OUTSIDE the room, at that hiding place, looking in through it; he is not inside the room. "
+            + "He sees only what that allows and hears what carries; name the act within that limit and say plainly what "
             + "it hides. The shared scene is event continuity only, never proof of what he can see or hear; use its "
             + "current staging to know where each body is now, but do not import its close-up actions, gestures, clothing, "
             + "body detail, faces, expressions, mouths or words into his cover unless this vantage itself supplies them.";

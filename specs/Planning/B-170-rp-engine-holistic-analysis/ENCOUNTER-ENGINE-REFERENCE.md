@@ -1,5 +1,56 @@
 # The Encounter Engine — canonical reference and change contract
 
+## D-620 route-opener beats keep their encounter identity when the rung is withheld - 2026-12-31
+
+- [journal] Session `d0565d6c` step 6 failed before journaling with `DRAMA-CFG-003: V2 lifecycle fact 'f6:32' (type
+  'scene-open', step 6) requires a durable encounter id.` The beat was a route opener whose own must-include was missed
+  (Commitment accepted with deviation, rung withheld); the route fact committed but the plan's encounter identity had
+  been cleared.
+- [code] Under D-589 an encounter opens on its route fact (`slipped-away`/`cover`) or finish, never on an act's rung.
+  The D-122 pre-commit cleanup in `DramaStepOrchestrator` that set `plan.EncounterId/EncounterFrame/SpeechModes` to
+  null when `sceneBrief.SceneOpens && !rungEarned && finishEffects.Count == 0` is removed. The post-commit check still
+  clears the plan identity when no `scene-open` fact landed, which is the correct alignment rule. A route/finish beat's
+  opening fact is engine-authored and not gated by the act rung.
+- [test] New `RouteOpenerUnearnedRungTests` reproduces the unearned-rung route opener and asserts the committed
+  `scene-open` carries `encounter`; 1/1. No content/pack/DB change. **Acceptance: rebuild/restart and retry step 6 of
+  `d0565d6c` or start a new session.**
+
+## D-619 the watch is silent; fact ownership, lie perception, relationship context - 2026-12-31
+
+- [journal] Session `a598ae63` step 3 selected `husband.watchful` (observer husband: voyeurism 70.19, attentiveness
+  81.97) with a Private `noticed` plan; the page had Ken ask "Are you all right?" and the extraction accepted prose
+  `asked`, `lied` and a mispaired `courted` (wife as `a`), giving Ken a `lied` belief and `arc.discovery` confrontation.
+  The step-2/3 scene prompts carried no seeded origin (`origin.wife-friend`, `origin.friends-husband`).
+- [code/content] `content/drama/Storylet/husband.watchful.md` is a silent watch: the base and `falls-flat` `mustNot`
+  forbid "a question, accusation, confrontation or spoken challenge to her about what he noticed", and the `lands`
+  `mustInclude` adds "He notices and keeps it to himself; he does not ask her, accuse her or put his suspicion into
+  words." The check propensity, `noticed`/`advance-refused` effects, cooldown and thread are unchanged. A question
+  belongs to `discovery.the-question` or `husband.confront`.
+- [code] `FactReconciler.Reconcile` refuses a Prose `asked` (named reason: engine-owned; prose may not mint it) and a
+  `courted` whose pair is not an `other`/`other2` binding -> the plan's wife binding. Both are rejected and journaled in
+  the extraction discards (the request carries the caller's `Discards` list), never a contradiction or repair round; the
+  Engine `asked` written by the question storylets and the correctly paired `courted` pass.
+- [code/content] `content/drama/FactType/lied.md` has `influence: []`: the lie is recorded for the liar/reader/arc but
+  no longer gives its target a belief. `noticed` still gives its perceiver (`a`) the suspicion belief; `told`/
+  `discovered` still inform. `asked.md`'s extraction hint is "Never extracted." while its target influence stays for the
+  storylet-owned question. D-604's general liar-only view visibility for a retained lie fact is NOT solved here.
+- [code/content] `OriginType.WriterNote` (optional payload field, bounded validation, editor descriptor) and a public
+  `writerNote` on all 15 active `OriginType` entries. `DramaStepCatalog.OriginWriterNotes` is loaded from the pinned
+  origin rows by `DramaStepCatalogBuilder`; `RelationshipContext.Build(catalog, state, present)` renders one line per
+  unordered present origin pair from committed `state.Dyads` - `- A and B — Title: WriterNote` - and fails
+  `DRAMA-CFG-001` when a present origin pair has no writer note (no technical-description fallback). It never includes
+  private facts or wife body knowledge.
+- [code] `DramaScenePromptBuilder` renders `RELATIONSHIPS` (Self kind) after `CHARACTERS` and before the wife-knowledge
+  block, adds it to the scene-template Scene Context legend, and `DramaStepOrchestrator.BuildScenePrompt` builds/passes
+  the context. Selection (D-613's watch utility) is unchanged.
+- [test] Targeted D-619/prompt/catalog/pack union (`FactReconcilerTests`, `StateCommitterTests`,
+  `RelationshipContextTests`, `DramaScenePromptBuilderTests`, `D619SilentWatchContentTests`,
+  `PayloadSchemaValidatorTests`, `DramaKindDescriptorsTests`, `PackValidityTests`,
+  `RelationshipContextPromptWiringTests`) **339/339**; build 0 errors. Pack `drama-core@2.0.44` seeded (upgraded=18).
+  **Acceptance: a new operator session on the republished build - silent watch, no prose `asked`, no `lied` target
+  belief, no mispaired `courted`, `suspicion` not `confrontation`, origin notes in the writer prompt.** See
+  `D-619-SILENT-WATCH-AND-WRITER-CONTEXT-PLAN.md` and the D-619 backlog ledger.
+
 ## D-607 finish style precedence against the rung's act list - 2026-12-29
 
 - [code] A finish beat's contract stop condition ends "finish is on the page and finished". `DramaScenePromptBuilder`

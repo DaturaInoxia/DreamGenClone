@@ -23,7 +23,8 @@ internal sealed record HeadlessCatalog(
     TimeframeProfile Timeframe,
     IReadOnlyDictionary<string, TempoBounds> Tempos,
     EngineSettings Engine,
-    EncounterPolicyResolver EncounterPolicies);
+    EncounterPolicyResolver EncounterPolicies,
+    IReadOnlyList<ReasonDefinitionEntry> Reasons);
 
 /// <summary>
 /// B-170 T-S2-44: loads the headless catalog from the working database copy. A <c>Scenario:&lt;id&gt;</c> entry wins
@@ -57,6 +58,7 @@ internal static class HeadlessCatalogLoader
         var budgetPolicies = await LoadAsync<ActBudgetPolicy>(store, CatalogKinds.ActBudgetPolicy, recipe.ScenarioId, ct).ConfigureAwait(false);
         var budgetPackets = await LoadAsync<ActBudgetPolicyPacket>(store, CatalogKinds.ActBudgetPolicyPacket, recipe.ScenarioId, ct).ConfigureAwait(false);
         var encounterPolicies = await LoadAsync<EncounterPolicy>(store, CatalogKinds.EncounterPolicy, recipe.ScenarioId, ct).ConfigureAwait(false);
+        var reasons = await LoadAsync<ReasonDefinition>(store, CatalogKinds.ReasonDefinition, recipe.ScenarioId, ct).ConfigureAwait(false);
 
         if (!timeframes.TryGetValue(recipe.TimeframeId, out var timeframe))
         {
@@ -111,7 +113,8 @@ internal static class HeadlessCatalogLoader
             engine.Payload,
             new EncounterPolicyResolver(encounterPolicies.Values.Select(row => row.Payload).ToList(),
                 engine.Payload.Encounter ?? throw new DramaConfigurationException(
-                    "DRAMA-CFG-002", "EngineSettings.encounter is required for a v2 headless run.")));
+                    "DRAMA-CFG-002", "EngineSettings.encounter is required for a v2 headless run.")),
+            Build(reasons, payload => new ReasonDefinitionEntry(payload.EntryId, payload.Payload)));
     }
 
     private static IReadOnlyList<TEntry> Build<T, TEntry>(

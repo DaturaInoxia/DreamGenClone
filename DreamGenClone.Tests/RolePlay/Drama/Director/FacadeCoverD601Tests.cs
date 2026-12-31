@@ -62,7 +62,6 @@ public sealed class FacadeCoverD601Tests
     [InlineData("act.undress", "2b", RoomGraph.FullBodyActFamily)]
     [InlineData("act.grind.through-cloth", "1g", RoomGraph.FullBodyActFamily)]
     [InlineData("act.grind.bare", "2e", RoomGraph.FullBodyActFamily)]
-    [InlineData("act.grind.her", "4c", RoomGraph.FullBodyActFamily)]
     [InlineData("act.kiss", "1c", RoomGraph.FaceLevelWarmUpFamily)]
     [InlineData("act.touch.clothed", "1f", RoomGraph.WarmUpFamily)]
     [InlineData("act.manual.him", "3a", "manual")]
@@ -94,7 +93,7 @@ public sealed class FacadeCoverD601Tests
         foreach (var id in new[]
         {
             "act.breast", "act.bare-skin", "act.undress",
-            "act.grind.through-cloth", "act.grind.bare", "act.grind.her",
+            "act.grind.through-cloth", "act.grind.bare",
             "act.kiss", "act.neck", "act.hold", "act.oral.him",
         })
         {

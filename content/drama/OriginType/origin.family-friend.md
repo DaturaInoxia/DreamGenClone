@@ -13,5 +13,5 @@ B-193 section 5 origin type 'origin.family-friend': access mid, familiarity mid,
 
 ## Payload
 ```json
-{"ranges":{"access":{"min":35,"max":65},"familiarity":{"min":35,"max":65},"stakes":{"min":70,"max":90},"trustWithHusband":{"min":35,"max":90},"closenessWithHusband":{"min":35,"max":65},"power":null},"discoveryChannels":["family"],"impliedRelations":[],"backstoryFacts":[]}
+{"ranges":{"access":{"min":35,"max":65},"familiarity":{"min":35,"max":65},"stakes":{"min":70,"max":90},"trustWithHusband":{"min":35,"max":90},"closenessWithHusband":{"min":35,"max":65},"power":null},"discoveryChannels":["family"],"impliedRelations":[],"backstoryFacts":[],"writerNote":"They have known each other through the family for years \u2014 a familiar, trusted presence."}
 ```

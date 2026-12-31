@@ -825,6 +825,97 @@ public sealed class FactReconcilerTests
         Assert.Equal("proseAddition", ProseDeviations.Bucket("proseAddition: x"));
     }
 
+    /// <summary>
+    /// D-619: a prose <c>asked</c> is engine-owned and may not be minted by the extractor. The claim is rejected and
+    /// journaled in the extraction discards with its named reason; no violation is raised, so the step continues without
+    /// a repair round. The engine's own <c>asked</c> (a storylet effect) still passes.
+    /// </summary>
+    [Fact]
+    public void ProseAsked_IsRejectedAndDiscarded_WhileEngineAskedPasses()
+    {
+        var proseDiscards = new List<ExtractionDiscard>();
+        var prose = FactReconciler.Reconcile(new ReconciliationRequest(
+            Plan(),
+            [DramaVerifyFixtures.Fact("ken", "asked", args: PairArgs("ken", "becky"))],
+            [DramaVerifyFixtures.FactType("asked", OutcomeClass.Disclosure)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(disclosure: VerifierAction.RejectStep),
+            Discards: proseDiscards));
+
+        Assert.Empty(prose.Violations);
+        Assert.Empty(prose.Accepted);
+        var rejected = Assert.Single(prose.Rejected);
+        Assert.Equal("asked", rejected.FactTypeId);
+        var discard = Assert.Single(proseDiscards);
+        Assert.Equal("asked", discard.FactTypeId);
+        Assert.Contains("engine-owned", discard.Reason, StringComparison.Ordinal);
+
+        var engineDiscards = new List<ExtractionDiscard>();
+        var engine = FactReconciler.Reconcile(new ReconciliationRequest(
+            Plan(),
+            [DramaVerifyFixtures.Fact(
+                "ken",
+                "asked",
+                provenance: FactProvenance.Engine,
+                args: PairArgs("ken", "becky"))],
+            [DramaVerifyFixtures.FactType("asked", OutcomeClass.Disclosure)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(disclosure: VerifierAction.RejectStep),
+            Discards: engineDiscards));
+
+        Assert.Empty(engine.Violations);
+        Assert.Empty(engine.Rejected);
+        Assert.Single(engine.Accepted);
+        Assert.Empty(engineDiscards);
+    }
+
+    /// <summary>
+    /// D-619: <c>courted</c> must bind the other man to the wife. A prose claim with the wife as <c>a</c> and the
+    /// husband as <c>b</c> (the beat-3 mispair) is rejected and discarded by name; the correctly paired other -> wife
+    /// claim passes.
+    /// </summary>
+    [Fact]
+    public void ProseCourted_MispairedRolesAreRejected_AndOtherToWifePasses()
+    {
+        var mispairedDiscards = new List<ExtractionDiscard>();
+        var mispairedArgs = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["a"] = "becky",
+            ["b"] = "ken",
+            ["what"] = "a look across the table",
+        };
+        var mispaired = FactReconciler.Reconcile(new ReconciliationRequest(
+            Plan(),
+            [DramaVerifyFixtures.Fact("becky", "courted", args: mispairedArgs)],
+            [DramaVerifyFixtures.FactType("courted", OutcomeClass.Perception)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(),
+            Discards: mispairedDiscards));
+
+        Assert.Empty(mispaired.Violations);
+        Assert.Empty(mispaired.Accepted);
+        var rejected = Assert.Single(mispaired.Rejected);
+        Assert.Equal("courted", rejected.FactTypeId);
+        var discard = Assert.Single(mispairedDiscards);
+        Assert.Equal("courted", discard.FactTypeId);
+        Assert.Contains("other man", discard.Reason, StringComparison.Ordinal);
+        Assert.Contains("wife", discard.Reason, StringComparison.Ordinal);
+
+        var pairedDiscards = new List<ExtractionDiscard>();
+        var paired = FactReconciler.Reconcile(new ReconciliationRequest(
+            Plan(),
+            [DramaVerifyFixtures.Fact("becky", "courted", args: PairArgs("dean", "becky"))],
+            [DramaVerifyFixtures.FactType("courted", OutcomeClass.Perception)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(),
+            Discards: pairedDiscards));
+
+        Assert.Empty(paired.Violations);
+        Assert.Empty(paired.Rejected);
+        Assert.Single(paired.Accepted);
+        Assert.Empty(pairedDiscards);
+    }
+
     private static SortedDictionary<string, object> PairArgs(string a, string b)
         => new(StringComparer.Ordinal)
         {

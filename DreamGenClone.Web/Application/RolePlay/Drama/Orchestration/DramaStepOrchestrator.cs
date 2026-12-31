@@ -2501,13 +2501,11 @@ public sealed partial class DramaStepOrchestrator
             }
         }
 
-        if (sceneBrief.SceneOpens && !rungEarned && finishEffects.Count == 0)
-        {
-            // A prospective opening act whose rung was withheld (failed verification / deviation) did not open an
-            // encounter; clear the prospective opening identity so the journaled plan and SceneBoundary agree.
-            plan = plan with { EncounterId = null, EncounterFrame = null, SpeechModes = null };
-            journal.Plan = plan;
-        }
+        // D-620: the D-122 prospective-opening-act cleanup was cleared when an opening beat's rung was withheld. Since
+        // D-589 an encounter opens on its ROUTE fact (slipped-away/cover) or finish, not on an act's rung, so clearing the
+        // plan's encounter identity there left SceneBoundary opening the scene without a durable encounter id
+        // (DRAMA-CFG-003). The route/finish facts commit regardless of the rung, so the identity stays; when no scene
+        // actually opens, the post-commit check below clears the plan identity instead.
 
         DramaStepCommitPreparation commitPreparation;
         if (montage || opening)
@@ -2558,7 +2556,8 @@ public sealed partial class DramaStepOrchestrator
                 // D-122 change 4: the last attempt's verification record, so the rung is earned rather than assumed.
                 Verified: rungEarned,
                 EncounterPolicyContext: PolicyContext(catalog, driftState, settings, recent),
-                Awareness: catalog.Engine.RequireAwareness()),
+                Awareness: catalog.Engine.RequireAwareness(),
+                Reasons: catalog.Reasons),
             acceptedProseFacts);
 
         // THE ACT CHAIN, emitted after the commit so the record carries the rung's verdict and the encounter's number.
@@ -2874,7 +2873,8 @@ public sealed partial class DramaStepOrchestrator
             commit.Cooldowns,
             commit.Moves,
             finalState.Completion,
-            finalState.Arcs));
+            finalState.Arcs,
+            reasonUpdates: commit.ReasonUpdates));
 
         var step = new DramaStepRecord(
             journal.StepId,
@@ -3259,7 +3259,9 @@ public sealed partial class DramaStepOrchestrator
                     ? wifeKnowledge
                     : null,
                 // D-506: the writer SELF section renders state in the authored band words, never raw affect./need. keys.
-                DimensionBands: catalog.DimensionBands));
+                // D-618 Phase 3a: this character's own active motives in words, under SELF's MOTIVES block.
+                DimensionBands: catalog.DimensionBands,
+                MotiveNote: ReasonMood.Note(state, view.AgentId, catalog.Reasons, catalog.ReasonDescriptions)));
 
             result.Add(new RepairPosition.Engine(
                 position,
@@ -3689,6 +3691,14 @@ public sealed partial class DramaStepOrchestrator
                 $"Step '{plan.StepId}' has no position; the scene render needs the plan's beat contract.");
         }
 
+        // D-618 Phase 3a: the bound agents' active motives in words (named lines, like AffectMood.Notes). Private state,
+        // rendered in its own SELF-kind section; no digits.
+        var motiveNotes = ReasonMood.Notes(
+            state,
+            catalog.Reasons,
+            catalog.ReasonDescriptions,
+            plan.RoleBindings.Values);
+
         var present = PresentAgents(
             presence,
             state,
@@ -3769,6 +3779,10 @@ public sealed partial class DramaStepOrchestrator
         // sensation stats keep living in the position prompts' BODIES.
         var characterDescriptions = CharacterDescriptionBuilder.Build(catalog, present, state);
 
+        // D-619: the present cast's seeded dyad origins, in public writer-facing words, rendered as RELATIONSHIPS so the
+        // shared scene writer cannot present old friends as strangers or stage an introduction that never happened.
+        var relationshipContext = RelationshipContext.Build(catalog, state, present);
+
         // D-494: what the wife knows of the two men's bodies, for her spoken lines. Only when she is in this scene; the
         // block is her knowledge, distinct from the narrator's CHARACTERS reference.
         var wifeKnowledge = present.Any(person => string.Equals(person.Role, DramaRoles.Wife, StringComparison.Ordinal))
@@ -3817,7 +3831,10 @@ public sealed partial class DramaStepOrchestrator
             // D-494: the wife's knowledge of both men's bodies (full for the husband always, the other man after the
             // crossing) — the writer's source for her spoken comparison.
             WifeCharacterKnowledge: wifeKnowledge,
-            Narration: narration));
+            Narration: narration,
+            MotiveNotes: motiveNotes.Count > 0 ? motiveNotes : null,
+            // D-619: the present cast's relationship origins (null when no present pair has a committed origin).
+            RelationshipContext: relationshipContext));
     }
 
     /// <summary>
@@ -4284,6 +4301,13 @@ public sealed partial class DramaStepOrchestrator
         ArgumentNullException.ThrowIfNull(driftState);
         ArgumentNullException.ThrowIfNull(driftCel);
         ArgumentNullException.ThrowIfNull(commitmentSettings);
+
+        // D-617 (operator, 2026-12-30): the appointment is off until a full pass rebuilds it. With the setting disabled
+        // no commitment clause is injected, so the actors never talk about the appointment in prose.
+        if (!commitmentSettings.Enabled)
+        {
+            return (new List<string>(), new List<string>());
+        }
 
         var commitmentClauses = new List<string>();
         var commitmentEffects = new List<string>();
@@ -8302,7 +8326,9 @@ public sealed partial class DramaStepOrchestrator
             plannedPairs,
             // D-574: the D-161 open-commitment clauses this beat injected (the same list D-367 excludes from the rung
             // gate). A verifier miss of one of them is a missed reminder, not proof the beat was not rendered.
-            InjectedCommitmentClauses: injectedCommitmentClauses));
+            InjectedCommitmentClauses: injectedCommitmentClauses,
+            // D-619: engine-owned/mispaired prose claims the reconciler refuses are journaled in the extraction discards.
+            Discards: discards));
         reconciliation = WithholdUnconfirmedOutcomes(plan, reconciliation, withheld);
 
         if (foldDeviations.Count > 0)

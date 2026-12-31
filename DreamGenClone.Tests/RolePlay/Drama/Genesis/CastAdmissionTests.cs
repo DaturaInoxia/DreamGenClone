@@ -888,12 +888,14 @@ public sealed class CastAdmissionTests
                 new OriginRanges(new Range(15m, 35m), new Range(5m, 20m), new Range(20m, 40m), null, null, null),
                 ["party"],
                 [],
-                []),
+                [],
+                "They are strangers at the party."),
             [AcquaintanceOriginId] = new OriginType(
                 new OriginRanges(new Range(35m, 55m), new Range(25m, 45m), new Range(30m, 50m), null, null, null),
                 ["mutual-friends"],
                 [],
-                []),
+                [],
+                "They are acquaintances through mutual friends."),
         };
 
         var reasons = new SortedDictionary<string, ReasonDefinition>(baseInput.Reasons, StringComparer.Ordinal)
