@@ -95,12 +95,56 @@ public static class DiscoveryObservation
         var briefZoneId = plan.Brief?.FacadeSightline?.ZoneId;
         var written = new List<Fact>();
 
+        // R3-04: a concealed husband can perceive a pair departure even though HusbandWitness is intentionally
+        // suppressed for the concealed lane. Ground the departure cue at the pair's origin and never move the husband
+        // into the relocation destination in this observation pass.
+        if (husbandWitness is null
+            && IsDepartureBeat(storylet)
+            && concealment.IsConcealed(husbandId))
+        {
+            var otherId = DramaRoles.OtherBindings(plan.RoleBindings).FirstOrDefault().Value;
+            if (otherId is not null
+                && workingLocations.TryGetValue(otherId, out var otherLoc)
+                && string.Equals(husbandLoc, wifeLoc, StringComparison.Ordinal)
+                && string.Equals(husbandLoc, otherLoc, StringComparison.Ordinal))
+            {
+                var departureArgs = new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["a"] = husbandId,
+                    ["b"] = wifeId,
+                    ["c"] = otherId,
+                    ["how"] = Saw,
+                    ["source"] = plan.StepId,
+                    ["kind"] = "departure",
+                    ["loc"] = wifeLoc,
+                };
+                if (plan.Encounter is { } enc)
+                {
+                    departureArgs["scene"] = (decimal)enc.Number;
+                }
+
+                written.Add(new Fact(
+                    nextFactId(),
+                    FactTypeId,
+                    departureArgs,
+                    StateCommitter.Provenance,
+                    FactChannels.Backstory,
+                    true,
+                    plan.ClockEnd,
+                    plan.StepIndex,
+                    false,
+                    null,
+                    null));
+            }
+        }
+
         // D-621 Slice 2: a witness-resolved pair departure writes the perceived departure cue (kind=departure, loc=where
         // the wife went, scene=the encounter number). This is the cue follow/trail read for the non-concealed husband;
         // an unnoticed slip writes no cue and the search path is the next move.
         if (husbandWitness is { } departureWitness
             && IsDepartureBeat(storylet)
-            && husbandWitness.Knowledge != HusbandWitness.KnowledgeMiss)
+            && husbandWitness.Knowledge != HusbandWitness.KnowledgeMiss
+            && !string.Equals(husbandWitness.SourceKind, "facade-surface", StringComparison.Ordinal))
         {
             var otherIdForDeparture = husbandWitness.OtherAgentId;
             var husbandLocForDeparture = husbandWitness.HusbandAgentId;
@@ -226,7 +270,8 @@ public static class DiscoveryObservation
                 dyadNoise,
                 rung);
             if (husbandWitness is not null
-                && husbandWitness.Knowledge != HusbandWitness.KnowledgeMiss)
+                && husbandWitness.Knowledge != HusbandWitness.KnowledgeMiss
+                && !string.Equals(husbandWitness.SourceKind, "facade-surface", StringComparison.Ordinal))
             {
                 how = string.Equals(husbandWitness.Perception, HusbandWitness.PerceptionHeard, StringComparison.Ordinal)
                     ? Heard
@@ -275,6 +320,7 @@ public static class DiscoveryObservation
         if (written.Count == 0
             && husbandWitness is { } publicWitness
             && publicWitness.Knowledge != HusbandWitness.KnowledgeMiss
+            && !string.Equals(publicWitness.SourceKind, "facade-surface", StringComparison.Ordinal)
             && IsWitnessInteractionStorylet(storylet))
         {
             var publicHow = string.Equals(publicWitness.Perception, HusbandWitness.PerceptionHeard, StringComparison.Ordinal)

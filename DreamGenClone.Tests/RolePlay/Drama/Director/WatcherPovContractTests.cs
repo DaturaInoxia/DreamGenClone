@@ -638,19 +638,31 @@ public sealed class WatcherPovContractTests
 
         var positions = Build(storylet, knowledge: KnowledgeState.Secret, stance: SceneStance.Watches, watchedActs: acts).Positions;
         var husband = positions.Single(position => position.AgentId == "ken");
-        Assert.Contains(husband.Contract.MustInclude, clause => clause == ContractBuilder.HusbandKnowledgeClause(KnowledgeState.Secret));
-        Assert.Contains(husband.Contract.MustInclude, clause => clause == ContractBuilder.HusbandWatchedActsClause(acts));
-        Assert.Contains(husband.Contract.MustNot, clause => clause == ContractBuilder.HusbandKnowsReturnProhibition);
+        Assert.Contains(husband.Contract.PrivateDirectives!, clause => clause == ContractBuilder.HusbandKnowledgeClause(KnowledgeState.Secret));
+        Assert.Contains(husband.Contract.PrivateDirectives!, clause => clause == ContractBuilder.HusbandWatchedActsClause(acts));
 
-        // The wife's side never learns he watched, so neither clause reaches her position.
+        // D-630: the shared scene is built from his contract on a husband-led beat, so neither the knowledge nor a
+        // prohibition about it may appear there.
+        var scene = ContractBuilder.Render(ContractBuilder.SceneContractFor(husband.Contract, husband.Contract.WordTarget));
+        Assert.DoesNotContain("He knows", scene, StringComparison.Ordinal);
+        Assert.DoesNotContain("private", scene, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(acts[0], scene, StringComparison.Ordinal);
+
         var wife = positions.Single(position => position.AgentId == "becky");
-        Assert.DoesNotContain(wife.Contract.MustInclude, clause => clause == ContractBuilder.HusbandKnowledgeClause(KnowledgeState.Secret));
-        Assert.DoesNotContain(wife.Contract.MustInclude, clause => clause == ContractBuilder.HusbandWatchedActsClause(acts));
+        Assert.Null(wife.Contract.PrivateDirectives);
+
+        // An acknowledged knowledge is shared, so the scene does carry it.
+        var open = Build(storylet, knowledge: KnowledgeState.Open, stance: SceneStance.Watches, watchedActs: acts).Positions;
+        Assert.Contains(
+            ContractBuilder.HusbandKnowledgeClause(KnowledgeState.Open),
+            open.Single(position => position.AgentId == "ken").Contract.MustInclude);
 
         // An unaware husband carries nothing: no knowledge, no act list.
         var unaware = Build(storylet, knowledge: KnowledgeState.Unaware, stance: SceneStance.Unaware, watchedActs: acts).Positions;
         var unawareHusband = unaware.Single(position => position.AgentId == "ken");
-        Assert.DoesNotContain(unawareHusband.Contract.MustInclude, clause => clause.StartsWith("What he has already watched", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            unawareHusband.Contract.PrivateDirectives ?? [],
+            clause => clause.StartsWith("What he has already watched", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -768,13 +780,11 @@ public sealed class WatcherPovContractTests
             stance: SceneStance.Watches,
             watchedActs: ["his hand inside her", "finish.him", "finishresolve.pussy.hold"]).Positions;
         var husband = knowing.Single(position => position.AgentId == "ken");
-        Assert.Contains(husband.Contract.MustInclude, clause => clause == ContractBuilder.HusbandKnowsReturnClause);
-        Assert.Contains(husband.Contract.MustNot, clause => clause == ContractBuilder.HusbandKnowsReturnProhibition);
+        Assert.DoesNotContain(husband.Contract.MustInclude, clause => clause == ContractBuilder.HusbandKnowsReturnClause);
         var wife = knowing.Single(position => position.AgentId == "becky");
         Assert.DoesNotContain(wife.Contract.MustInclude, clause => clause == ContractBuilder.HusbandKnowsReturnClause);
 
-        // D-378: the SAME knowledge is mirrored into his private directives with the memory and pretence contract, so
-        // D-179 cannot strip them out of the actor prompt the way it did in a0ea005b.
+        // D-378 / D-630: the knowledge, memory and pretence contract reach him only through his private directives.
         Assert.Contains(husband.Contract.PrivateDirectives!, clause => clause == ContractBuilder.HusbandKnowsReturnClause);
         Assert.Contains(husband.Contract.PrivateDirectives!, clause => clause == ContractBuilder.HusbandReturnRecallClause);
         Assert.Contains(husband.Contract.PrivateDirectives!, clause => clause == ContractBuilder.HusbandReturnPretenceClause);
@@ -789,7 +799,7 @@ public sealed class WatcherPovContractTests
         // An unaware husband's return carries nothing about what he saw.
         var unaware = Build(storylet, knowledge: KnowledgeState.Unaware, stance: SceneStance.Unaware).Positions;
         Assert.DoesNotContain(
-            unaware.Single(position => position.AgentId == "ken").Contract.MustInclude,
+            unaware.Single(position => position.AgentId == "ken").Contract.PrivateDirectives ?? [],
             clause => clause == ContractBuilder.HusbandKnowsReturnClause);
     }
 
@@ -817,7 +827,6 @@ public sealed class WatcherPovContractTests
         var husband = positions.Single(position => position.AgentId == "ken");
 
         Assert.DoesNotContain(husband.Contract.MustInclude, clause => clause == ContractBuilder.HusbandKnowsReturnClause);
-        Assert.DoesNotContain(husband.Contract.MustNot, clause => clause == ContractBuilder.HusbandKnowsReturnProhibition);
         Assert.DoesNotContain(
             husband.Contract.PrivateDirectives ?? [],
             clause => clause == ContractBuilder.HusbandKnowsReturnClause

@@ -198,7 +198,7 @@ it is his cum on her cheek, lip, under-eye and chin, gathered by her fingers and
 facial feed's cock, and not "it"/"the wet"/"the mess". A non-facial-feed finish-resolve watcher requires a nonblank
 authored action; absent content is an explicit configuration error, not a generic action.
 
-## - The display is a **seduction, not an encounter act**. It never enters the encounter exposure policy or route, and it
+- The display is a **seduction, not an encounter act**. It never enters the encounter exposure policy or route, and it
   never authorizes contact. `display-answered: taken` is the other man's answer to her display and **nothing more**: it
   leaves him owing his own non-contact overture (`om.flirt`, `om.leading-question`, or `om.proposition`), recorded by
   `advance-started`. A plan, a yes, and the act's own earlier acceptance are not blanket consent.
@@ -242,6 +242,28 @@ authored action; absent content is an explicit configuration error, not a generi
   is not disposed to follow/trail. Mid-act D-363
   ownership, the D-534 cover and the open-stag consent chain remain intact. The public surface is his; the covered
   acts' details are seen only through the earned watcher lane.
+
+## Encounter routes are independent (D-628 operator requirements, 2027-01-01)
+
+`cover.pair.take`, `brief.slip-away`, and `world.commit.a-private-room` are independent route beats, not a frame-bound
+chain. Each can start and end on its own; none requires another route, an act, an encounter, or a finish;
+`cover.pair.take` can lead to `world.commit.a-private-room` or `brief.slip-away`, and `world.commit.a-private-room` is not
+only a follow-up to `cover.pair.take`. `world.commit.a-private-room` means the wife and other are willing and want to
+have an encounter (e.g. "meet me in the bunkie in five minutes", scenario-generic `{place}`); a private room is "let's go
+have sex", she is willing to cross and wants it, but not all encounter acts are guaranteed — her private thoughts reflect
+only the acts her live state actually admits (D-603/D-604/D-630, never blanket consent). `brief.slip-away` can also mean
+she is willing, and can also be "let's go somewhere less quiet and talk"; talk can lead to or mean other things and can
+end without an encounter. `cover.pair.take` can start and end on its own without forcing an encounter. Route beats must
+not force an encounter, a ladder act, or a finish; an open encounter still decides its acts by per-act
+state/place/consent gates (`AdvanceMatrix`/`ExposurePolicy`), and a route or encounter with no accepted act or no
+permitted finish needs a designed end (D-559/D-625), not `DRAMA-SEL-002`. Bug = acts should be available but there are
+none; gap = the engine put them in a situation they are not willing to be in. Mechanics remain open pending operator
+rulings Q1–Q12; the current frame-bound model (D-590 route-opens-encounter / D-590f closed-pair route reservation / D-372
+open-encounter invariant / D-588 cover starter / D-591 unconditional `desire-spoken` on routes / D-535 `ProducerForFrame`
+/ D-284 route-out; note D-589 is the husband camera-plant fix, not route-opens) is under revision. Feasibility review,
+code-verified gaps, working-subsystem compatibility matrix, and phased implementation plan (Slices S0–S6) live in
+[D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md](D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md).
+[operator requirements 2027-01-01; code; content; docs]
 
 ## The writer gets wants, not the selector's table
 

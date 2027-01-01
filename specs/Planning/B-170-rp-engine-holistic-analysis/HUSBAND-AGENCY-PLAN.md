@@ -1401,3 +1401,10 @@ unless separately authorized.
   the encounter, stuck at touch and watch — D-623; the journal shows steps 8-19 clothed touch/watch, no
   `finish`/`finishresolve.return`; no `conceal.watcher.*`/`watch.*` after the no-watch marker. R2-07 `loc` live-visible;
   R2-06 guard not triggered by a prose move-back. Live acceptance remains owed. [journal; test]
+- **Round 3 follow-up - `facilitate.give-the-room.reluctant` withdrawal/stay-put contradiction (2027-01-01; DECISIONS
+  D-621u; session `3018b7e7` step 15):** `DRAMA-CFG-006` fired because R3W1's guard met a composer that still emitted
+  the generic `do not move anyone out of it` place clause beside the withdrawal clause on a withdraw-only beat.
+  `ContractBuilder` now emits `SceneWithdrawalPlaceClause` only on a withdrawal beat (departing name from role or agent
+  id), and the missed `.reluctant` must-include re-stage (key/bed handover -> leaving the space) is completed. Pack
+  `drama-core@2.0.52` seeded dev DB only; new tests 3/3; targeted 94/97 and 78/79 with the pre-existing reds reported
+  separately. No app publish/restart; live acceptance owed (retry step 15 or a new session; the session pins v4). [code; content; test]

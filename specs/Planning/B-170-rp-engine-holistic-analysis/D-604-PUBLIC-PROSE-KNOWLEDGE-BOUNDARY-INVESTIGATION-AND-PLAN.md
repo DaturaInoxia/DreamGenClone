@@ -1,8 +1,9 @@
 # D-604 — the public-prose / knowledge boundary: investigation and plan (session `9aed5daa`, follow-up to D-603)
 
-**Status:** INVESTIGATION + PLAN (not implemented). This pass changed no engine code and ran no tests; it records the
-evidence and proposes the work. D-603 is implemented at source + targeted tests, live acceptance owed; this page does
-not reopen D-603 unless the operator rules that it must.
+**Status:** INVESTIGATION COMPLETE + IMPLEMENTATION PLAN REFINED (not implemented). The 2027-01-01 feasibility pass
+changed no engine code and ran no tests; it verifies the evidence, records post-D-604 code findings (D-619/D-621), and
+proposes the work. D-603 is implemented at source + targeted tests, live acceptance owed; this page does not reopen
+D-603 unless the operator rules that it must.
 **Origin:** the operator asked, after D-603, whether permitting a listed present participant's own interiority/residue
 in the prose-first public scene reintroduces a knowledge leak. The specific concern: the `finishresolve.return` scene
 contract still forbids "the room's words" naming the act/finish/residue and still carries the generated must-not "her
@@ -248,3 +249,345 @@ The husband's public-surface perception is now the plan-time `HusbandWitness` (e
 Private/Backstory; never Public while D-604 Workstream A is unbuilt). `DiscoveryObservation` reads it as the single
 authority; the prose-minted `noticed`/`discovered`/`evidence-found` guard closes the witness-beat hole (Q9). Workstreams
 A-E remain otherwise open; the witness machinery is what a future Workstream E would reuse. See backlog D-621.
+
+---
+
+## D-604 feasibility pass (2027-01-01)
+
+**Status:** INVESTIGATION COMPLETE; IMPLEMENTATION PLAN REFINED; NO CODE CHANGE MADE.
+
+Authority: the session journal, pinned content, the Drama Engine code and the binding documents are the evidence;
+this section is the implementation plan. Every claim below is tagged `[journal]`, `[code]`, `[document]`, or
+`[inference]`.
+
+### 11. Verdict
+
+The change described by D-603 and questioned here is feasible, and the knowledge boundary can be separated cleanly
+from narrator prose. The proposed work remains valid, but D-604 must be implemented by two independent mechanisms:
+
+1. **Narration authority** controls what the reader-facing prose may state about listed present participants.
+2. **Knowledge/perception state** controls what facts actors perceive and what facts the extractor may create.
+
+Permitting omniscient narration is safe only if the second mechanism is also correct. Removing the contract clauses
+before Workstreams A-C above are implemented would widen prose and extraction without closing the existing public-fact
+leak. `[code]` [D-603](D-603-SCENE-INTERIORITY-LEAK-DIAGNOSIS-AND-PLAN.md) already widened verifier narration
+authority; D-604 is where the fact/perception boundary catches up.
+
+The authority for this verdict is the north star, not this plan:
+
+- `[document]` [DRAMA-ENGINE-INTENT.md](DRAMA-ENGINE-INTENT.md) states that the characters drive and each character
+  has knowledge, that the journal is truth, and that narrator access is not character access.
+- `[document]` [ARCHITECTURE-V2.md](ARCHITECTURE-V2.md) section 12 defines the channel/perception model:
+  `Public` facts are perceived by agents present at the location, subject to line of sight; `Covert` facts belong to
+  covert participants and successful observers; `Private` facts belong to the named author/participant scope.
+- `[document]` [DATA-MODEL.md](DATA-MODEL.md) section 6.3 defines `Fact` by fact id/type/args/provenance/channel/truth,
+  step and clock. It does not carry a fact-location or observer set.
+
+### 12. Verified implementation gaps
+
+#### 12.1 Public facts are location-only at the current beat
+
+`[code]` [ViewBuilder.cs](../../../DreamGenClone.Domain/RolePlay/Drama/Rendering/ViewBuilder.cs) in `Perceives`
+compares `Public` facts against `agent.LocationId == request.SceneLocationId`. It does not compare the fact's own step,
+the fact's beat location, the observers present at that beat, concealment, or a recorded witness decision.
+
+`[code]` [DramaState.cs](../../../DreamGenClone.Domain/RolePlay/Drama/State/DramaState.cs) stores no beat-location or
+observer set on `Fact`; [DATA-MODEL.md](DATA-MODEL.md) section 6.3 describes the same shape. A later agent who is at
+the current location receives every in-window `Public` fact, regardless of whether that agent was present or could
+perceive it at the fact's beat.
+
+`[journal]` The original D-604 reproduction remains valid: session `9aed5daa` step 12 committed a `finish` fact on
+`Public` at the bunkie, and at step 14 the husband in the living room had the step-12 finish facts in verifier
+`perceivedContext`, while the husband's writer prompt did not contain them.
+
+**Safe implementation shape:** derive per-fact perception from the committed replay data rather than adding a new
+mutable fact scope field:
+
+- replay step 0's agent locations;
+- apply each later committed step's `DeltasJson.Moves`;
+- read each beat's `StepPlan.SceneLocationId`;
+- apply the beat's concealment and witness decision;
+- use sightline/sound-path data where authored cover and spatial geometry exist.
+
+This shape needs no `Fact`-schema migration, no `DramaState` hash-field migration, and retrofits existing sessions
+when replaying old journal rows. `[code]` The replay and hash chain live in [JournalReplay.cs](../../../DreamGenClone.Domain/RolePlay/Drama/Journal/JournalReplay.cs),
+[DramaJournalDelta.cs](../../../DreamGenClone.Domain/RolePlay/Drama/Journal/DramaJournalDelta.cs), and
+[DramaReplayer.cs](../../../DreamGenClone.Web/Application/RolePlay/Drama/Journal/DramaReplayer.cs).
+
+#### 12.2 Public facts also need covered-facade and witness rules
+
+Current-location scoping alone is insufficient for shared-room facades. `[code]` A husband who is in the living room
+at a covered-facade beat is physically co-located, but a table/body cover can conceal the pair's intimate act. Public
+visibility must therefore intersect:
+
+- presence at the beat's location;
+- whether the fact is a public surface event or a covered physical event;
+- the step-time `ConcealmentState`;
+- line-of-sight/sound rules;
+- the engine-decided `HusbandWitness` or `DisplayWitness` result.
+
+`[code]` [ViewBuilderTests.cs](../../../DreamGenClone.Tests/RolePlay/Drama/Rendering/ViewBuilderTests.cs) already
+covers the required cover model for a concealed watcher: he sees the `cover-change` but not the pair under the cover.
+The D-604 implementation should reuse that coverage rather than inventing a second presence model.
+
+#### 12.3 The `finish` fact is owned by the engine but is currently Public
+
+`[code]` [DramaStepOrchestrator.cs](../../../DreamGenClone.Web/Application/RolePlay/Drama/Orchestration/DramaStepOrchestrator.cs)
+writes engine-owned `finish` facts with `channel: 'Public'`. This is the direct source of the step-12 bunkie finish
+fact reported in D-604.
+
+`[code]` Encounter acts are already participant-scoped: `intimacy-step` is written `Private` in [act.breast.md](../../../content/drama/Storylet/act.breast.md),
+and `finish-resolved` is `Private` in [finish-resolved.md](../../../content/drama/FactType/finish-resolved.md).
+The clean correction is to author the male/female finish fact as `Private` for the participants, while retaining an
+engine-owned public encounter/return signal in its own fact type if one is required. Do not solve this by letting
+prose extraction mint a duplicate `finish`.
+
+This correction must be replay-safe: all existing `finish` facts remain in replay, but a `ViewBuilder` scope fix applies
+its new visibility rules to old and new facts. `[inference]`
+
+#### 12.4 Private facts expose named agents without a holder-only scope
+
+`[code]` [ViewBuilder.cs](../../../DreamGenClone.Domain/RolePlay/Drama/Rendering/ViewBuilder.cs) sends a `Private` or
+`Backstory` fact to every agent named in its args, even for holder-only knowledge facts such as:
+
+- `lied`;
+- `hides-knows`;
+- `noticed`;
+- `suspected`;
+- `alibi`;
+- `husband-stance` with `knownToWife: false`;
+- `witness-response`;
+- `observed-interaction`.
+
+D-621 introduced an explicit exception for `witness-response` and `observed-interaction`, but the general fact model
+still lacks an authored holder/target scope.
+
+The no-fallback fix is to add an explicit, UI-backed/viewable visibility mode to the fact-type payload, with an
+unambiguous scope such as `holder-only(a)`, `named-agents`, or `target-only(b)`. C# must validate that the required
+args exist and may not guess a scope. `[inference]`
+
+#### 12.5 Extraction does not carry narration authority
+
+`[code]` [ExtractionRequest](../../../DreamGenClone.Application/RolePlay/Drama/IDramaExtractionClient.cs) carries
+scene text and position text but no `SceneNarrationContext`; [ExtractionPromptTemplate.cs](../../../DreamGenClone.Infrastructure/RolePlay/Drama/Llm/ExtractionPromptTemplate.cs)
+therefore tells the extractor that channel means "where the prose states it" but cannot deterministically apply
+narration authority.
+
+Under D-603, D-604 must pass narration authority into extraction and prompt it to treat narrator-stated participant
+interiority/residue as **literary evidence, not a new public fact**. It must also reject:
+
+- public residue/interiority becoming a `finish` fact;
+- narrator prose becoming an other's `noticed`, `discovered`, or `evidence-found` fact;
+- a character's private thought becoming another character's belief;
+- a non-observable return-beat line becoming an `observed-interaction`.
+
+Advisory blanking alone is insufficient. D-603's normal path produces no advisory marker, so the primary path needs
+deterministic reconciliation rather than relying on `LiteraryEvidence.WithoutPassages`.
+
+#### 12.6 The D-621 prose-perception guard has a remaining hole
+
+`[code]` [FactReconciler.cs](../../../DreamGenClone.Domain/RolePlay/Drama/Extraction/FactReconciler.cs) now discards
+prose-minted husband perception facts when `HusbandWitness.Perception == "misses"`.
+
+This does not cover a beat where `HusbandWitness` is `null`:
+
+- [finishresolve.return.md](../../../content/drama/Storylet/finishresolve.return.md) has no active other-man role;
+- [brief.return-composed.md](../../../content/drama/Storylet/brief.return-composed.md) has no `other` role;
+- [wife.composes.md](../../../content/drama/Storylet/wife.composes.md) has no active `other` role.
+
+On such beats, a prose-minted `noticed`, `discovered`, or `evidence-found` fact can still enter reconciliation.
+`[code]` [AwarenessPass.cs](../../../DreamGenClone.Domain/RolePlay/Drama/Journal/AwarenessPass.cs) will raise husband
+awareness from a qualifying `noticed` fact. The guard must cover every engine-authorized perception path, not only
+`HusbandWitness == misses`.
+
+### 13. Feasibility of each workstream
+
+#### Workstream A - Public fact and private-fact scope
+
+**Feasibility:** High.
+
+**Classification:** `[code]` IMPLEMENTATION GAP for the location-only `Public` path. `[document]` A
+holder-only/target visibility rule for `Private` facts is a design gap where the fact-type payload has no scope field
+today.
+
+**Required implementation:**
+
+1. Rebuild per-step location/presence from replay journal data.
+2. Apply beat-time cover, line-of-sight/sound, and engine witness decisions.
+3. Move engine-owned `finish` from `Public` to participant-scoped `Private`.
+4. Add explicit visibility scope to fact types and validate every fact against it.
+5. Align commit-time perceiver influence updates with `ViewBuilder` so beliefs and verifier/writer views use the same
+   knowledge model.
+
+**Existing proof seams:** [ViewBuilderTests.cs](../../../DreamGenClone.Tests/RolePlay/Drama/Rendering/ViewBuilderTests.cs),
+[HusbandWitnessTests.cs](../../../DreamGenClone.Tests/RolePlay/Drama/Director/HusbandWitnessTests.cs),
+[DiscoveryObservation.cs](../../../DreamGenClone.Domain/RolePlay/Drama/Journal/DiscoveryObservation.cs), and a real
+`9aed5daa` step 14 journal replay.
+
+**Required test proof:**
+
+- Step-12 bunkie `finish` is absent from step-14 husband's `ActorView`/verifier context.
+- A genuinely current public fact remains visible to an agent at that beat's location and unobscured by the
+  cover/witness decision.
+- A covered-facade husband does not receive pair-act facts he cannot perceive.
+- A holder-only `lied`, `hides-knows`, or `noted` fact reaches only its authorized holder.
+- Replay of the old `9aed5daa` session produces the same state hash chain and corrected new view projections.
+
+#### Workstream B - Extraction narration authority
+
+**Feasibility:** High.
+
+**Classification:** `[code]` IMPLEMENTATION GAP: the extraction request and reconciler lack explicit narration
+authority and a general engine-perception guard.
+
+**Required implementation:**
+
+1. Add `SceneNarrationContext?` to `ExtractionRequest`.
+2. Include the active participant ids, supplied state and authority scope in extraction prompt input.
+3. Rule out narrator-stated participant residue/interiority as a new `Public` fact.
+4. Rule out `finish` re-extraction on return/beating-down beats.
+5. Generalize the D-621 prose-perception guard in `FactReconciler` for every beat:
+   - if the plan did not decide a perception, prose may not mint `noticed`/`discovered`/`evidence-found`;
+   - if the plan decided a miss, prose may not mint husband perception;
+   - if the plan decided a sees/hears/grounds result, only engine or grounded fact construction may supply it.
+
+**Required test proof:**
+
+- Narrator-stated residue/interiority on a listed present participant extracts no public `finish`, `orgasm`,
+  `noticed`, `discovered`, or other actor knowledge fact.
+- A genuinely public event in the shared scene still extracts normally.
+- A prose claim of "Ken noticed" is rejected on a miss/no-perception beat and journaled as an extraction discard.
+- A return-beat line restating a prior finish does not create a second `finish`.
+
+#### Workstream C - Writer/verifier knowledge parity
+
+**Feasibility:** Medium-high.
+
+**Classification:** `[document]` DESIGN SCOPE decision between the existing D-500 projections and a broader
+writer-memory extension.
+
+**Recommended scope C1:** keep D-500's two projections but make the verifier projection and writer beliefs agree on
+facts truly perceived by that actor.
+
+- Writer memory remains each actor's own committed prose memory.
+- Verifier view remains the structured perceived-fact projection.
+- A fixed `Public` fact becomes truly perceived only by the beat's observers.
+- Verifier knowledge is never larger than the actor's corrected `ActorView`.
+- Non-rendered prior co-located scenes remain omitted from writer memory unless a later operator-authorized D-500
+  scope extension is approved.
+
+Scope C2 (matching every truly perceived fact into older writer memory) is feasible but is a larger prompt-budget and
+memory-profile change. It should not be mixed into D-604 without explicit operator approval.
+
+**Required test proof:**
+
+- Step-14 husband writer memory/BELIEFS and verifier `ViewSummary` agree that he does not know the step-12 finish.
+- Wife/Dean memories retain only facts they actually perceived or privately authored.
+- Writer and verifier disagree only by projection shape, never by the underlying fact scope.
+
+#### Workstream D - Contract clause scope
+
+**Feasibility:** High after Workstreams A-C.
+
+**Classification:** `[document]` CONTENT/CONTRACT DESIGN decision; the code currently contradicts D-603.
+
+`[code]` [ContractBuilder.SceneContractFor](../../../DreamGenClone.Domain/RolePlay/Drama/Director/ContractBuilder.cs)
+currently:
+
+- strips `Her private thought` and residue clauses from scene contracts;
+- appends `"her private thought or interiority in the shared scene"` unconditionally;
+- uses the same scene contract in the scene writer and verifier repair path.
+
+The generated must-not must be conditional on the narration authority:
+
+- Prose-first with `allowParticipantInteriority=true`: narrated listed-participant interiority/residue is permitted;
+  no character knowledge or new fact follows.
+- Strict/external-only narration: retain the existing blanket external-only/private-in-public rule.
+- Character dialogue and character knowledge: narrator permission never licenses another character to say or learn it.
+
+Content updates must cover all affected return/composure storylets, not just D-604's original `finishresolve.return`:
+
+- [finishresolve.return.md](../../../content/drama/Storylet/finishresolve.return.md);
+- [brief.return-composed.md](../../../content/drama/Storylet/brief.return-composed.md);
+- [wife.composes.md](../../../content/drama/Storylet/wife.composes.md);
+- any additional return/beating-down storylet found by one targeted grep for `"room's words"`/`"private thought"`
+  phrases.
+
+#### Workstream E - Residue perception
+
+**Feasibility:** Separate follow-up; no-prerequisite implementation should not be combined with A-D.
+
+`[code]` D-621 already gives the engine:
+
+- plan-time `HusbandWitness`;
+- `witness-response` as Private/Backstory evidence;
+- a shared husband response policy;
+- inward reaction render positions;
+- a reconciler guard for prose-minted perception.
+
+Those pieces can be reused for residue perception, but D-604 Workstream E needs additional design:
+
+- an authored residue visibility table:
+  - finish place;
+  - resolved residue state;
+  - cover/garment state;
+  - line of sight;
+  - husband state and perceptiveness/attentiveness;
+- a non-discovery sign result such as `noticed` plus awareness gain for ambiguous residue;
+- an explicit `discovered` result only if D-592 permits it;
+- a render position only for an engine-decided `HusbandWitness` or residue-witness result.
+
+Do not let the writer decide whether Ken noticed. `[document]` D-592 says physical traces alone do not trigger
+discovery, and a visible physical trace can at most support an already-grounded observation or yield a sign-level
+`noticed`/near-discovery unless the operator rules otherwise.
+
+### 14. Scope corrections to D-604
+
+The original plan is directionally correct, but it is incomplete in these places:
+
+- **Workstream A must include `finish` channel ownership and asymmetric `Private` visibility.** These are as important
+  as step/location scoping.
+- **Workstream A must include cover/concealment in `Public` perception.** Location alone is not the knowledge boundary
+  in a covered facade.
+- **Workstream B must include deterministic reconciliation.** Advisory marking is a safety net, not a fix for the
+  extraction bridge.
+- **Workstream C should not expand D-500 memory.** Keep C1 as the implementation unit.
+- **Workstream D includes more than `finishresolve.return`.** Affected return/composure storylets must be audited and
+  converted together.
+- **Workstream E remains a separate feature and should not block D-603/D-604 A-D.**
+
+### 15. Recommended implementation sequence
+
+1. Add a new classified issue entry and evidence trail for D-604 in `ISSUES.md`, before code.
+2. Implement Workstream A in [ViewBuilder.cs](../../../DreamGenClone.Domain/RolePlay/Drama/Rendering/ViewBuilder.cs),
+   [StateCommitter.cs](../../../DreamGenClone.Domain/RolePlay/Drama/Journal/StateCommitter.cs), fact visibility payload
+   validation, and finish fact channel ownership.
+3. Implement Workstream B in [IDramaExtractionClient.cs](../../../DreamGenClone.Application/RolePlay/Drama/IDramaExtractionClient.cs),
+   [ExtractionPromptTemplate.cs](../../../DreamGenClone.Infrastructure/RolePlay/Drama/Llm/ExtractionPromptTemplate.cs),
+   [DramaExtractionClient.cs](../../../DreamGenClone.Infrastructure/RolePlay/Drama/Llm/DramaExtractionClient.cs), and
+   [FactReconciler.cs](../../../DreamGenClone.Domain/RolePlay/Drama/Extraction/FactReconciler.cs).
+4. Run a real-journal D-604 regression for session `9aed5daa` step 14 and targeted `ViewBuilderTests`,
+   `FactReconcilerTests`, `ExtractionClaimGateTests`, `ProseFirstVerificationTests`, and
+   `StateCommitterTests`.
+5. Implement Workstream C only after A-B proof (recommended C1).
+6. Audit and implement Workstream D in content, and manifest/seed a new pack version.
+7. Add Workstream E only under a separate operator ruling and backlog item.
+
+No live harness run or app publication is part of this investigation pass. No session will be claimed as accepted until
+the real journal and an operator-owned app session show the corrected knowledge boundary.
+
+### 16. Open decisions retained for the operator
+
+1. **Fact scope:** approve replay-derived per-step presence and per-beat concealment/witness rules rather than migrating
+   `Fact` and `DramaState`?
+2. **`finish` channel:** approve moving engine-owned `finish` to participant-scoped `Private` for the fact/perception
+   model, preserving an independently authored public encounter signal if required?
+3. **Private visibility:** approve a catalog-authored holder/target scope for fact types rather than a C# allowlist?
+4. **Writer/verifier parity:** approve C1 (corrected same projection; retain D-500 memory scope), or open C2
+   (broaden non-rendered co-located public memory)?
+5. **Contract scope:** approve the omniscient narrator for listed present participants under prose-first, while
+   keeping Strict external-only and prohibiting character knowledge transfer?
+6. **Affected content:** approve audit-and-rewrite for `finishresolve.return`, `brief.return-composed`,
+   `wife.composes`, and any additional matching return storylets?
+7. **Residue perception:** keep Workstream E deferred until after A-D, or authorize a separate D-592-compatible sign
+   and visibility model?

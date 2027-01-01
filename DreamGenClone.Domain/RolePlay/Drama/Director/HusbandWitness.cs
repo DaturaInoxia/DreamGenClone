@@ -116,10 +116,13 @@ public static class HusbandWitness
         }
 
         var tags = storylet.Payload.Tags;
-        if (tags.Any(CoveredActTags.Contains)
-            || storylet.Payload.PublicContact == PublicContact.Covered
-            || ActRungs.CodeOf(storylet.Payload) is not null
-            || storylet.Id.StartsWith("publicfacade.under-cover", StringComparison.Ordinal))
+        var coveredFacadeSurface = storylet.Payload.PublicContact == PublicContact.Covered
+            && storylet.Payload.Tags.Contains("content:facade", StringComparer.Ordinal);
+        if (!coveredFacadeSurface
+            && (tags.Any(CoveredActTags.Contains)
+                || storylet.Payload.PublicContact == PublicContact.Covered
+                || ActRungs.CodeOf(storylet.Payload) is not null
+                || storylet.Id.StartsWith("publicfacade.under-cover", StringComparison.Ordinal)))
         {
             return null;
         }
@@ -187,7 +190,9 @@ public static class HusbandWitness
         // another room leaves him at the origin while the scene is the destination. A same-room cover relocation (the
         // scene stays his room) keeps him eligible. Both excluded cases still get the witness record and the shared
         // observer clause, never a scene position.
-        var inScene = sameRoom && string.Equals(husbandLoc, sceneLocationId, StringComparison.Ordinal);
+        var inScene = relocating
+            ? sameRoom
+            : sameRoom && string.Equals(husbandLoc, sceneLocationId, StringComparison.Ordinal);
         var pairSamePlace = string.Equals(wife.LocationId, other.LocationId, StringComparison.Ordinal);
 
         var adjacent = false;
@@ -253,7 +258,10 @@ public static class HusbandWitness
                 ? MissAttentionElsewhere
                 : MissSoundNotRegistered;
 
-        var clauses = ClauseOf(perception, knowledge, response, missReason);
+        var sourceKind = coveredFacadeSurface ? "facade-surface" : "public-surface";
+        var clauses = coveredFacadeSurface
+            ? FacadeSurfaceClauses(originPlace)
+            : ClauseOf(perception, knowledge, response, missReason);
         var effects = EffectsOf(
             storylet.Id,
             husband.AgentId,
@@ -263,7 +271,8 @@ public static class HusbandWitness
             knowledge,
             response,
             missReason,
-            originLocationId);
+            originLocationId,
+            sourceKind);
 
         return new HusbandWitnessDecision(
             husband.AgentId,
@@ -274,7 +283,7 @@ public static class HusbandWitness
             knowledge,
             response,
             missReason,
-            "public-surface",
+            sourceKind,
             originLocationId,
             propensity,
             clauses.MustInclude,
@@ -325,6 +334,15 @@ public static class HusbandWitness
     {
         ArgumentNullException.ThrowIfNull(witness);
         return ClauseOf(witness.Perception, witness.Knowledge, witness.Response, witness.MissReason);
+    }
+
+    private static (IReadOnlyList<string> MustInclude, IReadOnlyList<string> MustNot) FacadeSurfaceClauses(
+        LocationDefinition originPlace)
+    {
+        ArgumentNullException.ThrowIfNull(originPlace);
+        return (
+            ["The husband observes only the audible and above-cover public surface around the facade cover; his private reaction stays cover-bounded."],
+            ["the husband seeing behind or below the cover, seeing the hidden hands or covered contact, or catching the act"]);
     }
 
     private static (IReadOnlyList<string> MustInclude, IReadOnlyList<string> MustNot) ClauseOf(
@@ -458,11 +476,12 @@ public static class HusbandWitness
         string knowledge,
         string response,
         string missReason,
-        string locationId)
+        string locationId,
+        string sourceKind)
     {
         var args = "a: '" + husbandId + "', b: '" + wifeId + "', c: '" + otherId + "', what: '" + what
             + "', perception: '" + perception + "', knowledge: '" + knowledge + "', response: '" + response
-            + "', missReason: '" + missReason + "', sourceKind: 'public-surface', loc: '" + locationId + "'";
+            + "', missReason: '" + missReason + "', sourceKind: '" + sourceKind + "', loc: '" + locationId + "'";
 
         return ["fact('witness-response', {" + args + "}, channel: 'Private')"];
     }

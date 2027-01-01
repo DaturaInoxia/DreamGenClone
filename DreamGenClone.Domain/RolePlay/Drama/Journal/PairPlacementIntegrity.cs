@@ -73,6 +73,36 @@ public static class PairPlacementIntegrity
         return movers;
     }
 
+    /// <summary>
+    /// D-621 R3: agents named by authored <c>withdraw('agent')</c> effects. This is deliberately separate from
+    /// <see cref="MoversOf"/>, whose result is also the StateCommitter prose-move guard; widening MoversOf to withdrawals
+    /// would bypass R2-06 by treating the withdrawal as an authored mover.
+    /// </summary>
+    public static IReadOnlySet<string> WithdrawersOf(StoryletEntry storylet)
+    {
+        ArgumentNullException.ThrowIfNull(storylet);
+
+        var withdrawers = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var effect in storylet.Payload.Effects)
+        {
+            const string marker = "withdraw('";
+            var from = 0;
+            while ((from = effect.IndexOf(marker, from, StringComparison.Ordinal)) >= 0)
+            {
+                var start = from + marker.Length;
+                var end = effect.IndexOf('\'', start);
+                if (end > start)
+                {
+                    withdrawers.Add(effect.Substring(start, end - start));
+                }
+
+                from = start;
+            }
+        }
+
+        return withdrawers;
+    }
+
     /// <summary>D-347: the world family moves whoever its beat moves; a world beat may walk anyone.</summary>
     public static bool IsWorldMovement(StoryletEntry storylet)
     {

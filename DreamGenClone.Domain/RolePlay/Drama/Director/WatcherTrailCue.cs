@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -91,7 +92,8 @@ public static class WatcherTrailCue
                 && fact.Args.TryGetValue("a", out var heardWho) && heardWho is string heardAgent
                 && string.Equals(heardAgent, wife.AgentId, StringComparison.Ordinal)
                 && fact.Args.TryGetValue("by", out var listener) && listener is string listenerId
-                && string.Equals(listenerId, husband.AgentId, StringComparison.Ordinal);
+                && string.Equals(listenerId, husband.AgentId, StringComparison.Ordinal)
+                && string.Equals(fact.Provenance, StateCommitter.Provenance, StringComparison.Ordinal);
             // D-621 Slice 2, amended by the operator ruling D-621n: a perceived departure is the same catch-up cue as the
             // slip whether or not the cue carries a known destination (the trail contract states how he knows the place).
             var isObservedDeparture = string.Equals(fact.FactTypeId, "observed-interaction", StringComparison.Ordinal)
@@ -113,7 +115,12 @@ public static class WatcherTrailCue
             }
         }
 
-        if (fresh)
+        if (fresh
+            && wife.LocationId is not null
+            && other.LocationId is not null
+            && husband.LocationId is not null
+            && !string.Equals(husband.LocationId, wife.LocationId, StringComparison.Ordinal)
+            && !ConcealmentState.InForce(facts, stepIndex).IsConcealed(husband.AgentId))
         {
             return true;
         }

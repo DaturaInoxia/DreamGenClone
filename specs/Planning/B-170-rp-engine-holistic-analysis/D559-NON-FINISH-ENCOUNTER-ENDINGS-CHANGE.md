@@ -66,3 +66,10 @@ request to alter the budget value. `[journal: c52586d4 step 22/34]`
 **Acceptance (once designed).** A new session can enter an encounter with warm-up acts only, reach the budget with no
 permitted finish, and the encounter ends without a finish; a finishable act can still end on his terminal finish; her
 orgasm does not end; repeated encounters can occur; no indefinite run. No implementation in this log pass.
+
+---
+
+## Related discussion (2027-01-01, D-625)
+
+The low-willingness encounter path is recorded in `D-625-LOW-WILLINGNESS-ENCOUNTER-PATH-PLAN.md`: session `3018b7e7` step 16 (open encounter with no accepted ladder act after the S2 husband seam is spent), the per-act target-state willingness gate verified working, the warm-up band being unable to finish while the frame expects a finish, and the give-the-room opportunity (60) not re-resolving the `Brief`/actBudget-2 frame or feeding willingness / the private-route gate. Option 5 there (graceful no-act/partial exit) is the same non-finish-ending mechanism this change asks for; the operator's shortlist is that option plus making give-the-room's opportunity pay off. No code/content change in that pass. [code; journal; docs]
+**D-628 route requirements (2027-01-01).** The independent route beats (`cover.pair.take`, `brief.slip-away`, `world.commit.a-private-room`), the private-room willingness semantics, and the slip-away may-be-talk semantics are recorded in `D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md`; they bear on when an encounter may end without a finish (a private-room or slip route may not put every act or a finish on the table; D-559). No code/content change in that pass. [code; docs]

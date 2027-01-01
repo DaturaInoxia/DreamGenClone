@@ -158,7 +158,8 @@ public sealed class DirectedSelectionIgnitionTests
         var scene = DramaStepOrchestrator.SceneContractFor(position, new WordRange(300, 600));
 
         Assert.Equal("She comes back into the room where her husband is.", Assert.Single(scene.MustInclude));
-        Assert.Contains(scene.MustNot, clause => clause.Contains("private thought", StringComparison.OrdinalIgnoreCase));
+        // D-630: the clause is dropped and no prohibition names it - the scene writer is never told it exists.
+        Assert.Empty(scene.MustNot);
         Assert.Equal(300, scene.WordTarget.Min);
         Assert.Equal(600, scene.WordTarget.Max);
     }
@@ -194,7 +195,7 @@ public sealed class DirectedSelectionIgnitionTests
         var scene = DramaStepOrchestrator.SceneContractFor(position, new WordRange(200, 400));
 
         Assert.Equal("She is back beside her husband and the ordinary conversation goes on.", Assert.Single(scene.MustInclude));
-        Assert.Contains(scene.MustNot, clause => clause.Contains("private thought", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(scene.MustNot);
     }
 
     private static EligibilityCandidate Candidate(string storyletId, bool eligible) => new(

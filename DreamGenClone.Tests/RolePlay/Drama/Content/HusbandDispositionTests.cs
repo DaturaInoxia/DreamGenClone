@@ -91,7 +91,7 @@ public sealed class HusbandDispositionTests
 
         // HUSBAND-DISPOSITION (2026-11-21): seven facilitator beats. EROTIC-ARC PHASE 3 (2026-12-02) adds four opposed
         // register rows — the `eager`/`reluctant` halves of the handover and of the look-away — so it is eleven.
-        Assert.Equal(11, storylets.Count);
+        Assert.Equal(12, storylets.Count);
         foreach (var (id, payload) in storylets)
         {
             Assert.True(

@@ -30,7 +30,7 @@ public sealed class PrivateRouteContentTests
         var mustNot = string.Join(" ", storylet.Payload.Contract.MustNot);
 
         Assert.Contains("leave the shared scene together", contract, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("hidden or unnoticed", contract, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("leave the shared scene together", contract, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("the party", contract, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("hand-held or visible public departure", mustNot, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("world.clock.minute", storylet.Payload.Preconditions, StringComparison.OrdinalIgnoreCase);

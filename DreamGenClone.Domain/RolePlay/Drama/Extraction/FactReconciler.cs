@@ -1163,6 +1163,30 @@ public static class FactReconciler
         return null;
     }
 
+    private static bool IsThirdPartyTouchClause(string clause)
+        => clause.Contains("another character touching", StringComparison.OrdinalIgnoreCase)
+            || clause.Contains("touching either of", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsBoundPairTouch(StepPlan plan, ExtractedFact fact)
+    {
+        if (!fact.Args.TryGetValue("a", out var rawA)
+            || !fact.Args.TryGetValue("b", out var rawB)
+            || rawA is not string a
+            || rawB is not string b)
+        {
+            return false;
+        }
+
+        var wife = plan.RoleBindings.TryGetValue("wife", out var wifeId) ? wifeId : null;
+        var pairIds = new HashSet<string>(DramaRoles.OtherBindings(plan.RoleBindings).Select(binding => binding.Value), StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(wife))
+        {
+            pairIds.Add(wife);
+        }
+
+        return pairIds.Contains(a, StringComparer.Ordinal) && pairIds.Contains(b, StringComparer.Ordinal);
+    }
+
     /// <summary>
     /// Whether the fact names a role the plan bound to the decided check. The computation, spelled out:
     /// <list type="number">
@@ -1251,6 +1275,13 @@ public static class FactReconciler
 
         foreach (var clause in plan.Positions[0].Contract.MustNot)
         {
+            if (IsThirdPartyTouchClause(clause)
+                && string.Equals(fact.FactTypeId, "forbidden-touch", StringComparison.Ordinal)
+                && IsBoundPairTouch(plan, fact))
+            {
+                continue;
+            }
+
             var words = DeterministicVerifier.ContentWords(clause);
             if (words.Count == 0)
             {

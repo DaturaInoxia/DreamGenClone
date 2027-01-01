@@ -37,7 +37,7 @@ public sealed class WatcherTrailTests
         Assert.Equal([DramaRoles.Husband], storylet.Payload.Roles.Where(role => role.Renders).Select(role => role.Name));
 
         // The cue: they left (a slip-away) or he heard them Ã¢â‚¬â€ and it is a PRE-ACT beat, so no intimacy-step is required.
-        Assert.Contains("not together(husband, wife)", storylet.Payload.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("not colocated(husband, wife)", storylet.Payload.Preconditions, StringComparison.Ordinal);
         Assert.Contains("together(wife, other)", storylet.Payload.Preconditions, StringComparison.Ordinal);
         Assert.Contains("slipped-away", storylet.Payload.Preconditions, StringComparison.Ordinal);
         Assert.Contains("overheard", storylet.Payload.Preconditions, StringComparison.Ordinal);
@@ -56,7 +56,7 @@ public sealed class WatcherTrailTests
         Assert.DoesNotContain("room", string.Join(" ", storylet.Payload.Contract.MustInclude), StringComparison.OrdinalIgnoreCase);
         Assert.Contains(
             storylet.Payload.Contract.MustInclude,
-            clause => clause.Contains("first new movement is Ken's", StringComparison.Ordinal));
+            clause => clause.Contains("first new movement is the husband's", StringComparison.Ordinal));
         Assert.Contains(storylet.Payload.Contract.MustNot, clause => clause.Contains("discovery", StringComparison.Ordinal));
     }
 
@@ -168,7 +168,14 @@ public sealed class WatcherTrailTests
         // the first conceal the husband could never conceal again even after the watcher-return released him.
         var storylet = LoadStorylet(id);
 
-        Assert.Contains("not hidden(husband)", storylet.Payload.Preconditions, StringComparison.Ordinal);
+        if (id.StartsWith("conceal.watcher.take", StringComparison.Ordinal))
+        {
+            Assert.Contains("not hidden(husband)", storylet.Payload.Preconditions, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains("not hidden(husband)", storylet.Payload.Preconditions, StringComparison.Ordinal);
+        }
         Assert.DoesNotContain("not exists(fact('concealed'", storylet.Payload.Preconditions, StringComparison.Ordinal);
     }
 

@@ -1,5 +1,6 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
@@ -27,6 +28,24 @@ public static class ContractContradictionGuard
         ArgumentNullException.ThrowIfNull(privateDirectives);
 
         var payload = storylet.Payload;
+
+        if (string.Equals(payload.Initiator?.Role, "husband", StringComparison.Ordinal)
+            && (mustInclude.Any(clause => clause.Contains("In this beat the other man", StringComparison.Ordinal))
+                || mustNot.Any(clause => clause.Contains("In this beat the other man", StringComparison.Ordinal)
+                    || clause.Contains("the other man is", StringComparison.Ordinal))))
+        {
+            throw Contradiction(
+                storylet.Id,
+                "a husband-initiated beat carries the other-man target clause");
+        }
+
+        if (PairPlacementIntegrity.WithdrawersOf(storylet).Count > 0
+            && mustInclude.Any(clause => clause.Contains("do not move anyone out of it", StringComparison.Ordinal)))
+        {
+            throw Contradiction(
+                storylet.Id,
+                "a withdrawal beat carries a do-not-move-anyone-out-of-it stay-put clause");
+        }
 
         // D-576: a route/relocation beat says "she leaves the room / he is there or arrives"; the D-241 facade clause
         // says the pair may not leave. Both on the same beat = the writer cannot satisfy the contract.

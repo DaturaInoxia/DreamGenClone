@@ -837,7 +837,8 @@ manager sees a report-eligible but suppressed watcher beat and can pin it. `[cod
   marker); a loose relocation candidate is not enough;
 - the D-315 watch response only when `WatchResponse` is join/confront and `ReservedWatcherBeatOwnsThePool` proves the
   reservation made it the only drawable candidate;
-- the D-315 follow only when `ReservedWatcherBeatOwnsThePool` proves its reservation owns the pool;
+- the D-315 follow only when `ReservedWatcherBeatOwnsThePool` proves its reservation owns the pool — the exact base
+  row or one of its `.hunting` / `.ashamed` register variants (D-629);
 - terminal cleanup/resolve/return, which the earlier ownership gate leaves to its own reservation path.
 
 A generic watcher/ignore response is not an exit, and a zero-salience watcher family member is not made legal by
@@ -1033,6 +1034,12 @@ the watch frame never composes; the open-watcher position is appended on such a 
 [code: `ContractBuilder` (return clause gate, `IsMouthLanding`/`IsHerMouthOnHimAct`/`IsFinishOrResolveBeat`, watcher
 append), `DramaStepOrchestrator` finishMemory gate; pack `drama-core@2.0.32`]
 
+**D-630 (2027-01-01).** A scene contract carries public direction only; a prompt never holds data together with an
+instruction not to write it. The husband's knowledge (`Secret`/`Mutual`) and watched acts are on his
+`PrivateDirectives` only (`Open` knowledge stays in the scene). The return storylets no longer carry private wording or
+the "her private thought ..." must-not named in D-532 above, and `SceneContractFor` drops a private clause without
+adding a prohibition about it. [code: `ContractBuilder`; pack `drama-core@2.0.53`]
+
 ### 6.4 The watcher return (D-378)
 
 `WatcherReturn.AwaitingReturn(facts, husband, wife, stepIndex)` is the one waiting predicate:
@@ -1172,7 +1179,7 @@ below**.
     `ActBudget > 0`), throws `DRAMA-SEL-002` (`encounter:no-act-or-finish`) unless at least one eligible `Salience > 0`
     candidate satisfies `IsOpenEncounterActionCandidate` **or** one of seven designed transitions owns the pool:
     D-284 scene-exit relocation (`FinishPending`), D-379 S2 frame route producer, D-315 `watch.join`/`watch.confront`
-    (`watcher:response-reserved`), D-315/D-609 `conceal.watcher.follow` (`watcher:follow-reserved`), D-397
+    (`watcher:response-reserved`), D-315/D-609 `conceal.watcher.follow` family (base, `.hunting`, `.ashamed`; `watcher:follow-reserved`; D-629), D-397
     `conceal.watcher.trail` (`watcher:trail-reserved`), D-621 `ReservedInterruptEventOwnsThePool` (the oblivious
     interrupt), or D-621 `SeamHusbandMoveOwnsThePool` (a won S2/S3 husband seam move, R2-03). A pinned initiator alone
     (`PickedInitiatorAgentId`) does **not** exempt this check (D-590).
@@ -1211,6 +1218,15 @@ below**.
 Any change to a pass must include a test for every consumer family of the shared predicate it touches.
 
 ### 7.2 The private route once (D-379 S2, D-535, I-59)
+
+**D-628 operator requirements (2027-01-01) — route model under revision.** `cover.pair.take`, `brief.slip-away`, and
+`world.commit.a-private-room` are independent route beats, each able to start and end on its own (cover can lead to
+private or slip; private is not only from cover). `world.commit.a-private-room` means the pair are willing to have an
+encounter (not all acts guaranteed); `brief.slip-away` may also be talk; `cover.pair.take` can start and end alone.
+Route beats must not force an encounter/act/finish; per-act consent remains. The frame-bound producer map below is the
+current implementation, not the final rule; see
+[D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md](D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md).
+[code; docs; operator 2027-01-01]
 
 The open encounter's frame owns the route: its `locationPolicy` / `routeRequired` / `routeCompletedAtStep` are the ONE
 trigger source, read from `SceneSelectionContext.Frame` (`SceneBudget` carries the frame it already read).
@@ -1943,8 +1959,12 @@ The composer's clause sources and the finite conflict matrix are in
   other-initiated ride stays hers; the target-acceptance clause says "accepts the act".
 - The acts are a menu: same code = continue the open act; different code = the new act; the contract says "moves" not
   "escalates"; the journal `how: escalated` is a legacy replacement marker.
+- A withdrawal beat (`withdraw('agent')`) is a movement beat: `ContractBuilder` emits `SceneWithdrawalPlaceClause`
+  (the departing agent leaves the staged place) instead of the generic stay-put `ScenePlaceClause`, and resolves the
+  departing name from the bound role or agent id. The guard rejects a withdraw beat carrying
+  `do not move anyone out of it` (D-621u; session `3018b7e7` step 15).
 - The `ContractContradictionGuard` (`DRAMA-CFG-006`) fails the known contradictory pairs before the contract is emitted.
-  Tests: `ContractBuilderTests` (route, touch private, grind, four guard throws), `ActStagingTests`,
+  Tests: `ContractBuilderTests` (route, touch private, grind, withdrawal and guard throws), `ActStagingTests`,
   `ActAgencyContentTests`, `AdvanceResponseTests`.
 
 

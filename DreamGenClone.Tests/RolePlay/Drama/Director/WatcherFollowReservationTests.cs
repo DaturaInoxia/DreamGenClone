@@ -112,6 +112,35 @@ public sealed class WatcherFollowReservationTests
         Assert.DoesNotContain(follow.Failed, failure => failure == StoryletSelector.WatcherFollowFailure);
     }
 
+    /// <summary>
+    /// D-629 (session `76fc7fe6` step 15): the follow lane reserves one eligible member of the
+    /// `conceal.watcher.follow` family. The `.hunting` and `.ashamed` rows are the same reserved follow in their
+    /// jealousy/humiliation registers; the open-encounter invariant must recognize the family member as the owner
+    /// instead of throwing `DRAMA-SEL-002` on an exact-id miss. The acts stay correctly suppressed by the follow.
+    /// </summary>
+    [Theory]
+    [InlineData("conceal.watcher.follow.hunting", 10, 60, 10)]
+    [InlineData("conceal.watcher.follow.ashamed", 10, 10, 60)]
+    public void AFollowVariant_IsTheReservedWatcherOwner_NotRejectedByTheOpenEncounterInvariant(
+        string followId,
+        int voyeurism,
+        int jealousy,
+        int humiliation)
+    {
+        var outcome = Select(
+            thread: null,
+            ladderAct: true,
+            finishPending: false,
+            followId: followId,
+            voyeurism: voyeurism,
+            jealousy: jealousy,
+            humiliation: humiliation);
+
+        Assert.Equal(followId, outcome.Result?.Storylet.Id);
+        var follow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == followId);
+        Assert.True(follow.Eligible, string.Join(",", follow.Failed));
+    }
+
     private static SelectionOutcome Select(
         SceneThreadState? thread,
         bool pending = false,
@@ -119,13 +148,17 @@ public sealed class WatcherFollowReservationTests
         bool ladderAct = false,
         bool finishPending = true,
         bool sceneClosed = false,
-        string departureLoc = DramaFixtures.Garden)
+        string departureLoc = DramaFixtures.Garden,
+        string followId = StoryletSelector.WatcherFollowId,
+        decimal voyeurism = 60m,
+        decimal jealousy = 30m,
+        decimal humiliation = 30m)
     {
         var agents = new List<AgentRuntime>
         {
             DramaFixtures.Agent(Wife, "wife", location: DramaFixtures.Garden),
             DramaFixtures.Agent(Dean, "other", location: DramaFixtures.Garden),
-            WatchfulHusband(Ken, husbandAway ? "hallway" : DramaFixtures.Garden),
+            WatchfulHusband(Ken, husbandAway ? "hallway" : DramaFixtures.Garden, voyeurism, jealousy, humiliation),
         };
 
         var facts = new List<Fact>
@@ -147,7 +180,7 @@ public sealed class WatcherFollowReservationTests
         var state = DramaFixtures.State(agents: agents, facts: facts, stepIndex: 13);
         var storylets = new List<StoryletEntry>
         {
-            LoadStorylet("conceal.watcher.follow"),
+            LoadStorylet(followId),
             DramaFixtures.MakeStorylet(
                 "watch.confront",
                 tags: ["content:watch", "agenda:watchful"],
@@ -215,7 +248,12 @@ public sealed class WatcherFollowReservationTests
             FinishPolicy: DramaFixtures.FinishPolicy()));
     }
 
-    private static AgentRuntime WatchfulHusband(string id, string location)
+    private static AgentRuntime WatchfulHusband(
+        string id,
+        string location,
+        decimal voyeurism,
+        decimal jealousy,
+        decimal humiliation)
     {
         var husband = DramaFixtures.Agent(id, "husband", location: location);
         var dims = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
@@ -224,7 +262,11 @@ public sealed class WatcherFollowReservationTests
             dims[pair.Key] = pair.Value;
         }
 
-        dims["disposition.voyeurism"] = 60m;
+        dims["disposition.voyeurism"] = voyeurism;
+        dims["disposition.jealousy"] = jealousy;
+        dims["disposition.humiliation"] = humiliation;
+        dims["affect.jealousy"] = 10m;
+        dims["drive.persistence"] = 50m;
         return husband with { Dims = dims };
     }
 

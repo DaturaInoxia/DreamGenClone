@@ -484,6 +484,32 @@ public static class ContractBuilder
             // without it and stays recognisable to the corroboration rule.
             var mustNot = new List<string>(
                 storylet.Contract.MustNot.Select(StripHardClassMarker));
+            if (concealWatcherBeat)
+            {
+                if (request.ActInProgress is null)
+                {
+                    AddDistinct(
+                        mustNot,
+                        "a kiss, undressing, or sexual contact that the previous page did not already establish");
+                }
+                else
+                {
+                    AddDistinct(
+                        mustInclude,
+                        $"He sees only what the open act ({request.ActInProgress.What}) and his angle actually give him; do not invent a new act or kiss beyond it.");
+                }
+
+                if (request.FacadeCoverZone is { } facadeZone
+                    && request.Brief?.FacadeSightline is { } sightline)
+                {
+                    AddDistinct(
+                        mustInclude,
+                        $"The {facadeZone.Label} hides {string.Join(", ", facadeZone.Covers)} and exposes only {string.Join(", ", sightline.Reveals)}.");
+                    AddDistinct(
+                        mustNot,
+                        $"seeing behind or below {facadeZone.Label}, or inventing contact hidden by {facadeZone.Label}");
+                }
+            }
             if (request.Brief is { ActKind: "facade", ContactAct: true }
                 && request.FacadeCoverZone is { } facadeCoverZone
                 && request.Storylet.Id.StartsWith("act.touch.clothed", StringComparison.Ordinal)
@@ -506,11 +532,34 @@ public static class ContractBuilder
             if (string.Equals(role.Name, sceneRoleName, StringComparison.Ordinal)
                 && !string.IsNullOrWhiteSpace(request.SceneLocationLabel))
             {
-                AddDistinct(
-                    mustInclude,
-                    ScenePlaceClause(
-                        request.SceneLocationLabel,
-                        request.ArrivedAgentIds is { Count: > 0 } || DreamGenClone.Domain.RolePlay.Drama.Journal.PairPlacementIntegrity.MoversOf(request.Storylet).Count > 0 || DreamGenClone.Domain.RolePlay.Drama.Journal.PairPlacementIntegrity.IsWorldMovement(request.Storylet)));
+                var withdrawers = DreamGenClone.Domain.RolePlay.Drama.Journal.PairPlacementIntegrity.WithdrawersOf(request.Storylet);
+                if (withdrawers.Count > 0)
+                {
+                    // D-621 R3 (session 3018b7e7 step 15): a withdrawal beat moves the departing agent out of the staged
+                    // place, so the generic stay-put clause ("do not move anyone out of it") contradicts the beat's own
+                    // withdraw() and the DRAMA-CFG-006 guard rejects the pair. The withdrawal clause is the place anchor
+                    // for these beats; it REPLACES the generic clause rather than being composed beside it.
+                    var withdrawingRole = withdrawers
+                        .Select(roleOrAgentId => request.Bindings.ContainsKey(roleOrAgentId)
+                            ? roleOrAgentId
+                            : request.Bindings.FirstOrDefault(pair =>
+                                string.Equals(pair.Value, roleOrAgentId, StringComparison.Ordinal)).Key)
+                        .FirstOrDefault(roleName => !string.IsNullOrWhiteSpace(roleName));
+                    var departingName = withdrawingRole is null
+                        ? "The husband"
+                        : NameOf(request, withdrawingRole);
+                    AddDistinct(
+                        mustInclude,
+                        SceneWithdrawalPlaceClause(request.SceneLocationLabel, departingName));
+                }
+                else
+                {
+                    AddDistinct(
+                        mustInclude,
+                        ScenePlaceClause(
+                            request.SceneLocationLabel,
+                            request.ArrivedAgentIds is { Count: > 0 } || DreamGenClone.Domain.RolePlay.Drama.Journal.PairPlacementIntegrity.MoversOf(request.Storylet).Count > 0 || DreamGenClone.Domain.RolePlay.Drama.Journal.PairPlacementIntegrity.IsWorldMovement(request.Storylet)));
+                }
             }
 
             // D-341 (2026-12-13, session 064fd41b beat 9): where the beat's own clause names the body IN THE BODY'S OWN
@@ -544,6 +593,12 @@ public static class ContractBuilder
                 AddDistinct(mustNot, CameraImpersonationProhibition(request));
             }
 
+            if (IsHusbandFacilitatorBeat(request.Storylet) && IsHusbandPosition(request, agentId))
+            {
+                AddDistinct(mustInclude, HusbandFacilitatorClause(request));
+                AddDistinct(mustNot, HusbandFacilitatorSubstitutionProhibition(request));
+            }
+
             if (facadeTakeCoverClause is not null)
             {
                 AddDistinct(mustInclude, facadeTakeCoverClause);
@@ -565,38 +620,15 @@ public static class ContractBuilder
             // real watch evidence (a WatcherPov in the committed plans), not just a Secret knowledge state.
             var watchedEncounter = request.WatchedEncounter || request.WatchedActs is { Count: > 0 };
 
-            // D-322 (operator 2026-12-13: "the return is now different, the husband knows what she was doing he saw it"):
-            // on the return beat a husband who already knows gives her the ordinary surface and nothing else. The reader
-            // is the only one who knows he watched; she does not know he knows.
-            if (IsReturnBeat(request.Storylet) && IsHusbandPosition(request, agentId)
-                && request.WatcherPovAgentId != agentId
-                && watchedEncounter
-                && request.Knowledge is { } returnKnowledge && returnKnowledge != KnowledgeState.Unaware)
-            {
-                AddDistinct(mustInclude, HusbandKnowsReturnClause);
-                AddDistinct(mustNot, HusbandKnowsReturnProhibition);
-            }
-
-            // D-325 (operator 2026-12-13: "he should have full memory of what he saw each act"): a husband who knows carries
-            // the knowledge AND the acts he watched, on every position of his â€” not only the return. The scene (her side)
-            // never gets either clause: she does not know he saw it.
+            // D-630: MustInclude also builds the shared scene, so what he privately knows is never put here (neither the
+            // knowledge nor a "do not write it" line); it goes to his PrivateDirectives below. Only an Open knowledge is
+            // shared.
             if (IsHusbandPosition(request, agentId) && request.WatcherPovAgentId != agentId
                 && watchedEncounter
-                && request.Knowledge is { } knownState && knownState != KnowledgeState.Unaware)
+                && request.Knowledge == KnowledgeState.Open
+                && !IsReturnBeat(request.Storylet))
             {
-                if (!IsReturnBeat(request.Storylet))
-                {
-                    AddDistinct(mustInclude, HusbandKnowledgeClause(knownState));
-                    if (knownState == KnowledgeState.Secret)
-                    {
-                        AddDistinct(mustNot, HusbandKnowsReturnProhibition);
-                    }
-                }
-
-                if (request.WatchedActs is { Count: > 0 } watchedActs)
-                {
-                    AddDistinct(mustInclude, HusbandWatchedActsClause(watchedActs));
-                }
+                AddDistinct(mustInclude, HusbandKnowledgeClause(KnowledgeState.Open));
             }
             if (IsMovementOrFrameBeat(request.Storylet.Id))
             {
@@ -787,6 +819,14 @@ public static class ContractBuilder
             {
                 foreach (var clause in brief.MustNotClauses)
                 {
+                    var soundCuedWitness = request.Storylet.Id.Equals("husband.hears-something", StringComparison.Ordinal)
+                        || request.HusbandWitness is { Perception: HusbandWitness.PerceptionHeard };
+                    if (string.Equals(clause, SceneBriefBuilder.OverheardClause, StringComparison.Ordinal)
+                        && (concealWatcherBeat || soundCuedWitness))
+                    {
+                        continue;
+                    }
+
                     mustNot.Add(clause);
                 }
             }
@@ -1411,11 +1451,26 @@ public static class ContractBuilder
                     }
                 }
 
-                if (request.Knowledge is { } knownPrivateState && knownPrivateState != KnowledgeState.Unaware
-                    && request.WatchedActs is { Count: > 0 } watchedActs)
+                if (request.Knowledge is { } knownPrivateState && knownPrivateState != KnowledgeState.Unaware)
                 {
-                    AddDistinct(privateDirectives, HusbandWatchedActsClause(watchedActs));
+                    // D-325: a husband who knows carries the knowledge and the acts he watched on every beat of his.
+                    if (!IsReturnBeat(request.Storylet) && knownPrivateState != KnowledgeState.Open)
+                    {
+                        AddDistinct(privateDirectives, HusbandKnowledgeClause(knownPrivateState));
+                    }
+
+                    if (request.WatchedActs is { Count: > 0 } watchedActs)
+                    {
+                        AddDistinct(privateDirectives, HusbandWatchedActsClause(watchedActs));
+                    }
                 }
+            }
+
+            if (string.Equals(request.Storylet.Id, "wife.composes", StringComparison.Ordinal)
+                && string.Equals(role.Name, DramaRoles.Wife, StringComparison.Ordinal)
+                && resolvedOutcomes.Any(outcome => outcome.Lands))
+            {
+                AddDistinct(privateDirectives, WifeComposesPrivateClause);
             }
 
             if (IsReturnBeat(request.Storylet)
@@ -4139,6 +4194,11 @@ public static class ContractBuilder
     /// </summary>
     private static bool BeatIsAboutTheOtherMan(StoryletEntry storylet)
     {
+        if (string.Equals(storylet.Payload.Initiator?.Role, DramaRoles.Husband, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
         foreach (var family in OtherManBeatPrefixes)
         {
             if (storylet.Id.StartsWith(family, StringComparison.Ordinal))
@@ -4166,6 +4226,10 @@ public static class ContractBuilder
     /// </summary>
     private static bool IsHusbandWatcher(StoryletEntry storylet)
         => storylet.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal)
+            && string.Equals(storylet.Payload.Initiator?.Role, DramaRoles.Husband, StringComparison.Ordinal);
+
+    private static bool IsHusbandFacilitatorBeat(StoryletEntry storylet)
+        => storylet.Payload.Tags.Contains("content:facilitate", StringComparer.Ordinal)
             && string.Equals(storylet.Payload.Initiator?.Role, DramaRoles.Husband, StringComparison.Ordinal);
 
     /// <summary>
@@ -4251,13 +4315,13 @@ public static class ContractBuilder
         + "the drinks, the game. She does not know he knows, so every ordinary line is a performance, and his private "
         + "names what he saw and what he is not saying.";
 
-    /// <summary>The absence half of <see cref="HusbandKnowsReturnClause"/>: she never learns he saw it in this beat.</summary>
-    public const string HusbandKnowsReturnProhibition =
-        "any line in which she knows he saw it";
+    /// <summary>D-630: her own prompt's half of a composure check that landed.</summary>
+    public const string WifeComposesPrivateClause =
+        "The private thought may name what she is covering; the surface does not.";
 
     /// <summary>
     /// D-325 (2026-12-13): what a husband who knows is carrying into any beat of his. The state decides the words; the
-    /// scene never carries this clause.
+    /// scene carries this clause only when the knowledge is Open (D-630).
     /// </summary>
     public static string HusbandKnowledgeClause(KnowledgeState knowledge)
         => knowledge switch
@@ -4430,6 +4494,28 @@ public static class ContractBuilder
         var husband = NameOf(request, DramaRoles.Husband);
         return $"a background guest taking {husband}'s watch, standing in as the watcher, or being the one who hides "
             + "and watches";
+    }
+
+    /// <summary>
+    /// D-621 R3 (2026-12-31/2027-01-01, sessions `5ab5552d`/`3018b7e7`): the place anchor for a beat whose own
+    /// <c>withdraw()</c> moves an agent out. It replaces the generic <see cref="ScenePlaceClause"/> stay-put form, which
+    /// would tell the writer not to move anyone out of the very place the beat withdraws someone from.
+    /// </summary>
+    public static string SceneWithdrawalPlaceClause(string label, string departingName)
+        => $"This beat opens in {label}: {departingName} leaves {label} during the beat so the others are left there without him; "
+            + "nobody else relocates out of it.";
+
+    private static string HusbandFacilitatorClause(ContractRequest request)
+    {
+        var husband = NameOf(request, DramaRoles.Husband);
+        return $"{husband} is the husband who makes the facilitating move and leaves: he excuses himself and withdraws "
+            + "so the wife and the other man are left together without him.";
+    }
+
+    private static string HusbandFacilitatorSubstitutionProhibition(ContractRequest request)
+    {
+        var husband = NameOf(request, DramaRoles.Husband);
+        return $"the other man or any background guest making or withdrawing in place of {husband}";
     }
 
     /// <summary>The storylet-id families whose subject is the other man.</summary>
@@ -4996,12 +5082,6 @@ public static class ContractBuilder
             .Where(clause => !IsPrivateThoughtClause(clause))
             .ToList();
         var mustNot = new List<string>(positionContract.MustNot);
-        if (!mustInclude.SequenceEqual(positionContract.MustInclude, StringComparer.Ordinal))
-        {
-            mustNot.Add(
-                "her private thought or interiority in the shared scene: the scene is what the room sees, and her thought "
-                + "is for her own render");
-        }
 
         if (displayWitness is not null)
         {

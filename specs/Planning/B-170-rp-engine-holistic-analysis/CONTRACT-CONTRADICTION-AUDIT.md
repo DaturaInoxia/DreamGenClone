@@ -99,3 +99,13 @@ the consenter, not the initiator.
   D-568 watcher-hearing-facade acceptance (this session's watcher is in the private garden, not a covered facade), the
   D-574 option-A stale-appointment design, the pre-existing `PackMappingAuditTests` and `D142ActSituationTests` reds
   above, and the operator-edited `act-closed` FactType description. No harness night, no publish/restart was performed.
+
+---
+
+## Addendum (2027-01-01) - D-621u: withdrawal vs stay-put place clause
+
+| conflict | clauses on the beat | authority / ruling | fix |
+|---|---|---|---|
+| **D-621u** | generic `ScenePlaceClause(..., movement: false)` "Do not ... move anyone out of it" + a storylet carrying `withdraw('agent')` (`facilitate.give-the-room*`, `facilitate.retire-early`) | the authored `withdraw` is the beat's movement; the place clause names the departure, not a stay-put | `ContractBuilder` emits only `SceneWithdrawalPlaceClause` on a withdraw beat (departing name from role or agent id); the guard rejects a withdraw beat carrying `do not move anyone out of it` |
+
+Evidence: session `3018b7e7-507b-47fa-9740-5bc29a76545c` step 15; tests `ContradictionGuard_RejectsAStayPutClauseOnAWithdrawalBeat`, `Build_AWithdrawalBeat_CarriesTheDeparturePlaceClause_NotTheStayPutClause`; DECISIONS D-621u; pack `drama-core@2.0.52`.

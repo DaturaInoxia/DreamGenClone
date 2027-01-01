@@ -1351,6 +1351,13 @@ public static class StoryletSelector
     public const string ReturnSettleFailure = "return:settle-reserved";
 
     /// <summary>
+    /// D-629 (2027-01-01): the watcher-follow family. The base row is the voyeurism follow; the
+    /// <c>.hunting</c> and <c>.ashamed</c> rows are the same reserved beat's jealousy and humiliation registers.
+    /// The owner check must recognize the whole family, not only the base id.
+    /// </summary>
+    public const string WatcherFollowId = "conceal.watcher.follow";
+
+    /// <summary>
     /// D-315 (2026-12-11): the couple relocated away from the concealed watcher, so the beat is reserved for
     /// <c>conceal.watcher.follow</c> (the watcher's own move) before the finish. The finish can wait one beat; the
     /// watcher cannot follow after the act is already over.
@@ -2166,11 +2173,20 @@ public static class StoryletSelector
             return false;
         }
 
-        // Once the budget is spent the ladder no longer owns the beat: the promoted finish or the D-284 route out does.
-        // Running the pass here marked the very candidates the exit reservation was about to reserve.
+        // R3-02: FinishPending is a budget state, not a guarantee that a finish or route can actually take the beat.
+        // Only hand ownership to the pass when an eligible promoted finish or an eligible D-284/D-535 exit exists.
         if (request.Scene.FinishPending)
         {
-            return false;
+            var promotedFinishAvailable = evaluations.Any(evaluation =>
+                evaluation.Report.Eligible
+                && evaluation.Report.Salience > 0m
+                && FinishVariation.IsFinish(evaluation.Storylet));
+            var sceneExitAvailable = SceneExitRouteNeeded(evaluations, request)
+                || CoverBlockedEscalationNeeded(evaluations, request);
+            if (promotedFinishAvailable || sceneExitAvailable)
+            {
+                return false;
+            }
         }
 
         var ladderAvailable = false;
@@ -5874,7 +5890,7 @@ public static class StoryletSelector
 
         // D-315: the same designed one-beat transition for the follow. It runs only while the pair have relocated away
         // from the concealed watcher and the finish waits one beat for him. It does not license ordinary watcher beats.
-        if (ReservedWatcherBeatOwnsThePool(evaluations, "conceal.watcher.follow"))
+        if (ReservedWatcherBeatOwnsThePool(evaluations, WatcherFollowId))
         {
             return;
         }
@@ -5961,7 +5977,7 @@ public static class StoryletSelector
                 continue;
             }
 
-            if (string.Equals(evaluation.Storylet.Id, storyletId, StringComparison.Ordinal)
+            if (IsReservedWatcherBeat(evaluation.Storylet.Id, storyletId)
                 && !evaluation.Report.Failed.Contains(failure, StringComparer.Ordinal))
             {
                 reserved = true;
@@ -5976,6 +5992,16 @@ public static class StoryletSelector
 
         return reserved;
     }
+
+    /// <summary>
+    /// D-629: the follow lane reserves one row from the <c>conceal.watcher.follow</c> family (base, <c>.hunting</c>,
+    /// <c>.ashamed</c>). The exact-id check only recognized the base row and threw DRAMA-SEL-002 at the variant. Keep
+    /// exact matching for watch responses and the trail; the follow family is the one with register variants.
+    /// </summary>
+    private static bool IsReservedWatcherBeat(string candidateId, string storyletId)
+        => string.Equals(candidateId, storyletId, StringComparison.Ordinal)
+            || (string.Equals(storyletId, WatcherFollowId, StringComparison.Ordinal)
+                && candidateId.StartsWith(WatcherFollowId + ".", StringComparison.Ordinal));
 
     private static void ApplyFinishResolveReservation(List<Evaluation> evaluations, SelectionRequest request)
     {
@@ -6237,7 +6263,11 @@ public static class StoryletSelector
             if (evaluation.Storylet.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal)
                 || evaluation.Storylet.Id.StartsWith("watch.", StringComparison.Ordinal)
                 // D-621 IG-03: the covert voyeur form is the third no-watch lane; the encounter-scoped marker owns it.
-                || evaluation.Storylet.Id.StartsWith("facilitate.arrange-to-watch.covert", StringComparison.Ordinal))
+                || evaluation.Storylet.Id.StartsWith("facilitate.arrange-to-watch.covert", StringComparison.Ordinal)
+                || (request.Scene is { IsOpen: true }
+                    && (evaluation.Storylet.Id.Equals("husband.look-for-wife", StringComparison.Ordinal)
+                        || evaluation.Storylet.Id.Equals("husband.hears-something", StringComparison.Ordinal)
+                        || evaluation.Storylet.Id.Equals("husband.watchful", StringComparison.Ordinal))))
             {
                 Exclude(evaluations, index, HusbandNoWatchFailure);
             }
@@ -6260,7 +6290,7 @@ public static class StoryletSelector
                 continue;
             }
 
-            if (evaluation.Storylet.Id.StartsWith("conceal.watcher.follow", StringComparison.Ordinal))
+            if (evaluation.Storylet.Id.StartsWith(WatcherFollowId, StringComparison.Ordinal))
             {
                 if (!concealed && !followCue)
                 {

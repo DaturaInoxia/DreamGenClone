@@ -6857,6 +6857,19 @@ Implementation (source only; no content/pack change by this fix; pack is `drama-
 - **Tests [test].** Build 0 errors; `ObservabilityCatalogueTests` + `PackValidityTests` + `HusbandAgencyContentTests` **27/27**; D-621 filter set **229 passed / 1 pre-existing red** (`MarkdownPackIoTests.ReadAsync_CatalogValidatorRejectsACrossEntryProblem_AndWritesNothing`). Remaining: R2-09 (fresh-seed M2A/M3B live verification), which needs operator authorization. [code; test]
 ---
 
+## 2027-01-01 -- D-621t Round 3 implementation
+
+### Operator choices
+
+- R3-06 open-observer behavior: **A — open observers receive their own cover-bounded private prose, with no affair-sighting `observed-interaction` fact**.
+- R3-04 trail threshold: **align `conceal.watcher.trail` to `voyeurism >= 45`**.
+
+### Implementation
+
+R3W1–R3W8 was implemented for D-623/D-624: facilitator/withdrawal contracts, private-route eligibility and no-watch protection, engine-provenance/trail co-location guards, concealed departure cues, origin-anchored witness channels, covered-facade witness prose, and watcher contract/reconciler corrections. Pack `drama-core@2.0.51` was manifested and seeded to the dev DB only (`inserted=0 upgraded=8 skippedOperatorEdited=3 unchanged=972 pruned=0`). The build is green; focused watcher/HusbandWitness tests pass after rebuild. R3W9 live harness verification remains strictly separate and unstarted. `[code; test]`
+
+---
+
 ## 2027-01-01 -- D-621s Round 2 R2-09 live verification: M2A trail verification failure and M3B step-7 give-the-room stall -- not accepted (findings D-623/D-624)
 
 ### Live evidence (operator-authorized; runs stopped)
@@ -6868,3 +6881,180 @@ The operator authorized the fresh-seed R2-09 M2A and M3B live runs and then inst
 - **New findings.** **D-623 (OPEN):** M3B step-7 `facilitate.give-the-room.eager` / encounter `enc:6:1` stalls at clothed touch/watch instead of the expected private encounter; the operator's step-7 finding is recorded; the night was stopped at head 19. **D-624 (OPEN):** M2A step-7 `conceal.watcher.trail` fails verification three times and the departure/follow target is unproven; the trail contract/verifier/prose behavior needs review. Both are filed in `DRAMA-BACKLOG.md`.
 - **Provider/process note.** Both runs hit transient Local Basalt transport retries ("The response ended prematurely"), which the completion client retried; neither stopping event is a transport failure (M2A's is a verification failure after 3 render attempts; M3B's is the operator's stop instruction). [journal]
 - **Scope/process.** No app publish/restart; dev DB only; pack `drama-core@2.0.50` unchanged (no code/content edits in R2-09). The new R2-09 verification queries are checked in under `DreamGenClone.DbQuery/queries/r2-09-*.sql`. The harness runs are stopped; no further runs are authorized by this entry. R2-01..R2-08 remain remediated; R2-09/RW9 remains open and live acceptance is owed. [journal; test]
+---
+
+## 2027-01-01 -- D-621u Round 3 follow-up: facilitate.give-the-room.reluctant withdrawal/stay-put contract contradiction (session 3018b7e7 step 15)
+
+### Defect (operator report)
+
+`DRAMA-CFG-006 ContractBuilder composed contradictory instructions for 'facilitate.give-the-room.reluctant': a withdrawal beat carries a do-not-move-anyone-out-of-it stay-put clause`, on session `3018b7e7-507b-47fa-9740-5bc29a76545c`. The session is Running at head 14: step 14 `cover.pair.take` opened `enc:14:1` in the living-room, the husband is `Outsider`, and step 15 selected `facilitate.give-the-room.reluctant`. The contract build threw before a step-15 `DramaSteps` row was journaled (the session has rows through step 14 only). [journal; code]
+
+### Cause [code]
+
+- R3W1 added `PairPlacementIntegrity.WithdrawersOf` and `ContractBuilder.SceneWithdrawalPlaceClause`, and added the DRAMA-CFG-006 guard that rejects `do not move anyone out of it` on a withdrawal beat, but the generic `ScenePlaceClause(..., movement: false)` call was left in place. On a withdraw-only beat `MoversOf` is empty (it scans `move_to('`/`move('`, not `withdraw('`), so the composer emitted BOTH the stay-put clause and the withdrawal clause; the new guard then correctly failed the beat. The clause sites must agree, not just be guarded.
+- The withdrawal clause's departing-name lookup searched `request.Bindings` VALUES (agent ids) for the authored role name `husband`, so it could never resolve; the clause would have read `The husband leaves ...` even with display names available.
+- The same pass found the Round 3 re-stage had missed `facilitate.give-the-room.reluctant`'s payload must-include: it still carried the old key/bed handover while the title, Description, must-not and the base/eager registers already said he leaves the space. [code; content]
+
+### Fix [code; content; test]
+
+- `ContractBuilder` (the scene-role place clause): a withdrawal beat now emits `SceneWithdrawalPlaceClause` ONLY - the generic stay-put clause is skipped - and the departing name resolves from either a bound role name or a bound agent id (`NameOf`).
+- `content/drama/Storylet/facilitate.give-the-room.reluctant.md`: must-include re-staged per the operator's S8 ruling - he deliberately excuses himself and leaves the room or space where the wife and the other man are; the cost is shown in the small mechanics; "he does not hand over a key or a bed". Description/title/must-not/effects unchanged ("The register is reluctant:" prefix preserved).
+- New tests: `ContractBuilderTests.ContradictionGuard_RejectsAStayPutClauseOnAWithdrawalBeat`, `ContractBuilderTests.Build_AWithdrawalBeat_CarriesTheDeparturePlaceClause_NotTheStayPutClause`, `HusbandAgencyContentTests.GiveTheRoom_AllThreeRegisters_StageTheHusbandLeavingTheSpace_NotAKeyAndBed`.
+- Pack `drama-core@2.0.52` (983 entries, hash `a59ffbe2816d2407af4109ccb7a9c12ec8085d512d9dbe8de359a94b7f41cb69`) re-manifested and seeded into `dreamgenclone.dev.db` only (`inserted=0 upgraded=1 skippedOperatorEdited=3 unchanged=979 pruned=0`); `facilitate.give-the-room.reluctant` v4 -> v5 (Active).
+
+### Verification [test]
+
+- Build 0 errors.
+- New regressions 3/3.
+- `ContractBuilderTests` + `ScenePlaceClauseTests` + `PackValidityTests` 94 passed / 3 failed - the 3 reds are the pre-existing missing `content/drama/Storylet/act.grind.her.other.hungry.md` fixture (`ContradictionGuard_RejectsTheOldTakesTheActTargetWording`, `Build_TheOtherInitiatedGrind_IsHisActAndHisRhythm`, `ContradictionGuard_RejectsTheWifeRhythmOnAnOtherInitiatedGrind`).
+- `HusbandAgencyContentTests` + `HusbandDispositionTests` + `PairPlacementIntegrityTests` + `StateCommitterTests` + `ScenePlaceClauseTests` 78 passed / 1 failed - the red is the pre-existing `HusbandDispositionTests.AnObliviousHusband_CannotReachEitherFamily_AndAFacilitatingOneCan` (`facilitate.give-the-room.eager` passes the `compersion >= 50` gate with the fixture's `compersion = 60`; the fixture/gate predates this change).
+- D-621 Round 3 core filter 197 passed / 11 failed; the 11 reds are pre-existing working-tree reds outside this change (missing grind fixture; `conceal.watcher.trail` R3W3 content-test expectations; `reason.permission` missing in two FakeCelState fixtures; the documented `PrivateRouteContentTests` / `PrivateRouteTests` D-513/D-527 and R3W2 selection drifts; `EncounterSeamTests` "intention" failures; `WatcherPovContractTests` documented in ROUND3 section 6). They are reported, not absorbed or hidden.
+
+### Acceptance owed
+
+Rebuild/restart the app, then retry step 15 of session `3018b7e7` or start a new session. The existing session pins `facilitate.give-the-room.reluctant` at v4 (the 2.0.51 payload with the stale key/bed must-include): the code fix removes the DRAMA-CFG-006 failure, but the corrected v5 content needs an operator re-pin (the Drama UI re-pin action) or a new session. No app publish/restart and no harness run in this pass.
+---
+
+## 2027-01-01 -- D-625 open design: low-willingness encounter path (per-act willingness, forced cover, finish/climb, opportunity) -- NO RULING YET
+
+### Operator design intent (verbatim)
+
+- "my assumption is that the wife stats does not allow for any acts but is in the situation where the engine want to play one but none are available is this correct assumption?"
+- "On the shortlist is 5 Add a graceful no-act exit (safety net)., and 3. Make give-the-room's opportunity pay off - the design intent is that a wife with low arousal stats and high resistance gates, she is nudged slowly to the acts lower rungs, eg a touch (arm, chest), touch private area, kiss, hold touch, then manual, i think part of the issue is the contradicts the encounter forcing a finish on every encounter, she may be willing to kiss but not willing to fiinish him, does this make sense?"
+- "engine does not order acts by rung but the wife is supposed to have a willingness or gate to do each of the acts (at least it is intended and should be in the design doc now) maybe it is not working? persist this discussion in a planning document,"
+
+### Findings (read-only pass; no engine/content/pack/app/session change)
+
+- **The per-act gate is working, not missing.** `AdvanceResponse.KindOf` makes every ladder/contact act an `Act`; `AdvanceMatrix.ActFailures` evaluates every non-initiator target at the act's band through `AdvanceResponse.Willingness`, and a non-accept verdict is `opening:response-<verdict>:<target>`. [code] Session `3018b7e7` step 15: all other-initiated ladder acts fail `opening:response-defer:wife`; the wife-initiated `act.kiss` fails `opening:response-compromise:other` (her own preconditions pass); `act.touch.clothed` also fails her arousal/boundary/conscience precondition (threshold ~43.15; she is at 39.36). [journal] The design says the wife's willingness is her state and per-act consent is evaluated for every non-initiator at the act's band (DRAMA-ENGINE-INTENT 115, 204-213; D-443/D-446; ENCOUNTER-ENGINE-REFERENCE 1765/1841-1853). [docs]
+- **What is missing is the nudge.** For a spontaneous band-1 offer the target verdict is only an eligibility failure: no `advance-answered` fact is written, no pending compromise reaches `ApplyAdvanceCompromiseCeiling`, and no lower counter-act is selected (D-446 plan 574 still lists the band-1 refusal/compromise beat as open). The D-588 cover starter forces `cover.pair.take` and displaces the pre-encounter warm-up flirts; once the encounter is open those flirts are not open-encounter actions. [code; journal; plan]
+- **Session 3018b7e7 step 16 failed before selection.** Step 15 committed `facilitate.give-the-room.reluctant` v5 with the withdrawal place clause and no stay-put; the S2 husband seam was spent by that commit; no-watch excludes the husband search/watch beats; the husband is in the garden; no finish, no route (wife arousal 39.36 < 45, dyad attraction 41.02 < 55), no pre-encounter route. Debug events stop at `DramaIntentionsComputed`; no `DramaStoryletSelected`, no LLM call, no step-16 row. [inference] the open-encounter invariant (`DRAMA-SEL-002`) is the throw; the exact page banner is not journaled. [journal; code]
+- **Finish/climb.** Warm-up codes `1a-1f`/`2a-2d` are in no finish family ("a scene at that band must climb"; D-457 excludes `1g`); the frame expects a finish (`finishAllowed`, `AllActiveMenMustFinish`, after the budget `FinishPending`), so a kiss-only scene cannot finish. Explicit end/interruption/separation/boundary/refusal closes exist (SceneBoundary.PolicyCloseReason; DQ-3 says explicit end and interruption still close), but there is no designed open-encounter "stop at a kiss" path. D-559 already records the same non-finish-ending change (session `c52586d4`; operator: the other man should "wear her down" across encounters). [code; content; docs]
+- **Opportunity does not pay off at step 15/16.** The facilitator writes `dyad.opportunity = 60` and `opportunity-change(long, husband-left)`, but the frame stays `time: Brief`, `actBudget: 2`, `policy.public.covered.brief`; `policy.public.covered.extended` exists for `Some/Long` with `actBudget: 3` but is not re-resolved. `opportunity` is not read by `AdvanceResponse.Willingness` or `world.commit.a-private-room`. [journal; content; code]
+
+### Status
+
+**OPEN DESIGN; no ruling on a remedy; no code/content/pack/app/session change.** Shortlist: option 5 (graceful no-act exit, the D-559 family) and option 3 (make give-the-room's opportunity pay off). Missing middle: the nudge (gate the cover starter on readiness / let the warm-up run, implement the D-446 spontaneous compromise/defer counter, or add in-encounter warm-up/low-rung calibration). Open decisions Q1-Q6 are recorded in the plan: per-act gate scope; whether a warm-up-only encounter may end without a finish; the nudge mechanism; what "make opportunity pay off" means mechanically; whether `AllActiveMenMustFinish` is only the satiety rule; remedy class and acceptance. Plan: `specs/Planning/B-170-rp-engine-holistic-analysis/D-625-LOW-WILLINGNESS-ENCOUNTER-PATH-PLAN.md`; backlog D-625; HOLISTIC section 2/4. Session `3018b7e7` is evidence, not a test bed; do not mutate it.
+---
+
+## 2027-01-01 -- D-626 world/scenario beats, activities, timetable and actor movement: design baseline ruled (operator design discussion) -- RULED (direction); implementation not started
+
+### Operator rulings
+
+- **Per-event force model.** A scenario event may be a **silent world event**, a **candidate scenario beat** or a **required scenario beat**. The author chooses per event. A required beat waits for encounter ownership and records a named block if its window closes; it is not silently converted to a world event.
+- **Principal movement is page-first.** No silent principal moves. The timetable may move principals through an authored page/skip; background cast may move silently.
+- **One selector.** The activity chooser remains the play/pass/skip/deviate/montage pre-pass; there is no separate schedule scheduler. Required scenario beats are reservations inside the storylet selector.
+- **Open encounters keep priority.** A due world/scenario beat waits; only an authored interruption beats the encounter. Act budget and finish ownership are preserved.
+- **First delivery.** Timetable occurrences, the movement record, one silent scenario event, one required scenario beat, and one actor-chosen movement.
+
+### Documents
+
+- `specs/Planning/B-170-rp-engine-holistic-analysis/WORLD-SCENARIO-BEATS-ACTIVITIES-TIMETABLE-DESIGN.md`
+- `specs/Planning/B-170-rp-engine-holistic-analysis/ACTOR-LOCATION-MOVEMENT-DESIGN.md`
+- `specs/Planning/B-170-rp-engine-holistic-analysis/WORLD-SCENARIO-TIMETABLE-IMPLEMENTATION-PLAN.md`
+
+### Still open
+
+The design documents' DQ lists are authoritative. Still open include timetable storage/recurrence, generated movement and its render, movement-record shape, adjacency/in-transit, simultaneous background moves, and the activity/attendance relation. **No engine/content/pack/DB/app/session change and no acceptance claim.** Next: the remaining operator rulings, then Phase 0/1 of the plan.
+---
+
+### D-626 withdrawal (2027-01-01, operator correction)
+
+The operator reports that the question-answer widget is not working and that they did not answer the questions. The D-626 "operator rulings" were based on widget responses that were not the operator's. None of them is an operator ruling; the entry is withdrawn. The three design documents are discussion drafts with all DQ decisions open. No engine/content/pack/DB/app/session change and no acceptance claim.
+---
+
+## 2027-01-01 -- D-627 Party living-world requirements: more guests, venue activities, overnight and morning - OPEN DESIGN (operator expectations; no rulings)
+
+### Operator expectations (direct message, 2027-01-01)
+
+The Party must have more people than the named cast; existing background actors may stay; other people arrive. The living room is the gather spot. Other venues host party activities: kitchen food/drinks, a casual card table, a side dance place, hot tub (people come and go), game room (serious cards, pool, darts, bar, fireplace; people come and go), garden (air/smoke/vape). A buffet is served at a certain time. The night winds down, guests leave, areas remain active with fewer people, and people go to bed. There is an overnight inactive period and a morning breakfast/getting ready to leave.
+
+### Design notes
+
+The detailed requirements, venue map, strawman timetable, population options and overnight/morning analysis are in `specs/Planning/B-170-rp-engine-holistic-analysis/PARTY-SCENARIO-LIVING-WORLD-DESIGN.md`. The generic decision analysis is `WORLD-SCENARIO-BEATS-DECISION-ANALYSIS.md`; D13 covers background population, D14 covers Party phases/overnight/morning, D15 covers venue/activity granularity. The current Party has only four named background actors, only eight activities, guest arrival/departure beats that are narrative-only, and a breakfast `closing` horizon at 07:00; these are the specific gaps.
+
+### Status
+
+**OPEN DESIGN; no ruling on any option and no engine/content/pack/DB/app/session change.** No question-widget answers are treated as operator input. The Party content expansion waits on D13/D14/D15 and the generic D1-D4/D9 decisions.
+### D-627a -- D13 background group actor direction (operator, 2027-01-01) -- CONCEPT RULED; mechanics open
+
+The operator's direction: a **background actor represents random people and the amount of people**. The pattern is reusable in other scenarios (for example Campground people at the beach or fire pit); it is not important to the story and is different from named background actors, who may or may not have influence.
+
+This settles the D13 concept: a reusable anonymous background group actor with a count, story-unimportant and separate from named background actors. Named background actors remain. Mechanics still open: dedicated group-actor kind vs separate crowd state; per-venue/area instances vs a split pool; how group presence satisfies guest/activity expectations; visible-occupancy/privacy/exposure/cover/audience integration and its consumer audit; count/move events and authored distribution; page/prompt rendering; overnight zero/sleeping state. No engine/content/pack/DB/app/session change and no acceptance claim.
+### D-627b -- D14 overnight intimacy and next-day morning direction (operator, 2027-01-01) -- CONCEPT RULED; mechanics open
+
+The operator's direction: the main point of the overnight is the **opportunity for the wife and the other man to be alone for an extended period to have sex**; whether she does it is up to the session and what has happened up to that point. The "people not active" is the party/social crowd, not the private lane. **Breakfast is the next day — what happened.** A "slut wife" type may want **one more encounter with the other man before leaving**; other wife types may decide "that was fun last night, but back to my regular life with my husband". This is a character-driven outcome, not a fixed branch.
+
+Concept ruled: the overnight private opportunity is central and not forced; the social party goes quiet while the private opportunity remains live and is not skipped; no whole-house quiet; breakfast is playable next-day after-action; an optional state-gated morning wife+other opportunity before leaving, with some wives taking it and others returning to regular life; no hard-coded type branch; the horizon moves after breakfast/get-ready/morning. The `late-night` expected roles currently include the husband and need review for the wife+other pair-alone opportunity.
+
+Mechanics still open: representation of the private opportunity (keep/refine `late-night` vs dedicated window vs scenario beat), the social quiet/skip mechanism that does not swallow the private lane, the morning opportunity mechanics/order, the husband's presence/knowledge and pair-alone requirement, and auto-play/horizon updates. No engine/content/pack/DB/app/session change and no acceptance claim.
+### D-627c -- D15 pool table, dartboard and bar as prose/venue affordances (operator, 2027-01-01) -- CONCEPT RULED; mechanics open
+
+The operator's direction: pool table, dartboard and bar are just meant to give the prose something to write for the actors to be doing while in that location. They are not separate activities, characters or simulation entities. The same principle applies to other fine venue props that exist only for scene texture. Fine props are venue/prose affordances; social modes that need a beat/choice/availability may be activities. The game room's social mode is the activity; its pool/darts/bar/fireplace give the writer things for actors to be doing. Existing room-graph cover objects (pool table, card table, bar) remain stateful venue geometry, not activities.
+
+Mechanics still open: the game-room social activity name/window; which other social modes (casual cards, dancing, dining, hot tub) remain activities; venue prose/tag authoring; whether any prop ever needs its own state; keeping the room-graph cover separate from activity entries. No engine/content/pack/DB/app/session change and no acceptance claim.
+---
+
+## 2027-01-01 -- D-628 encounter route beats are independent; private room means willingness; slip-away may be talk (operator requirements; mechanics open)
+
+### Operator requirements (verbatim)
+
+"is this a bug or a gap, a bug is that there should be acts available but there is not, a gap is that the engine but them in a situation where they are not willing to be, other larger issues is that cover.pair.take, world.commit.a-private-room and brief-slip-away should be independent of each other, a world.commit.a-private-room should not ONLY be from the cover.pair.take, a cover.pair.take can start and end on it's own, same with world.commit.a-private-room and brief-slip-away should also be able start and end on there own. a cover.pair.take can also lead to world.commit.a-private-room or brief-slip-away. A world.commit.a-private-room should mean the wife and other are willing and want to have encounter EG. Meet me in the bunkie in 5 minutes, Her internal thoughts (i will jerk him off, i will suck hime off, i will let him fuck me howerver he wants to and cum on my face), a slip-away can also mean she is willing but CAN also "lest go somewhere less quit and talk" talk can lead to or mean other things. private room is lets go have sex, she is willing to cross she wants it, not all encounter acts may be on the table, Do you understand the overall requirments? This should already be in the desing docs, update this as planning doc with these requirements."
+
+### Bug vs gap (operator definition)
+
+- Bug: there should be acts available but there are none.
+- Gap: the engine put them in a situation where they are not willing to be.
+
+Applied: session `3018b7e7` step 16 is a gap (per-act gates refused; the forced cover/open encounter put them in a situation they were not willing to be; the `DRAMA-SEL-002` hard throw is the safety-net symptom). Session `76fc7fe6` step 15 is pending its failed-candidate list: the private room is a willingness signal and the pair had accepted two `1f` acts with high stats; excluding acts her state should permit would be a bug, while a warm-up-only/no-finish or truly-not-on-her-table state is a gap (D-559/D-625). The route independence requirement is a design gap in the current docs/code.
+
+### Requirements recorded (mechanics open)
+
+- `cover.pair.take`, `brief.slip-away`, and `world.commit.a-private-room` are independent route beats; each can start and end on its own; none requires another route, act, encounter or finish; cover can lead to private or slip; private is not only from cover.
+- `world.commit.a-private-room` means the wife and other are willing and want to have an encounter; a private room is "let's go have sex", she is willing to cross and wants it; not all encounter acts are guaranteed to be on the table.
+- `brief.slip-away` may also mean "let's go somewhere less quiet and talk"; talk can lead to or mean other things; it is not automatically a sex/encounter commitment.
+- `cover.pair.take` can start and end on its own; it is not itself a sex/encounter commitment.
+- Per-act willingness/consent remains per act; a private-room commitment is not blanket consent. Route beats must not force an encounter, act or finish; a route with no accepted act needs a designed end (D-559/D-625).
+
+### Current model (gap, [code; docs])
+
+D-589 route beat opens the encounter / an act never opens; D-590 open-encounter invariant throws `DRAMA-SEL-002`; D-588 forces `cover.pair.take` and displaces the warm-up; D-535/`ProducerForFrame` map Facade/Brief -> `brief.slip-away` and Private -> `world.commit.a-private-room`; D-284 is the stuck route-out; `brief.slip-away` is pre-encounter only (`scene-open <= scene-close`); `world.commit.a-private-room` is a state-gated movement route (arousal/tension/attraction), not an explicit willingness/commitment, and in `76fc7fe6` step 14 was selected from a covered facade only as the D-284/FinishPending route-out; `cover.pair.take` cannot end on its own without the invariant demanding an act/finish. The intent/reference/ACT-BUDGET docs encode this frame-bound model.
+
+### Status
+
+**OPEN DESIGN; no ruling on the mechanics; no engine/content/pack/app/session change.** Plan: `specs/Planning/B-170-rp-engine-holistic-analysis/D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md`; backlog D-628; HOLISTIC section 2/4; related D-625/D-559. Open decisions Q1-Q8 in the plan (route lifecycle, allowed chains/states, private-room willingness representation, slip-away talk-vs-sex, cover ending, which D-589/D-590/D-535/D-588/D-284/D-598/D-612 rules are superseded, finish/partial-encounter rules, priority/acceptance/docs). Sessions `3018b7e7`/`76fc7fe6` are evidence, not test beds.
+---
+
+## 2027-01-01 -- D-629 DRAMA-SEL-002 when conceal.watcher.follow.hunting is the reserved beat -- BUG (session 76fc7fe6 step 15)
+
+### Finding
+
+The operator-provided failed list for session `76fc7fe6-cad9-46a9-b176-19fb3d5733f5` step 15 shows every act failing `watcher:follow-reserved`; `conceal.watcher.follow.hunting` fails `[]` (eligible); `conceal.watcher.follow` and `.ashamed` fail `preconditions`. `ApplyWatcherFollowReservation` (`StoryletSelector.cs` 6260-6309) selects the first eligible `conceal.watcher.follow*` candidate (the `.hunting` variant) and excludes every other eligible candidate with `watcher:follow-reserved`. `EnforceOpenEncounterHasAction` (`StoryletSelector.cs` 5886) calls `ReservedWatcherBeatOwnsThePool(evaluations, "conceal.watcher.follow")`; the helper (`StoryletSelector.cs` 5958-5987) exact-matches the storylet id, so it does not recognize the `.hunting` variant as the reserved owner. Because the `.hunting` candidate's Failed list does not contain `watcher:follow-reserved`, the helper returns false and the invariant throws `DRAMA-SEL-002`. The acts are correctly excluded by the follow reservation; the follow should be the beat. This is a **bug** in the invariant's reserved-owner recognition, not the D-625 low-willingness gap and not the D-628 route-independence gap. [journal; code]
+
+### Classification
+
+Under the operator's taxonomy: bug = there should be acts available but there are not; gap = the engine put them in a situation they are not willing to be. Here the acts are not supposed to be available because the watcher follow owns the beat; the bug is the false `DRAMA-SEL-002` that prevents the follow from being played. The pair are willing (private room, two accepted `1f` acts); this is not a willingness gap. Session `3018b7e7` remains the gap (forced cover before readiness).
+
+### Proposed fix (not implemented in this pass)
+
+Make `ReservedWatcherBeatOwnsThePool` family-aware for `conceal.watcher.follow*` (keep exact matching for `watch.join`/`watch.confront` and the trail), or have `ApplyWatcherFollowReservation` mark the reserved follow id and have the invariant consult it. Add a regression test with `conceal.watcher.follow.hunting` eligible and every other act excluded by `watcher:follow-reserved`; assert the hunting follow is selected and no `DRAMA-SEL-002`. Shared primitive: one test for the follow family plus the watch-response/trail consumers; update `ENCOUNTER-ENGINE-REFERENCE` and D-625/D-628 notes in the same pass as the fix.
+
+### Status
+
+BUG, OPEN; no code/content/pack/app/session change in this pass. Backlog D-629; D-625 plan section 12; D-628 plan section 11; D-628 backlog correction. Next: implement the family-aware owner check + targeted test, verify the follow selection, then a new-session acceptance. Session `76fc7fe6` is evidence, not a test bed.
+---
+
+## 2027-01-01 -- D-629 FIXED: the reserved watcher-follow owner is family-aware (conceal.watcher.follow base + .hunting/.ashamed)
+
+### Fix
+
+`StoryletSelector.WatcherFollowId` = `conceal.watcher.follow` (D-629). `ReservedWatcherBeatOwnsThePool` now uses `IsReservedWatcherBeat`, which accepts the exact id or a dotted `.hunting`/`.ashamed` member only for the follow family; watch-response and trail matching stay exact. `ApplyWatcherFollowReservation` selects the same family and now uses the constant. [code: StoryletSelector.cs]
+
+### Tests
+
+- `WatcherFollowReservationTests.AFollowVariant_IsTheReservedWatcherOwner_NotRejectedByTheOpenEncounterInvariant` covers `.hunting` (jealousy 60, voyeurism 10) and `.ashamed` (humiliation 60, voyeurism 10); the variant is selected, no `DRAMA-SEL-002`. `WatcherFollowReservationTests` **9/9 passed**.
+- Consumer filter `WatcherResponseReservationTests`, `EncounterSeamTests`, `WatcherTrailTests`, `WatcherTrailCueTests`: **34 passed / 2 failed pre-existing and unrelated** — `EncounterSeamTests.AnUnperceivedSlip_ExcludesTheTrailFromTheOrdinaryProposalPool` and `ASecondEncounterPerceivedDeparture_AfterAReturn_KeepsTheTrailEligible` fail because the fixture sets `disposition.voyeurism` 40 while `conceal.watcher.trail` requires >=45 (`intention`). Not touched by D-629.
+- Build succeeded (warnings only).
+
+### Not changed
+
+No profile, personality, content, pack, app, or session change. The scenario Hidden Voyeur encounter profile vs generated controlling personality is by design (`DRAMA-LOCATION-BRIDGE-PLAN` D2); it is not the cause of the invariant failure. The `.hunting` variant exposed the exact-id bug; the family-aware owner check fixes it. No app publish/restart or harness run; acceptance is a new session on the republished build. Session `76fc7fe6` remains evidence, not a test bed.

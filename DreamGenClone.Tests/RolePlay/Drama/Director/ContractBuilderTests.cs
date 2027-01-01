@@ -942,6 +942,46 @@ public sealed class ContractBuilderTests
         Assert.Equal(ContractContradictionGuard.Code, error.Code);
     }
 
+    // D-621 R3 (session 3018b7e7 step 15): facilitate.give-the-room.reluctant carries withdraw('husband'). The composer
+    // must not pair that with the generic stay-put place clause ("do not move anyone out of it"): the withdrawal clause
+    // is the place anchor for these beats, and the guard rejects the contradictory pair.
+    [Fact]
+    public void ContradictionGuard_RejectsAStayPutClauseOnAWithdrawalBeat()
+    {
+        var storylet = LoadStorylet("facilitate.give-the-room.reluctant");
+
+        var error = Assert.Throws<DramaConfigurationException>(() => ContractContradictionGuard.Validate(
+            storylet,
+            [ContractBuilder.ScenePlaceClause("Living and Dining Room", movement: false)],
+            [],
+            []));
+
+        Assert.Equal(ContractContradictionGuard.Code, error.Code);
+    }
+
+    [Fact]
+    public void Build_AWithdrawalBeat_CarriesTheDeparturePlaceClause_NotTheStayPutClause()
+    {
+        var storylet = LoadStorylet("facilitate.give-the-room.reluctant");
+
+        var contract = Build(
+            storylet,
+            agentNames: new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["becky"] = "Becky",
+                ["dean"] = "Dean",
+                ["ken"] = "Ken",
+            },
+            sceneLocationLabel: "Living and Dining Room").Positions[0].Contract;
+
+        Assert.Contains(
+            ContractBuilder.SceneWithdrawalPlaceClause("Living and Dining Room", "Ken"),
+            contract.MustInclude);
+        Assert.DoesNotContain(
+            contract.MustInclude,
+            clause => clause.Contains("do not move anyone out of it", StringComparison.Ordinal));
+    }
+
     private static SceneBrief FacadeBrief(bool privateScene = false)
     {
         var setup = DramaFixtures.Setup();
@@ -1367,22 +1407,53 @@ public sealed class ContractBuilderTests
         Assert.Contains(watcher.Contract.MustInclude, clause => clause.Contains("he is not spoken to", StringComparison.Ordinal));
     }
 
-    // D-532: the return beats' private-thought clause no longer sits in the scene must-includes (it was dead weight the
-    // scene contract dropped and the husband's position never rendered); the public-disclosure prohibition replaces it.
+    // D-630: the return storylets' contracts reach the shared scene, so they carry public direction only.
     [Theory]
     [InlineData("finishresolve.return")]
     [InlineData("brief.return-composed")]
-    public void ReturnBeat_SceneClauseIsPublicOnly_AndCarriesThePublicDisclosureProhibition(string entryId)
+    [InlineData("conceal.watcher.return")]
+    public void ReturnBeat_AuthoredContractCarriesNoPrivateDirection(string entryId)
     {
-        var storylet = LoadStorylet(entryId);
+        var contract = LoadStorylet(entryId).Payload.Contract;
 
         Assert.DoesNotContain(
-            storylet.Payload.Contract.MustInclude,
-            clause => clause.StartsWith("Her private thought", StringComparison.Ordinal)
-                || clause.StartsWith("The duality is the beat", StringComparison.Ordinal));
-        Assert.Contains(
-            storylet.Payload.Contract.MustNot,
-            clause => clause.Contains("named in the room's words or dialogue", StringComparison.Ordinal));
+            contract.MustInclude.Concat(contract.MustNot),
+            clause => clause.Contains("private", StringComparison.OrdinalIgnoreCase)
+                || clause.Contains("room's words", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("lands", true)]
+    [InlineData("falls-flat", false)]
+    public void ComposureCheck_SendsItsPrivateLineToHerPromptOnly(string outcomeId, bool expected)
+    {
+        var storylet = LoadStorylet("wife.composes");
+
+        var wife = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            Bindings,
+            [new ResolvedCheck(
+                "composure",
+                OutcomeClass.Disclosure,
+                "becky",
+                new PropensityTerms(0.5m, 1m, 0.5m),
+                0.25m,
+                outcomeId)],
+            [],
+            DramaFixtures.Tempo(),
+            "tempo.steady",
+            2,
+            [],
+            DramaFixtures.Settings().AgentControl,
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy())).Positions.Single(position => position.AgentId == "becky");
+
+        Assert.Equal(
+            expected,
+            wife.Contract.PrivateDirectives?.Contains(ContractBuilder.WifeComposesPrivateClause) ?? false);
+        Assert.DoesNotContain(
+            "private",
+            ContractBuilder.Render(ContractBuilder.SceneContractFor(wife.Contract, wife.Contract.WordTarget)),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     private static StoryletEntry LoadStorylet(string entryId)
@@ -1471,7 +1542,8 @@ public sealed class ContractBuilderTests
         SceneBrief? brief = null,
         string? previousStagingPosition = null,
         OpenAct? actInProgress = null,
-        IReadOnlyDictionary<string, AgentRuntime>? agents = null)
+        IReadOnlyDictionary<string, AgentRuntime>? agents = null,
+        string? sceneLocationLabel = null)
         => ContractBuilder.Build(new ContractRequest(
             storylet,
             Bindings,
@@ -1486,6 +1558,7 @@ public sealed class ContractBuilderTests
             null,
             arrived,
             AlreadyInTheHouseAgentIds: alreadyInTheHouse,
+            SceneLocationLabel: sceneLocationLabel,
             Brief: brief,
             ActInProgress: actInProgress,
             PreviousStagingPosition: previousStagingPosition,

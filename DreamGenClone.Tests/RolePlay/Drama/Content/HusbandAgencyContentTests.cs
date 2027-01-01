@@ -80,6 +80,27 @@ public sealed class HusbandAgencyContentTests
     }
 
     [Fact]
+    public void GiveTheRoom_AllThreeRegisters_StageTheHusbandLeavingTheSpace_NotAKeyAndBed()
+    {
+        // D-621 R3 / operator ruling S8 (session 5ab5552d step 7): give-the-room is the husband excusing himself and
+        // leaving the space where the pair are, not a key-and-bed handover. The stale key/bed wording in the reluctant
+        // register was the one variant the Round 3 pass missed (found again in session 3018b7e7 step 15).
+        foreach (var id in new[]
+                 {
+                     "facilitate.give-the-room",
+                     "facilitate.give-the-room.eager",
+                     "facilitate.give-the-room.reluctant",
+                 })
+        {
+            var contract = string.Join(" ", Payload(id).Contract.MustInclude);
+            Assert.Contains("leaves the room or space", contract, StringComparison.Ordinal);
+            Assert.DoesNotContain("gives up the room itself", contract, StringComparison.Ordinal);
+            Assert.DoesNotContain("the only door in the house that locks", contract, StringComparison.Ordinal);
+            Assert.DoesNotContain("the key put down", contract, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void ReasonNeglect_IsAPositiveMotivationForTheWifeRouteAndDisplayRows()
     {
         var state = DramaFixtures.State(

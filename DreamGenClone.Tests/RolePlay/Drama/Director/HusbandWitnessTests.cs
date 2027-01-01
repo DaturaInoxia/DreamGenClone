@@ -336,8 +336,8 @@ public sealed class HusbandWitnessTests
     [Fact]
     public void ARelocatingWitnessAtTheOrigin_StaysOutOfTheDestinationScene()
     {
-        // IG-01: the husband sees the pair leave from the origin; the beat's scene is the destination. He is not in that
-        // scene, so even a thrills response must not make him a scene position.
+        // R3-05: the husband sees the pair leave from the origin and receives an origin-anchored private position,
+        // while the committed relocation still keeps him out of the destination scene.
         var storylet = DramaFixtures.MakeStorylet(
             "world.commit.test",
             tags: ["content:relocation", "witness:public-surface"],
@@ -359,12 +359,12 @@ public sealed class HusbandWitnessTests
             0,
             DramaFixtures.HusbandWitnessPolicy(), DramaFixtures.HusbandResponsePolicy())!;
         Assert.Equal(HusbandWitness.ResponseThrills, witness.Response);
-        Assert.False(witness.InScene);
-        Assert.False(HusbandWitness.RendersObserverPosition(witness));
+        Assert.True(witness.InScene);
+        Assert.True(HusbandWitness.RendersObserverPosition(witness));
 
         var positions = Contract(storylet, witness, bindHusband: false);
 
-        Assert.DoesNotContain(positions, position => position.AgentId == Husband);
+        Assert.Contains(positions, position => position.AgentId == Husband);
     }
 
     [Fact]
