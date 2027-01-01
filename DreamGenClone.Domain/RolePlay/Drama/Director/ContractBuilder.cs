@@ -274,7 +274,15 @@ public sealed record ContractRequest(
     /// D-601: true when the pair are already positioned at the committed facade <see cref="CoverZone"/> from the
     /// prior beat in this encounter, so the act stays at that cover instead of commanding a second move.
     /// </summary>
-    bool AlreadyAtFacadeCover = false);
+    bool AlreadyAtFacadeCover = false,
+    /// <summary>
+    /// D-621 / F9: the plan-time public-surface witness. When the husband is in the scene room and the decided response
+    /// is worth rendering (<see cref="HusbandWitness.RendersObserverPosition(HusbandWitnessDecision)"/>), the builder
+    /// appends the husband as a scene position with its own private channel, mirroring <see cref="DisplayWitness"/>; a
+    /// miss, does-not-care, adjacent or relocating witness leaves him out of the scene and only the shared observer
+    /// clause carries him. Null on every beat the witness did not resolve.
+    /// </summary>
+    HusbandWitnessDecision? HusbandWitness = null);
 
 /// <summary>The positions of one step, ordered by the storylet's role order.</summary>
 public sealed record ContractSet(
@@ -1529,6 +1537,59 @@ public static class ContractBuilder
                 displayWitness.HusbandAgentId,
                 displayWitness.Control,
                 witnessContract,
+                PositionKind.Scene));
+        }
+
+        // D-621 / F9: the general public-surface witness. Like the display witness above, a decided inward reaction
+        // earns the husband his own scene position, and with it the private channel his response needs; a miss or
+        // does-not-care keeps only the shared observer clause and the witness record. A beat that already binds him as a
+        // storylet role keeps that role's own position and contract (the beat is his).
+        if (request.HusbandWitness is { } husbandWitness
+            && HusbandWitness.RendersObserverPosition(husbandWitness)
+            && !positions.Any(position => string.Equals(position.AgentId, husbandWitness.HusbandAgentId, StringComparison.Ordinal)))
+        {
+            if (!request.AgentControl.TryGetValue(husbandWitness.HusbandAgentId, out var husbandControl))
+            {
+                throw ConfigError(
+                    $"Kind='Storylet', EntryId='{request.Storylet.Id}': husband witness position "
+                    + $"'{husbandWitness.HusbandAgentId}' has no session agentControl entry.");
+            }
+
+            var observerMustInclude = new List<string>();
+            foreach (var clause in husbandWitness.MustInclude)
+            {
+                AddDistinct(observerMustInclude, clause);
+            }
+
+            var observerMustNot = new List<string>();
+            foreach (var clause in storylet.Contract.MustNot)
+            {
+                AddDistinct(observerMustNot, StripHardClassMarker(clause));
+            }
+
+            foreach (var clause in husbandWitness.MustNot)
+            {
+                AddDistinct(observerMustNot, clause);
+            }
+
+            var observerContract = new BeatContract(
+                husbandWitness.HusbandAgentId,
+                observerMustInclude,
+                observerMustNot,
+                stopCondition,
+                request.TempoId,
+                request.Rung,
+                request.Tempo.WordTarget,
+                [],
+                [],
+                request.BoundaryRuleIds,
+                PrivateWordTarget: defaultPrivateWordTarget,
+                PrivateSentenceTarget: defaultPrivateSentenceTarget);
+
+            positions.Add(new PositionPlan(
+                husbandWitness.HusbandAgentId,
+                husbandControl,
+                observerContract,
                 PositionKind.Scene));
         }
 
@@ -4914,13 +4975,20 @@ public static class ContractBuilder
                 $"Step '{plan.StepId}' has no position; the scene contract requires a planned position.");
         }
 
-        return SceneContractFor(plan.Positions[0].Contract, sceneBand, plan.DisplayWitness);
+        return SceneContractFor(
+            plan.Positions[0].Contract,
+            sceneBand,
+            plan.DisplayWitness,
+            plan.HusbandWitness,
+            plan.StoryletId);
     }
 
     public static BeatContract SceneContractFor(
         BeatContract positionContract,
         WordRange sceneBand,
-        DisplayWitnessDecision? displayWitness = null)
+        DisplayWitnessDecision? displayWitness = null,
+        HusbandWitnessDecision? husbandWitness = null,
+        string? storyletId = null)
     {
         ArgumentNullException.ThrowIfNull(positionContract);
 
@@ -4947,6 +5015,31 @@ public static class ContractBuilder
             {
                 AddDistinct(mustNot, clause);
             }
+        }
+
+        if (husbandWitness is not null)
+        {
+            var (witnessInclude, witnessMustNot) = HusbandWitness.SceneClauses(husbandWitness);
+            foreach (var clause in witnessInclude)
+            {
+                AddDistinct(mustInclude, clause);
+            }
+
+            foreach (var clause in witnessMustNot)
+            {
+                AddDistinct(mustNot, clause);
+            }
+        }
+
+        // D-621 Slice 2 (FollowGround): a watcher follow/trail never receives the destination as free knowledge.
+        if (storyletId is not null
+            && (storyletId.StartsWith("conceal.watcher.follow", StringComparison.Ordinal)
+                || string.Equals(storyletId, StoryletSelector.WatcherTrailId, StringComparison.Ordinal)))
+        {
+            AddDistinct(
+                mustInclude,
+                "FollowGround: he knows where they went only from what he perceived (the observed departure cue, the "
+                + "sound he followed, or the vantage he found); do not give him the destination by intuition.");
         }
 
         return positionContract with { MustInclude = mustInclude, MustNot = mustNot, WordTarget = sceneBand };

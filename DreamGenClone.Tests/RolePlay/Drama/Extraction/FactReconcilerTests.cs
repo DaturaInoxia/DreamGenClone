@@ -923,6 +923,49 @@ public sealed class FactReconcilerTests
             ["b"] = b,
         };
 
+    [Fact]
+    public void AProseHusbandPerception_OverADecidedWitnessMiss_IsDiscarded()
+    {
+        // D-621 IG-13 Q9: the plan-time witness owns perception; prose cannot mint `noticed` over a decided miss.
+        var witness = new HusbandWitnessDecision(
+            "ken",
+            "becky",
+            "dean",
+            "om.touch",
+            HusbandWitness.PerceptionMisses,
+            HusbandWitness.KnowledgeMiss,
+            HusbandWitness.ResponseMisses,
+            HusbandWitness.MissAttentionElsewhere,
+            "public",
+            DramaFixtures.LivingRoom,
+            0m,
+            [],
+            [],
+            [],
+            null);
+        var plan = Plan() with { HusbandWitness = witness };
+        var discards = new List<ExtractionDiscard>();
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            plan,
+            [
+                DramaVerifyFixtures.Fact(
+                    "ken",
+                    "noticed",
+                    args: new SortedDictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["a"] = "ken",
+                        ["b"] = "becky",
+                    }),
+            ],
+            [DramaVerifyFixtures.FactType("noticed", OutcomeClass.Perception)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(),
+            Discards: discards));
+
+        Assert.Single(result.Rejected);
+        Assert.Contains(discards, discard => discard.Reason == FactReconciler.HusbandWitnessMissReason);
+    }
+
     private static StepPlan Plan(params ResolvedCheck[] checks)
         => DramaVerifyFixtures.Plan(checks: checks);
 

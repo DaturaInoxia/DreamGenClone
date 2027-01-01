@@ -263,6 +263,12 @@ The common layer rules are printed **once per SPEECH section**, not duplicated p
 `LineOnceRule` still applies to **both** spoken layers: a repeated alibi and a repeated whisper are the same
 continuity defect.
 
+**Budget follow-up (2026-12-31, session `e686b98e` step 6).** The mixed facade + ordinary section exceeded
+`sectionBudgets.speech` (4101/4000) because the facade rules and the ordinary composition rule were both printed.
+The composition rule now prints only for an ordinary speaker with a content axis (see §3.8), and the three shared rule
+blocks are kept compact (composition 738, facade 679, Line-Once 241 chars) without dropping a tested instruction. The
+budget stays 4000; no content-pack change.
+
 `SpeechBands.AudibilityLine(int maxVocal, bool facadeConversation = false)` keeps the existing one-argument
 behavior. The facade variant states what the room hears: ordinary conversation at the room-physics volume
 represented by `maxVocal`, while whispered fragments and non-spoken sound stay under the cover and do not carry
@@ -300,8 +306,11 @@ the facade group's own `facadeMaxVocal`; a mixed section appends the ordinary gr
 
 - tracks `anyFacadeVoice` and `anyOrdinaryVoice` from the values actually rendered;
 - prints the ordinary `CompositionRule` only for non-facade speakers (a true facade-only section must not be
-  contradicted by "adoration must happen in the spoken lines"). A mixed section prints the ordinary rule for the
-  ordinary speakers and the facade rule once for the flagged speakers;
+  contradicted by "adoration must happen in the spoken lines") **and only when a non-facade speaker carries a non-None
+  adoration or husband-reference allowance**. A mixed section whose only ordinary speaker is a wordless V0 husband
+  with no content axis prints no composition rule: its ~1,000-character axis text was dead weight and made the
+  3-speaker mixed section 4101 chars, over `sectionBudgets.speech` 4000 (`DRAMA-BUD-001`, session `e686b98e` step 6).
+  A mixed section with an ordinary content axis prints the ordinary rule once and the facade rule once;
 - computes `facadeConversation = speechBands.Any(b => b.FacadeVoice && b.Vocal > 0)` and **separate maxima**:
   `facadeMaxVocal` from facade speakers and `ordinaryMaxVocal` from ordinary speakers. A facade-only section calls
   `AudibilityLine(facadeMaxVocal, facadeConversation)`; a mixed section appends the ordinary audibility using

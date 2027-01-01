@@ -144,11 +144,15 @@ public sealed class DisplayContentTests
                 StringComparison.Ordinal);
         }
 
-        // The three knowledge variants are deniable too: the first display is still the plain entry.
-        foreach (var act in new[] { "display.unaware", "display.pretends", "display.knows-she-does-not" })
+        // D-621 Slice 5: unaware/knows-she-does-not still enter on a plain display; pretends now opens on a resolved
+        // witness/knowledge state instead of a prior plain display.
+        foreach (var act in new[] { "display.unaware", "display.knows-she-does-not" })
         {
             Assert.Contains("deniability: 'plain'", storylets[act].Preconditions, StringComparison.Ordinal);
         }
+
+        Assert.Contains("display-response", storylets["display.pretends"].Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("deniability: 'plain'", storylets["display.pretends"].Preconditions, StringComparison.Ordinal);
 
         // A plain act has no earlier-display requirement: it is the chain's entry.
         Assert.DoesNotContain("deniability: '", storylets["display.kneel"].Preconditions, StringComparison.Ordinal);
@@ -160,9 +164,9 @@ public sealed class DisplayContentTests
     {
         var storylets = Storylets();
 
-        // (i) unaware: his attention is elsewhere; the witness seam owns his miss, not a storylet watched effect.
+        // (i) unaware: the tag forces the witness miss; D-621 removed the static attentiveness ceiling.
         var unaware = storylets["display.unaware"];
-        Assert.Contains("agent(husband).disposition.attentiveness <= 39", unaware.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("attentiveness", unaware.Preconditions, StringComparison.Ordinal);
         Assert.Contains("display:knowledge-unaware", unaware.Tags);
         Assert.DoesNotContain(unaware.Effects, effect => effect.Contains("fact('watched'", StringComparison.Ordinal));
         Assert.Contains(unaware.Contract.MustNot, clause => clause.Contains("the husband seeing the display", StringComparison.Ordinal));

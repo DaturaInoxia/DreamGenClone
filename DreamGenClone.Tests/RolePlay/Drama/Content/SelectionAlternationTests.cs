@@ -4,6 +4,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 using DreamGenClone.Tests.RolePlay.Drama;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
@@ -544,6 +545,84 @@ public sealed class SelectionAlternationTests
         }
 
         [Fact]
+        public void StatedIntention_CountsAnS3HusbandSeamMoveAsTheAlternativeInAnOpenEncounter()
+        {
+            // D-621 R2-03: the shared IsOpenEncounterActionCandidate predicate now recognizes an S3Departure husband
+            // move, so the D-600 stated-intention pass may use it as the open-encounter alternative and exclude a
+            // non-addressing act. Before R2-03 the seam move was not counted, so the act stayed eligible.
+            var act = Storylet("act.gaze", tags: ["agenda:opportunity", "content:flirt"], roles: ["wife", "other"]);
+            var seam = S3SeamStorylet(bindWifeAndOther: true);
+            var commitment = DramaFixtures.MakeFact(
+                "test:intention",
+                StoryletSelector.IntentionFactType,
+                clockMinute: 10,
+                args:
+                [
+                    ("a", (object)Wife),
+                    ("b", (object)Husband),
+                    ("what", (object)"she said she would talk to him next"),
+                ]);
+
+            var outcome = SelectS3([act, seam], Recent(1, SceneThread.Social), facts: [commitment]);
+
+            var seamRow = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "facilitate.s3-seam");
+            Assert.True(seamRow.Eligible, string.Join(",", seamRow.Failed));
+            var actRow = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "act.gaze");
+            Assert.Contains(StoryletSelector.IntentionFailure, actRow.Failed);
+            Assert.Equal("facilitate.s3-seam", outcome.Result?.Storylet.Id);
+        }
+
+        [Fact]
+        public void RecentRepeat_CountsAnS3HusbandSeamMoveAsTheAlternativeInAnOpenEncounter()
+        {
+            // D-621 R2-03: the D-590 recent-repeat pass sees the S3 seam move as the open-encounter alternative, so the
+            // repeated act is excluded instead of staying drawable. Before R2-03 the alternative was not counted.
+            var act = Storylet("act.gaze", tags: ["agenda:opportunity", "content:flirt"], roles: ["wife", "other"]);
+            var seam = S3SeamStorylet(bindWifeAndOther: false);
+            var recent = new[] { new RecentBeat("act.gaze", SceneThread.Social, ["wife", "other"]) };
+
+            var outcome = SelectS3([act, seam], recent);
+
+            var seamRow = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "facilitate.s3-seam");
+            Assert.True(seamRow.Eligible, string.Join(",", seamRow.Failed));
+            var actRow = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "act.gaze");
+            Assert.Contains(StoryletSelector.RepeatFailure, actRow.Failed);
+            Assert.Equal("facilitate.s3-seam", outcome.Result?.Storylet.Id);
+        }
+
+        [Fact]
+        public void Alternation_CountsAnS3HusbandSeamMoveAsTheAlternativeInAnOpenEncounter()
+        {
+            // D-621 R2-03: the D-600 alternation pass counts the S3 seam move as a different-kind open-encounter
+            // alternative, so the escalation run is capped. Before R2-03 it was not counted and the run continued.
+            var ladder = S3LadderStorylet();
+            var seam = S3SeamStorylet(bindWifeAndOther: false);
+
+            var outcome = SelectS3([ladder, seam], Recent(StoryletSelector.AlternationRun, SceneThread.Escalation));
+
+            var ladderRow = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "ladder.probe");
+            Assert.False(ladderRow.Eligible);
+            Assert.Contains(StoryletSelector.AlternationFailurePrefix + SceneThread.Escalation, ladderRow.Failed);
+            Assert.Equal("facilitate.s3-seam", outcome.Result?.Storylet.Id);
+        }
+
+        [Fact]
+        public void HusbandRotation_CountsAnS3HusbandSeamMoveAsTheHusbandAlternativeInAnOpenEncounter()
+        {
+            // D-621 R2-03: the D-590 husband-rotation pass counts the S3 seam move as the husband's open-encounter
+            // alternative, so a non-husband beat is excluded while he is due. Before R2-03 he looked unbound.
+            var ladder = S3LadderStorylet();
+            var seam = S3SeamStorylet(bindWifeAndOther: false);
+
+            var outcome = SelectS3([ladder, seam], SoloBeats(StoryletSelector.HusbandRotationBeats));
+
+            var ladderRow = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "ladder.probe");
+            Assert.False(ladderRow.Eligible);
+            Assert.Contains(StoryletSelector.HusbandDueFailure, ladderRow.Failed);
+            Assert.Equal("facilitate.s3-seam", outcome.Result?.Storylet.Id);
+        }
+
+        [Fact]
     public void StatedIntention_KeepsTheOnlyBeatThereIs()
     {
         // Nothing available binds the person the intention names: the night plays on rather than dying with DRAMA-SEL-001.
@@ -638,6 +717,113 @@ public sealed class SelectionAlternationTests
             location: DramaFixtures.LivingRoom);
     }
 
+    /// <summary>D-621 R2-03: the S3 window — the encounter is open with an act already landed and a fresh departure cue.</summary>
+    private static SceneSelectionContext S3Scene() =>
+        new(IsOpen: true, PairTogether: true, GapActive: false)
+        {
+            Phase = EncounterPhase.Act,
+            Encounter = new EncounterIdentity(1, true, 1),
+            OtherAgentId = Other,
+            ActKind = "private",
+            ActBudget = 2,
+            ActsLanded = 1,
+            OpenActCode = "8f",
+            ActFinishAllowed = true,
+            FinishPending = false,
+        };
+
+    private static Fact DepartureCue() =>
+        DramaFixtures.MakeFact(
+            "test:departure",
+            "observed-interaction",
+            clockMinute: 10,
+            args:
+            [
+                ("a", (object)Husband),
+                ("b", (object)Wife),
+                ("c", (object)Other),
+                ("kind", (object)"departure"),
+                ("loc", (object)DramaFixtures.LivingRoom),
+            ]);
+
+    private static StoryletEntry S3LadderStorylet() =>
+        DramaFixtures.MakeStorylet(
+            "ladder.probe",
+            initiatorRole: "wife",
+            preconditions: "true",
+            interest: "10",
+            tags: ["ladder", "agenda:intimacy"],
+            roles: [DramaFixtures.Role("wife", order: 0), DramaFixtures.Role("other", order: 1)],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '1g', scene: world.scene.number})"],
+            contract: new StoryletContract([], [], "stop after the act", []));
+
+    private static StoryletEntry S3SeamStorylet(bool bindWifeAndOther) =>
+        DramaFixtures.MakeStorylet(
+            "facilitate.s3-seam",
+            initiatorRole: "husband",
+            intentionPredicate: "agent(husband).need.attention >= 0",
+            intentionStrength: "agent(husband).need.attention",
+            preconditions: "true",
+            tags: ["content:facilitate", "agenda:watchful"],
+            roles: bindWifeAndOther
+                ? [
+                    DramaFixtures.Role("husband"),
+                    DramaFixtures.Role("wife", order: 1, renders: false),
+                    DramaFixtures.Role("other", order: 2, renders: false),
+                ]
+                : [DramaFixtures.Role("husband")],
+            interest: "40");
+
+    private static SelectionOutcome SelectS3(
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<RecentBeat> recent,
+        IReadOnlyList<Fact>? facts = null)
+    {
+        var cast = S3Agents();
+        var stateFacts = new List<Fact>
+        {
+            DramaFixtures.MakeFact(
+                "test:open",
+                "scene-open",
+                clockMinute: 10,
+                args: [("a", (object)Wife), ("b", (object)Other), ("scene", (object)1m)]),
+            DepartureCue(),
+        };
+        if (facts is not null)
+        {
+            stateFacts.AddRange(facts);
+        }
+
+        var state = DramaFixtures.State(agents: cast, facts: stateFacts);
+        var view = DramaFixtures.View(state);
+        var intentions = IntentionCalculator.Compute(cast, storylets, view);
+
+        return StoryletSelector.TrySelect(new SelectionRequest(
+            storylets,
+            cast,
+            intentions,
+            view,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            Array.Empty<BoundaryRuleEntry>(),
+            Array.Empty<TendencyBundleEntry>(),
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            DramaFixtures.ScenarioId,
+            null,
+            2,
+            11L,
+            0,
+            0,
+            DramaFixtures.Locations(),
+            Scene: S3Scene(),
+            Affair: new AffairContext(HasHusband: true, HusbandLocationId: DramaFixtures.LivingRoom),
+            Setup: DramaFixtures.Setup(),
+            Recent: recent,
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            FinishPolicy: DramaFixtures.FinishPolicy()));
+    }
+
     private static SelectionOutcome Select(
         IReadOnlyList<StoryletEntry> storylets,
         IReadOnlyList<RecentBeat> recent,
@@ -701,6 +887,27 @@ public sealed class SelectionAlternationTests
         DramaFixtures.Agent(Other, "other", location: DramaFixtures.LivingRoom),
         DramaFixtures.Agent(Husband, "husband", location: DramaFixtures.LivingRoom, control: husbandControl),
     ];
+
+    /// <summary>D-621 R2-03: the accepting cast plus the husband's compersion consent frame (Stag), so facilitate.* is not frame-excluded.</summary>
+    private static IReadOnlyList<AgentRuntime> S3Agents()
+    {
+        var cast = AcceptingCast().ToList();
+        for (var index = 0; index < cast.Count; index++)
+        {
+            if (!string.Equals(cast[index].Role, "husband", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var dims = new SortedDictionary<string, decimal>(cast[index].Dims, StringComparer.Ordinal)
+            {
+                ["disposition.compersion"] = 80m,
+            };
+            cast[index] = cast[index] with { Dims = dims };
+        }
+
+        return cast;
+    }
 
     private static IReadOnlyList<AgentRuntime> AcceptingCast()
     {

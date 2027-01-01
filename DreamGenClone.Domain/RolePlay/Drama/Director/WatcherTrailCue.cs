@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -51,6 +52,26 @@ public static class WatcherTrailCue
             return false;
         }
 
+        // D-621 IG-03: only cues committed after the latest scene-close or wife's return belong to this encounter.
+        var cueCutoff = -1;
+        foreach (var fact in facts)
+        {
+            if (fact.StepIndex >= stepIndex)
+            {
+                continue;
+            }
+
+            var isClose = string.Equals(fact.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal);
+            var isReturn = string.Equals(fact.FactTypeId, "aftermath", StringComparison.Ordinal)
+                && fact.Args.TryGetValue("kind", out var kind)
+                && kind is string kindText
+                && string.Equals(kindText, "return", StringComparison.Ordinal);
+            if ((isClose || isReturn) && fact.StepIndex > cueCutoff)
+            {
+                cueCutoff = fact.StepIndex;
+            }
+        }
+
         // The cue is the pair's slip-away or the husband's overhearing. A cue on the immediately previous step is the
         // original one-shot trigger; an older cue still stands as the husband's knowledge of the affair, which is what
         // the trail's own precondition reads.
@@ -58,6 +79,11 @@ public static class WatcherTrailCue
         var fresh = false;
         foreach (var fact in facts)
         {
+            if (fact.StepIndex <= cueCutoff)
+            {
+                continue;
+            }
+
             var isSlip = string.Equals(fact.FactTypeId, SlipAwayFact, StringComparison.Ordinal)
                 && fact.Args.TryGetValue("a", out var slipWho) && slipWho is string slipAgent
                 && string.Equals(slipAgent, wife.AgentId, StringComparison.Ordinal);
@@ -66,7 +92,16 @@ public static class WatcherTrailCue
                 && string.Equals(heardAgent, wife.AgentId, StringComparison.Ordinal)
                 && fact.Args.TryGetValue("by", out var listener) && listener is string listenerId
                 && string.Equals(listenerId, husband.AgentId, StringComparison.Ordinal);
-            if (!isSlip && !isOverheard)
+            // D-621 Slice 2, amended by the operator ruling D-621n: a perceived departure is the same catch-up cue as the
+            // slip whether or not the cue carries a known destination (the trail contract states how he knows the place).
+            var isObservedDeparture = string.Equals(fact.FactTypeId, "observed-interaction", StringComparison.Ordinal)
+                && fact.Args.TryGetValue("a", out var seenBy) && seenBy is string observerId
+                && string.Equals(observerId, husband.AgentId, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("b", out var seenWho) && seenWho is string seenAgent
+                && string.Equals(seenAgent, wife.AgentId, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("kind", out var kind) && kind is string kindText
+                && string.Equals(kindText, "departure", StringComparison.Ordinal);
+            if (!isSlip && !isOverheard && !isObservedDeparture)
             {
                 continue;
             }

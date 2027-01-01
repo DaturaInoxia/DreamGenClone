@@ -137,4 +137,32 @@ public sealed class DramaKindDescriptorsTests
             Assert.True(field.Required);
         }
     }
+
+    [Fact]
+    public void EngineSettingsDescriptor_ExposesTheSharedHusbandResponsePolicy()
+    {
+        var descriptor = DramaKindDescriptors.Get(CatalogKinds.EngineSettings);
+        var fields = descriptor.Sections
+            .SelectMany(section => section.Fields)
+            .ToDictionary(field => field.JsonPath, StringComparer.Ordinal);
+
+        foreach (var path in new[]
+        {
+            "husbandResponse.confrontJealousy",
+            "husbandResponse.confrontTension",
+            "husbandResponse.confrontDiscretion",
+            "husbandResponse.giveSpaceCompersionFloor",
+            "husbandResponse.giveSpaceVoyeurismCeiling",
+            "husbandResponse.joinCompersion",
+            "husbandResponse.joinAssertiveness",
+            "husbandResponse.watchVoyeurism",
+            "husbandResponse.watchRiskTolerance",
+        })
+        {
+            var field = Assert.Contains(path, fields);
+            Assert.Equal(DramaFieldEditor.Number, field.Editor);
+            Assert.True(field.Required);
+            Assert.True(decimal.TryParse(field.Example, out _));
+        }
+    }
 }

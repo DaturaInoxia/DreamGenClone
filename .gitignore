@@ -6,6 +6,7 @@ tmp/*
 bin/
 obj/
 .acl-recovery/
+.acl-reports/
 artifacts/
 harness/
 # ...but the TEST SOURCE folder of that name is source, not run output: without this, a new

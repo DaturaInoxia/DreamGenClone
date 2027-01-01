@@ -120,6 +120,68 @@ public sealed class CatalogValidatorTests
 
     // V-001: unknown path.
     [Fact]
+    public void ReasonProgressCondition_AcceptsDeclaredFactArgs_AndRejectsAnUndeclaredName()
+    {
+        var factType = new FactType(
+            FactCategory.LoadBearing,
+            FactObservability.Observable,
+            OutcomeClass.Perception,
+            [new FactArg("mode", FactArgType.Text, false)],
+            [],
+            [],
+            false,
+            "test");
+        var valid = new ReasonDefinition(
+            "wife",
+            "true",
+            "false",
+            [new ReasonProgress("fact.mode", "mode == 'no-watch'", "8")],
+            null);
+        var invalid = valid with
+        {
+            Progress = [new ReasonProgress("fact.mode", "nonsense == 'no-watch'", "8")],
+        };
+
+        // The catalog may go on to report missing global structure; what matters here is that the reason CEL itself
+        // accepted the declared arg and rejected the undeclared one.
+        var declared = Record.Exception(() => Validate(
+            Entry(CatalogKinds.FactType, "fact.mode", factType),
+            Entry(CatalogKinds.ReasonDefinition, "reason.test", valid)));
+        if (declared is not null)
+        {
+            Assert.NotEqual("DRAMA-CEL-002", Assert.IsType<DramaConfigurationException>(declared).Code);
+        }
+
+        var ex = Assert.Throws<DramaConfigurationException>(() => Validate(
+            Entry(CatalogKinds.FactType, "fact.mode", factType),
+            Entry(CatalogKinds.ReasonDefinition, "reason.test", invalid)));
+        Assert.Equal("DRAMA-CEL-002", ex.Code);
+        Assert.Contains("nonsense", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReasonLiteral_MustNameAPinnedReasonDefinitionForTheRole()
+    {
+        var reason = new ReasonDefinition("wife", "true", "false", [], null);
+        var storylet = RoleStorylet("wife") with
+        {
+            Preconditions = "reason(wife, 'reason.permission').progress > 0",
+        };
+
+        var missing = Assert.Throws<DramaConfigurationException>(() => Validate(
+            Entry(CatalogKinds.ReasonDefinition, "reason.other", reason),
+            Entry(CatalogKinds.Storylet, "s1", storylet)));
+        Assert.Equal("DRAMA-CFG-002", missing.Code);
+        Assert.Contains("reason.permission", missing.Message, StringComparison.Ordinal);
+
+        var wrongRole = Assert.Throws<DramaConfigurationException>(() => Validate(
+            Entry(CatalogKinds.ReasonDefinition, "reason.permission", new ReasonDefinition("husband", "true", "false", [], null)),
+            Entry(CatalogKinds.Storylet, "s1", storylet)));
+        Assert.Equal("DRAMA-CFG-002", wrongRole.Code);
+        Assert.Contains("subjectRole", wrongRole.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void V001_UnknownPath_Throws()
     {
         var storylet = WorldStorylet() with { Preconditions = "agent('wife').need.nonsense > 5" };

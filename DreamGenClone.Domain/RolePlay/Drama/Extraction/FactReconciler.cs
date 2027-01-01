@@ -420,6 +420,21 @@ public static class FactReconciler
     public const string CourtedRolePairReason =
         "`courted` must bind the other man to the wife (a = other/other2, b = wife); the prose claim is discarded.";
 
+    /// <summary>D-621 Q9: the named reason a prose-minted husband perception is discarded over a decided witness miss.</summary>
+    public const string HusbandWitnessMissReason =
+        "the plan-time husband witness decided a miss on this beat; prose may not mint a husband perception fact over "
+        + "the engine's decided perception.";
+
+    private static readonly HashSet<string> HusbandPerceptionFactTypes = new(StringComparer.Ordinal)
+    {
+        "noticed",
+        "discovered",
+        "evidence-found",
+        "observed-interaction",
+        "witness-response",
+        "watch-response",
+    };
+
     public static ReconciliationResult Reconcile(ReconciliationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -468,6 +483,23 @@ public static class FactReconciler
                     fact.AgentId,
                     fact.FactTypeId,
                     CourtedRolePairReason));
+                continue;
+            }
+
+            // D-621 Q9 (operator ruling): a prose-minted husband perception may not override a decided witness miss.
+            // The prose still stands; only the fact claim is refused and journaled.
+            if (request.Plan.HusbandWitness is { } witness
+                && string.Equals(witness.Perception, HusbandWitness.PerceptionMisses, StringComparison.Ordinal)
+                && fact.Provenance == FactProvenance.Prose
+                && HusbandPerceptionFactTypes.Contains(fact.FactTypeId)
+                && FactNamesHusband(fact, witness.HusbandAgentId))
+            {
+                rejected.Add(fact);
+                request.Discards?.Add(new ExtractionDiscard(
+                    null,
+                    fact.AgentId,
+                    fact.FactTypeId,
+                    HusbandWitnessMissReason));
                 continue;
             }
 
@@ -975,6 +1007,24 @@ public static class FactReconciler
         foreach (var other in DramaRoles.OtherBindings(bindings))
         {
             if (string.Equals(other.Value, subject, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool FactNamesHusband(ExtractedFact fact, string husbandId)
+    {
+        if (string.Equals(fact.AgentId, husbandId, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        foreach (var pair in fact.Args)
+        {
+            if (pair.Value is string value && string.Equals(value, husbandId, StringComparison.Ordinal))
             {
                 return true;
             }

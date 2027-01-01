@@ -227,6 +227,21 @@ authored action; absent content is an explicit configuration error, not a generi
   sound path (`observed-interaction`). Husband awareness governs whether he notices subtle signs; physical traces and alibi
   contradictions corroborate an already observed interaction and never trigger discovery alone; `discovery.near-catch` stays
   unseen and requires an actually open act (`ActContinuity.Open`) plus an authored adjacent sound path.
+- **The husband is a perceiving and acting agent (D-621).** A plan-time `HusbandWitness` resolves the public surface
+  (courtship, banter, approach, cover-take, departure) for the openly present or sound-adjacent husband: sees/hears or
+  an explicit miss, knowledge and response, written as the husband's own `witness-response` and never as prose-minted
+  noticing. In the scene room, a decided inward reaction (explains-away, pretends, thrills, confront-later,
+  participate-later) gives him his own render position and private channel; a miss, does-not-care, sound-adjacent
+  witness or one left at the origin of a relocation to another room stays in the shared observer clause only, so he is
+  not added to every scene and never becomes a non-present scene position. `observed-interaction` reads that one decision. Motives gate his forms: voyeurism wants the watch,
+  compersion wants her happiness without an audience, encouragement is the drive/blessing. His moves are eligible at the
+  committed-state seams S1–S4 (S1 one per scene, S2 one per encounter, never after the budget has spent itself), while
+  the regular race and the manager still pick; only the oblivious interrupt is an authored seeded event. A heard
+  departure without a perceived destination opens the S3 window: a disposed voyeur's follow/trail is grounded on that
+  perceived cue (the page states how he found them, never free destination knowledge), and the search competes when he
+  is not disposed to follow/trail. Mid-act D-363
+  ownership, the D-534 cover and the open-stag consent chain remain intact. The public surface is his; the covered
+  acts' details are seen only through the earned watcher lane.
 
 ## The writer gets wants, not the selector's table
 

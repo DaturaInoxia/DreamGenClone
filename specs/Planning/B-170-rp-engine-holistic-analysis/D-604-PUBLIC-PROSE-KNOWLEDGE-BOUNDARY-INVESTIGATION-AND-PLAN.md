@@ -239,3 +239,12 @@ target no longer receives the authored `lied` belief. This is NOT Workstream A: 
 `ArgsNameAgent` view visibility on its public/private channel can still expose the fact to the named target's actor
 view. A general liar-only perception rule for retained lie facts remains open here; do not claim the general
 visibility model is solved by D-619. Evidence and scope: `D-619-SILENT-WATCH-AND-WRITER-CONTEXT-PLAN.md` section 4.3.
+
+---
+
+## D-621 note (2026-12-31)
+
+The husband's public-surface perception is now the plan-time `HusbandWitness` (engine-owned `witness-response`,
+Private/Backstory; never Public while D-604 Workstream A is unbuilt). `DiscoveryObservation` reads it as the single
+authority; the prose-minted `noticed`/`discovered`/`evidence-found` guard closes the witness-beat hole (Q9). Workstreams
+A-E remain otherwise open; the witness machinery is what a future Workstream E would reuse. See backlog D-621.

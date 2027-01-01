@@ -454,6 +454,10 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         // end-to-end falls-flat step can assert its effects reached state.
         catalog.AddPayload(CatalogKinds.FactType, "advance-refused", "Global", AdvanceRefusedFactType());
 
+        // D-621: the plan-time public-surface husband witness record. The harness engine carries the required
+        // husbandWitness policy, so every witness-eligible beat emits this fact; the pinned catalog must define it.
+        catalog.AddPayload(CatalogKinds.FactType, "witness-response", "Global", DramaFixtures.WitnessResponseFactType());
+
         // A Presence-class fact type: the harness policy accepts Presence with deviation, so a prose-originated claim of
         // this type survives reconciliation and exercises the extraction commit path end to end.
         catalog.AddPayload(
@@ -610,6 +614,9 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             PostEncounter: DramaFixtures.PostEncounterPolicy(),
             PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
             Awareness: DramaFixtures.AwarenessPolicy(),
+            HusbandWitness: DramaFixtures.HusbandWitnessPolicy(),
+            HusbandResponse: DramaFixtures.HusbandResponsePolicy(),
+            HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy(),
             // D-620: an encounter-opening step draws speech modes; the fixture pack must state the speech policy (no
             // code default is substituted). These are the authored-shape values the orchestrator tests use.
             Speech: new SpeechSettings(

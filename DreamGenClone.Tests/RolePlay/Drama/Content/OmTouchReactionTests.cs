@@ -67,13 +67,14 @@ public sealed class OmTouchReactionTests
     }
 
     [Fact]
-    public void TheGate_IsTheCoverAndTheHusbandsInattention()
+    public void TheGate_IsTheCoverAndTheResolvedWitnessState_NotStaticAttentiveness()
     {
         var storylet = Load();
 
         Assert.Contains("cover", storylet.Preconditions, StringComparison.Ordinal);
-        Assert.Contains("attentiveness", storylet.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("attentiveness", storylet.Preconditions, StringComparison.Ordinal);
         Assert.Contains("not exists(fact('noticed'", storylet.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("not exists(fact('discovered'", storylet.Preconditions, StringComparison.Ordinal);
     }
 
     private static Storylet Load()

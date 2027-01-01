@@ -218,7 +218,7 @@ public sealed class S4WatcherArcTests
             new WatcherPass.WatcherReadings(
                 Perceptiveness: 20m, Voyeurism: 90m, Compersion: 90m, Jealousy: 90m, Tension: 90m,
                 Discretion: 5m, Assertiveness: 90m),
-            willingnessPermits: true);
+            willingnessPermits: true, DramaFixtures.HusbandResponsePolicy());
 
         Assert.Equal("oblivious", verdict.Response);
         Assert.Equal("perceptiveness", verdict.Drive);
@@ -234,7 +234,7 @@ public sealed class S4WatcherArcTests
             new WatcherPass.WatcherReadings(
                 Perceptiveness: 80m, Voyeurism: 20m, Compersion: 20m, Jealousy: 85m, Tension: 70m,
                 Discretion: 20m, Assertiveness: 70m),
-            willingnessPermits: true);
+            willingnessPermits: true, DramaFixtures.HusbandResponsePolicy());
 
         Assert.Equal("confront", verdict.Response);
         Assert.Equal("jealousy", verdict.Drive);
@@ -250,7 +250,7 @@ public sealed class S4WatcherArcTests
             new WatcherPass.WatcherReadings(
                 Perceptiveness: 80m, Voyeurism: 20m, Compersion: 90m, Jealousy: 10m, Tension: 20m,
                 Discretion: 60m, Assertiveness: 80m),
-            willingnessPermits: true);
+            willingnessPermits: true, DramaFixtures.HusbandResponsePolicy());
 
         Assert.Equal("join", verdict.Response);
         Assert.Equal("compersion", verdict.Drive);
@@ -271,7 +271,7 @@ public sealed class S4WatcherArcTests
             new WatcherPass.WatcherReadings(
                 Perceptiveness: 80m, Voyeurism: 20m, Compersion: 90m, Jealousy: 10m, Tension: 20m,
                 Discretion: 60m, Assertiveness: 80m),
-            willingnessPermits: WatcherPass.WillingnessPermits(facts, Witness()));
+            willingnessPermits: WatcherPass.WillingnessPermits(facts, Witness()), DramaFixtures.HusbandResponsePolicy());
 
         // Without the pair's willingness the same state falls through to the next reading, and with a low voyeurism that
         // is the pretence.
@@ -287,11 +287,28 @@ public sealed class S4WatcherArcTests
             new WatcherPass.WatcherReadings(
                 Perceptiveness: 80m, Voyeurism: 85m, Compersion: 30m, Jealousy: 20m, Tension: 30m,
                 Discretion: 60m, Assertiveness: 40m, RiskTolerance: 70m),
-            willingnessPermits: true);
+            willingnessPermits: true, DramaFixtures.HusbandResponsePolicy());
 
         Assert.Equal("watch", verdict.Response);
         Assert.Equal("voyeurism", verdict.Drive);
         Assert.Contains("add(agent(watcher).affect.arousal, 3)", verdict.Effects);
+    }
+
+    [Fact]
+    public void TheSharedResponsePolicy_ChangesTheWatcherResponse()
+    {
+        // D-621 R2-04 (Option 3): the watcher pass reads the authored husbandResponse thresholds. Raising the watch
+        // voyeurism floor above the watcher's voyeurism turns watch into the fallthrough pretence.
+        var policy = DramaFixtures.HusbandResponsePolicy() with { WatchVoyeurism = 100m };
+        var verdict = WatcherPass.Decide(
+            Witness(),
+            new WatcherPass.WatcherReadings(
+                Perceptiveness: 80m, Voyeurism: 85m, Compersion: 30m, Jealousy: 20m, Tension: 30m,
+                Discretion: 60m, Assertiveness: 40m, RiskTolerance: 70m),
+            willingnessPermits: true,
+            policy);
+
+        Assert.Equal("pretend", verdict.Response);
     }
 
     [Fact]
@@ -302,7 +319,7 @@ public sealed class S4WatcherArcTests
             new WatcherPass.WatcherReadings(
                 Perceptiveness: 60m, Voyeurism: 40m, Compersion: 30m, Jealousy: 40m, Tension: 40m,
                 Discretion: 60m, Assertiveness: 40m),
-            willingnessPermits: true);
+            willingnessPermits: true, DramaFixtures.HusbandResponsePolicy());
 
         Assert.Equal("pretend", verdict.Response);
         Assert.Equal(WatcherPass.PretenceText, verdict.Pretence);
@@ -644,7 +661,8 @@ public sealed class S4WatcherArcTests
                 DramaFixtures.LocationMap(),
                 new RecentBeatWindow(0m, new HashSet<string>(StringComparer.Ordinal)),
                 DramaFixtures.LivingRoom,
-                DramaFixtures.FactIds()),
+                DramaFixtures.FactIds(),
+                HusbandResponse: DramaFixtures.HusbandResponsePolicy()),
             [fact]);
     }
 
@@ -712,7 +730,8 @@ public sealed class S4WatcherArcTests
             DramaFixtures.LocationMap(),
             new RecentBeatWindow(0m, new HashSet<string>(StringComparer.Ordinal)),
             DramaFixtures.LivingRoom,
-            DramaFixtures.FactIds()));
+            DramaFixtures.FactIds(),
+            HusbandResponse: DramaFixtures.HusbandResponsePolicy()));
     }
 
     private static PositionPlan Position(string agentId)

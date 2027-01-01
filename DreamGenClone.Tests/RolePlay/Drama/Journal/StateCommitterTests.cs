@@ -428,6 +428,63 @@ public sealed class StateCommitterTests
             step.Stage == "presence-rejected" && step.Detail.EndsWith(":ken", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// D-621 R2-06: the husband is in the garden (the beat's own room) while the pair is in the living room. The
+    /// authored withdraw moves him to the kitchen; a prose `moved` back to the pair's living room must be rejected even
+    /// though the staged place (his own room) is the garden, not the pair's room.
+    /// </summary>
+    [Fact]
+    public void Commit_ProseReturnToThePairRoom_IsRejectedAfterWithdraw()
+    {
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: DramaFixtures.LivingRoom),
+                DramaFixtures.Agent("dean", "other", location: DramaFixtures.LivingRoom),
+                DramaFixtures.Agent("ken", "husband", location: DramaFixtures.Garden),
+            ]);
+        var withdraw = DramaFixtures.MakeStorylet(
+            "facilitate.give-the-room.test",
+            roles:
+            [
+                DramaFixtures.Role("husband"),
+                DramaFixtures.Role("wife", order: 1),
+                DramaFixtures.Role("other", order: 2),
+            ],
+            effects: ["withdraw('husband')"],
+            checks: []);
+        var movedBack = DramaFixtures.MakeFact(
+            "moved-prose", "moved", 240, ("a", "ken"), ("loc", DramaFixtures.LivingRoom));
+        var movedType = new FactTypeEntry(
+            "moved",
+            new FactType(
+                FactCategory.LoadBearing,
+                FactObservability.Observable,
+                OutcomeClass.Presence,
+                [new FactArg("a", FactArgType.Agent, true), new FactArg("loc", FactArgType.Location, false)],
+                [],
+                [],
+                false,
+                "A character moves to the named place.",
+                PresenceEffect: PresenceEffect.Move));
+
+        var result = Commit(
+            storylet: withdraw,
+            state: state,
+            factTypes: [movedType],
+            plan: DramaFixtures.Plan(
+                "facilitate.give-the-room.test",
+                checks: [],
+                sceneLocationId: DramaFixtures.Garden),
+            sceneLocationId: DramaFixtures.Garden,
+            proseFacts: [movedBack]);
+
+        Assert.Equal(DramaFixtures.Kitchen, result.State.Agents["ken"].LocationId);
+        Assert.Contains(result.Steps, step =>
+            step.Stage == "presence-rejected"
+            && string.Equals(step.Detail, $"{PairPlacementIntegrity.Code}:ken", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Commit_LeavesTheInputStateUntouched()
     {
@@ -642,6 +699,37 @@ public sealed class StateCommitterTests
         Assert.True(arcIndex < sceneIndex);
         Assert.Equal("worn-down", Assert.Single(result.Arcs).Basin);
         Assert.Contains(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+    }
+
+    [Fact]
+    public void AnOpenHusbandBeat_ReleasesStaleConcealment()
+    {
+        var state = DramaFixtures.State(facts:
+        [
+            DramaFixtures.MakeFact("hidden", "concealed", args:
+                [("agent", (object)"ken"), ("cover", (object)"dark")]),
+        ]);
+        var storylet = DramaFixtures.MakeStorylet(
+            "husband.watchful",
+            initiatorRole: "husband",
+            intentionPredicate: "agent(husband).need.attention >= 0",
+            intentionStrength: "agent(husband).need.attention",
+            tags: ["agenda:watchful"],
+            roles: [DramaFixtures.Role("husband")],
+            preconditions: "true",
+            interest: "10");
+        var plan = DramaFixtures.Plan("husband.watchful");
+
+        var result = Commit(storylet: storylet, plan: plan, state: state);
+
+        Assert.Contains(result.NewFacts, fact =>
+            fact.FactTypeId == "concealed"
+            && fact.Args.TryGetValue("agent", out var agent)
+            && agent is string agentId
+            && agentId == "ken"
+            && fact.Args.TryGetValue("cover", out var cover)
+            && cover is string coverText
+            && coverText == "none");
     }
 
     private static CommitResult Commit(

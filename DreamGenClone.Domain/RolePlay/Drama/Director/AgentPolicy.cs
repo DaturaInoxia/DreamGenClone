@@ -510,6 +510,13 @@ public static class AgentPolicy
         DirectorPolicySettings policy)
     {
         // Most-specific first: content tags outrank agenda tags; within a tier the family order decides.
+        // D-621 IG-06: the oblivious interrupt is an authored reserved event. Its utility must not fall through as an
+        // unaligned zero; more obliviousness (lower perceptiveness) makes the walk-in more likely.
+        if (has("content:interrupt") || has("agenda:oblivious"))
+            return Scale(
+                policy,
+                100m - RequireDimension(dims, "disposition.perceptiveness"),
+                policy.HusbandWatchingScale);
         if (has("content:watch"))
             return Scale(policy, RequireDimension(dims, "disposition.voyeurism"), policy.HusbandWatchingScale);
         if (entryId == "stag.joins")                                    // operator map: the join is participating

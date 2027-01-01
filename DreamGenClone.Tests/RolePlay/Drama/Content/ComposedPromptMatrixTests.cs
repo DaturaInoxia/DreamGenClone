@@ -123,7 +123,9 @@ public sealed class ComposedPromptMatrixTests
         // configuration - co-location is "together" at a party, so the old `not together(wife, husband)` was unsatisfiable.
         Assert.DoesNotContain("theme-ignited", slip.Preconditions, StringComparison.Ordinal);
         Assert.Contains("not exists(fact('at-table'", slip.Preconditions, StringComparison.Ordinal);
-        Assert.Contains("agent(husband).disposition.attentiveness <= 45", composed.Preconditions, StringComparison.Ordinal);
+        // D-621 Slice 5: the static attentiveness ceiling is gone; the cover/witness state and the observed-knowledge
+        // negatives own the row.
+        Assert.DoesNotContain("attentiveness", composed.Preconditions, StringComparison.Ordinal);
         Assert.Contains("not hidden(husband)", composed.Preconditions, StringComparison.Ordinal);
     }
 

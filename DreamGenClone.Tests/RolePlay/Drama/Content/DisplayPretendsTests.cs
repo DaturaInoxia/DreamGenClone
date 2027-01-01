@@ -25,14 +25,23 @@ public sealed class DisplayPretendsTests
     private const string Husband = "ken";
 
     [Fact]
-    public void TheFirstSighting_WithAnAttentiveHusband_CanPlayThePretence()
-        => Assert.True(
-            Evaluate(Pretends().Preconditions, SightState(attentiveness: 65m)),
-            "an attentive husband who has not yet been recorded as knowing must be able to pretend");
+    public void AResolvedDisplayWitnessSighting_EnablesThePretence()
+    {
+        var state = SightState(attentiveness: 65m);
+        state.AddFact(
+            "display-response",
+            Args(("a", Husband), ("what", "display.bend"), ("perception", "sees"), ("knowledge", "knows"),
+                ("response", "pretends")),
+            clockMinute: 6);
+
+        Assert.True(
+            Evaluate(Pretends().Preconditions, state),
+            "a resolved display witness sighting is the D-621 replacement for the static attentiveness gate");
+    }
 
     [Fact]
-    public void AnInattentiveHusband_CannotPretend_HeDidNotSee()
-        => Assert.False(Evaluate(Pretends().Preconditions, SightState(attentiveness: 20m)));
+    public void WithoutAResolvedWitnessSighting_ThePretenceCannotBeClaimed()
+        => Assert.False(Evaluate(Pretends().Preconditions, SightState(attentiveness: 65m)));
 
     [Fact]
     public void TheRecordedKnowledgePath_StillOpens()

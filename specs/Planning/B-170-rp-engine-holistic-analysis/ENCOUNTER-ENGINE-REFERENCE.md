@@ -1,5 +1,72 @@
 # The Encounter Engine — canonical reference and change contract
 
+
+## D-621 husband agency on the public surface - 2026-12-31
+
+- [code] `HusbandWitness` resolves a plan-time public-surface witness on ordinary wife–other beats (courtship, banter,
+  approach, cover-take, departure) for the openly present or sound-adjacent, non-concealed husband. It excludes
+  husband-initiated beats and covered ladder/finish acts (D-534). `StepPlan.HusbandWitness` is reused verbatim by retry;
+  `witness-response` is the engine-owned Private record; `DiscoveryObservation` reads the same decision; the scene
+  contract and verifier share the resolved observer clauses. `HusbandWitness.RendersObserverPosition` (D-621k / F9)
+  requires the husband to be in the scene room (`InScene`) and the response to be `explains-away`/`pretends`/`thrills`/
+  `confront-later`/`participate-later`; then he is his own `Scene` position with a private channel (the orchestrator
+  binds him and supplies his control before the contract). `misses`, `does-not-care`, sound-adjacent witnesses and
+  those left at the origin of a relocation to another room stay non-rendered in the shared clause only (never a
+  non-present Scene position); a same-room cover relocation still renders.
+- [code] D-621 R2-04 (Option 3): the husband's disposition response thresholds are one required authored
+  `EngineSettings.husbandResponse` block (`confrontJealousy`/`confrontTension`/`confrontDiscretion` 60/55/50,
+  `giveSpaceCompersionFloor`/`giveSpaceVoyeurismCeiling` 55/45, `joinCompersion`/`joinAssertiveness` 60/60,
+  `watchVoyeurism`/`watchRiskTolerance` 60/40). `HusbandWitness`, `DisplayWitness` and `WatcherPass` read it; the
+  give-space branch is public-surface-witness-only; the `HusbandAcceptance` acceptance fallback and the watcher's
+  `PerceptiveFloor` (35) remain their own policies. A missing block fails `DRAMA-CFG-002`; the commit's watcher pass
+  requires it when a watcher witness is present.
+- [code] The husband's moves are an eligibility window at committed-state seams: `EncounterSeam` S1 one per scene, S2
+  one per encounter and never when `FinishPending`, S3 on a fresh perceived departure/overheard cue **regardless of
+  whether the destination was perceived** (D-621m / D-621n / F16: by the operator ruling the same perceived cue also
+  grounds `HasPerceivedDepartureCue`/`WatcherTrailCue` -- the follow/trail contracts state how he found the place and
+  never supply it as free knowledge; an unknown-destination cue opens the search window when the follow/trail are not
+  disposed), S4 post-encounter. The seam move is
+  preserved in `ApplyLadderOwnsTheOpenAct`, `ApplyThread`, Scene Continuity Stand-Down,
+  `ApplyCoverStarterReservation`, `ApplyWatcherFollowReservation`, and falls out through
+  `IsOpenEncounterActionCandidate`/`SeamHusbandMoveOwnsThePool` at S2/S3 so it never throws `DRAMA-SEL-002`. Mid-act D-363
+  ownership stays intact. A concealed husband is never a seam actor.
+- [code] `facilitate.give-the-room*`/`look-away*`/`retire-early` open on compersion OR encouragement >= 50 and write
+  `facilitated{mode:'no-watch'}`; the marker excludes `conceal.watcher.*` and `watch.*` for the encounter.
+  `facilitate.arrange-to-watch.covert` scales on voyeurism (content:watch); the open-stag `facilitate.arrange-to-watch`
+  keeps its `offer-answered` chain. `husband.encourage`'s landed outcome writes
+  `husband-stance{permits, knownToWife:true}` (D-572 Option A bridge).
+- [code] Both private departure producers require the wife's alibi/concern, write the perceived departure cue through
+  `observed-interaction{kind:'departure', loc, scene}`, and gate the non-concealed follow/trail on it (concealed lane
+  keeps its D-609 cue). By the operator ruling D-621n the perceived departure/overheard cue grounds the non-concealed
+  follow/trail even when its destination is unknown; the trail content accepts a post-return observed departure as well as
+  a post-return slip, and the selector excludes an eligible trail with `watcher:follow-cue-missing` when he is not
+  concealed and has no perceived cue, regardless of `WatcherTrailPending` (R2-05). Follow variants carry the motive
+  thresholds at 45 and the no-watch exclusion. Stale `concealed` is released on a non-finish close or an open husband beat.
+- [code] `reason.permission` pays only wife-perceivable facilitation (`arranged`/`no-watch`/`asked`,
+  `encouragement-known`, spoken `permits`) and exits on `confronts`/`refuses`; `CatalogValidator.ValidateReasonCel`
+  binds the triggering fact's declared args for progress conditions. The husband has `reason.husband.voyeur` and
+  `reason.husband.compersion` tracks. The oblivious `husband.interrupt-unaware` is a seeded `husband-interrupt` event
+  (authored `EngineSettings.husbandInterrupt`, tag `content:interrupt`); `interrupted` closes an uncovered/Private
+  encounter as interruption and a covered Facade falls through to the authored sightline check (clear closes, partial
+  holds). See `HUSBAND-AGENCY-PLAN.md` §15 and DECISIONS D-621.
+- [code] IG remediation (D-621g): a relocating beat (`world.commit.a-private-room`, `brief.slip-away*`) witnesses at
+  the pair's **origin** place, not the destination; `withdraw('husband')` moves him to another authored room (default
+  adjacent/shared, `retire-early` uses `'bedroom'`) instead of off-stage; `no-watch` and departure cues are scoped to
+  the current encounter cycle; facilitator beats emit one `facilitated` fact; the interrupt RNG draw is journaled and
+  its perceptiveness ceiling, presence and headless policy are the authored ones; S1/S2 bounds count any
+  husband-initiated beat. See `D-621-IMPLEMENTATION-GAPS.md`.
+- [code] Round 2 R2-06: the `PairPlacementIntegrity` authored-move-out guard also refuses a prose presence move that
+  returns a withdrawn principal into a bound pair partner's current room (the bound `wife` and every bound other man),
+  not only back into the staged place; the room is read from the placed locations after the beat's own effects (e.g.
+  the husband is withdrawn from his own room while the pair is in another).
+- [code] Round 2 R2-07: every resolved `HusbandWitness` record carries its witness origin (`originLocationId`: the
+  pair's origin for a relocating beat, the scene place otherwise) as `loc` on `witness-response` and as
+  `HusbandWitnessDecision.LocationId`, including `sees`/`misses`; `BeliefWriter` renders it as `at <loc>` on the miss line.
+- [code] Round 2 R2-08: the seven `facilitate.give-the-room*`/`retire-early`/`look-away*` descriptions now say
+  `mode=no-watch`, matching their `facilitated` facts; the observability catalogue lists 187 fact types (120 load-bearing,
+  67 texture) and treats `observed-interaction` and `witness-response` as LoadBearing/Interpretive.
+
+
 ## D-620 route-opener beats keep their encounter identity when the rung is withheld - 2026-12-31
 
 - [journal] Session `d0565d6c` step 6 failed before journaling with `DRAMA-CFG-003: V2 lifecycle fact 'f6:32' (type
@@ -1081,8 +1148,8 @@ below**.
      ×4.5 or ceiling ×3; forces/excludes no acts — the old every-third-beat escalation share is retired).
 8. **Pacing & coverage coherence passes (`:1826-1841`)**: `ApplyAlternation` (`alternation:<kind>`),
    `ApplyHusbandRotation` (`husband:due`), `ApplyRecentRepeatExclusion` (`repeat:recent`), `ApplyStatedIntention`
-   (`intention:due`). All four align with `IsOpenEncounterActionCandidate` (D-590f / D-600) so an open encounter is
-   never emptied into `DRAMA-SEL-002`.
+   (`intention:due`). All four align with `IsOpenEncounterActionCandidate` (D-590f / D-600) — including a husband
+   seam move at S2/S3 (R2-03) — so an open encounter is never emptied into `DRAMA-SEL-002`.
 9. **Pre-encounter route-opener gate, cover-starter, finish variation, arrival & late reservations (`:1847-1880`)**:
    - `ApplyRouteOpenerPreEncounterGate` (D-598 — excludes `cover.pair.take` and `brief.slip-away*` while closed if a
      display response is owed `route:display-response-owed` or no Engine-committed pre-encounter beat landed since the
@@ -1103,11 +1170,12 @@ below**.
 10. **Open-encounter action invariant (`:1892`, def `:5647-5797`)**: `EnforceOpenEncounterHasAction` — on an unpinned
     open encounter with the pair together (`!FinishUnresolved`, `!FinishReturnPending`, and `OpenActCode` set or
     `ActBudget > 0`), throws `DRAMA-SEL-002` (`encounter:no-act-or-finish`) unless at least one eligible `Salience > 0`
-    candidate satisfies `IsOpenEncounterActionCandidate` **or** one of five designed transitions owns the pool:
+    candidate satisfies `IsOpenEncounterActionCandidate` **or** one of seven designed transitions owns the pool:
     D-284 scene-exit relocation (`FinishPending`), D-379 S2 frame route producer, D-315 `watch.join`/`watch.confront`
-    (`watcher:response-reserved`), D-315/D-609 `conceal.watcher.follow` (`watcher:follow-reserved`), or D-397
-    `conceal.watcher.trail` (`watcher:trail-reserved`). A pinned initiator alone (`PickedInitiatorAgentId`) does **not**
-    exempt this check (D-590).
+    (`watcher:response-reserved`), D-315/D-609 `conceal.watcher.follow` (`watcher:follow-reserved`), D-397
+    `conceal.watcher.trail` (`watcher:trail-reserved`), D-621 `ReservedInterruptEventOwnsThePool` (the oblivious
+    interrupt), or D-621 `SeamHusbandMoveOwnsThePool` (a won S2/S3 husband seam move, R2-03). A pinned initiator alone
+    (`PickedInitiatorAgentId`) does **not** exempt this check (D-590).
 11. **Selectable dedup & weighted draw (`:1894-1953`)**: keeps only `Eligible && Salience > 0`, deduplicated to the
     best evaluation per storylet id (highest `Salience`, tie-broken by `CompareEvaluationPoolCastOrder`), then runs the
     seeded weighted draw on `director.select`.
@@ -1896,7 +1964,8 @@ action once no matching live thread exists, so `ApplyAlternation`, `ApplyHusband
 and `ApplyStatedIntention` must all use `IsOpenEncounterActionCandidate` for their alternative test when an encounter is
 open (D-590f; D-600, 2026-12-28, session `1c4895ea` step 8). The predicate excludes `SceneThread.IsWorldBeat`, then
 accepts `AdvanceResponse.Act`, a ladder act, a finish, the D-443 entry acts (`act.gaze*`, `act.hand-brush*`, which are
-`content:flirt` with no rung code), and the live thread's own non-world continuation. The open-encounter guard reads
+`content:flirt` with no rung code), a husband seam move while the seam is S2 (encounter open) or S3 (fresh departure;
+R2-03), and the live thread's own non-world continuation. The open-encounter guard reads
 the same predicate. `[code: StoryletSelector.ApplyClosedPairRouteReservation/IsScenePairRoute`;
 `StoryletSelector.IsOpenEncounterActionCandidate/ApplyAlternation/ApplyHusbandRotation/ApplyRecentRepeatExclusion/ApplyStatedIntention/EnforceOpenEncounterHasAction`;
 `DramaStepPlanner.IsReservedBeat`; tests: `StoryletSelectorTests.ClosedPair_*`,
@@ -1905,6 +1974,11 @@ the same predicate. `[code: StoryletSelector.ApplyClosedPairRouteReservation/IsS
 `SelectionAlternationTests.Alternation_DoesNotUseACoverSlipAsTheAlternativeInAnOpenEncounter`,
 `SelectionAlternationTests.Alternation_StillAlternatesInAnOpenEncounter_WhenAnAdmissibleActionOfAnotherKindExists`,
 `SelectionAlternationTests.StatedIntention_DoesNotUseAWorldBeatAsTheAlternativeInAnOpenEncounter`,
+`SelectionAlternationTests.StatedIntention_CountsAnS3HusbandSeamMoveAsTheAlternativeInAnOpenEncounter`,
+`SelectionAlternationTests.RecentRepeat_CountsAnS3HusbandSeamMoveAsTheAlternativeInAnOpenEncounter`,
+`SelectionAlternationTests.Alternation_CountsAnS3HusbandSeamMoveAsTheAlternativeInAnOpenEncounter`,
+`SelectionAlternationTests.HusbandRotation_CountsAnS3HusbandSeamMoveAsTheHusbandAlternativeInAnOpenEncounter`,
+`EncounterSeamTests.AnS3HusbandMove_IsEligibleAndNeverThrowsDramaSel002`,
 `ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene`]
 
 ### 7.5 Observable discovery grounding and near-catch witness path (D-592, 2026-12-27)
@@ -1931,4 +2005,3 @@ The three discovery lanes stay distinct:
   (`DiscoveryObservation.HasAudibleActPath`, failure `near-catch:no-sound-path`).
 `[code: DiscoveryObservation.cs; StateCommitter.cs; AffairSuspicion.cs; StoryletSelector.cs; pack drama-core@2.0.27;
 tests: DiscoveryObservationTests, AffairFlingCompleteTests, ThemeFocusActTests, DiscoveryChainTests]`
-

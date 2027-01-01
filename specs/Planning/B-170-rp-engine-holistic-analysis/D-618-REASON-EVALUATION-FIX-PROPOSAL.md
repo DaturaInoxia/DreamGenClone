@@ -1,14 +1,15 @@
 # D-618 — reason evaluation fix proposal (A2-02)
 
 **Status:** PROPOSAL (2026-12-30); **IMPLEMENTED Phase 1+2 (engine) + Phase 3a (`ReasonMood` motives prose)
-2026-12-30**, plus **2026-12-31 genesis role-bindings fix** (`GenesisDraftBuilder`/`CastAdmissionBuilder.BuildReasons`
+2026-12-30 and Phase 3b (9-storylet `interest` mapping) by D-621 2026-12-31**, plus **2026-12-31 genesis role-bindings fix** (`GenesisDraftBuilder`/`CastAdmissionBuilder.BuildReasons`
 now bind cast roles alongside `self`). Operator approved the recommendations ("go with your recommendations" / "go for
 3a"): `ReasonEvaluation` runs at the end of `StateCommitter.Commit` (entry/exit hysteresis with role bindings, progress
 rules on committed facts for active tracks, drift per elapsed hour), journaled via `ReasonTrackUpdate`;
 `DramaStepCatalog.Reasons` / `ReasonDescriptions` / `HeadlessRunConfig.Reasons` feed it; `reason.permission` is
-fact-based again; pack `drama-core@2.0.43` seeded. **Phase 3b (storylet `interest` reads) and Phase 3c (`AdvanceResponse`
-reason term) remain open** — now cross-referenced and folded into [HUSBAND-AGENCY-PLAN.md](HUSBAND-AGENCY-PLAN.md)
-(proposed D-621, see §10 below). The original problem statement (below) is kept as the record.
+fact-based again; pack `drama-core@2.0.47` carries the D-621 remediation. **Phase 3c (`AdvanceResponse` reason term)
+remains open** — cross-referenced in [HUSBAND-AGENCY-PLAN.md](HUSBAND-AGENCY-PLAN.md) (D-621, see §10 below).
+The post-implementation audit (IG-05, IG-08) restored fail-fast missing-reason reads, validated reason literals
+against pinned definitions, and moved the voyeur reason entry off oblivious misses (DECISIONS D-621g).
 
 The engine never evaluated a `ReasonDefinition` after genesis: progress rules,
 `exit`, and `driftPerHour` have no runtime consumer, and no content reads `reason(...)`. This made the wife's named
@@ -272,3 +273,16 @@ Slice 3b) so both plans stay on one decision path:
    never preconditions) is folded into Husband Agency **Slice 3b** (under Ruling R7, including whether
    `interrupted{how: 'unaware'}` feeds `reason.neglect`). **Phase 3c** (`AdvanceResponse` formula knobs) remains
    explicitly deferred until post-3b live acceptance shows the motives need systemic acceptance-formula teeth.
+
+---
+
+## D-621 note (2026-12-31)
+
+Phase 3a `reason.permission` now excludes covert `mode:'watched'` and `what:'encourage-him'`, includes
+wife-perceivable/no-watch/asked/encouragement-known/spoken-permit facts, and exits on `confronts`/`refuses`.
+`CatalogValidator.ValidateReasonCel` binds the triggering FactType's declared arg names for progress conditions (G12).
+`reason.husband.voyeur` and `reason.husband.compersion` tracks are authored. Phase 3b's 9-storylet interest mapping is
+implemented (DECISIONS D-621c); Phase 3c stays deferred. The D-621 IG remediation corrected the 3b neglect sign
+(`reason.neglect` is positive), restored fail-fast missing-track reads, validates storylet reason literals against
+pinned definitions, and gates `reason.husband.voyeur.entry` on a real witness/watch event (DECISIONS D-621g). See
+backlog D-621.

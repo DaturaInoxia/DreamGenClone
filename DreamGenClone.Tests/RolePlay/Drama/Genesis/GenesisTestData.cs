@@ -92,7 +92,10 @@ internal static class GenesisTestData
             Placement: DramaFixtures.PlacementPolicy(),
             PostEncounter: DramaFixtures.PostEncounterPolicy(),
             PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
-            Awareness: DramaFixtures.AwarenessPolicy());
+            Awareness: DramaFixtures.AwarenessPolicy(),
+            HusbandWitness: DramaFixtures.HusbandWitnessPolicy(),
+            HusbandResponse: DramaFixtures.HusbandResponsePolicy(),
+            HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy());
 
     public static SessionSettings Settings(GenesisMode mode = GenesisMode.Review)
         => new(

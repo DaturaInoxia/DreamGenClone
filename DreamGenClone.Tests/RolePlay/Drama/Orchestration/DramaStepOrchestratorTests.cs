@@ -101,6 +101,24 @@ public sealed class DramaStepOrchestratorTests
     }
 
     [Fact]
+    public async Task CatalogLoad_MissingWitnessResponseFactType_FailsAtLoad()
+    {
+        // D-621 R2-02: the required husbandWitness policy emits witness-response; a pinned catalog that omits the fact
+        // type fails at load with the named fact-type diagnostic, not mid-step at commit.
+        var storylet = DramaFixtures.MakeStorylet("world.test", roles: [DramaFixtures.Role("wife")]);
+        var store = BuildCatalog(1, [storylet], includeWitnessResponse: false);
+        var session = new DramaSessionRecord("session", ScenarioId, DramaSessionStatus.Ready, 1, "{}",
+            "{}", 0, null, 0, null, DateTime.UtcNow, DateTime.UtcNow);
+
+        var error = await Assert.ThrowsAsync<DramaConfigurationException>(
+            () => new DramaStepCatalogBuilder(store).LoadAsync(session, DramaFixtures.Settings()));
+
+        Assert.Equal("DRAMA-CFG-001", error.Code);
+        Assert.Contains("witness-response", error.Message, StringComparison.Ordinal);
+        Assert.Contains("husbandWitness", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task LegacySceneBudget_V2WeightedActExhaustsBudgetTwoAfterOneBeat()
     {
         var storylet = DramaFixtures.MakeStorylet("act.weighted.test", roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
@@ -1784,7 +1802,8 @@ public sealed class DramaStepOrchestratorTests
         int maxRepairs,
         IReadOnlyList<StoryletEntry> storylets,
         ScenarioSetup? scenarioSetup = null,
-        EngineSettings? engineSettings = null)
+        EngineSettings? engineSettings = null,
+        bool includeWitnessResponse = true)
     {
         var catalog = new InMemoryDramaCatalogStore();
         catalog.AddPayload(CatalogKinds.EngineSettings, "engine", "Global", engineSettings ?? BuildEngineSettings());
@@ -1858,6 +1877,17 @@ public sealed class DramaStepOrchestratorTests
             "Global",
             DramaFixtures.DimensionBandsVocabulary());
 
+        // D-621 R2-02: the harness engine carries the required husbandWitness policy, so the pinned catalog must
+        // define the witness fact type to satisfy the load-time coherence check.
+        if (includeWitnessResponse)
+        {
+            catalog.AddPayload(
+                CatalogKinds.FactType,
+                "witness-response",
+                "Global",
+                DramaFixtures.WitnessResponseFactType());
+        }
+
         foreach (var entry in storylets)
         {
             catalog.AddPayload(CatalogKinds.Storylet, entry.Id, "Global", entry.Payload);
@@ -1916,7 +1946,10 @@ public sealed class DramaStepOrchestratorTests
             Placement: DramaFixtures.PlacementPolicy(),
             PostEncounter: DramaFixtures.PostEncounterPolicy(),
             PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
-            Awareness: DramaFixtures.AwarenessPolicy());
+            Awareness: DramaFixtures.AwarenessPolicy(),
+            HusbandWitness: DramaFixtures.HusbandWitnessPolicy(),
+            HusbandResponse: DramaFixtures.HusbandResponsePolicy(),
+            HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy());
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(

@@ -80,16 +80,6 @@ public static class DisplayWitness
     /// <summary>The awareness floor for knowing him attentive; the same authored attention axis the display uses.</summary>
     public const decimal AttentionFloor = 40m;
 
-    // The existing WatcherPass/HusbandAcceptance thresholds are reused rather than duplicated: the response is a state
-    // reading of the husband, not a new display tuning block. Numeric display tuning is R4a.
-    private const decimal ConfrontJealousy = WatcherPass.ConfrontJealousy;
-    private const decimal ConfrontTension = WatcherPass.ConfrontTension;
-    private const decimal ConfrontDiscretion = WatcherPass.ConfrontDiscretion;
-    private const decimal JoinCompersion = WatcherPass.JoinCompersion;
-    private const decimal JoinAssertiveness = WatcherPass.JoinAssertiveness;
-    private const decimal WatchVoyeurism = WatcherPass.WatchVoyeurism;
-    private const decimal WatchRiskTolerance = WatcherPass.WatchRiskTolerance;
-
     /// <summary>
     /// Resolve the witness for one selected display beat. Null means this is not a display row, or the husband is not
     /// openly in the room, so the beat has no witness part. The caller must pass the session's agent controls: a missing
@@ -103,7 +93,8 @@ public static class DisplayWitness
         ulong sessionSeed,
         long drawIndex,
         IReadOnlyDictionary<string, AgentControl> agentControls,
-        DisplayRiskSettings displayRisk)
+        DisplayRiskSettings displayRisk,
+        HusbandResponseSettings responsePolicy)
     {
         ArgumentNullException.ThrowIfNull(storylet);
         ArgumentNullException.ThrowIfNull(bindings);
@@ -115,6 +106,13 @@ public static class DisplayWitness
             throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
                 "Display witness: EngineSettings.displayRisk is required; display risk and thrill policy has no code defaults.");
+        }
+
+        if (responsePolicy is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Display witness: EngineSettings.husbandResponse is required; response thresholds have no code defaults.");
         }
 
         if (!storylet.Payload.Tags.Contains(WitnessTag, StringComparer.Ordinal))
@@ -174,7 +172,7 @@ public static class DisplayWitness
 
         var perception = sees ? PerceptionSees : PerceptionMiss;
         var knowledge = KnowledgeOf(sees, mode, husband, displayRisk.KnownAttentiveFloor);
-        var response = ResponseOf(state, sees, knowledge, mode, husband, wifeId);
+        var response = ResponseOf(state, sees, knowledge, mode, husband, wifeId, responsePolicy);
 
         var risk = DisplayRisk.Of(state, sceneLocationId, wifeId, husband.AgentId, state.StepIndex + 1, displayRisk);
         var (drive, reading) = ResponseDrive(state, response, husband, wifeId);
@@ -265,7 +263,8 @@ public static class DisplayWitness
         string knowledge,
         string? mode,
         AgentRuntime husband,
-        string wifeId)
+        string wifeId,
+        HusbandResponseSettings responsePolicy)
     {
         if (!sees)
         {
@@ -296,17 +295,19 @@ public static class DisplayWitness
             return Pretends;
         }
 
-        if (jealousy >= ConfrontJealousy && tension >= ConfrontTension && discretion <= ConfrontDiscretion)
+        if (jealousy >= responsePolicy.ConfrontJealousy
+            && tension >= responsePolicy.ConfrontTension
+            && discretion <= responsePolicy.ConfrontDiscretion)
         {
             return ConfrontLater;
         }
 
-        if (compersion >= JoinCompersion && assertiveness >= JoinAssertiveness)
+        if (compersion >= responsePolicy.JoinCompersion && assertiveness >= responsePolicy.JoinAssertiveness)
         {
             return ParticipateLater;
         }
 
-        if (voyeurism >= WatchVoyeurism && riskTolerance >= WatchRiskTolerance)
+        if (voyeurism >= responsePolicy.WatchVoyeurism && riskTolerance >= responsePolicy.WatchRiskTolerance)
         {
             return Thrills;
         }

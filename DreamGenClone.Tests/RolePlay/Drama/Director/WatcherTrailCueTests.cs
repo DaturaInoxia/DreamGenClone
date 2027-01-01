@@ -36,6 +36,24 @@ public sealed class WatcherTrailCueTests
     }
 
     [Fact]
+    public void ASecondEncounterPerceivedDeparture_AfterAReturn_IsAPendingCatchUp()
+    {
+        // D-621 R2-05: the return releases the earlier slip cue, and the next encounter's perceived departure re-arms it.
+        var facts = new List<Fact>
+        {
+            FactAt(10, "aftermath", ("a", Wife), ("kind", "return")),
+            FactAt(11, "scene-open", ("a", Wife), ("b", Other), ("scene", 2m)),
+            FactAt(11, "observed-interaction", ("a", Husband), ("b", Wife), ("kind", "departure"), ("loc", "living-room")),
+        };
+
+        Assert.True(WatcherTrailCue.Pending(
+            facts,
+            Agents(husbandAt: DramaFixtures.Kitchen, otherAt: DramaFixtures.Garden),
+            stepIndex: 12,
+            DramaFixtures.PostEncounterPolicy()));
+    }
+
+    [Fact]
     public void ARepeatCatchUp_IsNotPending_WhenHeIsInTheSameRoomOrThePairAreApart()
     {
         var facts = new List<Fact>
@@ -84,6 +102,31 @@ public sealed class WatcherTrailCueTests
     }
 
     [Fact]
+    public void AFreshPerceivedDepartureWithAnUnknownDestination_ArmsTheCatchUp()
+    {
+        // D-621n / F16 (operator report, f16be111 step 11): the husband heard the pair leave (observed-interaction
+        // departure) but the cue carries loc=unknown. The perceived departure is still the catch-up cue; the trail
+        // contract states how he knows the place. Before D-621n this returned false and the trail never reserved.
+        var facts = new List<Fact>
+        {
+            FactAt(
+                29,
+                "observed-interaction",
+                ("a", Husband),
+                ("b", Wife),
+                ("c", Other),
+                ("kind", "departure"),
+                ("loc", "unknown")),
+        };
+
+        Assert.True(WatcherTrailCue.Pending(
+            facts,
+            Agents(husbandAt: DramaFixtures.LivingRoom, otherAt: DramaFixtures.Garden),
+            stepIndex: 30,
+            DramaFixtures.PostEncounterPolicy()));
+    }
+
+    [Fact]
     public void ARepeatCatchUp_DoesNotFire_BeforeThePreviousEncountersReturn()
     {
         // D-488 (run 10 b1aa840f step 13): after the watcher-return released the husband, the repeat cue re-trailed him
@@ -102,6 +145,8 @@ public sealed class WatcherTrailCueTests
         // D-489: the post window is active right after the wife's return; the next catch-up waits for its exit.
         Assert.False(WatcherTrailCue.Pending(facts, agents, stepIndex: 15, DramaFixtures.PostEncounterPolicy()));
 
+        // D-621 IG-03: the pre-return slip is stale after the return; a fresh slip re-arms the cue.
+        facts.Add(FactAt(18, "slipped-away", ("a", Wife), ("b", Other), ("how", "slipped")));
         facts.Add(FactAt(19, "got-away", ("a", Wife), ("what", "she got away with it")));
         Assert.True(WatcherTrailCue.Pending(facts, agents, stepIndex: 20, DramaFixtures.PostEncounterPolicy()));
     }
@@ -122,6 +167,8 @@ public sealed class WatcherTrailCueTests
         var agents = Agents(husbandAt: DramaFixtures.LivingRoom, otherAt: DramaFixtures.Garden);
         Assert.False(WatcherTrailCue.Pending(facts, agents, stepIndex: 18, DramaFixtures.PostEncounterPolicy()));
 
+        // D-621 IG-03: after the return the old slip is history; a fresh slip after the window re-arms the catch-up.
+        facts.Add(FactAt(18, "slipped-away", ("a", Wife), ("b", Other), ("how", "slipped")));
         facts.Add(FactAt(19, "got-away", ("a", Wife), ("what", "she got away with it")));
         Assert.True(WatcherTrailCue.Pending(facts, agents, stepIndex: 20, DramaFixtures.PostEncounterPolicy()));
     }
@@ -135,6 +182,8 @@ public sealed class WatcherTrailCueTests
             FactAt(8, "slipped-away", ("a", Wife), ("b", Other), ("how", "unnoticed")),
             FactAt(12, "finish", ("a", Other), ("b", Wife)),
             FactAt(returnStep, "aftermath", ("a", Wife), ("kind", "return")),
+            // D-621 IG-03: the old slip is before the return; a fresh slip after the window is the live cue.
+            FactAt(returnStep + 10, "slipped-away", ("a", Wife), ("b", Other), ("how", "slipped")),
         };
         var agents = Agents(husbandAt: DramaFixtures.LivingRoom, otherAt: DramaFixtures.Garden);
 

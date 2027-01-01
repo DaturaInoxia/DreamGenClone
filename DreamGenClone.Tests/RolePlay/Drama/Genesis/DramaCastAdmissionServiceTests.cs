@@ -1142,6 +1142,14 @@ public sealed class DramaCastAdmissionServiceTests
 
             await SeedEntryAsync(
                 db,
+                CatalogKinds.FactType,
+                "witness-response",
+                DramaFixtures.WitnessResponseFactType(),
+                "Global",
+                "witness-response");
+
+            await SeedEntryAsync(
+                db,
                 CatalogKinds.Vocabulary,
                 DimensionBandLexicon.VocabularyId,
                 DramaFixtures.DimensionBandsVocabulary(),

@@ -1,5 +1,7 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Cel;
 
@@ -15,6 +17,9 @@ public sealed record EffectContext(int StepIndex, int ClockMinute, string Proven
     /// effect fails loudly rather than guessing.
     /// </summary>
     public string? SceneLocationId { get; init; }
+
+    /// <summary>D-621 IG-02: the authored places, so <c>withdraw</c> can move the husband room-to-room, never off-stage.</summary>
+    public LocationMap? Locations { get; init; }
 }
 
 /// <summary>
@@ -101,6 +106,13 @@ public static class CelEffects
 
             case "move_to":
                 ApplyMoveTo(call.Arguments, state, bindings, moves);
+                break;
+
+            // D-621 Slice 3: an explicit withdrawal move. It clears the agent's location so the pair's
+            // AffairContext.HusbandVisible is false (the husband has left the room/party), instead of only writing a
+            // narrative "he left" with no state change.
+            case "withdraw":
+                ApplyWithdraw(call.Arguments, state, bindings, context, moves);
                 break;
 
             case "camera_plant":
@@ -278,6 +290,82 @@ public static class CelEffects
         var agentId = ResolveAgentReference(EvalArg(arguments, 0, "move", state, bindings), bindings, "move");
         var locationId = AsString(EvalArg(arguments, 1, "move", state, bindings), "move");
         moves.Add(new MoveUpdate(agentId, locationId));
+    }
+
+    /// <summary>
+    /// <c>withdraw(agent[, hint])</c>: the husband leaves the pair's room for another authored room, never off-stage.
+    /// The default prefers a shared room adjacent to the pair; the optional <c>bedroom</c> hint prefers the couple's
+    /// room for <c>retire-early</c>. A scenario with no other room or no authored location context fails loudly.
+    /// </summary>
+    private static void ApplyWithdraw(
+        IReadOnlyList<CelArgument> arguments,
+        ICelState state,
+        IReadOnlyDictionary<string, object> bindings,
+        EffectContext context,
+        List<MoveUpdate> moves)
+    {
+        var agentId = ResolveAgentReference(EvalArg(arguments, 0, "withdraw", state, bindings), bindings, "withdraw");
+        if (!state.HasAgent(agentId))
+        {
+            throw EffectError($"withdraw: agent '{agentId}' does not exist.");
+        }
+
+        var hint = arguments.Count > 1
+            ? AsString(EvalArg(arguments, 1, "withdraw", state, bindings), "withdraw").Trim()
+            : null;
+        if (!string.IsNullOrEmpty(hint)
+            && !string.Equals(hint, "bedroom", StringComparison.OrdinalIgnoreCase))
+        {
+            throw EffectError($"withdraw: unknown room hint '{hint}' (expected 'bedroom').");
+        }
+
+        if (context.Locations is null)
+        {
+            throw EffectError("withdraw: the authoring location map is missing; the husband cannot be placed in a room.");
+        }
+
+        var locations = context.Locations;
+        var wifeId = bindings.TryGetValue(DramaRoles.Wife, out var rawWife) && rawWife is string wife
+            ? wife
+            : null;
+        var pairRoom = wifeId is null ? null : state.LocationOf(wifeId);
+        if (string.IsNullOrWhiteSpace(pairRoom))
+        {
+            throw EffectError("withdraw: the pair's current room is unknown, so the husband's destination is not authored.");
+        }
+
+        var candidates = locations.Locations
+            .Where(location => !string.Equals(location.Id, pairRoom, StringComparison.Ordinal))
+            .OrderBy(location => location.Id, StringComparer.Ordinal)
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            throw EffectError(
+                $"withdraw: scenario '{pairRoom}' has no other authored room; the husband cannot be moved off the pair without becoming off-stage.");
+        }
+
+        var adjacent = locations.Adjacent(pairRoom, "husband withdrawal").ToHashSet(StringComparer.Ordinal);
+        LocationDefinition chosen;
+        if (string.Equals(hint, "bedroom", StringComparison.OrdinalIgnoreCase))
+        {
+            chosen = candidates.FirstOrDefault(location =>
+                         location.OwnerRole is "husband-wife" or "couple")
+                ?? candidates.FirstOrDefault(location =>
+                         adjacent.Contains(location.Id)
+                         && string.Equals(location.OwnerRole, "shared", StringComparison.Ordinal))
+                ?? candidates.OrderBy(location => location.Privacy).First();
+        }
+        else
+        {
+            chosen = candidates.FirstOrDefault(location =>
+                         adjacent.Contains(location.Id)
+                         && string.Equals(location.OwnerRole, "shared", StringComparison.Ordinal))
+                ?? candidates.FirstOrDefault(location =>
+                         string.Equals(location.OwnerRole, "shared", StringComparison.Ordinal))
+                ?? candidates.OrderBy(location => location.Privacy).First();
+        }
+
+        moves.Add(new MoveUpdate(agentId, chosen.Id));
     }
 
     /// <summary>

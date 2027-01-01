@@ -1010,7 +1010,12 @@ public sealed record SelectionRequest(
     FinishSettings? FinishPolicy = null,
     string? PickedInitiatorAgentId = null,
     string? PickedPartnerAgentId = null,
-    DirectorPolicySettings? DirectorPolicy = null)
+    DirectorPolicySettings? DirectorPolicy = null,
+    /// <summary>D-621 Slice 4: the authored oblivious-husband interrupt event policy. Required when the interrupt
+    /// candidate is eligible; null on callers whose pool cannot contain it.</summary>
+    HusbandInterruptSettings? HusbandInterruptPolicy = null,
+    /// <summary>D-621 IG-06: the journaled draw index of the husband-interrupt stream.</summary>
+    long HusbandInterruptDrawIndex = 0)
 {
     /// <summary>The scenario's declared places, the one answer existence and adjacency come from.</summary>
     public LocationMap Places { get; } = LocationMap.From(Locations);
@@ -1021,7 +1026,12 @@ public sealed record SelectionRequest(
 /// beat) and the role names it bound. The caller builds these from the committed journal, oldest first, because the one
 /// thing selection could not see was a RUN Ã¢â‚¬â€ which family had played three times, and when the husband was last on the page.
 /// </summary>
-public sealed record RecentBeat(string StoryletId, string? Kind, IReadOnlyList<string> Roles);
+public sealed record RecentBeat(
+    string StoryletId,
+    string? Kind,
+    IReadOnlyList<string> Roles,
+    int? StepIndex = null,
+    string? InitiatorRole = null);
 
 /// <summary>The chosen storylet, its role binding, the place its beat happens in, and the full eligibility report/// (journaled, DATA-MODEL 8). <see cref="ArrivedAgentIds"/> names the bound agents the beat itself brings into the scene
 /// through a declared <c>move</c>/<c>move_to</c> effect (ARCHITECTURE-V2 section 16.1 rule 3): the scene's cast includes
@@ -1347,6 +1357,12 @@ public static class StoryletSelector
     /// </summary>
     public const string WatcherFollowFailure = "watcher:follow-reserved";
 
+    /// <summary>D-621 Slice 2: the non-concealed watcher had no perceived departure/overheard cue.</summary>
+    public const string WatcherFollowCueFailure = "watcher:follow-cue-missing";
+
+    /// <summary>D-621 R9: a compersion no-watch marker excludes the watcher and watch lanes for this encounter.</summary>
+    public const string HusbandNoWatchFailure = "husband:no-watch";
+
     /// <summary>
     /// D-315 (2026-12-11): the head step wrote the watcher's <c>watch-response</c>; the next beat is reserved for the
     /// matching <c>watch.*</c> beat so the response reaches the page before the pair's next act/finish.
@@ -1611,6 +1627,7 @@ public static class StoryletSelector
         // beat and it is their ONLY candidate. A night whose only drawable content stages nobody must still play.
         // </para>
         ApplySilentBeatExclusion(evaluations);
+        ApplyNoWatchExclusion(evaluations, request);
 
         // D-379 S3 (2026-12-15): STATE-AWARE EXPOSURE. An exposed act is judged on its own authored exposure requirement
         // against the LIVE place's undress cap (lifted by visible occupancy/cover), the open frame's own privacyFloor and
@@ -1688,6 +1705,9 @@ public static class StoryletSelector
         // the first act. D-316's catch-up must therefore run BEFORE the open-act ownership; the open act still owns the
         // beat against the ordinary follow/response reservations below.
         ApplyWatcherTrailReservation(evaluations, request);
+        // D-621 Slice 4: the oblivious interrupt is an authored seeded event, not a proposal race, and must own the beat
+        // before the open-act and seam passes.
+        ApplyHusbandInterruptEvent(evaluations, request, draws);
 
         // D-363 (2026-12-14, session 6064da8e steps 8-9): THE OPEN ACT OWNS THE BEAT, before the watcher's follow.
         // In the measured session `act.gaze` opened 1a at step 8; step 9 still had `act.kiss` (1c) eligible, but D-315's
@@ -1771,6 +1791,9 @@ public static class StoryletSelector
         // at 2b. The KEEP-SET below stays `IsSexAct` in both phases, so the display and the theme act are never the
         // ones excluded.
         var preScene = request.Scene is { IsOpen: false, Phase: EncounterPhase.None };
+        var husbandSeam = EncounterSeam.Of(request) is EncounterSeamKind.S1PreEncounter
+            or EncounterSeamKind.S2EncounterOpen
+            or EncounterSeamKind.S3Departure;
         var standDownTrigger = false;
         foreach (var evaluation in evaluations)
         {
@@ -1794,7 +1817,8 @@ public static class StoryletSelector
                     || IsSexAct(evaluation.Storylet)
                     || IsSceneInterruption(evaluation.Storylet)
                     || IsApproach(evaluation.Storylet)
-                    || IsEncounterRelocation(evaluation.Storylet))
+                    || IsEncounterRelocation(evaluation.Storylet)
+                    || (husbandSeam && EncounterSeam.IsHusbandMove(evaluation.Storylet)))
                 {
                     continue;
                 }
@@ -2186,6 +2210,11 @@ public static class StoryletSelector
         // producer (the slip) for the private-route reservation; otherwise this pass marks it
         // `encounter:the-open-act-owns-the-beat` and the pair settle for a lower lap act instead of slipping.
         var coverBlockedEscalation = CoverBlockedEscalationNeeded(evaluations, request);
+        // D-621 Slice 3/IG-09: S2 (encounter open, no act landed, budget not spent, no husband move in this encounter)
+        // and S3 (fresh departure, when the follow reservation did not take the beat) keep the husband's seam move as
+        // an eligibility-window candidate instead of letting D-363'S open-act ownership zero it.
+        var husbandSeamOpen = EncounterSeam.Of(request) is EncounterSeamKind.S2EncounterOpen
+            or EncounterSeamKind.S3Departure;
         for (var index = 0; index < evaluations.Count; index++)
         {
             var evaluation = evaluations[index];
@@ -2237,6 +2266,11 @@ public static class StoryletSelector
             // designed continuation ("being nearly seen is what makes this better"), not the act's rival. Preserved
             // like the watcher family and the D-284/D-535 relocations.
             if (IsConcealmentBeat(evaluation.Storylet))
+            {
+                continue;
+            }
+
+            if (husbandSeamOpen && EncounterSeam.IsHusbandMove(evaluation.Storylet))
             {
                 continue;
             }
@@ -2725,6 +2759,13 @@ public static class StoryletSelector
                 continue;
             }
 
+            // D-621 Slice 3: a bounded husband seam move at S1 stays in the race; the cover starter reservation does not
+            // crush it (one move per scene is enforced by EncounterSeam).
+            if (EncounterSeam.Of(request) == EncounterSeamKind.S1PreEncounter
+                && EncounterSeam.IsHusbandMove(evaluation.Storylet))
+            {
+                continue;
+            }
 
             evaluations[index] = evaluation with
             {
@@ -3232,6 +3273,16 @@ public static class StoryletSelector
                 || IsLadderActReady(evaluation.Storylet)
                             || IsEntryAct(evaluation.Storylet)
                 || FinishVariation.IsFinish(evaluation.Storylet))
+            {
+                return true;
+            }
+
+            // D-621 Slice 3 / R2-03: a husband seam move at S2 (encounter open) or S3 (fresh departure) is a recognized
+            // open-encounter beat (the SeamHusbandMoveOwnsThePool exemption mirrors ReservedWatcherBeatOwnsThePool; a
+            // won seam beat must never throw DRAMA-SEL-002). The D-590/D-600 alternative passes read this same
+            // predicate so they count the S3 move the guard accepts (and never empty the pool around it).
+            if ((EncounterSeam.Of(request) is EncounterSeamKind.S2EncounterOpen or EncounterSeamKind.S3Departure)
+                && EncounterSeam.IsHusbandMove(evaluation.Storylet))
             {
                 return true;
             }
@@ -4179,6 +4230,20 @@ public static class StoryletSelector
                 continue;
             }
 
+            // D-621 Slice 3: the husband's seam move is an eligibility-window candidate; a live thread does not exclude it
+            // at S1-S3. The regular race and the manager still decide.
+            if (EncounterSeam.IsHusbandMove(evaluation.Storylet)
+                && !HusbandConcealed(request)
+                && EncounterSeam.Of(request) is EncounterSeamKind.S1PreEncounter
+                    or EncounterSeamKind.S2EncounterOpen
+                    or EncounterSeamKind.S3Departure)
+            {
+                row.Decision = "husband-seam";
+                row.Reason = "the husband's seam move is eligible at S1-S3";
+                survivors++;
+                continue;
+            }
+
             // D-565: a camera action is a standing object action. It is not the live watcher's lane and it does not
             // open/continue/resolve a scene thread; a live escalation, watch or conceal thread must not suppress the
             // plant or the later view. The device and footage facts decide its stage.
@@ -4186,6 +4251,15 @@ public static class StoryletSelector
             {
                 row.Decision = "camera-lane";
                 row.Reason = "camera actions are a standing object lane; no scene thread";
+                survivors++;
+                continue;
+            }
+
+            // D-621 Slice 4: the oblivious interrupt is an authored event; a live thread cannot exclude it.
+            if (string.Equals(evaluation.Storylet.Id, HusbandInterruptId, StringComparison.Ordinal))
+            {
+                row.Decision = "husband-interrupt";
+                row.Reason = "the oblivious interrupt event owns its beat";
                 survivors++;
                 continue;
             }
@@ -4248,6 +4322,22 @@ public static class StoryletSelector
                 continue;
             }
 
+            // D-463: the trail is the pre-act sibling; the pair's eligible act is the next beat. The generic household
+            // watch yields to it while a concealed watcher has an act to see. This must run before the general watch-lane
+            // exemptions below or it is unreachable (the old position after the general IsHusbandWatchful branch made
+            // the test-only safeguard dead code).
+            if (string.Equals(live.Kind, SceneThread.Watch, StringComparison.Ordinal)
+                && concealedHusband
+                && pairActEligible
+                && SceneThread.IsHusbandWatchful(evaluation.Storylet))
+            {
+                row.Decision = "watch-yields-to-act";
+                row.Reason = SceneThread.WatchYieldsToActFailure;
+                exclusionReasons[index] = SceneThread.WatchYieldsToActFailure;
+                exclusions.Add(index);
+                continue;
+            }
+
             // A WATCH IS A CONCURRENT LANE (2026-12-08, operator): the husband secretly watching the encounter is not the
             // scene's subject and must not stop the wife/other encounter. A live watch thread therefore never excludes an
             // eligible escalation beat; the watch keeps its own beats and the ladder survives at its authored weight.
@@ -4281,21 +4371,6 @@ public static class StoryletSelector
                 row.Decision = "watch-lane";
                 row.Reason = "the husband's watch is independent of the live thread";
                 survivors++;
-                continue;
-            }
-
-            // D-463: the trail is the pre-act sibling; the pair's eligible act is the next beat. Do not let the generic
-            // household watch continue the watch thread in place of that act. The watcher's own lane (take/follow/
-            // response) is untouched; this only defers the generic watch beat while a concealed watcher has an act to see.
-            if (string.Equals(live.Kind, SceneThread.Watch, StringComparison.Ordinal)
-                && concealedHusband
-                && pairActEligible
-                && SceneThread.IsHusbandWatchful(evaluation.Storylet))
-            {
-                row.Decision = "watch-yields-to-act";
-                row.Reason = SceneThread.WatchYieldsToActFailure;
-                exclusionReasons[index] = SceneThread.WatchYieldsToActFailure;
-                exclusions.Add(index);
                 continue;
             }
 
@@ -5812,6 +5887,21 @@ public static class StoryletSelector
             return;
         }
 
+        // D-621 Slice 4 (G18): the oblivious interrupt event is a designed interruption of the open encounter. Without
+        // this exemption a won interrupt that excluded the acts would throw DRAMA-SEL-002.
+        if (ReservedInterruptEventOwnsThePool(evaluations))
+        {
+            return;
+        }
+
+        // D-621 Slice 3 (R3): a won S2 husband seam beat is the pool's recognized owner, mirroring the watcher
+        // reservations above. Without this the open-encounter invariant threw DRAMA-SEL-002 even though the seam beat
+        // was the designed pre-act move.
+        if (SeamHusbandMoveOwnsThePool(evaluations, request))
+        {
+            return;
+        }
+
         throw new DramaConfigurationException(
             "DRAMA-SEL-002",
             $"Open encounter has no eligible ladder act, finish, or route-out "
@@ -5826,6 +5916,36 @@ public static class StoryletSelector
     /// eligible candidate, and every other candidate carries the corresponding reservation failure. A pending response
     /// or a loose watcher candidate alone is not enough.
     /// </summary>
+    /// <summary>D-621 Slice 3: true when an eligible husband seam move owns the S2/S3 open-encounter pool.</summary>
+    private static bool SeamHusbandMoveOwnsThePool(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (EncounterSeam.Of(request) is not (EncounterSeamKind.S2EncounterOpen or EncounterSeamKind.S3Departure))
+        {
+            return false;
+        }
+
+        return evaluations.Any(evaluation =>
+            evaluation.Report.Eligible
+            && evaluation.Report.Salience > 0m
+            && EncounterSeam.IsHusbandMove(evaluation.Storylet));
+    }
+
+    /// <summary>D-621 Slice 4: true when the eligible interrupt event owns the pool.</summary>
+    private static bool ReservedInterruptEventOwnsThePool(List<Evaluation> evaluations)
+    {
+        foreach (var evaluation in evaluations)
+        {
+            if (evaluation.Report.Eligible
+                && evaluation.Report.Salience > 0m
+                && string.Equals(evaluation.Storylet.Id, HusbandInterruptId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool ReservedWatcherBeatOwnsThePool(List<Evaluation> evaluations, string storyletId)
     {
         var reserved = false;
@@ -5916,9 +6036,222 @@ public static class StoryletSelector
     /// so the watcher could only follow after the finish (and at step 14 the page turned it into a discovery). When an
     /// eligible `conceal.watcher.follow` exists, reserve the beat for it and let the finish wait one beat.
     /// </summary>
+    /// <summary>
+    /// D-621 R9: a compersion no-watch beat is a distinct state. `facilitated{mode:'no-watch'}` excludes the watcher and
+    /// watch lanes for the current encounter; it never writes a stance that would be clobbered by a later permits.
+    /// </summary>
+    /// <summary>The D-621 interrupt storylet id.</summary>
+    public const string HusbandInterruptId = "husband.interrupt-unaware";
+
+    /// <summary>The exclusion every other candidate carries on the beat the oblivious interrupt owns.</summary>
+    public const string InterruptReservedFailure = "interrupt:reserved";
+
+    /// <summary>Named stream for the oblivious-husband interrupt event.</summary>
+    public const string HusbandInterruptStream = "husband-interrupt";
+
+    /// <summary>
+    /// D-621 Slice 4 (R2 Option A): the oblivious interrupt is a seeded event driven by the current place's WalkIn,
+    /// high Traffic, EncounterRisk, and the authored EngineSettings.husbandInterrupt block. It is not a proposal race;
+    /// when it fires it owns the beat before the open-act pass. When it does not fire, the candidate is removed this
+    /// beat (the ordinary race cannot pick it as if it were a normal proposal).
+    /// </summary>
+    private static void ApplyHusbandInterruptEvent(
+        List<Evaluation> evaluations,
+        SelectionRequest request,
+        List<RngDraw> draws)
+    {
+        var interrupt = -1;
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            if (evaluations[index].Report.Eligible
+                && evaluations[index].Report.Salience > 0m
+                && string.Equals(evaluations[index].Storylet.Id, HusbandInterruptId, StringComparison.Ordinal))
+            {
+                interrupt = index;
+                break;
+            }
+        }
+
+        if (interrupt < 0)
+        {
+            return;
+        }
+
+        if (request.HusbandInterruptPolicy is not { } policy)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "EngineSettings.husbandInterrupt is required when the oblivious interrupt event is eligible; no code "
+                + "chance defaults exist.");
+        }
+
+        // The interrupt is an event of an open encounter (the walk-in that can end or hold it), not a pre-encounter
+        // social beat. Outside an open encounter the ordinary candidate is removed rather than allowed to stall setup.
+        if (request.Scene is not { IsOpen: true })
+        {
+            Exclude(evaluations, interrupt, InterruptReservedFailure);
+            return;
+        }
+
+        // The event fires at most once per scene: interrupted facts since the latest scene boundary suppress it.
+        var husband = request.Agents.FirstOrDefault(agent =>
+            string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal));
+        var wife = request.Agents.FirstOrDefault(agent =>
+            string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal));
+        if (husband is null || wife is null)
+        {
+            return;
+        }
+
+        // D-621 IG-06: the authored ceiling is the eligibility gate, so the UI knob is live instead of the retired
+        // static `perceptiveness <= 30` CEL clause.
+        if (!husband.Dims.TryGetValue("disposition.perceptiveness", out var perceptiveness))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Husband interrupt: agent '{husband.AgentId}' has no disposition.perceptiveness.");
+        }
+
+        if (perceptiveness > policy.ObliviousPerceptivenessCeiling)
+        {
+            Exclude(evaluations, interrupt, InterruptReservedFailure);
+            return;
+        }
+
+        var facts = request.State.AllFacts();
+        var lastBoundary = LatestSceneBoundaryStep(facts, request.StepIndex);
+        if (facts.Any(fact => fact.StepIndex >= lastBoundary
+                && string.Equals(fact.FactTypeId, "interrupted", StringComparison.Ordinal)))
+        {
+            Exclude(evaluations, interrupt, InterruptReservedFailure);
+            return;
+        }
+
+        var wifeLocation = request.State.LocationOf(wife.AgentId);
+        var location = request.Setup?.Locations.FirstOrDefault(candidate =>
+            string.Equals(candidate.Id, wifeLocation, StringComparison.Ordinal));
+        if (location is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Husband interrupt: the wife's place is not an authored Setup location; the walk-in cannot be scored.");
+        }
+
+        // D-621 IG-06: an Absent/Unknown husband cannot walk in; only a known audience position qualifies.
+        var presence = request.Affair is null
+            ? HusbandPresence.Unknown
+            : AffairPlacement.PresenceFor(
+                location,
+                request.Affair,
+                LocationMap.From(request.Locations));
+        if (presence is HusbandPresence.Absent or HusbandPresence.Unknown)
+        {
+            Exclude(evaluations, interrupt, InterruptReservedFailure);
+            return;
+        }
+
+        if (request.Setup is not { } setup
+            || setup.Environments is not { Count: > 0 } environments)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Husband interrupt: the authored environment table is required; traffic has no code default.");
+        }
+
+        var environment = environments.FirstOrDefault(candidate =>
+            string.Equals(candidate.Id, setup.DefaultEnvironmentId, StringComparison.Ordinal))
+            ?? throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Husband interrupt: Setup.DefaultEnvironmentId '{setup.DefaultEnvironmentId}' names no authored environment.");
+        var highTraffic = string.Equals(environment.Traffic, "high", StringComparison.OrdinalIgnoreCase);
+        var risk = (location.EncounterRisk ?? 0m) / 100m;
+        var chance = policy.BaseChance
+            + (location.WalkIn == true ? policy.WalkInChance : 0m)
+            + (highTraffic ? policy.TrafficChance : 0m)
+            + (policy.EncounterRiskChance * risk);
+        chance = Math.Clamp(chance, 0m, 1m);
+        var draw = RandomStreams.Uniform(RandomStreams.Draw(
+            RandomStreams.StreamSeed(request.SessionSeed, HusbandInterruptStream),
+            request.HusbandInterruptDrawIndex));
+        draws.Add(new RngDraw(
+            HusbandInterruptStream,
+            request.HusbandInterruptDrawIndex,
+            draw,
+            "husband-interrupt"));
+        if (draw >= chance)
+        {
+            Exclude(evaluations, interrupt, InterruptReservedFailure);
+            return;
+        }
+
+        evaluations[interrupt] = evaluations[interrupt] with
+        {
+            Report = evaluations[interrupt].Report with
+            {
+                Salience = Math.Max(evaluations[interrupt].Report.Salience, 1m),
+            },
+        };
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            if (index != interrupt && evaluations[index].Report.Eligible)
+            {
+                Exclude(evaluations, index, InterruptReservedFailure);
+            }
+        }
+    }
+
+    private static int LatestSceneBoundaryStep(IReadOnlyList<Fact> facts, int beforeStep)
+    {
+        var latest = -1;
+        foreach (var fact in facts)
+        {
+            if (fact.StepIndex < beforeStep
+                && fact.FactTypeId is "scene-open" or "scene-close"
+                && fact.StepIndex > latest)
+            {
+                latest = fact.StepIndex;
+            }
+        }
+
+        return latest;
+    }
+
+    private static void ApplyNoWatchExclusion(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        var husband = request.Agents.FirstOrDefault(agent =>
+            string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal));
+        if (husband is null
+            || !EncounterSeam.HasNoWatchMarker(request.State.AllFacts(), husband.AgentId, request.StepIndex))
+        {
+            return;
+        }
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+            {
+                continue;
+            }
+
+            if (evaluation.Storylet.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal)
+                || evaluation.Storylet.Id.StartsWith("watch.", StringComparison.Ordinal)
+                // D-621 IG-03: the covert voyeur form is the third no-watch lane; the encounter-scoped marker owns it.
+                || evaluation.Storylet.Id.StartsWith("facilitate.arrange-to-watch.covert", StringComparison.Ordinal))
+            {
+                Exclude(evaluations, index, HusbandNoWatchFailure);
+            }
+        }
+    }
+
     private static void ApplyWatcherFollowReservation(List<Evaluation> evaluations, SelectionRequest request)
     {
+        // D-621 Slice 2 / R5: the non-concealed consumer may follow only on a perceived departure/destination cue. The
+        // already-concealed watcher keeps the D-609/D1-a take -> slip -> follow chain (the carve-out). The cue is
+        // engine-owned; content eligibility alone cannot force a follow on an unperceived relocation.
         var follow = -1;
+        var followCue = HasPerceivedDepartureCue(request);
+        var concealed = HusbandConcealed(request);
         for (var index = 0; index < evaluations.Count; index++)
         {
             var evaluation = evaluations[index];
@@ -5929,6 +6262,12 @@ public static class StoryletSelector
 
             if (evaluation.Storylet.Id.StartsWith("conceal.watcher.follow", StringComparison.Ordinal))
             {
+                if (!concealed && !followCue)
+                {
+                    Exclude(evaluations, index, WatcherFollowCueFailure);
+                    continue;
+                }
+
                 follow = index;
                 break;
             }
@@ -5964,8 +6303,114 @@ public static class StoryletSelector
     /// `concealed` which only the take writes. One-shot: the caller sets <see cref="SelectionRequest.WatcherTrailPending"/>
     /// only for the step after the slip.
     /// </summary>
+    /// <summary>
+    /// D-621 Slice 2, amended by the operator ruling D-621n (f16be111 step 11): the husband's perceived departure cue is
+    /// an engine-authored <c>observed-interaction</c> with <c>kind=departure</c> (the destination need not be in the
+    /// cue -- a heard departure grounds the non-concealed follow/trail; the contracts' how-he-knows clause states the
+    /// pursuit), or a covert <c>overheard</c>. The husband must be the holder (a); mere co-location is never a cue.
+    /// </summary>
+    private static bool HasPerceivedDepartureCue(SelectionRequest request)
+    {
+        var husband = request.Agents.FirstOrDefault(agent =>
+            string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal));
+        var wife = request.Agents.FirstOrDefault(agent =>
+            string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal));
+        if (husband is null || wife is null)
+        {
+            return false;
+        }
+
+        var cutoff = DepartureCueCutoff(request.State.AllFacts(), request.StepIndex);
+        foreach (var fact in request.State.AllFacts())
+        {
+            // D-621 IG-03: an old departure/overheard cue from an earlier encounter is not a cue for this one.
+            if (fact.StepIndex <= cutoff)
+            {
+                continue;
+            }
+
+            if (fact.Args.TryGetValue("a", out var a)
+                && a is string holder
+                && string.Equals(holder, husband.AgentId, StringComparison.Ordinal)
+                && string.Equals(fact.FactTypeId, "observed-interaction", StringComparison.Ordinal)
+                && fact.Args.TryGetValue("b", out var b)
+                && b is string target
+                && string.Equals(target, wife.AgentId, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("kind", out var kind)
+                && kind is string kindText
+                && string.Equals(kindText, "departure", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (string.Equals(fact.FactTypeId, "overheard", StringComparison.Ordinal)
+                && fact.Args.TryGetValue("a", out var heard)
+                && heard is string speaker
+                && string.Equals(speaker, wife.AgentId, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("by", out var listener)
+                && listener is string listenerId
+                && string.Equals(listenerId, husband.AgentId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>D-621 IG-03: the latest scene-close or wife-return step; cues at/before it are history.</summary>
+    private static int DepartureCueCutoff(IReadOnlyList<Fact> facts, int beforeStep)
+    {
+        var cutoff = -1;
+        foreach (var fact in facts)
+        {
+            if (fact.StepIndex >= beforeStep)
+            {
+                continue;
+            }
+
+            var isClose = string.Equals(fact.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal);
+            var isReturn = string.Equals(fact.FactTypeId, "aftermath", StringComparison.Ordinal)
+                && fact.Args.TryGetValue("kind", out var kind)
+                && kind is string kindText
+                && string.Equals(kindText, "return", StringComparison.Ordinal);
+            if ((isClose || isReturn) && fact.StepIndex > cutoff)
+            {
+                cutoff = fact.StepIndex;
+            }
+        }
+
+        return cutoff;
+    }
+
+    private static bool HusbandConcealed(SelectionRequest request)
+    {
+        var husband = request.Agents.FirstOrDefault(agent =>
+            string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal));
+        return husband is not null
+            && ConcealmentState.InForce(request.State.AllFacts(), request.StepIndex).IsConcealed(husband.AgentId);
+    }
+
     private static void ApplyWatcherTrailReservation(List<Evaluation> evaluations, SelectionRequest request)
     {
+        // D-621 R2-05: the non-concealed trail is grounded on the perceived departure/overheard cue, not on any
+        // historical slipped-away. Exclude an eligible trail even when the one-shot cue is not pending, so an
+        // unperceived slip cannot leak into the ordinary AgentDirector proposal pool. The concealed watcher keeps the
+        // D-609 carve-out (his take -> slip -> follow chain is the watcher lane's own cue).
+        if (!HusbandConcealed(request) && !HasPerceivedDepartureCue(request))
+        {
+            for (var index = 0; index < evaluations.Count; index++)
+            {
+                if (evaluations[index].Report.Eligible
+                    && string.Equals(evaluations[index].Storylet.Id, WatcherTrailId, StringComparison.Ordinal))
+                {
+                    Exclude(evaluations, index, WatcherFollowCueFailure);
+                }
+            }
+
+            return;
+        }
+
         if (!request.WatcherTrailPending)
         {
             return;
@@ -8305,7 +8750,8 @@ public static class StoryletSelector
             || tags.Contains("content:watch", StringComparer.Ordinal)
             || tags.Contains("content:concealment", StringComparer.Ordinal)
             || tags.Contains("agenda:watchful", StringComparer.Ordinal)
-            || tags.Contains("agenda:confront", StringComparer.Ordinal);
+            || tags.Contains("agenda:confront", StringComparer.Ordinal)
+            || tags.Contains("content:interrupt", StringComparer.Ordinal);
     }
 
     /// <summary>

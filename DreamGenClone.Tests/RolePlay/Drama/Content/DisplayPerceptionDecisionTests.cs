@@ -59,6 +59,23 @@ public sealed class DisplayPerceptionDecisionTests
     }
 
     [Fact]
+    public void TheSharedResponsePolicy_ChangesTheDisplayResponse()
+    {
+        // D-621 R2-04 (Option 3): DisplayWitness reads the same authored husbandResponse thresholds as the general
+        // witness and the watcher pass. Raising the watch voyeurism floor above the husband's voyeurism turns the
+        // thrill response into the fallthrough pretence.
+        var state = State(
+            husbandLocation: DramaFixtures.LivingRoom,
+            voyeurism: 90m,
+            riskTolerance: 90m);
+        var policy = DramaFixtures.HusbandResponsePolicy() with { WatchVoyeurism = 100m };
+        var decision = Resolve("display.kneel", state, seed: SeedBelow(0.80m), responsePolicy: policy);
+
+        Assert.NotNull(decision);
+        Assert.Equal(DisplayWitness.Pretends, decision!.Response);
+    }
+
+    [Fact]
     public void AHighAcceptanceLowJealousyHusband_KnowsAndDoesNotCare_WithoutConfrontationOrHidesKnows()
     {
         var state = State(
@@ -219,7 +236,11 @@ public sealed class DisplayPerceptionDecisionTests
         Assert.DoesNotContain("exposureTier", storylet.Preconditions, StringComparison.Ordinal);
     }
 
-    private static DisplayWitnessDecision? Resolve(string storyletId, DramaState state, ulong seed)
+    private static DisplayWitnessDecision? Resolve(
+        string storyletId,
+        DramaState state,
+        ulong seed,
+        HusbandResponseSettings? responsePolicy = null)
     {
         var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
@@ -241,7 +262,8 @@ public sealed class DisplayPerceptionDecisionTests
             seed,
             drawIndex: 0,
             controls,
-            DramaFixtures.DisplayRiskPolicy());
+            DramaFixtures.DisplayRiskPolicy(),
+            responsePolicy ?? DramaFixtures.HusbandResponsePolicy());
     }
 
     private static IReadOnlyList<PositionPlan> Contract(

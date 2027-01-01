@@ -995,6 +995,17 @@ public static class SceneBoundary
                 && ReadEncounterId(fact) == scene.EncounterId) && !frame.AllowPartialDepartureContinuation.Value)
             return SeparationReason;
         var participants = members.InnerCircleAgentIds.ToList();
+        // D-621 Slice 4: the oblivious interrupt is an interruption of the open encounter. In a covered Facade the
+        // cover still holds (the husband saw nothing); an uncovered/Private pair closes interruption, preserving D-283
+        // unfinished in the committer's own pass.
+        if (AnyNamesAny(request.StepFacts, "interrupted", participants))
+        {
+            if (CoverFact(scene, request) is null)
+            {
+                return InterruptionReason;
+            }
+        }
+
         if (AnyNamesAny(request.StepFacts, DiscoveredFactType, participants)
             || (AnyNamesAny(request.StepFacts, NearDiscoveryFactType, participants)
                 && NearDiscoverySeenAny(request.StepFacts, participants)))
@@ -1198,6 +1209,14 @@ public static class SceneBoundary
             }
 
             return DeclaredReason;
+        }
+
+        // D-621 IG-11: Private closes as interruption; a covered Facade falls through to RoomInterruption so the
+        // authored sightline decides whether the walk-in actually saw them.
+        if (AnyNamesPair(request.StepFacts, "interrupted", pair)
+            && CoverFact(pair, request) is null)
+        {
+            return InterruptionReason;
         }
 
         if (AnyNamesPair(request.StepFacts, DiscoveredFactType, pair))

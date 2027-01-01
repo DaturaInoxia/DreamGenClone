@@ -111,7 +111,13 @@ public sealed record EngineSettings(
     /// <summary>D-527 Phase 5: authored default private-channel word and sentence bounds.</summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PrivateTargetSettings? PrivateTarget = null,
     /// <summary>D-592: authored husband awareness gains (attentiveness and perceptiveness) and per-step caps.</summary>
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AwarenessSettings? Awareness = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AwarenessSettings? Awareness = null,
+    /// <summary>D-621 Slice 1: plan-time public-surface witness weights and knowledge floor. Required; no code defaults.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HusbandWitnessSettings? HusbandWitness = null,
+    /// <summary>D-621 R2-04 (Option 3): the authored husband disposition response thresholds shared by the public-surface witness, the display witness and the watcher pass. Required; no code defaults.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HusbandResponseSettings? HusbandResponse = null,
+    /// <summary>D-621 Slice 4: seeded oblivious-husband interrupt event policy. Required; no code defaults.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HusbandInterruptSettings? HusbandInterrupt = null)
 {
     public FinishSettings RequireFinish()
         => Finish ?? throw new DramaConfigurationException(
@@ -152,7 +158,63 @@ public sealed record EngineSettings(
         => Awareness ?? throw new DramaConfigurationException(
             "DRAMA-CFG-002",
             "EngineSettings.awareness is required; husband awareness gain policy has no code defaults.");
+
+    public HusbandWitnessSettings RequireHusbandWitness()
+        => HusbandWitness ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.husbandWitness is required; husband public-surface witness policy has no code defaults.");
+
+    public HusbandResponseSettings RequireHusbandResponse()
+        => HusbandResponse ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.husbandResponse is required; husband response thresholds have no code defaults.");
+
+    public HusbandInterruptSettings RequireHusbandInterrupt()
+        => HusbandInterrupt ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.husbandInterrupt is required; oblivious-husband interrupt policy has no code defaults.");
 }
+
+/// <summary>
+/// D-621 Slice 1: authored plan-time husband witness policy. Perception propensity is the weighted average of
+/// perceptiveness and attentiveness (both 0..100, weights sum to 1); knowledge is "knows" when he perceives and his
+/// attentiveness is at least the authored attentive floor. Missing or invalid values fail DRAMA-CFG-002.
+/// </summary>
+public sealed record HusbandWitnessSettings(
+    [property: JsonRequired] decimal PerceptivenessWeight,
+    [property: JsonRequired] decimal AttentivenessWeight,
+    [property: JsonRequired] decimal AttentiveFloor);
+
+/// <summary>
+/// D-621 R2-04 (Option 3): the husband's disposition response thresholds, shared by the public-surface witness
+/// (`HusbandWitness`), the display witness (`DisplayWitness`) and the covert watcher pass (`WatcherPass`). The
+/// cascade is confront → give-space (public-surface witness only) → join → watch → the `HusbandAcceptance`
+/// acceptance fallback → pretends. The acceptance fallback and the watcher's perceptiveness floor remain owned by
+/// their own policies. Missing or invalid values fail <c>DRAMA-CFG-002</c>.
+/// </summary>
+public sealed record HusbandResponseSettings(
+    [property: JsonRequired] decimal ConfrontJealousy,
+    [property: JsonRequired] decimal ConfrontTension,
+    [property: JsonRequired] decimal ConfrontDiscretion,
+    [property: JsonRequired] decimal GiveSpaceCompersionFloor,
+    [property: JsonRequired] decimal GiveSpaceVoyeurismCeiling,
+    [property: JsonRequired] decimal JoinCompersion,
+    [property: JsonRequired] decimal JoinAssertiveness,
+    [property: JsonRequired] decimal WatchVoyeurism,
+    [property: JsonRequired] decimal WatchRiskTolerance);
+
+/// <summary>
+/// D-621 Slice 4: authored oblivious-husband interrupt event policy. The event is eligible only for a husband whose
+/// perceptiveness is at or below the authored ceiling. Chance is the base plus the authored location/occupancy terms
+/// (WalkIn, high Traffic, EncounterRisk) and is clamped to [0, 1] by the caller's named stream. Missing or invalid values
+/// fail DRAMA-CFG-002.
+/// </summary>
+public sealed record HusbandInterruptSettings(
+    [property: JsonRequired] decimal BaseChance,
+    [property: JsonRequired] decimal WalkInChance,
+    [property: JsonRequired] decimal TrafficChance,
+    [property: JsonRequired] decimal EncounterRiskChance,
+    [property: JsonRequired] decimal ObliviousPerceptivenessCeiling);
 
 /// <summary>
 /// D-592 (2026-12-27): authored awareness gains when the husband notices a sign or experiences a near-discovery,

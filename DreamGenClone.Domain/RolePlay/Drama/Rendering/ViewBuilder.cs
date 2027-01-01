@@ -589,6 +589,17 @@ public static class ViewBuilder
 
             case FactChannels.Private:
             case FactChannels.Backstory:
+                // D-621 Slice 1: witness records are the husband's own perception, never the wife's or the other man's,
+                // even though the fact names the pair as b/c. The holder is `a`; D-604 Workstream A still leaks Public
+                // facts, so these records stay Private/Backstory and are scoped here until that workstream lands.
+                if (string.Equals(fact.FactTypeId, "witness-response", StringComparison.Ordinal)
+                    || string.Equals(fact.FactTypeId, "observed-interaction", StringComparison.Ordinal))
+                {
+                    return fact.Args.TryGetValue("a", out var witnessHolder)
+                        && witnessHolder is string holder
+                        && string.Equals(holder, agent.AgentId, StringComparison.Ordinal);
+                }
+
                 return ArgsNameAgent(fact, agent.AgentId);
 
             default:

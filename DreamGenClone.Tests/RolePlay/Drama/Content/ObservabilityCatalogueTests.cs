@@ -7,9 +7,9 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 
 /// <summary>
 /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): the committed catalogue classifies every fact type. The engine's gate
-/// depends on this classification being explicit in the pack, so the pack itself is the assertion target: all 59 active
-/// load-bearing types declare <c>observability</c>, and the interpretive set is exactly the design's list - the ones a
-/// model reading prose can only guess at, and which therefore may never reject a step as a prose-originated fact.
+/// depends on this classification being explicit in the pack, so the pack itself is the assertion target: all load-bearing
+/// types declare <c>observability</c>, and the interpretive set is exactly the design's list - the ones a model reading
+/// prose can only guess at, and which therefore may never reject a step as a prose-originated fact.
 /// </summary>
 public sealed class ObservabilityCatalogueTests
 {
@@ -117,10 +117,13 @@ public sealed class ObservabilityCatalogueTests
         // camera_plant effect, never extracted. +1 for D-569 (2026-12-25): `camera-viewed` is Texture/Observable - the
         // camera-specific viewed marker, never extracted. The tree also carried nine fact types this ratchet had not
         // caught up with (the test was already red); the counts below now state the pack as it is.
-        Assert.Equal(185, payloads.Count);
+        // D-621 (2026-12-31): the pack carries 187 fact types. The pre-existing `observed-interaction` and the new
+        // `witness-response` are both LoadBearing/Interpretive perception records: load-bearing moves 118 -> 120,
+        // texture stays 67, and both join the interpretive design list (25 -> 27).
+        Assert.Equal(187, payloads.Count);
         Assert.All(payloads.Values, payload => Assert.NotNull(payload.Observability));
         // B10 + B4 + B5 + D-063 + D-161 + D-135: all load-bearing, including husband-stance, secret-meeting, commitment-settled and the garment family.
-        Assert.Equal(118, payloads.Values.Count(payload => payload.Category == FactCategory.LoadBearing));
+        Assert.Equal(120, payloads.Values.Count(payload => payload.Category == FactCategory.LoadBearing));
         Assert.Equal(67, payloads.Values.Count(payload => payload.Category == FactCategory.Texture));
     }
 
@@ -162,12 +165,14 @@ public sealed class ObservabilityCatalogueTests
                 "mark-hidden",
                 "mutual-pretense",
                 "no-exclusion",
+                "observed-interaction",
                 "resistance-breaks",
                 "self-justified",
                 "self-reclamation",
                 "suspected",
                 "wife-desire-other",
                 "wife-desire-others",
+                "witness-response",
             },
             interpretive);
     }

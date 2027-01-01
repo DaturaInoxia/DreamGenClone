@@ -134,6 +134,8 @@ public sealed record HeadlessRunConfig(
     PrivateTargetSettings? PrivateTarget = null,
     IReadOnlyList<FinishMove>? FinishMoves = null,
     AwarenessSettings? AwarenessPolicy = null,
+    HusbandResponseSettings? HusbandResponsePolicy = null,
+    HusbandInterruptSettings? HusbandInterruptPolicy = null,
     ExposureRiskSettings? ExposureRiskPolicy = null,
     /// <summary>D-618 (A2-02): the pinned reason definitions the commit evaluates; optional for configs that pin none.</summary>
     IReadOnlyList<ReasonDefinitionEntry>? Reasons = null);
@@ -426,6 +428,8 @@ public static class HeadlessSimulator
                 FinishPolicy: config.FinishPolicy,
                 WatcherTrailPending: WatcherTrailCue.Pending(state.Facts, agents, stepIndex, config.PostEncounterPolicy),
                 Setup: config.Setup,
+                HusbandInterruptPolicy: config.HusbandInterruptPolicy,
+                HusbandInterruptDrawIndex: StreamIndex(state, StoryletSelector.HusbandInterruptStream),
                 AgentTiebreakDrawIndex: StreamIndex(state, AgentPolicy.TiebreakStream),
                 DisplayConsumedFamilies: DramaStepPlanner.DisplayFamiliesConsumedThisEncounter(state.Facts, agents));
             var encounterEpoch = selectionRequest.Scene?.Encounter.Epoch;
@@ -677,6 +681,7 @@ public static class HeadlessSimulator
                 NightSkipMinutes: nightSkip,
                 EncounterPolicyContext: policyContext,
                 Awareness: config.AwarenessPolicy,
+                HusbandResponse: config.HusbandResponsePolicy,
                 Reasons: config.Reasons));
 
             var milestones = new List<HeadlessMilestone>(commit.Milestones.Count);

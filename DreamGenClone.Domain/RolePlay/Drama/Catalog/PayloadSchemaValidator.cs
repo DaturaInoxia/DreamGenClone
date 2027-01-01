@@ -1374,6 +1374,34 @@ public static class PayloadSchemaValidator
         RequireBoundedDecimal(kind, entryId, "awareness.maxAttentivenessGainPerStep", p.Awareness.MaxAttentivenessGainPerStep, 0m, 100m);
         RequireBoundedDecimal(kind, entryId, "awareness.maxPerceptivenessGainPerStep", p.Awareness.MaxPerceptivenessGainPerStep, 0m, 100m);
 
+        if (p.HusbandWitness is null)
+            throw Invalid(kind, entryId, "husbandWitness", "is required; husband public-surface witness policy has no code defaults.");
+        RequireBoundedDecimal(kind, entryId, "husbandWitness.perceptivenessWeight", p.HusbandWitness.PerceptivenessWeight, 0m, 1m);
+        RequireBoundedDecimal(kind, entryId, "husbandWitness.attentivenessWeight", p.HusbandWitness.AttentivenessWeight, 0m, 1m);
+        if (p.HusbandWitness.PerceptivenessWeight + p.HusbandWitness.AttentivenessWeight != 1m)
+            throw Invalid(kind, entryId, "husbandWitness", "perceptivenessWeight + attentivenessWeight must equal 1.");
+        RequireBoundedDecimal(kind, entryId, "husbandWitness.attentiveFloor", p.HusbandWitness.AttentiveFloor, 0m, 100m);
+
+        if (p.HusbandResponse is null)
+            throw Invalid(kind, entryId, "husbandResponse", "is required; husband response thresholds shared by the witness, display and watcher have no code defaults.");
+        RequireBoundedDecimal(kind, entryId, "husbandResponse.confrontJealousy", p.HusbandResponse.ConfrontJealousy, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "husbandResponse.confrontTension", p.HusbandResponse.ConfrontTension, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "husbandResponse.confrontDiscretion", p.HusbandResponse.ConfrontDiscretion, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "husbandResponse.giveSpaceCompersionFloor", p.HusbandResponse.GiveSpaceCompersionFloor, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "husbandResponse.giveSpaceVoyeurismCeiling", p.HusbandResponse.GiveSpaceVoyeurismCeiling, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "husbandResponse.joinCompersion", p.HusbandResponse.JoinCompersion, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "husbandResponse.joinAssertiveness", p.HusbandResponse.JoinAssertiveness, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "husbandResponse.watchVoyeurism", p.HusbandResponse.WatchVoyeurism, 0m, 100m);
+        RequireBoundedDecimal(kind, entryId, "husbandResponse.watchRiskTolerance", p.HusbandResponse.WatchRiskTolerance, 0m, 100m);
+
+        if (p.HusbandInterrupt is null)
+            throw Invalid(kind, entryId, "husbandInterrupt", "is required; oblivious-husband interrupt policy has no code defaults.");
+        RequireBoundedDecimal(kind, entryId, "husbandInterrupt.baseChance", p.HusbandInterrupt.BaseChance, 0m, 1m);
+        RequireBoundedDecimal(kind, entryId, "husbandInterrupt.walkInChance", p.HusbandInterrupt.WalkInChance, 0m, 1m);
+        RequireBoundedDecimal(kind, entryId, "husbandInterrupt.trafficChance", p.HusbandInterrupt.TrafficChance, 0m, 1m);
+        RequireBoundedDecimal(kind, entryId, "husbandInterrupt.encounterRiskChance", p.HusbandInterrupt.EncounterRiskChance, 0m, 1m);
+        RequireBoundedDecimal(kind, entryId, "husbandInterrupt.obliviousPerceptivenessCeiling", p.HusbandInterrupt.ObliviousPerceptivenessCeiling, 0m, 100m);
+
         RequireExposureRiskPresence(entryId, payloadJson);
 
         var exposureRisk = p.ExposureRisk!;

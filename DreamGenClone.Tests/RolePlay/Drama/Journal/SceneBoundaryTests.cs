@@ -880,6 +880,44 @@ public sealed class SceneBoundaryTests
         }
     }
 
+    [Fact]
+    public void ACoveredFacadeInterrupt_FallsThroughToTheSightlineCheck()
+    {
+        // D-621 IG-11: a cover fact alone does not hold the facade forever; a clear sightline still closes it.
+        var prior = new List<Fact>
+        {
+            Fact("open", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("loc", GuestRoom), ("scene", 1m)),
+            Fact("cover", "cover", ("a", Wife), ("b", Other), ("kind", "table")),
+        };
+
+        foreach (var (sightline, shouldClose) in new[] { ("clear", true), ("partial", false), ("blocked", false) })
+        {
+            var result = Apply(
+                [Fact("interrupt", "interrupted", ("a", "guest-1"), ("b", Wife)) with { Channel = FactChannels.Public }],
+                prior: prior,
+                locations: new Dictionary<string, string?>
+                {
+                    [Wife] = GuestRoom,
+                    [Other] = GuestRoom,
+                    ["guest-1"] = GuestRoom,
+                },
+                moves: [new MoveUpdate("guest-1", GuestRoom)],
+                sceneLocation: GuestRoom,
+                scenePlace: RoomWithSightline(sightline),
+                agentRoles: new Dictionary<string, string> { ["guest-1"] = "guest" });
+
+            if (shouldClose)
+            {
+                var close = Assert.Single(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+                Assert.Equal(SceneBoundary.InterruptionReason, close.Args["reason"]);
+            }
+            else
+            {
+                Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+            }
+        }
+    }
+
     private static LocationDefinition RoomWithSightline(string state)
         => new(
             GuestRoom,
@@ -1543,6 +1581,27 @@ public sealed class SceneBoundaryTests
         Assert.False(concealment.IsConcealed(Other));
         Assert.True(concealment.SharesGroupWith(Wife, sam));
         Assert.Equal("hedge", concealment.CoverOf(sam));
+    }
+
+    [Fact]
+    public void AnInterruptedFact_ClosesAnUncoveredPrivateScene_AndHoldsACoveredFacade()
+    {
+        // D-621 Slice 4: Private closes as interruption; a covered Facade holds its cover (the husband saw nothing).
+        var privateOpen = Apply([Fact("slip", SceneBoundary.RouteOpenerFactType, ("a", Wife), ("b", Other))
+            with { Channel = FactChannels.Public }]);
+        var privateClosed = Apply(
+            [Fact("interrupted-private", "interrupted", ("a", Ken), ("b", Wife), ("how", "unaware"))
+                with { Channel = FactChannels.Public }],
+            prior: [.. privateOpen.StepFacts, .. privateOpen.NewFacts]);
+        var privateClose = Assert.Single(privateClosed.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(SceneBoundary.InterruptionReason, privateClose.Args["reason"]);
+
+        var coverOpen = Apply([Fact("cover", ConcealmentState.DyadCoverFactType, ("a", Wife), ("b", Other), ("kind", "table"))]);
+        var coverHeld = Apply(
+            [Fact("interrupted-cover", "interrupted", ("a", Ken), ("b", Wife), ("how", "unaware"))
+                with { Channel = FactChannels.Public }],
+            prior: [.. coverOpen.StepFacts, .. coverOpen.NewFacts]);
+        Assert.DoesNotContain(coverHeld.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
     }
 
     private static SceneBoundaryResult Apply(

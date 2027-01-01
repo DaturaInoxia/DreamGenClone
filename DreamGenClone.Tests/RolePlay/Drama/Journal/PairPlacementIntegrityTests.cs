@@ -25,6 +25,7 @@ public sealed class PairPlacementIntegrityTests
         var result = PairPlacementIntegrity.Filter(
             moves,
             placed,
+            Bindings(),
             "den",
             Planned([], []),
             Ids(Principals),
@@ -46,6 +47,7 @@ public sealed class PairPlacementIntegrityTests
         var result = PairPlacementIntegrity.Filter(
             moves,
             placed,
+            Bindings(),
             "den",
             Planned([], []),
             Ids(Principals),
@@ -65,8 +67,117 @@ public sealed class PairPlacementIntegrityTests
         var result = PairPlacementIntegrity.Filter(
             moves,
             placed,
+            Bindings(),
             "den",
             Planned([Wife], []),
+            Ids(Principals),
+            beatMovers: Ids([]),
+            worldMovement: false);
+
+        Assert.Empty(result.Dropped);
+        Assert.Single(result.Kept);
+    }
+
+    [Fact]
+    public void AProseMoveCannotPutAPlanMoverBackIntoTheStagedPlace()
+    {
+        // D-621g: withdraw moves the husband out; a prose `moved` back to the pair's room must not undo it.
+        var placed = Map((Wife, "den"), (Husband, "garden"));
+        var moves = new[] { Move(Husband, "den") };
+
+        var result = PairPlacementIntegrity.Filter(
+            moves,
+            placed,
+            Bindings(),
+            "den",
+            Planned([], [Husband]),
+            Ids(Principals),
+            beatMovers: Ids([]),
+            worldMovement: false);
+
+        var dropped = Assert.Single(result.Dropped);
+        Assert.Equal(Husband, dropped.AgentId);
+        Assert.Empty(result.Kept);
+    }
+
+    [Fact]
+    public void AProseMoveCannotPutAWithdrawnPrincipalBackIntoThePairRoom()
+    {
+        // D-621 R2-06: give-the-room/retire-early withdraw the husband from his own room while the pair is elsewhere.
+        // His scene is his own room; a prose return to the pair's room ("den") must be dropped even though the staged
+        // place is "hallway".
+        var placed = Map((Wife, "den"), (Guest, "den"), (Husband, "garden"));
+        var moves = new[] { Move(Husband, "den") };
+
+        var result = PairPlacementIntegrity.Filter(
+            moves,
+            placed,
+            Bindings(),
+            "hallway",
+            Planned([], [Husband]),
+            Ids(Principals),
+            beatMovers: Ids([]),
+            worldMovement: false);
+
+        var dropped = Assert.Single(result.Dropped);
+        Assert.Equal(Husband, dropped.AgentId);
+        Assert.Equal("den", dropped.LocationId);
+        Assert.Empty(result.Kept);
+        Assert.Contains(PairPlacementIntegrity.Code, Assert.Single(result.Notes), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProseMoveCannotReturnAWithdrawnPrincipalToABoundOtherPartnersRoom()
+    {
+        var placed = Map((Wife, "garden"), (Guest, "den"), (Husband, "kitchen"));
+        var moves = new[] { Move(Husband, "den") };
+
+        var result = PairPlacementIntegrity.Filter(
+            moves,
+            placed,
+            Bindings(),
+            "hallway",
+            Planned([], [Husband]),
+            Ids(Principals),
+            beatMovers: Ids([]),
+            worldMovement: false);
+
+        Assert.Equal(Husband, Assert.Single(result.Dropped).AgentId);
+        Assert.Empty(result.Kept);
+    }
+
+    [Fact]
+    public void AWithdrawnPrincipalMayMoveToARoomThatIsNotThePairRoom()
+    {
+        var placed = Map((Wife, "den"), (Guest, "den"), (Husband, "garden"));
+        var moves = new[] { Move(Husband, "kitchen") };
+
+        var result = PairPlacementIntegrity.Filter(
+            moves,
+            placed,
+            Bindings(),
+            "hallway",
+            Planned([], [Husband]),
+            Ids(Principals),
+            beatMovers: Ids([]),
+            worldMovement: false);
+
+        Assert.Empty(result.Dropped);
+        Assert.Single(result.Kept);
+    }
+
+    [Fact]
+    public void APlanMoverAlreadyInThePairRoom_IsNotHeld()
+    {
+        var placed = Map((Wife, "den"), (Guest, "den"), (Husband, "den"));
+        var moves = new[] { Move(Husband, "den") };
+
+        var result = PairPlacementIntegrity.Filter(
+            moves,
+            placed,
+            Bindings(),
+            "hallway",
+            Planned([], [Husband]),
             Ids(Principals),
             beatMovers: Ids([]),
             worldMovement: false);
@@ -84,6 +195,7 @@ public sealed class PairPlacementIntegrityTests
         var result = PairPlacementIntegrity.Filter(
             moves,
             placed,
+            Bindings(),
             "den",
             Planned([], []),
             Ids(Principals),
@@ -105,6 +217,7 @@ public sealed class PairPlacementIntegrityTests
         var result = PairPlacementIntegrity.Filter(
             moves,
             placed,
+            Bindings(),
             "hallway",
             Planned([], []),
             Ids(Principals),
@@ -133,4 +246,28 @@ public sealed class PairPlacementIntegrityTests
 
     private static IReadOnlySet<string> Ids(string[] ids)
         => new HashSet<string>(ids, StringComparer.Ordinal);
+
+    private static IReadOnlyDictionary<string, string> Bindings(
+        string? wife = Wife,
+        string? other = Guest,
+        string? husband = Husband)
+    {
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        if (wife is not null)
+        {
+            bindings[DramaRoles.Wife] = wife;
+        }
+
+        if (other is not null)
+        {
+            bindings[DramaRoles.Other] = other;
+        }
+
+        if (husband is not null)
+        {
+            bindings[DramaRoles.Husband] = husband;
+        }
+
+        return bindings;
+    }
 }

@@ -1,4 +1,4 @@
-﻿---
+---
 kind: EngineSettings
 entryId: engine
 scope: Global
@@ -308,6 +308,29 @@ Engine-wide settings: snapshot every committed step, prompt retention 20 steps, 
                       "perceptivenessPerNearDiscovery":  1,
                       "maxAttentivenessGainPerStep":  10,
                       "maxPerceptivenessGainPerStep":  4
-                  }
+                  },
+    "husbandWitness":  {
+                           "perceptivenessWeight":  0.5,
+                           "attentivenessWeight":  0.5,
+                           "attentiveFloor":  40
+                       },
+    "husbandResponse":  {
+                            "confrontJealousy":  60,
+                            "confrontTension":  55,
+                            "confrontDiscretion":  50,
+                            "giveSpaceCompersionFloor":  55,
+                            "giveSpaceVoyeurismCeiling":  45,
+                            "joinCompersion":  60,
+                            "joinAssertiveness":  60,
+                            "watchVoyeurism":  60,
+                            "watchRiskTolerance":  40
+                        },
+    "husbandInterrupt":  {
+                             "baseChance":  0.05,
+                             "walkInChance":  0.1,
+                             "trafficChance":  0.05,
+                             "encounterRiskChance":  0.1,
+                             "obliviousPerceptivenessCeiling":  30
+                         }
 }
 ```

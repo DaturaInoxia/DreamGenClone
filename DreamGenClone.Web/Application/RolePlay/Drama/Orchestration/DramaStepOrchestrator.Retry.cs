@@ -301,8 +301,9 @@ public sealed partial class DramaStepOrchestrator
                         opening,
                         gateState,
                         pass,
-                        // A prose retry is not a validation run: it never applies the harness's presence pin.
-                        ignoreProsePresenceMoves: false,
+                        // A prose retry is not a validation run: it never applies the harness's presence pin. D-621:
+                        // a route-opening retry keeps the plan's placement guard for the same reason as the first pass.
+                        ignoreProsePresenceMoves: plan.Brief?.SceneOpens == true,
                         retryCommitmentClauses,
                         ct),
                     Views: views,
@@ -523,6 +524,12 @@ public sealed partial class DramaStepOrchestrator
             displayWitnessEffects.AddRange(displayWitness.Effects);
         }
 
+        var husbandWitnessEffects = new List<string>();
+        if (plan.HusbandWitness is { } husbandWitness)
+        {
+            husbandWitnessEffects.AddRange(husbandWitness.Effects);
+        }
+
         // D-446: the retried step re-commits the same engine-authored advance answer from the plan.
         var advanceResponseEffects = new List<string>();
         if (plan.AdvanceResponse is { } advanceResponse)
@@ -548,7 +555,7 @@ public sealed partial class DramaStepOrchestrator
                 factIds,
                 withheldOutcomes,
                 catalog.Setup.SceneSatiety,
-                [.. threadEffects, .. displayWitnessEffects, .. advanceResponseEffects],
+                [.. threadEffects, .. displayWitnessEffects, .. husbandWitnessEffects, .. advanceResponseEffects],
                 // THE PARTY AS CONCURRENT ARENAS: the retried step re-commits the SAME clock, so the same arenas are live
                 // (`LiveAt` is a pure read of the plan's own clock) and the room pass reaches the same decision.
                 ArenaSchedule.LiveAt(
@@ -556,6 +563,7 @@ public sealed partial class DramaStepOrchestrator
                     ArenaSchedule.MinuteOfDay(catalog.Timeframe, plan.ClockEnd)),
                 retryNightSkip,
                 Awareness: catalog.Engine.RequireAwareness(),
+                HusbandResponse: catalog.Engine.RequireHusbandResponse(),
                 Reasons: catalog.Reasons),
             acceptedProseFacts);
 

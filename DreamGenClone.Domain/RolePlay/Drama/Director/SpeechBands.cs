@@ -58,16 +58,13 @@ public static class SpeechBands
 
     /// <summary>How the independent axes compose, printed once above the per-speaker blocks.</summary>
     public const string CompositionRule =
-        "The axes combine without overriding each other: the amount/voice band sets how much and how insistently the "
-        + "speaker talks; the vocabulary band sets the words (V5/X1 = talks constantly and insistently, but in hints and "
-        + "euphemism; V1/X3 = almost silent, but the few words are crude). The adoration band is independent too: a loud, "
-        + "crude speaker can be at no adoration; a quiet, clean speaker can be at Adore. When an adoration band is active, "
-        + "its behavior must happen in the spoken lines of this scene, not only in the private thoughts; the wife's cock "
-        + "adoration targets the other man's cock (her Compare and Claim bands also name her husband), and the male "
-        + "speaker's pussy adoration targets the wife's pussy. The husband-reference band is the other man's independent "
-        + "axis: when active, he names her husband and compares himself to him in the spoken lines of this scene, not "
-        + "only in the private thoughts; a loud, crude speaker can be at None while a quiet, clean speaker is at Claim. "
-        + "State it in the vocabulary the X band allows.";
+        "The axes combine without overriding each other: amount/voice sets how much and how insistently the speaker "
+        + "talks; vocabulary sets the words (V5/X1 = talks constantly, in hints and euphemism; V1/X3 = almost silent, "
+        + "but the few words are crude). The adoration band is independent too: when active, its behavior must happen "
+        + "in the spoken lines of this scene, not only in the private thoughts; the wife's cock adoration targets the "
+        + "other man's cock (her Compare and Claim bands also name her husband), and the male speaker's pussy adoration "
+        + "targets the wife's pussy. The husband-reference band is the other man's independent axis: when active, he "
+        + "names her husband and compares himself to him in the spoken lines; the X band sets the wording.";
 
     /// <summary>
     /// D-568 R1/R7: how much the speaker talks in Layer A — the ordinary, deniable conversation about the surroundings.
@@ -95,15 +92,13 @@ public static class SpeechBands
     /// </summary>
     public static string FacadeRules(int nonSpokenIntensity) =>
         "Facade voice rules for this beat: "
-        + "Layer A is an ordinary, answered conversation about the surroundings - party, drinks, music, cards, the "
-        + "room - at each speaker's printed V band; it is deniable small talk and never talks about the act. "
+        + "Layer A is an ordinary, answered conversation about the surroundings (party, drinks, music, cards, the "
+        + "room) at each speaker's printed V band; deniable small talk, never about the act. "
         + "Layer B is whispered fragments about the act only, spoken under the cover at each speaker's printed count "
-        + "and X band; the count is a maximum, not a quota, and nothing spoken in Layer B is said at conversation "
-        + "volume. "
+        + "and X band; the count is a maximum, not a quota, and never at conversation volume. "
         + "The non-spoken channel carries the act's weight for every speaker, including a wordless one: "
         + NonSpokenChannel(nonSpokenIntensity)
-        + " Neither spoken layer produces a second line for the same moment: the Line-Once rule applies to both - "
-        + "one rendered line per speaker per beat, conversation and whispered fragments together.";
+        + " One rendered line per speaker per beat - the Line-Once rule applies to both spoken layers together.";
 
     private static string NonSpokenChannel(int intensity) => intensity switch
     {

@@ -49,6 +49,22 @@ public sealed class WatcherFollowReservationTests
     }
 
     [Fact]
+    public void AFollowOnAnUnknownDestinationDeparture_IsReserved()
+    {
+        // D-621n / F16 (operator report, f16be111 step 11): the witness heard the pair leave but the departure cue's
+        // destination was unknown. The perceived departure still grounds the non-concealed follow; the contract states
+        // how he knows the place, so the follow reservation fires instead of ceding the beat to the pair's act.
+        var outcome = Select(thread: null, departureLoc: "unknown");
+
+        var follow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "conceal.watcher.follow");
+        Assert.True(follow.Eligible, string.Join(",", follow.Failed));
+        Assert.Equal("conceal.watcher.follow", outcome.Result?.Storylet.Id);
+        var party = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "party.smalltalk");
+        Assert.False(party.Eligible);
+        Assert.Contains(StoryletSelector.WatcherFollowFailure, party.Failed);
+    }
+
+    [Fact]
     public void AFollowEligibleAfterThePairsMove_IsNotExcludedByTheEscalationThread()
     {
         var outcome = Select(thread: new SceneThreadState(
@@ -102,13 +118,14 @@ public sealed class WatcherFollowReservationTests
         bool husbandAway = true,
         bool ladderAct = false,
         bool finishPending = true,
-        bool sceneClosed = false)
+        bool sceneClosed = false,
+        string departureLoc = DramaFixtures.Garden)
     {
         var agents = new List<AgentRuntime>
         {
             DramaFixtures.Agent(Wife, "wife", location: DramaFixtures.Garden),
             DramaFixtures.Agent(Dean, "other", location: DramaFixtures.Garden),
-            DramaFixtures.Agent(Ken, "husband", location: husbandAway ? "hallway" : DramaFixtures.Garden),
+            WatchfulHusband(Ken, husbandAway ? "hallway" : DramaFixtures.Garden),
         };
 
         var facts = new List<Fact>
@@ -116,6 +133,10 @@ public sealed class WatcherFollowReservationTests
             DramaFixtures.MakeFact("open", "scene-open", args: [("a", (object)Wife), ("b", (object)Dean), ("scene", (object)1m)]),
             DramaFixtures.MakeFact("act", "intimacy-step", args:
                 [("a", (object)Wife), ("b", (object)Dean), ("code", (object)"8f"), ("scene", (object)1m)]),
+            // D-621 Slice 2: the non-concealed watcher follows on the perceived departure cue, not on co-location alone.
+            DramaFixtures.MakeFact("departure", "observed-interaction", args:
+                [("a", (object)Ken), ("b", (object)Wife), ("c", (object)Dean), ("how", (object)"saw"),
+                 ("source", (object)"test"), ("kind", (object)"departure"), ("loc", (object)departureLoc)]),
         };
         if (sceneClosed)
         {
@@ -192,6 +213,19 @@ public sealed class WatcherFollowReservationTests
             WatchResponse: pending ? "confront" : null,
             AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
             FinishPolicy: DramaFixtures.FinishPolicy()));
+    }
+
+    private static AgentRuntime WatchfulHusband(string id, string location)
+    {
+        var husband = DramaFixtures.Agent(id, "husband", location: location);
+        var dims = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var pair in husband.Dims)
+        {
+            dims[pair.Key] = pair.Value;
+        }
+
+        dims["disposition.voyeurism"] = 60m;
+        return husband with { Dims = dims };
     }
 
     private static StoryletEntry LoadStorylet(string id)

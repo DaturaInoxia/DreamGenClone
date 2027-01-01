@@ -347,6 +347,12 @@ public sealed record StepPlan(
     /// </summary>
     DisplayWitnessDecision? DisplayWitness = null,
     /// <summary>
+    /// D-621 Slice 1: the plan-time public-surface husband witness on ordinary wife–other beats (courtship, banter,
+    /// approach, cover-take, departure). Null on display rows (owned by <see cref="DisplayWitness"/>), covered acts,
+    /// husband-initiated beats, and where the husband is absent or concealed. Plan data: retry and replay reuse it.
+    /// </summary>
+    HusbandWitnessDecision? HusbandWitness = null,
+    /// <summary>
     /// D-413 (session beb2e274 steps 10-11): the staging position this beat chose when it is a physical act. The plan is
     /// the committed act's position record, so a following finish can continue the open act's staging instead of the
     /// writer resetting the pair to another position. Null for a non-act or a plan written before the field existed.

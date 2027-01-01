@@ -13,5 +13,5 @@ Engine-owned record that the husband plausibly observed (saw along an authored s
 
 ## Payload
 ```json
-{"category":"LoadBearing","observability":"Interpretive","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true},{"name":"c","type":"Agent","required":true},{"name":"how","type":"Text","required":true},{"name":"source","type":"Text","required":true},{"name":"kind","type":"Text","required":true}],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"Engine-owned observation record; never extracted from prose."}
+{"category":"LoadBearing","observability":"Interpretive","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true},{"name":"c","type":"Agent","required":true},{"name":"how","type":"Text","required":true},{"name":"source","type":"Text","required":true},{"name":"kind","type":"Text","required":true},{"name":"loc","type":"Text","required":false},{"name":"scene","type":"Number","required":false}],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"Engine-owned observation record; never extracted from prose."}
 ```

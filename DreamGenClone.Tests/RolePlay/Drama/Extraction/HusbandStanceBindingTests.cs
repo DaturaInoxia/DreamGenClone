@@ -44,6 +44,23 @@ public sealed class HusbandStanceBindingTests
         Assert.Empty(discards);
     }
 
+    [Fact]
+    public void AnUnboundBeat_DiscardsAnOtherMansStance_WhenTheCastHusbandIsSupplied()
+    {
+        var facts = new List<ExtractedFact> { Stance("dean", "dean") };
+        var discards = new List<ExtractionDiscard>();
+
+        var kept = HusbandStanceBinding.KeepForTheBoundHusband(
+            facts,
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            discards,
+            castHusbandId: "ken");
+
+        Assert.Empty(kept);
+        var discard = Assert.Single(discards);
+        Assert.Equal("husband-stance", discard.FactTypeId);
+    }
+
     private static readonly SortedDictionary<string, string> Bindings = new(StringComparer.Ordinal)
     {
         ["husband"] = "ken",

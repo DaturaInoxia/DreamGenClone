@@ -24,7 +24,7 @@ public static class CelTypeChecker
         "display_safe_audience", "unobservable", "finish_unobservable", "sees", "present", "spouse", "married", "hidden",
         "camera_here",
         "overlap", "has",
-        "set", "add", "believe", "fact", "milestone", "cooldown", "move", "move_to", "camera_plant",
+        "set", "add", "believe", "fact", "milestone", "cooldown", "move", "move_to", "withdraw", "camera_plant",
     };
 
     /// <summary>Type-checks an expression, throwing <see cref="DramaConfigurationException"/> on any violation.</summary>
@@ -48,10 +48,18 @@ public static class CelTypeChecker
             case CelBool:
                 return CelType.Bool;
 
-            case CelIdentifier:
+            case CelIdentifier identifier:
                 // A bare identifier is a binding (role/arg name). Bindings are opaque values validated by the caller;
-                // they are never legal operands of arithmetic or boolean operators, which V-002 rejects via the Object type.
-                return CelType.Object;
+                // a context may type a binding (reason progress fact args) so a text arg compares to a string literal.
+                if (context.BindingTypes is not null && !context.Bindings.Contains(identifier.Name))
+                {
+                    throw TypeError("V-002", $"unknown binding '{identifier.Name}'.");
+                }
+
+                return context.BindingTypes is not null
+                    && context.BindingTypes.TryGetValue(identifier.Name, out var bindingType)
+                        ? bindingType
+                        : CelType.Object;
 
             case CelList list:
                 foreach (var item in list.Items)
@@ -253,7 +261,7 @@ public static class CelTypeChecker
                 CheckWrite(arguments, context, name);
                 return CelType.Object;
 
-            case "believe" or "fact" or "milestone" or "cooldown" or "move" or "move_to" or "camera_plant":
+            case "believe" or "fact" or "milestone" or "cooldown" or "move" or "move_to" or "withdraw" or "camera_plant":
                 foreach (var argument in arguments)
                 {
                     Infer(argument.Value, context);

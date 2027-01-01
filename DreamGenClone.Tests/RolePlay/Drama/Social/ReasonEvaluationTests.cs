@@ -1,8 +1,11 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Social;
@@ -15,6 +18,138 @@ public sealed class ReasonEvaluationTests
 {
     private const string Becky = "becky";
     private const string Ken = "ken";
+
+    [Fact]
+    public void AWaitMiss_DoesNotActivateTheVoyeurReason_ButASightingDoes()
+    {
+        // D-621 IG-08: voyeurism's reason entry is a real witness/watch event, not every oblivious miss.
+        var path = Path.Combine(
+            TestRepositoryRoot.Find(),
+            "content",
+            "drama",
+            "ReasonDefinition",
+            "reason.husband.voyeur.md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        var definition = new ReasonDefinitionEntry(
+            entry.EntryId,
+            (ReasonDefinition)PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+        var agents = new List<AgentRuntime>
+        {
+            WifeAgent(),
+            OtherAgent(),
+            HusbandAgent(voyeurism: 70m),
+        };
+        var miss = DramaFixtures.State(
+            agents: agents,
+            facts:
+            [
+                DramaFixtures.MakeFact("miss", "witness-response", args:
+                    [("a", (object)Ken), ("perception", (object)"misses")]),
+            ]);
+        var missResult = ReasonEvaluation.Apply(
+            miss,
+            [],
+            [definition],
+            DramaFixtures.View(miss),
+            0m);
+        Assert.DoesNotContain(missResult.Updates, update =>
+            update.ReasonId == "reason.husband.voyeur" && update.Active);
+
+        var sighting = DramaFixtures.State(
+            agents: agents,
+            facts:
+            [
+                DramaFixtures.MakeFact("see", "witness-response", args:
+                    [("a", (object)Ken), ("perception", (object)"sees")]),
+            ]);
+        var sightingResult = ReasonEvaluation.Apply(
+            sighting,
+            [],
+            [definition],
+            DramaFixtures.View(sighting),
+            0m);
+        Assert.Contains(sightingResult.Updates, update =>
+            update.ReasonId == "reason.husband.voyeur" && update.Active);
+    }
+
+    [Fact]
+    public void TheRealGiveTheRoomEffects_PayThePermissionReasonOnce()
+    {
+        var path = Path.Combine(
+            TestRepositoryRoot.Find(),
+            "content",
+            "drama",
+            "ReasonDefinition",
+            "reason.permission.md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        var definition = new ReasonDefinitionEntry(
+            entry.EntryId,
+            (ReasonDefinition)PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+        var facilitated = DramaFixtures.MakeFact(
+            "facilitated",
+            "facilitated",
+            args:
+            [
+                ("a", (object)Ken),
+                ("b", (object)"wife"),
+                ("what", (object)"give-the-room"),
+                ("mode", (object)"no-watch"),
+            ]);
+        var opportunity = DramaFixtures.MakeFact(
+            "opportunity",
+            "opportunity-change",
+            args: [("a", (object)Becky), ("b", (object)"dean"), ("why", (object)"husband-left")]);
+        var state = DramaFixtures.State(facts: [facilitated, opportunity]) with
+        {
+            Reasons = new SortedDictionary<string, ReasonTrack>(StringComparer.Ordinal)
+            {
+                [BeckyPermissionKey] = new ReasonTrack(Becky, "reason.permission", 0m, true),
+            },
+        };
+
+        var result = ReasonEvaluation.Apply(
+            state,
+            [facilitated, opportunity],
+            [definition],
+            DramaFixtures.View(state),
+            0m);
+
+        var update = Assert.Single(result.Updates, item => item.ReasonId == "reason.permission");
+        Assert.Equal(14m, update.Progress);
+    }
+
+    [Fact]
+    public void AMissingReasonTrack_IsAConfigurationError_NotASilentZero()
+    {
+        var state = DramaFixtures.State();
+        var reasons = new SortedDictionary<string, ReasonTrack>(state.Reasons, StringComparer.Ordinal);
+        reasons.Remove(BeckyPermissionKey);
+        var missing = state with { Reasons = reasons };
+        var bindings = new Dictionary<string, object>(StringComparer.Ordinal) { ["wife"] = Becky };
+
+        var ex = Assert.Throws<DramaConfigurationException>(() => CelEvaluator.Evaluate(
+            CelParser.Parse("reason(wife, 'reason.permission').progress"),
+            DramaFixtures.View(missing),
+            bindings));
+
+        Assert.Equal("DRAMA-CEL-003", ex.Code);
+    }
+
+    private const string BeckyPermissionKey = Becky + "|reason.permission";
+
+    private static AgentRuntime WifeAgent() => DramaFixtures.Agent(Becky, "wife");
+
+    private static AgentRuntime OtherAgent() => DramaFixtures.Agent("dean", "other");
+
+    private static AgentRuntime HusbandAgent(decimal voyeurism)
+    {
+        var agent = DramaFixtures.Agent(Ken, "husband");
+        var dims = new SortedDictionary<string, decimal>(agent.Dims, StringComparer.Ordinal)
+        {
+            ["disposition.voyeurism"] = voyeurism,
+        };
+        return agent with { Dims = dims };
+    }
 
     private static ReasonDefinitionEntry Permission(
         string entry = "exists(fact('facilitated', {a: husband, b: 'wife'}))") => new(
@@ -43,6 +178,81 @@ public sealed class ReasonEvaluationTests
 
     private static Fact Facilitated(string factId, string other = "wife")
         => DramaFixtures.MakeFact(factId, "facilitated", args: [("a", Ken), ("b", other)]);
+
+    [Fact]
+    public void CovertWatchedFacilitation_DoesNotActivateOrPayReasonPermission()
+    {
+        var definition = D621Permission();
+        var fact = DramaFixtures.MakeFact(
+            "f-watched",
+            "facilitated",
+            args:
+            [
+                ("a", (object)Ken),
+                ("b", (object)"wife"),
+                ("what", (object)"arrange-to-watch"),
+                ("mode", (object)"watched"),
+            ]);
+        var state = StateWith(new ReasonTrack(Becky, "reason.permission", 0m, false), fact);
+
+        var result = ReasonEvaluation.Apply(state, [fact], [definition], DramaFixtures.View(state), 0m);
+
+        Assert.Empty(result.Updates);
+    }
+
+    [Fact]
+    public void CompersionNoWatchFacilitation_ActivatesAndPaysReasonPermission()
+    {
+        var definition = D621Permission();
+        var fact = DramaFixtures.MakeFact(
+            "f-no-watch",
+            "facilitated",
+            args:
+            [
+                ("a", (object)Ken),
+                ("b", (object)"wife"),
+                ("what", (object)"give-the-room"),
+                ("mode", (object)"no-watch"),
+            ]);
+        var state = StateWith(new ReasonTrack(Becky, "reason.permission", 0m, false), fact);
+
+        var result = ReasonEvaluation.Apply(state, [fact], [definition], DramaFixtures.View(state), 0m);
+
+        var update = Assert.Single(result.Updates);
+        Assert.True(update.Active);
+        Assert.Equal(8m, update.Progress);
+    }
+
+    [Fact]
+    public void AConfrontingStance_ExitsReasonPermission()
+    {
+        var definition = D621Permission();
+        var confronts = DramaFixtures.MakeFact(
+            "f-confronts",
+            "husband-stance",
+            args:
+            [
+                ("a", (object)Ken),
+                ("b", (object)Becky),
+                ("stance", (object)"confronts"),
+                ("knownToWife", (object)"true"),
+            ]);
+        var state = StateWith(new ReasonTrack(Becky, "reason.permission", 30m, true), confronts);
+
+        var result = ReasonEvaluation.Apply(state, [], [definition], DramaFixtures.View(state), 0m);
+
+        var update = Assert.Single(result.Updates);
+        Assert.False(update.Active);
+    }
+
+    private static ReasonDefinitionEntry D621Permission() => new(
+        "reason.permission",
+        new ReasonDefinition(
+            "wife",
+            "exists(fact('facilitated', {a: husband, b: 'wife', mode: 'arranged'})) or exists(fact('facilitated', {a: husband, b: 'wife', mode: 'no-watch'})) or exists(fact('facilitated', {a: husband, b: 'wife', mode: 'asked'}))",
+            "exists(fact('husband-stance', {a: husband, b: wife, stance: 'confronts'}))",
+            [new ReasonProgress("facilitated", "(mode == 'arranged' or mode == 'no-watch' or mode == 'asked') and what != 'encourage-him'", "8")],
+            "0"));
 
     [Fact]
     public void FacilitatedFact_RaisesAnActivePermissionTrack()

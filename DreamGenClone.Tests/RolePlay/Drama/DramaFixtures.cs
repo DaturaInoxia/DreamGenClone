@@ -71,6 +71,59 @@ internal static class DramaFixtures
     internal static AwarenessSettings AwarenessPolicy()
         => PackEngineSettings().RequireAwareness();
 
+    internal static HusbandWitnessSettings HusbandWitnessPolicy()
+        => PackEngineSettings().RequireHusbandWitness();
+
+    internal static HusbandResponseSettings HusbandResponsePolicy()
+        => PackEngineSettings().RequireHusbandResponse();
+
+    internal static HusbandInterruptSettings HusbandInterruptPolicy()
+        => PackEngineSettings().RequireHusbandInterrupt();
+
+    private static readonly Lazy<IReadOnlyList<ReasonDefinitionEntry>> ReasonDefinitionsLazy =
+        new(() =>
+        {
+            var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "ReasonDefinition");
+            return Directory.EnumerateFiles(directory, "*.md", SearchOption.TopDirectoryOnly)
+                .Order(StringComparer.Ordinal)
+                .Select(path =>
+                {
+                    var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+                    var reason = (ReasonDefinition)PayloadSchemaValidator.Validate(
+                        entry.Kind, entry.EntryId, entry.PayloadJson);
+                    return new ReasonDefinitionEntry(entry.EntryId, reason);
+                })
+                .ToList();
+        });
+
+    internal static IReadOnlyList<ReasonDefinitionEntry> ReasonDefinitions()
+        => ReasonDefinitionsLazy.Value;
+
+    /// <summary>D-621 IG-05: authored reasons for the fixture's agents, matching genesis role ownership.</summary>
+    internal static SortedDictionary<string, ReasonTrack> DefaultReasonTracks(
+        IReadOnlyDictionary<string, AgentRuntime> agents)
+    {
+        var reasons = new SortedDictionary<string, ReasonTrack>(StringComparer.Ordinal);
+        foreach (var agent in agents.Values)
+        {
+            foreach (var definition in ReasonDefinitionsLazy.Value)
+            {
+                if (!string.Equals(definition.Payload.SubjectRole, agent.Role, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                reasons[$"{agent.AgentId}|{definition.Id}"] = new ReasonTrack(
+                    agent.AgentId,
+                    definition.Id,
+                    0m,
+                    false);
+            }
+        }
+
+        return reasons;
+    }
+
     internal static IReadOnlyList<(string Id, EncounterPolicy Payload)> EncounterPolicies()
     {
         var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "EncounterPolicy");
@@ -321,6 +374,7 @@ internal static class DramaFixtures
             ["need.attention"] = attention,
             ["need.sexual"] = 50m,
             ["need.intimacy"] = 40m,
+            ["need.novelty"] = 40m,
             ["affect.arousal"] = arousal,
             ["affect.guilt"] = 0m,
             ["affect.tension"] = 0m,
@@ -566,7 +620,7 @@ internal static class DramaFixtures
             agentMap,
             dyadMap,
             coupleMap,
-            new SortedDictionary<string, ReasonTrack>(StringComparer.Ordinal),
+            DefaultReasonTracks(agentMap),
             new SortedDictionary<string, Belief>(StringComparer.Ordinal),
             factList,
             cooldownMap,
@@ -704,6 +758,29 @@ internal static class DramaFixtures
         string? clause = null,
         string? sex = null)
         => new(id, new BoundaryRule(scope ?? new GlobalBoundaryScope(), kind, tags, predicate, lexicon, clause, sex));
+
+    /// <summary>D-621: the plan-time public-surface husband witness record, mirrored from the content pack.</summary>
+    internal static FactType WitnessResponseFactType()
+        => new(
+            FactCategory.LoadBearing,
+            FactObservability.Interpretive,
+            OutcomeClass.Perception,
+            [
+                new FactArg("a", FactArgType.Agent, true),
+                new FactArg("b", FactArgType.Agent, true),
+                new FactArg("c", FactArgType.Agent, true),
+                new FactArg("what", FactArgType.Text, true),
+                new FactArg("perception", FactArgType.Text, true),
+                new FactArg("knowledge", FactArgType.Text, true),
+                new FactArg("response", FactArgType.Text, true),
+                new FactArg("missReason", FactArgType.Text, true),
+                new FactArg("sourceKind", FactArgType.Text, true),
+                new FactArg("loc", FactArgType.Text, false),
+            ],
+            [],
+            [],
+            false,
+            "Engine-owned witness outcome; never extracted from prose.");
 
     internal static FactTypeEntry MakeFactType(
         string id,

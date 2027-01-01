@@ -81,7 +81,98 @@ public static class BeliefWriter
                 : $"You no longer believe that {clause}.");
         }
 
+        // D-621 Slice 1: project the husband's own non-rendered public-surface witness records into HIS writer view.
+        // The facts are Private/Backstory and scoped to `a` in ViewBuilder, so the wife's and other man's views never see
+        // them. A decided miss is stated explicitly so the writer cannot invent a noticing the engine refused.
+        // D-621 IG-10: keep the projection bounded, deduplicated and contextual; a prompt cannot carry the whole
+        // history of every public beat.
+        var witnessLines = new List<(int Step, string Text)>();
+        var witnessKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var segment in view.PerceivedHistory.OfType<ViewFactSegment>())
+        {
+            var fact = segment.Fact;
+            if (!string.Equals(fact.FactTypeId, "witness-response", StringComparison.Ordinal)
+                && !string.Equals(fact.FactTypeId, "observed-interaction", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!fact.Args.TryGetValue("a", out var rawA)
+                || rawA is not string holder
+                || !string.Equals(holder, view.AgentId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var wife = FactAgent(fact, "b", view);
+            var other = FactAgent(fact, "c", view);
+            var what = fact.Args.TryGetValue("what", out var rawWhat) ? rawWhat as string : null;
+            var loc = fact.Args.TryGetValue("loc", out var rawLoc) ? rawLoc as string : null;
+            var contextParts = new List<string>(2);
+            if (!string.IsNullOrWhiteSpace(what))
+            {
+                contextParts.Add("during " + Humanize(what));
+            }
+
+            if (!string.IsNullOrWhiteSpace(loc)
+                && !string.Equals(loc, "unknown", StringComparison.OrdinalIgnoreCase))
+            {
+                contextParts.Add("at " + loc);
+            }
+
+            var suffix = contextParts.Count == 0 ? string.Empty : " " + string.Join(", ", contextParts);
+            string line;
+            if (string.Equals(fact.FactTypeId, "witness-response", StringComparison.Ordinal))
+            {
+                var perception = fact.Args.TryGetValue("perception", out var rawPerception) ? rawPerception as string : null;
+                if (!string.Equals(perception, "misses", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                line = $"You were present but did not notice a moment between {wife} and {other}{suffix}; do not invent having seen or heard it.";
+            }
+            else
+            {
+                var how = fact.Args.TryGetValue("how", out var rawHow) ? rawHow as string : null;
+                var verb = string.Equals(how, "heard", StringComparison.Ordinal) ? "heard" : "saw";
+                line = $"You {verb} {wife} with {other}{suffix}.";
+            }
+
+            if (witnessKeys.Add(line))
+            {
+                witnessLines.Add((fact.StepIndex, line));
+            }
+        }
+
+        foreach (var entry in witnessLines
+                     .OrderByDescending(item => item.Step)
+                     .Take(5)
+                     .OrderBy(item => item.Step))
+        {
+            lines.Add(entry.Text);
+        }
+
         return string.Join("\n", lines);
+    }
+
+    private static string Humanize(string storyletId)
+        => storyletId.Replace('_', ' ').Replace('.', ' ').Trim();
+
+    private static string FactAgent(
+        DreamGenClone.Domain.RolePlay.Drama.State.Fact fact,
+        string argName,
+        ActorView view)
+    {
+        var value = fact.Args.TryGetValue(argName, out var raw) ? raw as string : null;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "the other man";
+        }
+
+        return view.CastNames.TryGetValue(value, out var name) && !string.IsNullOrWhiteSpace(name)
+            ? name
+            : "the other man";
     }
 
     private static bool IsPresencePropositionKey(string propositionKey)

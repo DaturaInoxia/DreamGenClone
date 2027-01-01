@@ -279,6 +279,38 @@ public sealed class ViewBuilderTests
         Assert.Contains("intruder", exception.Message);
     }
 
+    [Fact]
+    public void WitnessResponse_IsPerceivedOnlyByTheHusbandHolder_NotByNameArguments()
+    {
+        // D-621 Slice 1: b/c name the wife and the other man, but a Private/Backstory witness record belongs to the
+        // husband (a). The wife must never receive his hidden perception.
+        var state = PartyState(stepIndex: 2, clockMinute: 300);
+        var witness = FactAt(
+            "f-witness",
+            "witness-response",
+            FactChannels.Private,
+            clockMinute: 300,
+            stepIndex: 2,
+            ("a", "ken"),
+            ("b", "becky"),
+            ("c", "dean"),
+            ("what", "om.public-banter"),
+            ("perception", "sees"),
+            ("knowledge", "knows"),
+            ("response", "thrills"),
+            ("missReason", ""),
+            ("sourceKind", "public-surface"));
+
+        var views = Build(state, [Position("becky"), Position("dean"), Position("ken")], [witness]);
+
+        Assert.Contains(views.Single(view => view.AgentId == "ken").PerceivedHistory,
+            segment => IsFact(segment, "f-witness"));
+        Assert.DoesNotContain(views.Single(view => view.AgentId == "becky").PerceivedHistory,
+            segment => IsFact(segment, "f-witness"));
+        Assert.DoesNotContain(views.Single(view => view.AgentId == "dean").PerceivedHistory,
+            segment => IsFact(segment, "f-witness"));
+    }
+
     private static DramaState PartyState(int stepIndex, int clockMinute)
         => DramaFixtures.State(
             agents:

@@ -913,7 +913,10 @@ public sealed class PresenceBeliefTests
                 Placement: DramaFixtures.PlacementPolicy(),
                 PostEncounter: DramaFixtures.PostEncounterPolicy(),
                 PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
-                Awareness: DramaFixtures.AwarenessPolicy()),
+                Awareness: DramaFixtures.AwarenessPolicy(),
+                HusbandWitness: DramaFixtures.HusbandWitnessPolicy(),
+                HusbandResponse: DramaFixtures.HusbandResponsePolicy(),
+                HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy()),
             new WritingStyle(["plain"], "third limited", "past", ["purple"]),
             new IntensityRung(
                 3,

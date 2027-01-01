@@ -1,5 +1,7 @@
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -23,6 +25,46 @@ public sealed class BeliefWriterTests
             new BeliefView("present(a=ken)", true, 0.7m, 2, null, string.Empty, null));
 
         Assert.Equal(string.Empty, BeliefWriter.Render(view));
+    }
+
+    /// <summary>
+    /// D-621 R2-07: a witness-response miss that records its origin room renders the location context, so the husband's
+    /// prompt states where the moment he missed happened.
+    /// </summary>
+    [Fact]
+    public void AWitnessMissWithLocation_RendersTheRoomContext()
+    {
+        var fact = new Fact(
+            "f-witness-miss",
+            "witness-response",
+            new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["a"] = "ken",
+                ["b"] = "becky",
+                ["c"] = "dean",
+                ["what"] = "om.flirt",
+                ["perception"] = "misses",
+                ["knowledge"] = "miss",
+                ["response"] = "misses",
+                ["missReason"] = "attention-elsewhere",
+                ["sourceKind"] = "public-surface",
+                ["loc"] = DramaFixtures.LivingRoom,
+            },
+            FactProvenance.Engine,
+            FactChannels.Private,
+            true,
+            300,
+            2,
+            false,
+            null,
+            null);
+        var view = ViewFor("ken", DramaRoles.Husband, "Ken", [new ViewFactSegment(fact)]);
+
+        var text = BeliefWriter.Render(view);
+
+        Assert.Equal(
+            "You were present but did not notice a moment between Becky and Dean during om flirt, at living-room; do not invent having seen or heard it.",
+            text);
     }
 
     [Fact]
@@ -152,12 +194,20 @@ public sealed class BeliefWriterTests
     }
 
     private static ActorView View(params BeliefView[] beliefs)
+        => ViewFor("becky", DramaRoles.Wife, "Becky", [], beliefs);
+
+    private static ActorView ViewFor(
+        string agentId,
+        string role,
+        string displayName,
+        IReadOnlyList<ViewSegment> history,
+        params BeliefView[] beliefs)
     {
         var frame = new ActorFrame(
-            "becky",
-            DramaRoles.Wife,
-            "Becky",
-            "character.becky",
+            agentId,
+            role,
+            displayName,
+            "character." + agentId,
             null,
             new SortedDictionary<string, decimal>(StringComparer.Ordinal),
             new SortedDictionary<string, string>(StringComparer.Ordinal),
@@ -175,12 +225,12 @@ public sealed class BeliefWriterTests
             ["ken"] = "Ken",
         };
         return new ActorView(
-            "becky",
+            agentId,
             AgentControl.Engine,
             frame,
             DramaFixtures.LivingRoom,
             [],
-            [],
+            history,
             beliefs,
             names,
             new SortedDictionary<string, string>(StringComparer.Ordinal),

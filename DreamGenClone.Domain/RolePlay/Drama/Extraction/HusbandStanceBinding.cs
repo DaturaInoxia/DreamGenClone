@@ -21,13 +21,21 @@ public static class HusbandStanceBinding
     public static IReadOnlyList<ExtractedFact> KeepForTheBoundHusband(
         IReadOnlyList<ExtractedFact> facts,
         IReadOnlyDictionary<string, string> bindings,
-        List<ExtractionDiscard> discards)
+        List<ExtractionDiscard> discards,
+        string? castHusbandId = null)
     {
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(bindings);
         ArgumentNullException.ThrowIfNull(discards);
 
-        if (!bindings.TryGetValue(DramaRoles.Husband, out var husband) || string.IsNullOrWhiteSpace(husband))
+        // D-621 G16: the live call site resolves the session's cast husband from state.Agents because the plan's role
+        // map is empty when the beat did not bind him (stale concealment / prose extraction on a non-husband beat). The
+        // no-binding contract for fixture/preview callers is preserved by the optional parameter.
+        var husband = bindings.TryGetValue(DramaRoles.Husband, out var boundHusband)
+            && !string.IsNullOrWhiteSpace(boundHusband)
+                ? boundHusband
+                : castHusbandId;
+        if (string.IsNullOrWhiteSpace(husband))
         {
             return facts;
         }

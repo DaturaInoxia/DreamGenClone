@@ -154,6 +154,8 @@ public sealed class StateCelView : ICelState
     {
         if (!_state.Reasons.TryGetValue($"{agentId}|{reasonId}", out var track))
         {
+            // D-621 IG-05 (operator veto of D-621d): restore the no-fallback failure. A missing reason track is a state
+            // config error, never a silent zero; CatalogValidator also validates literal reason ids in storylet CEL.
             throw RuntimeError($"agent '{agentId}' has no reason track '{reasonId}'.");
         }
 

@@ -601,3 +601,29 @@ cooldown uniformity; the `EncounterPolicy` ceiling against `maxActBudget = 8`.
   selection and at commit — all three, with the same message.
 - **`maxOpenActContinuationBeats = 0` is deliberate** (D-597). Raising it re-enables the 1.25/1.10 continuation
   preferences; it does not re-enable an ordering rule.
+---
+
+## D-621 addendum — husband seam eligibility in the live pass order (2026-12-31)
+
+- [code] `EncounterSeam.Of` is a pure committed-state classifier (S1 pre-encounter, S2 encounter-open no act/no
+  `FinishPending`, S3 fresh departure, S4 post-encounter; zero step counters). S1 is bounded to one husband move per
+  scene and S2 to one per encounter by `facilitated` facts since the latest boundary; a concealed husband is not a seam
+  actor.
+- [code] The seam move survives the passes that do not rewire: `ApplyThread` (pass 27) treats a husband seam move as a
+  `husband-seam` survivor, Scene Continuity Stand-Down preserves it, `ApplyCoverStarterReservation` (pass 38) preserves
+  it at S1, and `ApplyHusbandRotation`/`RecentRepeatExclusion`/`StatedIntention`/`RouteOpenerPreEncounterGate` see it
+  through `IsOpenEncounterActionCandidate` (S2 or S3) or ordinary eligibility. `ApplyLadderOwnsTheOpenAct` preserves it
+  at S2 and S3 before zeroing non-ladder candidates.
+- [code] `EnforceOpenEncounterHasAction` recognises a won S2/S3 seam move through `SeamHusbandMoveOwnsThePool` and a won
+  oblivious interrupt through `ReservedInterruptEventOwnsThePool`; neither throws `DRAMA-SEL-002` (R2-03 added the S3
+  seam window to the predicate and the pool check, with one consumer-family test per alternative pass). `ApplyWatcherFollowReservation`
+  gates the non-concealed follow on the perceived departure/overheard cue and leaves an ineligible follow as a no-op, so
+  compersion/search moves are not crushed when he is not following. The D-463 watch-yields-to-act rule now precedes the
+  D-619 watch-lane exemptions (it was dead code); the watcher regression suite passes.
+- [code] D-621g IG remediation: the interrupt chance is drawn at `HusbandInterruptDrawIndex` and journaled on
+  `SelectionResult.Draws`; the authored `ObliviousPerceptivenessCeiling` is the C# gate (the static `<= 30` CEL clause
+  is gone); `AffairPlacement.PresenceFor` excludes Absent/Unknown walk-ins and the environment table has no fallback;
+  the S3 seam move is preserved by `ApplyLadderOwnsTheOpenAct` and recognized by
+  `IsOpenEncounterActionCandidate`/`SeamHusbandMoveOwnsThePool` (R2-03); the no-watch marker survives `scene-open` and clears
+  on `scene-close`; the follow/trail cue is scoped to the current encounter; and S1/S2 bounds count any
+  husband-initiated beat, not only `facilitated`. See `D-621-IMPLEMENTATION-GAPS.md`.

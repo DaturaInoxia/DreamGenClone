@@ -1,7 +1,9 @@
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Cel;
 
@@ -37,6 +39,47 @@ public sealed class CelEffectsTests
             SceneLocationId = sceneLocationId,
         };
         return CelEffects.Apply(new[] { CelParser.Parse(source) }, state, Bindings, context, resolveSpec);
+    }
+
+    [Fact]
+    public void Withdraw_MovesTheHusbandToAnotherAuthoredRoom_NeverOffStage()
+    {
+        var locations = LocationMap.From(
+        [
+            new LocationDefinition("living-room", "Living room", null, 40m, ["kitchen"], "Shared.", OwnerRole: "shared"),
+            new LocationDefinition("kitchen", "Kitchen", null, 15m, ["living-room"], "Shared.", OwnerRole: "shared"),
+            new LocationDefinition("bedroom", "Bedroom", null, 80m, [], "The marriage bed.", OwnerRole: "husband-wife"),
+        ]);
+        var state = new FakeCelState { StepIndex = 3 };
+        foreach (var agent in new[] { "ken", "becky", "dean" })
+        {
+            state.AddAgent(agent);
+            state.SetPresence(agent, "living-room");
+        }
+
+        var bindings = new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["husband"] = "ken",
+            ["wife"] = "becky",
+            ["other"] = "dean",
+        };
+        StateDelta ApplyWidth(string source)
+        {
+            var context = new EffectContext(3, 900, "Engine", () => "f1") { Locations = locations };
+            return CelEffects.Apply(
+                new[] { CelParser.Parse(source) },
+                state,
+                bindings,
+                context,
+                DimensionRegistry.ResolveNumericSpec);
+        }
+
+        var move = Assert.Single(ApplyWidth("withdraw('husband')").Moves);
+        Assert.Equal("ken", move.AgentId);
+        Assert.Equal("kitchen", move.LocationId);
+
+        var bedroom = Assert.Single(ApplyWidth("withdraw('husband', 'bedroom')").Moves);
+        Assert.Equal("bedroom", bedroom.LocationId);
     }
 
     [Fact]

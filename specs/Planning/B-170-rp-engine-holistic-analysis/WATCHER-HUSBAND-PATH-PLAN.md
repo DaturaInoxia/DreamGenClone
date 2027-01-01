@@ -443,7 +443,7 @@ covert action (the `display.*` precedent), the watcher's POV becomes a **positio
 the pair's act, and the follow's movement/sight is covert text rather than a scene must-include. The take/follow and the
 `watch.*` response keep their roles; the scene-vs-watcher contract split is the core code change (doc §5 D-F).
 
-## Lifecycle correction (2026-12-15) � the watcher's return is rendered (D-378)
+## Lifecycle correction (2026-12-15) —he watcher's return is rendered (D-378)
 
 D-376 placed the release at the resolve, but `a0ea005b` showed the missing visible step: the state moved him to the
 believed place while the next page simply found him there. The release-at-resolve wording above is superseded for the
@@ -464,3 +464,14 @@ Rebuilt-binary proof: D-378 core **91/0/1** plus extended watcher/finish **107/0
 stale `--no-build` output. Pack `drama-core@1.9.128`. Acceptance is a fresh non-harness session on the republished
 build; the old `a0ea005b` return is evidence only. No publish, reseed, harness, or new session was run for this
 documentation pass. **[code/test]**
+
+---
+
+## D-621 amendment (2026-12-31, operator-ruled R1/R5; implemented)
+
+- The follow variants `conceal.watcher.follow*` now carry the watching-motive gate at 45 on their register dimension
+  (base voyeurism, `.hunting` jealousy, `.ashamed` humiliation) plus the encounter-scoped no-watch exclusion. The
+  "no stance-gating `conceal.watcher.*`" rule is narrowed only by that no-watch marker.
+- The non-concealed follow/trail requires the perceived departure/overheard cue; the already-concealed watcher's
+  take -> slip -> follow chain keeps its existing cue (the R5 carve-out). Stale concealment is released on a non-finish
+  close and on an open husband beat. See `HUSBAND-AGENCY-PLAN.md` §15, backlog D-621.

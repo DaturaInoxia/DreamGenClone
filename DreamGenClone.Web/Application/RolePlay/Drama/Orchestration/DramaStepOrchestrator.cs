@@ -1022,6 +1022,9 @@ public sealed partial class DramaStepOrchestrator
                 WatcherTrailPending: watcherTrailPending,
                 Setup: catalog.Setup,
                 ExposureRisk: catalog.Engine.ExposureRisk,
+                // D-621: the oblivious-husband interrupt event policy is authored EngineSettings data.
+                HusbandInterruptPolicy: catalog.Engine.RequireHusbandInterrupt(),
+                HusbandInterruptDrawIndex: NextIndex(driftState, StoryletSelector.HusbandInterruptStream),
                 // D-513: the authored per-band response table, required wherever an advance's target response is
                 // evaluated during selection. There is no code default.
                 AdvanceResponsePolicy: RequireAdvanceResponsePolicy(catalog.Engine),
@@ -1198,10 +1201,30 @@ public sealed partial class DramaStepOrchestrator
             seed,
             NextIndex(driftState, DisplayWitness.DrawStream),
             settings.AgentControl,
-            catalog.Engine.RequireDisplayRisk());
+            catalog.Engine.RequireDisplayRisk(),
+            catalog.Engine.RequireHusbandResponse());
         if (displayWitness is not null && displayWitness.Draw is { } displayDraw)
         {
             journal.Draws.Add(displayDraw);
+        }
+
+        // D-621 Slice 1: the general public-surface witness. Display rows stay with DisplayWitness above; this seam owns
+        // ordinary wife–other beats (courtship, banter, approach, cover-take, departure) where the husband is openly
+        // present or adjacent to sound. Plan data like the display witness; it adds the husband's own render position
+        // only when its decided response is worth rendering (F9).
+        var husbandWitness = HusbandWitness.Resolve(
+            storylet,
+            bindings,
+            driftState,
+            sceneLocation,
+            DreamGenClone.Domain.RolePlay.Drama.World.LocationMap.From(catalog.Setup.Locations),
+            seed,
+            NextIndex(driftState, HusbandWitness.DrawStream),
+            catalog.Engine.RequireHusbandWitness(),
+            catalog.Engine.RequireHusbandResponse());
+        if (husbandWitness is not null && husbandWitness.Draw is { } husbandWitnessDraw)
+        {
+            journal.Draws.Add(husbandWitnessDraw);
         }
 
         // The witness is a BOUND scene participant even on the sixteen rows that do not declare him as a storylet role:
@@ -1210,6 +1233,16 @@ public sealed partial class DramaStepOrchestrator
         if (displayWitness is not null)
         {
             bindings[DramaRoles.Husband] = displayWitness.HusbandAgentId;
+        }
+
+        // D-621 / F9: the general witness earns the same position and private channel as the display witness only when
+        // he is in the scene room and its decided response is an inward reaction worth rendering. Bind him and supply his
+        // control before the contract so the appended position is a real scene participant (the control map was resolved
+        // from the bindings above, which did not yet name him).
+        if (husbandWitness is not null && HusbandWitness.RendersObserverPosition(husbandWitness))
+        {
+            bindings[DramaRoles.Husband] = husbandWitness.HusbandAgentId;
+            controls[husbandWitness.HusbandAgentId] = RequireSessionControl(settings, husbandWitness.HusbandAgentId);
         }
 
         // D-592: plan-time observation grounding for discovery.someone-notices*.
@@ -1812,6 +1845,9 @@ public sealed partial class DramaStepOrchestrator
             WatcherVantage: WatcherVantageFor(driftState, watcherPovId),
             // DISPLAY EXPOSURE Slice 1: the display's optional nearby husband and his resolved response, or null.
             DisplayWitness: displayWitness,
+            // D-621 / F9: the public-surface witness; when the response is worth rendering the builder appends the
+            // husband's own scene position and private channel, mirroring the display witness.
+            HusbandWitness: husbandWitness,
             // D-446: the engine-side answer to an advance, or null on a non-advance beat.
             AdvanceResponse: advanceResponse,
             // D-413: the open act's position for an inside finish; null everywhere else.
@@ -1955,6 +1991,8 @@ public sealed partial class DramaStepOrchestrator
             // DISPLAY EXPOSURE Slice 1: the witness decision is plan data, so the retry renders and commits the same
             // perception/response instead of re-deciding from a state that has moved.
             DisplayWitness: displayWitness,
+            // D-621 Slice 1: the public-surface witness decision is plan data, reused verbatim by retry and replay.
+            HusbandWitness: husbandWitness,
             // D-413: the act beat's chosen position travels with the plan so its following finish can continue it.
             StagingPosition: contracts.Staging?.Position,
             // D-437: the opening beat's drawn per-actor speech modes — plan data, committed beside the scene-open.
@@ -2110,7 +2148,13 @@ public sealed partial class DramaStepOrchestrator
                         opening,
                         gateState,
                         pass,
-                        request.IgnoreProsePresenceMoves || (finishPending && IsFinishBeat(storylet)),
+                        request.IgnoreProsePresenceMoves
+                            || (finishPending && IsFinishBeat(storylet))
+                            // D-621 milestone M1a (agent decision, operator-vetoable): a route-opening beat's plan owns
+                            // the move into the encounter frame. A prose-originated presence move (the extractor
+                            // misattributed another character's kitchen line to the wife) must not split the pair and
+                            // stop the route fact opening the scene (DRAMA-CFG-003). The drop is journaled.
+                            || plan.Brief?.SceneOpens == true,
                         commitmentClauses,
                         ct),
                     Views: views,
@@ -2487,6 +2531,12 @@ public sealed partial class DramaStepOrchestrator
             displayWitnessEffects.AddRange(displayWitness.Effects);
         }
 
+        var husbandWitnessEffects = new List<string>();
+        if (husbandWitness is not null)
+        {
+            husbandWitnessEffects.AddRange(husbandWitness.Effects);
+        }
+
         // D-446: the engine-authored advance answer commits with the beat (the fact, and the appointment when deferred).
         var advanceResponseEffects = new List<string>();
         if (advanceResponse is not null)
@@ -2546,7 +2596,7 @@ public sealed partial class DramaStepOrchestrator
                 // THEMES-IGNITE: the ignition engine's own effects (the theme-ignited fact) commit with the beat.
                 // COHESION STAGE 1: the thread facts commit with it too, on the same path (ids, channels, scene stamp).
                 [.. ignitionEffects, .. threadEffects, .. actEffects, .. facadeCoverEffects, .. finishEffects, .. attemptEffects, .. situationEffects,
-                    .. displayWitnessEffects, .. advanceResponseEffects],
+                    .. displayWitnessEffects, .. husbandWitnessEffects, .. advanceResponseEffects],
                 // THE PARTY AS CONCURRENT ARENAS: the arenas live at this beat's clock, so the commit's room pass writes
                 // `both-absent` on the transition into absence. The SAME set the selector was offered Ã¢â‚¬â€ one read.
                 liveArenas,
@@ -2557,6 +2607,7 @@ public sealed partial class DramaStepOrchestrator
                 Verified: rungEarned,
                 EncounterPolicyContext: PolicyContext(catalog, driftState, settings, recent),
                 Awareness: catalog.Engine.RequireAwareness(),
+                HusbandResponse: catalog.Engine.RequireHusbandResponse(),
                 Reasons: catalog.Reasons),
             acceptedProseFacts);
 
@@ -7873,7 +7924,11 @@ public sealed partial class DramaStepOrchestrator
 
         // 2026-12-11 (session 6b17084d step 5): the extractor wrote `husband-stance {a: Dean}`. The fact's subject is the
         // husband; a wrong-agent one would claim the husband watched/refused when the other man did. Discard by name.
-        facts = HusbandStanceBinding.KeepForTheBoundHusband(facts, plan.RoleBindings, discards);
+        // D-621 G16: resolve the cast husband from state.Agents, so an unbound beat cannot smuggle a non-husband stance.
+        var castHusbandId = state.Agents.Values
+            .FirstOrDefault(agent => string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal))
+            ?.AgentId;
+        facts = HusbandStanceBinding.KeepForTheBoundHusband(facts, plan.RoleBindings, discards, castHusbandId);
 
         // D-316 W7: the watcher's POV writes no fact. The extraction reads his covert text, so a `discovered`/
         // `found-out` authored from his position would turn an act that decided no discovery into a knowledge state
@@ -8789,12 +8844,19 @@ public sealed partial class DramaStepOrchestrator
             }
 
             string? kind = null;
+            string? initiatorRole = null;
             if (catalog.TryStorylet(storyletId, out var storylet))
             {
                 kind = SceneThread.KindOf(storylet);
+                initiatorRole = storylet.Payload.Initiator?.Role;
             }
 
-            recent.Add(new RecentBeat(storyletId, kind, ReadPlanBindingRoles(step.PlanJson)));
+            recent.Add(new RecentBeat(
+                storyletId,
+                kind,
+                ReadPlanBindingRoles(step.PlanJson),
+                step.StepIndex,
+                initiatorRole));
         }
 
         // Collected newest-first for the walk; the passes read the TAIL as the most recent beat.

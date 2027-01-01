@@ -381,6 +381,17 @@ public sealed class DramaStepCatalogBuilder
         RequirePinned(pinned, CatalogKinds.FactType, factTypeEntries.Values);
         var factTypes = ParseAll<FactType>(CatalogKinds.FactType, factTypeEntries);
 
+        // D-621 R2-02: the required husbandWitness policy makes HusbandWitness emit `witness-response` on a public
+        // surface beat. A pinned catalog that carries the engine settings must define that fact type; check it at
+        // load with the same named fact-type diagnostic the commit would raise, not mid-step.
+        if (engine.HusbandWitness is not null && !factTypes.ContainsKey("witness-response"))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Kind='{CatalogKinds.FactType}', EntryId='witness-response': the pinned catalog does not define the "
+                + "fact type required by EngineSettings.husbandWitness (the plan-time husband witness).");
+        }
+
         var driftEntries = await LoadScopedAsync(CatalogKinds.DriftRule, scenarioId, cancellationToken);
         RequirePinned(pinned, CatalogKinds.DriftRule, driftEntries.Values);
 

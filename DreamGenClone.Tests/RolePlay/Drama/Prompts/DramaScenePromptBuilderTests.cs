@@ -1492,6 +1492,58 @@ public sealed class DramaScenePromptBuilderTests
             $"4-speaker facade speech section is {section.Length} chars, over budget {engine.SectionBudgets.Speech}.");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void TheSpeechSection_MixedFacadeAndOrdinaryHusband_FitsInsideConfiguredSpeechBudget(int husbandVocal)
+    {
+        // Session e686b98e step 6 (DRAMA-BUD-001, 4101/4000): the wife and the other man speak under the facade while the
+        // outsider husband is an ordinary V0/V1 speaker. The ordinary composition rule covers independent V/X,
+        // adoration and husband-reference axes; with the husband carrying no content allowance it is dead weight, so a
+        // mixed section must not print it and must fit sectionBudgets.speech.
+        var engine = LoadShippedEngineSettings();
+        Assert.Equal(4000, engine.SectionBudgets.Speech);
+
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "char.becky", DramaRoles.Wife, CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "char.dean", DramaRoles.Other, CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "char.party-husband", DramaRoles.Husband, CastControl.Engine, true, []),
+            ],
+        };
+
+        var prompt = DramaScenePromptBuilder.Build(Request(setup) with
+        {
+            Settings = engine,
+            Present =
+            [
+                new PresentAgent("becky", "Becky", DramaRoles.Wife),
+                new PresentAgent("dean", "Dean", DramaRoles.Other),
+                new PresentAgent("ken", "Ken", DramaRoles.Husband),
+            ],
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(2, 0, SpeechAdoration.Compare, false, SpeechHusbandReference.None, false,
+                    FacadeVoice: true, Whisper: 2, WhisperExplicit: 1, NonSpokenIntensity: 2),
+                ["dean"] = new SpeechBeat(1, 0, SpeechAdoration.Adore, false, SpeechHusbandReference.Compare, false,
+                    FacadeVoice: true, Whisper: 2, WhisperExplicit: 1, NonSpokenIntensity: 2),
+                ["ken"] = new SpeechBeat(husbandVocal, 0, SpeechAdoration.None, false, SpeechHusbandReference.None, false),
+            },
+        });
+
+        var section = Section(prompt, DramaScenePromptBuilder.SpeechHeading);
+        Assert.Contains("Becky speaks now under the facade:", section, StringComparison.Ordinal);
+        Assert.Contains("Dean speaks now under the facade:", section, StringComparison.Ordinal);
+        Assert.Contains("Ken speaks now:", section, StringComparison.Ordinal);
+        Assert.Contains(SpeechBands.FacadeRules(2), section, StringComparison.Ordinal);
+        Assert.DoesNotContain("The axes combine without overriding each other", section, StringComparison.Ordinal);
+        Assert.True(section.Length <= engine.SectionBudgets.Speech,
+            $"mixed 3-speaker speech section (husband V{husbandVocal}) is {section.Length} chars, over budget "
+            + $"{engine.SectionBudgets.Speech}.");
+    }
+
     [Fact]
     public void TheSpeechSection_JoinerGetsCommittedSpeechModeOnJoin_AndRendersOnNextBeat()
     {

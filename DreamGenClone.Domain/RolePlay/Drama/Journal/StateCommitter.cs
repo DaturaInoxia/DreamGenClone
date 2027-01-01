@@ -64,6 +64,12 @@ public sealed record CommitInput(
     EncounterPolicyContext? EncounterPolicyContext = null,
     AwarenessSettings? Awareness = null,
     /// <summary>
+    /// D-621 R2-04 (Option 3): the authored husband response thresholds. Required when this commit's watcher pass
+    /// resolves a watch-response; a missing policy fails DRAMA-CFG-002 rather than using code thresholds. Null is
+    /// legal for callers whose beat has no watcher witness.
+    /// </summary>
+    HusbandResponseSettings? HusbandResponse = null,
+    /// <summary>
     /// D-618 (A2-02): the pinned reason definitions the commit evaluates after its facts land (entry/exit activation,
     /// progress rules, drift). Null means no reason definitions were supplied and no reason evaluation runs; a pack with
     /// no reasons passes an empty list. The update list rides <see cref="CommitResult.ReasonUpdates"/> so the journal can
@@ -239,6 +245,7 @@ public static class StateCommitter
             EffectContext = new EffectContext(input.Plan.StepIndex, input.Plan.ClockEnd, Provenance, input.NextFactId)
             {
                 SceneLocationId = input.Plan.SceneLocationId,
+                Locations = input.Locations,
             };
             View = new StateCelView(input.State, input.Settings, input.LocationPrivacy, input.Recent);
             IntermediateState = input.State;
@@ -467,6 +474,7 @@ public static class StateCommitter
         var pairPlaced = PairPlacementIntegrity.Filter(
             gathered.Kept,
             placedLocations,
+            input.Plan.RoleBindings,
             input.SceneLocationId,
             PlannedMoverIds(input.Plan, ctx.Moves),
             PrincipalIds(input.State),
@@ -678,7 +686,15 @@ public static class StateCommitter
             watchFacts.AddRange(input.State.Facts);
             watchFacts.AddRange(ctx.NewFacts);
             var watchConcealment = ConcealmentState.InForce(watchFacts, input.Plan.StepIndex);
-            foreach (var witness in WatcherPass.Witnesses(ctx.NewFacts, ctx.WorkingLocations, watchConcealment))
+            var watcherWitnesses = WatcherPass.Witnesses(ctx.NewFacts, ctx.WorkingLocations, watchConcealment);
+            if (watcherWitnesses.Count > 0 && input.HusbandResponse is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    "EngineSettings.husbandResponse is required for the watcher response; response thresholds have no code defaults.");
+            }
+
+            foreach (var witness in watcherWitnesses)
             {
                 if (!input.State.Agents.TryGetValue(witness.WatcherId, out var watcher))
                 {
@@ -688,7 +704,8 @@ public static class StateCommitter
                 var verdict = WatcherPass.Decide(
                     witness,
                     WatcherPass.WatcherReadings.Of(watcher),
-                    WatcherPass.WillingnessPermits(watchFacts, witness));
+                    WatcherPass.WillingnessPermits(watchFacts, witness),
+                    input.HusbandResponse!);
 
                 var responseFactId = input.NextFactId();
                 ctx.NewFacts.Add(new Fact(
@@ -1210,6 +1227,84 @@ public static class StateCommitter
                 ctx.Steps.Add(new CommitStep("watcher-return-skipped", watcherReturn.Detail));
             }
         }
+
+        // D-621 G15: stale concealment release. A watcher who is no longer watching (an encounter closed without a
+        // terminal finish, or the husband plays an open non-concealed beat) must not stay hidden for the rest of the
+        // night: concealed=true silently disables witness/frames and blocks follow/trail.
+        ReleaseStaleHusbandConcealment(ctx);
+    }
+
+    private static void ReleaseStaleHusbandConcealment(CommitContext ctx)
+    {
+        var input = ctx.Input;
+        var husband = input.State.Agents.Values.FirstOrDefault(agent =>
+            string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal));
+        if (husband is null)
+        {
+            return;
+        }
+
+        if (!ConcealmentState.InForce(input.State.Facts, input.Plan.StepIndex).IsConcealed(husband.AgentId))
+        {
+            return;
+        }
+
+        if (ctx.NewFacts.Any(fact =>
+                string.Equals(fact.FactTypeId, ConcealmentState.AgentConcealmentFactType, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("agent", out var releasedAgent)
+                && releasedAgent is string releasedId
+                && string.Equals(releasedId, husband.AgentId, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("cover", out var releasedCover)
+                && releasedCover is string cover
+                && string.Equals(cover, ConcealmentState.NoCover, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        var isOpenHusbandBeat = IsOpenHusbandBeat(input.Storylet);
+        var closedWithoutFinish = ctx.NewFacts.Any(fact =>
+                string.Equals(fact.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal))
+            && !ctx.NewFacts.Any(fact =>
+                string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
+                && fact.Truth);
+        if (!isOpenHusbandBeat && !closedWithoutFinish)
+        {
+            return;
+        }
+
+        ctx.NewFacts.Add(new Fact(
+            input.NextFactId(),
+            ConcealmentState.AgentConcealmentFactType,
+            new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["agent"] = husband.AgentId,
+                ["cover"] = ConcealmentState.NoCover,
+            },
+            Provenance,
+            FactChannels.Private,
+            true,
+            input.Plan.ClockEnd,
+            input.Plan.StepIndex,
+            false,
+            null,
+            null));
+        ctx.Steps.Add(new CommitStep(
+            "concealment-release",
+            $"released stale concealment for husband '{husband.AgentId}' ({input.Storylet.Id})."));
+    }
+
+    private static bool IsOpenHusbandBeat(StoryletEntry storylet)
+    {
+        // D-621 IG-12: structural, not a stale id list. A husband-initiated open beat releases his stale concealment;
+        // the watcher/watch/covert-facilitator lanes are not open beats and keep their concealment.
+        if (!string.Equals(storylet.Payload.Initiator?.Role, DramaRoles.Husband, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return !storylet.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal)
+            && !storylet.Id.StartsWith("watch.", StringComparison.Ordinal)
+            && !storylet.Id.StartsWith("facilitate.arrange-to-watch", StringComparison.Ordinal);
     }
 
     // --- Pass 8: post-encounter release, unfinished, awakening drift, dyad history, and day cycle. ---

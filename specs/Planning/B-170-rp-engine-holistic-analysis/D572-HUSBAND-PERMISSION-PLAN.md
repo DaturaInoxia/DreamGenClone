@@ -182,3 +182,12 @@ If the permission is recorded, these are the candidate consequences, in order of
   first-time prose.
 - No change to `watches`/`joins`/stag-vixen semantics unless Q4 rules otherwise.
 - No code, content, pack, seed or app change from this plan pass; the plan is for discussion.
+
+---
+
+## D-621 bridge (2026-12-31)
+
+`husband.encourage`'s landed outcome now writes `husband-stance{a: husband, b: wife, stance: 'permits', source:
+'engine', knownToWife: 'true'}`, and `reason.permission` reads wife-perceivable facilitation, `encouragement-known` and
+the spoken permit history-aware (exiting on confronts/refuses). This is the minimal Option A bridge ruled in D-621 R4;
+D-572's heavier `SituationKnowledge`/`ExposureRisk` work remains separate. See backlog D-621.

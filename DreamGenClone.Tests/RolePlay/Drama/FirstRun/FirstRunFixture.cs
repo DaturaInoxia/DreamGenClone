@@ -369,6 +369,8 @@ internal static class FirstRunFixture
         }
 
         await SeedAsync(db, CatalogKinds.EngineSettings, EngineSettingsId, Engine(), "Global");
+        // D-621 R2-02: the required husbandWitness policy emits witness-response; the pinned catalog must define it.
+        await SeedAsync(db, CatalogKinds.FactType, "witness-response", DramaFixtures.WitnessResponseFactType(), "Global");
         // The story now completes only at the timeline's end, so the fixture's night is short enough that the
         // prologue + first moment reach it and the closing step follows. A basin no longer ends the session.
         await SeedAsync(db, CatalogKinds.TimeframeProfile, TimeframeId, DramaFixtures.Timeframe(spanMinutes: 30), "Global");
@@ -449,7 +451,10 @@ internal static class FirstRunFixture
             Placement: DramaFixtures.PlacementPolicy(),
             PostEncounter: DramaFixtures.PostEncounterPolicy(),
             PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
-            Awareness: DramaFixtures.AwarenessPolicy());
+            Awareness: DramaFixtures.AwarenessPolicy(),
+            HusbandWitness: DramaFixtures.HusbandWitnessPolicy(),
+            HusbandResponse: DramaFixtures.HusbandResponsePolicy(),
+            HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy());
 
     private static WritingStyle WritingStyle()
         => new(["keep the prose tactile"], "third", "past", ["purple prose"]);

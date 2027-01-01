@@ -361,8 +361,8 @@ public static class DramaScenePromptBuilder
     /// </summary>
     public const string LineOnceRule =
         "They speak TO each other: what one says, the other answers on the page - never two private monologues. "
-        + "LINE-ONCE: a line already said in this encounter is finished - no character repeats a line they have said "
-        + "before, and no line returns verbatim from a previous page.";
+        + "LINE-ONCE: a line already said in this encounter is finished - no character repeats it, and no line "
+        + "returns verbatim from a previous page.";
 
     /// <summary>Builds the scene prompt. Pure and deterministic.</summary>
     public static ScenePrompt Build(ScenePromptRequest request)
@@ -873,6 +873,7 @@ public static class DramaScenePromptBuilder
             // rendered in this section — a group with no line here never contributes a max or a rule.
             var anyFacadeVoice = false;
             var anyOrdinaryVoice = false;
+            var anyOrdinaryContentAxis = false;
             var facadeConversation = false;
             var facadeMaxVocal = 0;
             var facadeMaxNonSpokenIntensity = 0;
@@ -902,6 +903,13 @@ public static class DramaScenePromptBuilder
                 {
                     anyOrdinaryVoice = true;
                     ordinaryMaxVocal = Math.Max(ordinaryMaxVocal, beat.Vocal);
+                    // The composition rule explains the independent V/X, adoration and husband-reference axes. When
+                    // every ordinary speaker is V0/X0 with no content allowance (a wordless husband in a mixed
+                    // facade beat), those axes are already inactive and the 1000-character rule is dead weight that
+                    // pushed a 3-speaker mixed speech section over sectionBudgets.speech (DRAMA-BUD-001,
+                    // session e686b98e step 6). Print it only when an ordinary speaker carries a content axis.
+                    anyOrdinaryContentAxis |= beat.AdorationAllowance != SpeechAdoration.None
+                        || beat.HusbandReferenceAllowance != SpeechHusbandReference.None;
                 }
 
                 // D-494: name the speakers and the husband/other man in the instructions so the writer never has to
@@ -928,7 +936,7 @@ public static class DramaScenePromptBuilder
                 // answer/LINE-ONCE rules and the audibility line.
                 // D-568: each rule is printed once and scoped to its own covered speakers, so a mixed
                 // facade+ordinary section never gives the writer two conflicting rule sets.
-                if (anyOrdinaryVoice)
+                if (anyOrdinaryContentAxis)
                 {
                     speech.AppendLine(SpeechBands.CompositionRule);
                     speech.AppendLine();

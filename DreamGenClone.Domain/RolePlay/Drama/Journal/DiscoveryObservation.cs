@@ -52,14 +52,24 @@ public static class DiscoveryObservation
         ArgumentNullException.ThrowIfNull(concealment);
         ArgumentNullException.ThrowIfNull(nextFactId);
 
-        if (stepFacts.Count == 0)
+        // D-592: a resolved display witness miss overrides a merely possible sightline for this beat.
+        if (plan.DisplayWitness is { } displayWitness
+            && string.Equals(displayWitness.Perception, DisplayWitness.PerceptionMiss, StringComparison.Ordinal))
         {
             return [];
         }
 
-        // D-592: a resolved display witness miss overrides a merely possible sightline for this beat.
-        if (plan.DisplayWitness is { } displayWitness
-            && string.Equals(displayWitness.Perception, DisplayWitness.PerceptionMiss, StringComparison.Ordinal))
+        // D-621 Slice 1: the plan-time HusbandWitness is the single authority for ordinary public beats. A decided miss
+        // suppresses observed-interaction; a decided sees/heard grounds it. A departure beat writes its own cue from
+        // the witness decision even when the beat's facts are not themselves an interaction.
+        var husbandWitness = plan.HusbandWitness;
+        if (husbandWitness is not null
+            && string.Equals(husbandWitness.Perception, HusbandWitness.PerceptionMisses, StringComparison.Ordinal))
+        {
+            return [];
+        }
+
+        if (stepFacts.Count == 0 && husbandWitness is null)
         {
             return [];
         }
@@ -85,6 +95,70 @@ public static class DiscoveryObservation
         var briefZoneId = plan.Brief?.FacadeSightline?.ZoneId;
         var written = new List<Fact>();
 
+        // D-621 Slice 2: a witness-resolved pair departure writes the perceived departure cue (kind=departure, loc=where
+        // the wife went, scene=the encounter number). This is the cue follow/trail read for the non-concealed husband;
+        // an unnoticed slip writes no cue and the search path is the next move.
+        if (husbandWitness is { } departureWitness
+            && IsDepartureBeat(storylet)
+            && husbandWitness.Knowledge != HusbandWitness.KnowledgeMiss)
+        {
+            var otherIdForDeparture = husbandWitness.OtherAgentId;
+            var husbandLocForDeparture = husbandWitness.HusbandAgentId;
+            if (workingLocations.TryGetValue(husbandLocForDeparture, out var husbandDepartureLoc)
+                && !string.IsNullOrWhiteSpace(husbandDepartureLoc)
+                && locations.Exists(husbandDepartureLoc)
+                && workingLocations.TryGetValue(departureWitness.WifeAgentId, out var wifeDepartureLoc)
+                && !string.IsNullOrWhiteSpace(wifeDepartureLoc)
+                && locations.Exists(wifeDepartureLoc))
+            {
+                var departureHow = string.Equals(
+                    departureWitness.Perception,
+                    HusbandWitness.PerceptionHeard,
+                    StringComparison.Ordinal)
+                    ? Heard
+                    : Saw;
+                var approachable = string.Equals(husbandDepartureLoc, wifeDepartureLoc, StringComparison.Ordinal)
+                    || locations.Adjacent(husbandDepartureLoc, "departure cue")
+                        .Contains(wifeDepartureLoc, StringComparer.Ordinal)
+                    || HasAudibleActPath(locations, husbandDepartureLoc, wifeDepartureLoc, null, 0);
+                var departureArgs = new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["a"] = husbandLocForDeparture,
+                    ["b"] = departureWitness.WifeAgentId,
+                    ["c"] = otherIdForDeparture,
+                    ["how"] = departureHow,
+                    ["source"] = plan.StepId,
+                    ["kind"] = "departure",
+                };
+                if (approachable)
+                {
+                    departureArgs["loc"] = wifeDepartureLoc;
+                }
+                else
+                {
+                    departureArgs["loc"] = "unknown";
+                }
+
+                if (plan.Encounter is { } enc)
+                {
+                    departureArgs["scene"] = (decimal)enc.Number;
+                }
+
+                written.Add(new Fact(
+                    nextFactId(),
+                    FactTypeId,
+                    departureArgs,
+                    StateCommitter.Provenance,
+                    FactChannels.Backstory,
+                    true,
+                    plan.ClockEnd,
+                    plan.StepIndex,
+                    false,
+                    null,
+                    null));
+            }
+        }
+
         foreach (var fact in stepFacts)
         {
             if (!fact.Truth
@@ -101,7 +175,9 @@ public static class DiscoveryObservation
                 && fact.Args.TryGetValue("how", out var rawChangeHow)
                 && rawChangeHow is string changeHow
                 && (string.Equals(changeHow, "slipped", StringComparison.Ordinal)
-                    || string.Equals(changeHow, "failed", StringComparison.Ordinal));
+                    || string.Equals(changeHow, "failed", StringComparison.Ordinal)
+                    // D-621 Q8: the approach to cover is public surface; a witnessed cover-take is observable.
+                    || string.Equals(changeHow, "taken", StringComparison.Ordinal));
             var isNearDiscoverySighting = string.Equals(fact.FactTypeId, SceneBoundary.NearDiscoveryFactType, StringComparison.Ordinal)
                 && fact.Args.TryGetValue("a", out var rawNearA)
                 && string.Equals(rawNearA as string, husbandId, StringComparison.Ordinal)
@@ -149,6 +225,14 @@ public static class DiscoveryObservation
                 activeZoneId,
                 dyadNoise,
                 rung);
+            if (husbandWitness is not null
+                && husbandWitness.Knowledge != HusbandWitness.KnowledgeMiss)
+            {
+                how = string.Equals(husbandWitness.Perception, HusbandWitness.PerceptionHeard, StringComparison.Ordinal)
+                    ? Heard
+                    : Saw;
+            }
+
             if (how is null)
             {
                 continue;
@@ -170,7 +254,51 @@ public static class DiscoveryObservation
                     ["how"] = how,
                     ["source"] = fact.FactId,
                     ["kind"] = fact.FactTypeId,
+                    ["loc"] = wifeLoc,
+                    ["scene"] = plan.Encounter is { } factEncounter
+                        ? (object)(decimal)factEncounter.Number
+                        : (object)0m,
                 },
+                StateCommitter.Provenance,
+                FactChannels.Backstory,
+                true,
+                plan.ClockEnd,
+                plan.StepIndex,
+                false,
+                null,
+                null));
+        }
+
+        // D-621 R3: a witnessed courtship/approach beat grounds an observation even when the beat's own Public fact is
+        // not one of the legacy physical types (om.flirt, wife.flirt, om.pursue). This is the general public-surface
+        // path; world/ambient beats with no interaction tag are excluded.
+        if (written.Count == 0
+            && husbandWitness is { } publicWitness
+            && publicWitness.Knowledge != HusbandWitness.KnowledgeMiss
+            && IsWitnessInteractionStorylet(storylet))
+        {
+            var publicHow = string.Equals(publicWitness.Perception, HusbandWitness.PerceptionHeard, StringComparison.Ordinal)
+                ? Heard
+                : Saw;
+            var publicArgs = new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["a"] = husbandId,
+                ["b"] = wifeId,
+                ["c"] = publicWitness.OtherAgentId,
+                ["how"] = publicHow,
+                ["source"] = plan.StepId,
+                ["kind"] = "public-exchange",
+                ["loc"] = workingLocations[wifeId]!,
+            };
+            if (plan.Encounter is { } publicEncounter)
+            {
+                publicArgs["scene"] = (decimal)publicEncounter.Number;
+            }
+
+            written.Add(new Fact(
+                nextFactId(),
+                FactTypeId,
+                publicArgs,
                 StateCommitter.Provenance,
                 FactChannels.Backstory,
                 true,
@@ -183,6 +311,13 @@ public static class DiscoveryObservation
 
         return written;
     }
+
+    private static bool IsWitnessInteractionStorylet(Storylet storylet)
+        => storylet.Tags.Contains(ObservablePublicExchangeTag, StringComparer.Ordinal)
+            || storylet.Tags.Contains("witness:public-surface", StringComparer.Ordinal)
+            || storylet.Tags.Contains("content:flirt", StringComparer.Ordinal)
+            || storylet.Tags.Contains("agenda:pursue", StringComparer.Ordinal)
+            || storylet.Tags.Contains("agenda:opportunity", StringComparer.Ordinal);
 
     /// <summary>
     /// True when the journal already holds a committed <c>observed-interaction</c> record for this husband and wife.
@@ -366,6 +501,9 @@ public static class DiscoveryObservation
             ? Heard
             : null;
     }
+
+    private static bool IsDepartureBeat(Storylet storylet)
+        => storylet.Tags.Contains("content:relocation", StringComparer.Ordinal);
 
     private static bool HasAuthoredCoverSightline(LocationDefinition place, string activeCoverZoneId)
     {

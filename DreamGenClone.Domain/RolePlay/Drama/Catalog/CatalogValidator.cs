@@ -225,7 +225,10 @@ public static class CatalogValidator
         public void ValidateCel()
         {
             foreach (var pair in _storylets)
+            {
                 ValidateStoryletCel(pair.Key, pair.Value);
+                ValidateStoryletReasonCalls(pair.Key, pair.Value);
+            }
             foreach (var pair in _recognizers)
                 ValidateRecognizerCel(pair.Key, pair.Value);
             foreach (var pair in _reasons)
@@ -238,6 +241,152 @@ public static class CatalogValidator
                 ValidateGenesisCel(pair.Key, pair.Value);
             foreach (var pair in _factTypes)
                 ValidateFactTypeCel(pair.Key, pair.Value);
+        }
+
+        private void ValidateStoryletReasonCalls(string id, Storylet s)
+        {
+            foreach (var (field, source) in StoryletCelSources(s))
+            {
+                CelExpression expression;
+                try
+                {
+                    expression = CelParser.Parse(source);
+                }
+                catch (DramaConfigurationException)
+                {
+                    // The ordinary CEL pass reports the parse error; this pass only validates well-formed literals.
+                    continue;
+                }
+
+                foreach (var call in ReasonCalls(expression))
+                {
+                    if (call.Target is not CelIdentifier { Name: "reason" } || call.Arguments.Count < 2)
+                    {
+                        continue;
+                    }
+
+                    if (call.Arguments[0].Value is not CelIdentifier roleIdentifier
+                        || roleIdentifier.Name is not { Length: > 0 } role
+                        || call.Arguments[1].Value is not CelString reasonString
+                        || reasonString.Value is not { Length: > 0 } reasonId)
+                    {
+                        continue;
+                    }
+
+                    if (!_reasons.TryGetValue(reasonId, out var reason))
+                    {
+                        throw new DramaConfigurationException(
+                            "DRAMA-CFG-002",
+                            $"Kind='{CatalogKinds.Storylet}', EntryId='{id}', Field='{field}': reason literal "
+                            + $"'{reasonId}' is not a pinned ReasonDefinition.");
+                    }
+
+                    if (!string.Equals(reason.SubjectRole, role, StringComparison.Ordinal))
+                    {
+                        throw new DramaConfigurationException(
+                            "DRAMA-CFG-002",
+                            $"Kind='{CatalogKinds.Storylet}', EntryId='{id}', Field='{field}': reason literal "
+                            + $"'{reasonId}' belongs to subjectRole '{reason.SubjectRole}', not '{role}'.");
+                    }
+                }
+            }
+        }
+
+        private static IEnumerable<(string Field, string Source)> StoryletCelSources(Storylet s)
+        {
+            if (s.Intention is not null)
+            {
+                yield return ("intention.predicate", s.Intention.Predicate);
+                yield return ("intention.strength", s.Intention.Strength);
+            }
+
+            for (var i = 0; i < s.Roles.Count; i++)
+                yield return ($"roles[{i}].eligibility", s.Roles[i].Eligibility);
+            yield return ("preconditions", s.Preconditions);
+            yield return ("interest", s.Interest);
+            for (var i = 0; i < s.Checks.Count; i++)
+            {
+                var check = s.Checks[i];
+                yield return ($"checks[{i}].propensity", check.Propensity);
+                for (var j = 0; j < check.Outcomes.Count; j++)
+                {
+                    for (var k = 0; k < check.Outcomes[j].Effects.Count; k++)
+                        yield return ($"checks[{i}].outcomes[{j}].effects[{k}]", check.Outcomes[j].Effects[k]);
+                }
+            }
+
+            for (var i = 0; i < s.Effects.Count; i++)
+                yield return ($"effects[{i}]", s.Effects[i]);
+            for (var i = 0; i < s.Contract.CovertActions.Count; i++)
+            {
+                for (var j = 0; j < s.Contract.CovertActions[i].Noticing.Count; j++)
+                {
+                    yield return (
+                        $"contract.covertActions[{i}].noticing[{j}].propensity",
+                        s.Contract.CovertActions[i].Noticing[j].Propensity);
+                }
+            }
+        }
+
+        private static IEnumerable<CelCall> ReasonCalls(CelExpression expression)
+        {
+            switch (expression)
+            {
+                case CelCall call:
+                    if (call.Target is CelIdentifier { Name: "reason" })
+                        yield return call;
+                    if (call.Target is not null)
+                    {
+                        foreach (var nested in ReasonCalls(call.Target))
+                            yield return nested;
+                    }
+
+                    foreach (var argument in call.Arguments)
+                    {
+                        foreach (var nested in ReasonCalls(argument.Value))
+                            yield return nested;
+                    }
+
+                    break;
+                case CelMember member:
+                    foreach (var nested in ReasonCalls(member.Target))
+                        yield return nested;
+                    break;
+                case CelUnary unary:
+                    foreach (var nested in ReasonCalls(unary.Operand))
+                        yield return nested;
+                    break;
+                case CelBinary binary:
+                    foreach (var nested in ReasonCalls(binary.Left))
+                        yield return nested;
+                    foreach (var nested in ReasonCalls(binary.Right))
+                        yield return nested;
+                    break;
+                case CelConditional conditional:
+                    foreach (var nested in ReasonCalls(conditional.Condition))
+                        yield return nested;
+                    foreach (var nested in ReasonCalls(conditional.WhenTrue))
+                        yield return nested;
+                    foreach (var nested in ReasonCalls(conditional.WhenFalse))
+                        yield return nested;
+                    break;
+                case CelList list:
+                    foreach (var item in list.Items)
+                    {
+                        foreach (var nested in ReasonCalls(item))
+                            yield return nested;
+                    }
+
+                    break;
+                case CelObject obj:
+                    foreach (var field in obj.Fields)
+                    {
+                        foreach (var nested in ReasonCalls(field.Value))
+                            yield return nested;
+                    }
+
+                    break;
+            }
         }
 
         private static void ValidateStoryletCel(string id, Storylet s)
@@ -299,7 +448,7 @@ public static class CatalogValidator
                 CheckCel(CatalogKinds.ArcRecognizer, id, $"basins[{i}].predicate", r.Basins[i].Predicate, context);
         }
 
-        private static void ValidateReasonCel(string id, ReasonDefinition r)
+        private void ValidateReasonCel(string id, ReasonDefinition r)
         {
             // D-618: a reason entry/exit may use the cast roles (e.g. `exists(fact('facilitated', {a: husband}))`), matched
             // at runtime by the role bindings the reason pass supplies alongside `self`.
@@ -311,14 +460,40 @@ public static class CatalogValidator
             for (var i = 0; i < r.Progress.Count; i++)
             {
                 var progress = r.Progress[i];
+                // D-621 Slice 3 (D-618 G12): ReasonEvaluation.BindingWithFact binds the triggering fact's declared args
+                // at runtime; the validator must expose the same arg names for progress conditions/amounts.
+                var progressBindings = new HashSet<string>(context.Bindings, StringComparer.Ordinal);
+                var progressTypes = new Dictionary<string, CelType>(StringComparer.Ordinal);
+                if (_factTypes.TryGetValue(progress.FactTypeId, out var progressFactType))
+                {
+                    foreach (var arg in progressFactType.Args)
+                    {
+                        progressBindings.Add(arg.Name);
+                        progressTypes[arg.Name] = CelTypeOf(arg.Type);
+                    }
+                }
+
+                var progressContext = new CelContext(context.Kind, progressBindings)
+                {
+                    BindingTypes = progressTypes,
+                };
                 if (progress.Condition is not null)
-                    CheckCel(CatalogKinds.ReasonDefinition, id, $"progress[{i}].condition", progress.Condition, context);
-                CheckCel(CatalogKinds.ReasonDefinition, id, $"progress[{i}].amount", progress.Amount, context);
+                    CheckCel(CatalogKinds.ReasonDefinition, id, $"progress[{i}].condition", progress.Condition, progressContext);
+                CheckCel(CatalogKinds.ReasonDefinition, id, $"progress[{i}].amount", progress.Amount, progressContext);
             }
 
             if (r.DriftPerHour is not null)
                 CheckCel(CatalogKinds.ReasonDefinition, id, "driftPerHour", r.DriftPerHour, context);
         }
+
+        private static CelType CelTypeOf(FactArgType type)
+            => type switch
+            {
+                FactArgType.Number => CelType.Number,
+                FactArgType.Text => CelType.String,
+                FactArgType.Tag => CelType.Enum,
+                _ => CelType.Object,
+            };
 
         private static void ValidateDriftCel(string id, DriftRule d)
         {

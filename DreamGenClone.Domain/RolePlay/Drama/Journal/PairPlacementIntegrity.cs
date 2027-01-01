@@ -15,8 +15,14 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Journal;
 /// <para>
 /// The rule is the D-331 shape applied to the pair: the plan is the authority for where they are. A beat that declares a
 /// move - its own <c>move_to</c>/<c>move</c> effect, a relocation or arena, or the world's own movement family - is
-/// untouched; only a prose movement in a beat that moved nobody is refused, and only for a PRINCIPAL and only out of the
-/// staged place.
+/// untouched; a prose movement is refused only for a PRINCIPAL, out of the staged place in a beat that moved nobody
+/// (D-338), or back into the staged place or the pair's room after an authored move out (D-621g / R2-06).
+/// </para>
+/// <para>
+/// D-621 R2-06 (2026-12-31): the authored-move rule also protects the pair's room. When the plan moves a principal out
+/// (the husband's <c>withdraw</c> on a give-the-room/retire-early beat) while the pair is in another room, a prose move
+/// returning him to a bound partner's (<c>wife</c>/<c>other</c>) current room is refused even when that room is not the
+/// beat's staged place.
 /// </para>
 /// </summary>
 public static class PairPlacementIntegrity
@@ -77,11 +83,14 @@ public static class PairPlacementIntegrity
     /// <summary>
     /// Splits this step's remaining presence movements into the ones the beat is entitled to make and the ones a prose
     /// sentence made for a principal in a beat that moved nobody. <paramref name="placedLocations"/> is the location map
-    /// as the beat's own effects and placement left it (the reference the staged place is read from).
+    /// as the beat's own effects and placement left it (the reference the staged place is read from);
+    /// <paramref name="roleBindings"/> is the plan's role-to-agent table, which names the bound pair for the authored-move
+    /// check (D-621 R2-06).
     /// </summary>
     public static Result Filter(
         IReadOnlyList<MoveUpdate> presenceMoves,
         IReadOnlyDictionary<string, string?> placedLocations,
+        IReadOnlyDictionary<string, string> roleBindings,
         string sceneLocationId,
         IReadOnlySet<string> plannedMoverIds,
         IReadOnlySet<string> principalIds,
@@ -90,6 +99,7 @@ public static class PairPlacementIntegrity
     {
         ArgumentNullException.ThrowIfNull(presenceMoves);
         ArgumentNullException.ThrowIfNull(placedLocations);
+        ArgumentNullException.ThrowIfNull(roleBindings);
         ArgumentNullException.ThrowIfNull(plannedMoverIds);
         ArgumentNullException.ThrowIfNull(principalIds);
 
@@ -101,8 +111,42 @@ public static class PairPlacementIntegrity
             if (worldMovement
                 || beatMovers.Contains(move.AgentId)
                 || beatMovers.Contains("*")
-                || !principalIds.Contains(move.AgentId)
-                || plannedMoverIds.Contains(move.AgentId))
+                || !principalIds.Contains(move.AgentId))
+            {
+                kept.Add(move);
+                continue;
+            }
+
+            // D-621g: an authored move (withdraw / relocation) out of the staged place is authority; a prose presence
+            // move may not put the principal back into the room the plan just moved him/her out of. R2-06 extends the
+            // same rule to the bound pair's room when the pair is elsewhere (the scene is then the withdrawn agent's
+            // own room, not the pair's).
+            if (plannedMoverIds.Contains(move.AgentId)
+                && placedLocations.TryGetValue(move.AgentId, out var placed)
+                && !string.Equals(placed, sceneLocationId, StringComparison.Ordinal)
+                && move.LocationId is { } target)
+            {
+                if (string.Equals(target, sceneLocationId, StringComparison.Ordinal))
+                {
+                    dropped.Add(move);
+                    notes.Add(
+                        $"{move.AgentId}:{target} returns to the staged place "
+                        + $"'{sceneLocationId}' after an authored move out ({Code})");
+                    continue;
+                }
+
+                var partnerRoom = BoundPartnerRoomOf(move.AgentId, target, placed, roleBindings, placedLocations);
+                if (partnerRoom is not null)
+                {
+                    dropped.Add(move);
+                    notes.Add(
+                        $"{move.AgentId}:{target} returns to a bound partner's room "
+                        + $"'{partnerRoom}' after an authored move out ({Code})");
+                    continue;
+                }
+            }
+
+            if (plannedMoverIds.Contains(move.AgentId))
             {
                 kept.Add(move);
                 continue;
@@ -131,5 +175,40 @@ public static class PairPlacementIntegrity
         }
 
         return new Result(kept, dropped, notes);
+    }
+
+    /// <summary>
+    /// D-621 R2-06: the bound pair partner's current room when <paramref name="target"/> is one and the authored move
+    /// placed the principal elsewhere. The pair partners are the bound wife and every bound other man; the moving
+    /// agent's own room never counts.
+    /// </summary>
+    private static string? BoundPartnerRoomOf(
+        string moverId,
+        string target,
+        string placed,
+        IReadOnlyDictionary<string, string> roleBindings,
+        IReadOnlyDictionary<string, string?> placedLocations)
+    {
+        if (roleBindings.TryGetValue(DramaRoles.Wife, out var wifeId) && IsPartnerRoom(wifeId))
+        {
+            return target;
+        }
+
+        foreach (var other in DramaRoles.OtherBindings(roleBindings))
+        {
+            if (IsPartnerRoom(other.Value))
+            {
+                return target;
+            }
+        }
+
+        return null;
+
+        bool IsPartnerRoom(string partnerId)
+            => !string.Equals(partnerId, moverId, StringComparison.Ordinal)
+               && placedLocations.TryGetValue(partnerId, out var room)
+               && !string.IsNullOrWhiteSpace(room)
+               && !string.Equals(room, placed, StringComparison.Ordinal)
+               && string.Equals(room, target, StringComparison.Ordinal);
     }
 }

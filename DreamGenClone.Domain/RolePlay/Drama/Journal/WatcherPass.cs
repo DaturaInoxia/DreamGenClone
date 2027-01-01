@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Journal;
@@ -73,33 +74,12 @@ public static class WatcherPass
         "oblivious", "confront", "join", "watch", "pretend",
     ];
 
-    /// <summary>The perception floor below which a watcher is <c>oblivious</c>: he was there and saw nothing.</summary>
-    public const decimal PerceptiveFloor = 35m;
-
-    /// <summary>The jealousy floor for a confrontation.</summary>
-    public const decimal ConfrontJealousy = 60m;
-
-    /// <summary>The tension floor for a confrontation.</summary>
-    public const decimal ConfrontTension = 55m;
-
-    /// <summary>The discretion CEILING for a confrontation: "discretion critical" is LOW discretion (he does not care who hears).</summary>
-    public const decimal ConfrontDiscretion = 50m;
-
-    /// <summary>The compersion floor for joining.</summary>
-    public const decimal JoinCompersion = 60m;
-
-    /// <summary>The assertiveness floor for joining (he has to be able to walk into it and take the invitation).</summary>
-    public const decimal JoinAssertiveness = 60m;
-
-    /// <summary>The voyeurism floor for keeping watch.</summary>
-    public const decimal WatchVoyeurism = 60m;
-
     /// <summary>
-    /// The risk floor for keeping watch. Staying in the dark to watch is a risk he takes on purpose (someone could look
-    /// his way); a man whose risk tolerance is low does not take it, and falls through to the pretence instead. It is the
-    /// fifth archetype dimension made load-bearing in the choice rather than only in the preset.
+    /// The perception floor below which a watcher is <c>oblivious</c>: he was there and saw nothing. This is this pass's
+    /// own perception gate, not one of the response thresholds: the confront/join/watch thresholds are authored in
+    /// <c>EngineSettings.husbandResponse</c> (D-621 R2-04).
     /// </summary>
-    public const decimal WatchRiskTolerance = 40m;
+    public const decimal PerceptiveFloor = 35m;
 
     /// <summary>The <c>pretence</c> string a "notices and pretends" belief carries: the response's own words.</summary>
     public const string PretenceText = "he knows and shows nothing";
@@ -191,10 +171,17 @@ public static class WatcherPass
     public static WatchVerdict Decide(
         WatchWitness witness,
         WatcherReadings readings,
-        bool willingnessPermits)
+        bool willingnessPermits,
+        HusbandResponseSettings responsePolicy)
     {
         ArgumentNullException.ThrowIfNull(witness);
         ArgumentNullException.ThrowIfNull(readings);
+        if (responsePolicy is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Watcher response: EngineSettings.husbandResponse is required; response thresholds have no code defaults.");
+        }
 
         if (readings.Perceptiveness < PerceptiveFloor)
         {
@@ -202,9 +189,9 @@ public static class WatcherPass
             return Verdict(witness, "oblivious", "perceptiveness", readings.Perceptiveness, Effects: [], pretence: null);
         }
 
-        if (readings.Jealousy >= ConfrontJealousy
-            && readings.Tension >= ConfrontTension
-            && readings.Discretion <= ConfrontDiscretion)
+        if (readings.Jealousy >= responsePolicy.ConfrontJealousy
+            && readings.Tension >= responsePolicy.ConfrontTension
+            && readings.Discretion <= responsePolicy.ConfrontDiscretion)
         {
             return Verdict(
                 witness,
@@ -215,7 +202,7 @@ public static class WatcherPass
                 pretence: null);
         }
 
-        if (readings.Compersion >= JoinCompersion && readings.Assertiveness >= JoinAssertiveness && willingnessPermits)
+        if (readings.Compersion >= responsePolicy.JoinCompersion && readings.Assertiveness >= responsePolicy.JoinAssertiveness && willingnessPermits)
         {
             return Verdict(
                 witness,
@@ -226,7 +213,7 @@ public static class WatcherPass
                 pretence: null);
         }
 
-        if (readings.Voyeurism >= WatchVoyeurism && readings.RiskTolerance >= WatchRiskTolerance)
+        if (readings.Voyeurism >= responsePolicy.WatchVoyeurism && readings.RiskTolerance >= responsePolicy.WatchRiskTolerance)
         {
             return Verdict(
                 witness,
