@@ -3774,20 +3774,33 @@ public sealed partial class DramaStepOrchestrator
                 $"Step '{plan.StepId}' has no position; the scene render needs the plan's beat contract.");
         }
 
-        // D-618 Phase 3a: the bound agents' active motives in words (named lines, like AffectMood.Notes). Private state,
-        // rendered in its own SELF-kind section; no digits.
-        var motiveNotes = ReasonMood.Notes(
-            state,
-            catalog.Reasons,
-            catalog.ReasonDescriptions,
-            plan.RoleBindings.Values);
-
         var present = PresentAgents(
             presence,
             state,
             plan.StepId,
             visibleOnly: true,
             stagedAgentIds: plan.RoleBindings.Values.ToList());
+        var presentAgentIds = new HashSet<string>(
+            present.Select(person => person.AgentId),
+            StringComparer.Ordinal);
+        var presentScenePositions = ContractBuilder.ScenePositionsOf(plan.Positions)
+            .Where(position => presentAgentIds.Contains(position.AgentId))
+            .ToList();
+
+        // D-618 Phase 3a + D-641: only present agents' active motives belong on the shared scene prompt.
+        var motiveNotes = ReasonMood.Notes(
+            state,
+            catalog.Reasons,
+            catalog.ReasonDescriptions,
+            presentAgentIds);
+        var presentMoodNotes = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in moodNotes)
+        {
+            if (presentAgentIds.Contains(pair.Key))
+            {
+                presentMoodNotes[pair.Key] = pair.Value;
+            }
+        }
 
         // The prompt states the band the verifier enforces: the sum of the rendering positions plus the close allowance,
         // already widened by the configured tolerance (see ContractBuilder.SceneWordBand's design-gap note). The live
@@ -3813,10 +3826,10 @@ public sealed partial class DramaStepOrchestrator
         // D-169 (2026-12-04): the writer's words for the ten prose-driving dimensions, one line per rendering position's
         // agent, out of the same state the beat is planned against. Only the dimensions the agent actually carries are
         // described; a dimension the state does not hold is skipped, never defaulted.
-        // D-316: scene positions only â€” the appended watcher POV is not in the pair's room as far as their scene goes, so
-        // his arousal/tension must not be described to their writer.
+        // D-316 + D-641: present scene positions only — both the appended watcher POV and any off-room not-together
+        // position stay out of the shared scene's state and narration-interiority authority.
         var dimensionBandNotes = DimensionBandLexicon.Notes(
-            ContractBuilder.ScenePositionsOf(plan.Positions),
+            presentScenePositions,
             state,
             catalog.DimensionBands);
 
@@ -3824,10 +3837,9 @@ public sealed partial class DramaStepOrchestrator
         if (catalog.Policy.ProseFirst?.Narration?.AllowParticipantInteriority is true)
         {
             var participantStates = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            foreach (var position in ContractBuilder.ScenePositionsOf(plan.Positions))
+            foreach (var position in presentScenePositions)
             {
-                if (!present.Any(person => person.AgentId == position.AgentId)
-                    || !dimensionBandNotes.TryGetValue(position.AgentId, out var stateNote)
+                if (!dimensionBandNotes.TryGetValue(position.AgentId, out var stateNote)
                     || string.IsNullOrWhiteSpace(stateNote))
                 {
                     throw new DramaConfigurationException(
@@ -3836,7 +3848,7 @@ public sealed partial class DramaStepOrchestrator
                 }
 
                 var lines = new List<string> { stateNote };
-                if (moodNotes.TryGetValue(position.AgentId, out var moodNote)
+                if (presentMoodNotes.TryGetValue(position.AgentId, out var moodNote)
                     && !string.IsNullOrWhiteSpace(moodNote))
                 {
                     lines.Add(moodNote);
@@ -3888,8 +3900,8 @@ public sealed partial class DramaStepOrchestrator
             isClosing,
             plan.Brief,
             presetNotes,
-            // D-064 part 5 (D-137): each bound agent's state in words, named and voiced (AffectMood). Empty for a caller with no state to describe.
-            moodNotes,
+            // D-064 part 5 (D-137) + D-641: each present agent's state in words, named and voiced (AffectMood).
+            presentMoodNotes,
             // D-124/D-090 (C3): the husband's current stance, named, when he is in the scene.
             StanceNote(state, present),
             // D-135 (2026-11-30): the recorded wardrobe per present character (empty when nothing is recorded).

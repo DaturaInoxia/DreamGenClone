@@ -204,14 +204,41 @@ public static class SceneBriefBuilder
         var contactAct = frame.Selected is { } beat
             && (ActRungs.CodeOf(beat.Payload) is not null
                 || beat.Payload.Tags.Contains("finish", StringComparer.Ordinal));
-        var audienceRoles = new List<string> { DramaRoles.Husband };
-        if (frame.PresentDisplayNames.Count > 0)
+        var isCoverTake = frame.Selected is { } coverTakeBeat && FacadeCover.IsCoverTakeBeat(coverTakeBeat);
+        var audienceRoles = new List<string>(2);
+        if (frame.Situation?.Kind == ActSituationKind.Facade)
         {
-            audienceRoles.Add("guests");
+            audienceRoles.Add(DramaRoles.Husband);
+            if (frame.PresentDisplayNames.Count > 0)
+            {
+                audienceRoles.Add("guests");
+            }
+        }
+        else if (isCoverTake)
+        {
+            if (frame.PresentDisplayNames.Count > 0)
+            {
+                audienceRoles.Add("guests");
+            }
+            else if (place.Vantages is { Count: > 0 })
+            {
+                foreach (var vantage in place.Vantages)
+                {
+                    foreach (var role in vantage.OccupiedBy)
+                    {
+                        if (!audienceRoles.Contains(role, StringComparer.Ordinal))
+                        {
+                            audienceRoles.Add(role);
+                        }
+                    }
+                }
+            }
         }
 
         var coveredParticipantCount = frame.PrincipalAgentIds.Count < 2 ? 2 : frame.PrincipalAgentIds.Count;
-        var facadeSightline = frame.Situation?.Kind == ActSituationKind.Facade && facadeFamily is not null
+        var facadeSightline = (frame.Situation?.Kind == ActSituationKind.Facade || isCoverTake)
+            && facadeFamily is not null
+            && audienceRoles.Count > 0
             ? RoomGraph.ReadFacadeForAudience(
                 place,
                 audienceRoles,

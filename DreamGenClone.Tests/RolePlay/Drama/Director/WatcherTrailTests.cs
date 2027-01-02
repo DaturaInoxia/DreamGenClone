@@ -27,6 +27,66 @@ public sealed class WatcherTrailTests
     private const string Dean = "dean";
     private const string Trail = "conceal.watcher.trail";
 
+    [Theory]
+    [InlineData(false, "carries", false)]
+    [InlineData(true, "quiet", false)]
+    [InlineData(true, "carries", true)]
+    [InlineData(true, "unconfigured", false)]
+    public void HearingRequiresTheConcretePairsOpenActAndAuthoredSoundPath(bool hasAct, string sound, bool eligible)
+    {
+        var facts = new List<Fact>();
+        if (hasAct)
+        {
+            facts.Add(DramaFixtures.MakeFact("open", "scene-open", 1200, ("a", Wife), ("b", Dean), ("scene", 1m)));
+            facts.Add(DramaFixtures.MakeFact("act", "intimacy-step", 1201,
+                ("a", Wife), ("b", Dean), ("code", "1f"), ("scene", 1m)));
+        }
+        var locations = DramaFixtures.Locations().Select(place => place.Id == DramaFixtures.Garden
+            ? place with { Sound = sound }
+            : place).ToList();
+        if (sound == "unconfigured")
+        {
+            var error = Assert.Throws<DramaConfigurationException>(() => Select(false,
+                storylets: [LoadStorylet("husband.hears-something")],
+                factsOverride: facts, locationsOverride: locations));
+            Assert.Equal("DRAMA-CFG-002", error.Code);
+            Assert.Contains("sound setting", error.Message, StringComparison.Ordinal);
+            return;
+        }
+
+        var outcome = Select(false, storylets: [LoadStorylet("husband.hears-something")],
+            factsOverride: facts, locationsOverride: locations);
+        var hearing = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "husband.hears-something");
+        if (eligible)
+        {
+            Assert.True(hearing.Eligible, string.Join(", ", hearing.Failed.Concat(hearing.FailedClauses)));
+            Assert.Equal("husband.hears-something", outcome.Result?.Storylet.Id);
+        }
+
+        else
+        {
+            Assert.False(hearing.Eligible);
+        }
+    }
+
+    [Fact]
+    public void PublicPairCover_DoesNotBecomeAPrivateTrailEvenWithAnOldDepartureCue()
+    {
+        var outcome = Select(false, storylets: [LoadStorylet(Trail)], factsOverride:
+        [
+            DramaFixtures.MakeFact("slip", "slipped-away", 1200, ("a", Wife), ("b", Dean), ("how", "slipped")),
+            DramaFixtures.MakeFact("departure", "observed-interaction", 1200,
+                ("a", Husband), ("b", Wife), ("kind", "departure")),
+            DramaFixtures.MakeFact("cover", "cover", 1201,
+                ("a", Wife), ("b", Dean), ("kind", "structural"), ("scope", "facade")),
+        ]);
+
+        var trail = Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == Trail);
+        Assert.False(trail.Eligible);
+        Assert.True(trail.Failed.Contains("watcher:public-cover-not-departure", StringComparer.Ordinal),
+            string.Join(", ", trail.Failed.Concat(trail.FailedClauses)));
+    }
+
     [Fact]
     public void TheTrailStorylet_IsThePreActCatchUp()
     {
@@ -273,7 +333,9 @@ public sealed class WatcherTrailTests
         bool concealed = false,
         bool husbandInGarden = false,
         SceneThreadState? threads = null,
-        IReadOnlyList<StoryletEntry>? storylets = null)
+        IReadOnlyList<StoryletEntry>? storylets = null,
+        IReadOnlyList<Fact>? factsOverride = null,
+        IReadOnlyList<LocationDefinition>? locationsOverride = null)
     {
         var agents = new List<AgentRuntime>
         {
@@ -303,7 +365,7 @@ public sealed class WatcherTrailTests
             // Step 6 of 9ca16636: the pair left the party unnoticed.
             DramaFixtures.MakeFact("slip", "slipped-away", 1200, ("a", Wife), ("b", Dean), ("how", "unnoticed")),
             // Step 8: he heard them.
-            DramaFixtures.MakeFact("heard", "overheard", 1200, ("a", Wife), ("by", Husband), ("what", "her laugh")),
+            DramaFixtures.MakeFact("heard", "overheard", 1200, ("a", Wife), ("b", Dean), ("by", Husband), ("kind", "encounter"), ("what", "their breath")),
             // D-554: the pair have crossed, so the ladder act's pre-encounter gate is satisfied and the D-463
             // watch-yields-to-act fixture measures the watch lane, not the pre-encounter gate.
             DramaFixtures.MakeFact("crossed", "crossed", 1200, ("a", Wife), ("b", Dean)),
@@ -319,7 +381,7 @@ public sealed class WatcherTrailTests
                 ("detail", "the place he has found hides him; the garden's own cover breaks their view of him")));
         }
 
-        var state = DramaFixtures.State(agents: agents, facts: facts, stepIndex: 7);
+        var state = DramaFixtures.State(agents: agents, facts: factsOverride ?? facts, stepIndex: 7);
         var candidates = storylets ?? new List<StoryletEntry>
         {
             LoadStorylet(Trail),
@@ -351,7 +413,7 @@ public sealed class WatcherTrailTests
             42UL,
             0,
             0,
-            DramaFixtures.Locations(),
+            locationsOverride ?? DramaFixtures.Locations(),
             Scene: new SceneSelectionContext(IsOpen: openAct, PairTogether: openAct, GapActive: false)
             {
                 Phase = EncounterPhase.None,

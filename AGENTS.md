@@ -22,6 +22,11 @@ the law, the gates-are-routes rule. It is **not a writer-prompt block** (D-497):
 carry the contract, state, scene context and style, not the engine's design rationale. Where the code, a design doc or
 a night disagrees with the intent page, **the page is right.**
 
+## The roadmap
+
+All new planning, design, feature and bug documents for code agents go under `specs/Planning/ROADMAP/`. Read its
+`README.md` and `CONVENTIONS.md` before creating or working one (D-632).
+
 ## The decision log
 
 `DECISIONS.md` at the repository root is the operator's **running decision log** — the theme axes, the `om.*`

@@ -58,6 +58,13 @@ public sealed class WatcherPovTests
     public void ANonEncounterBeat_HasNoWatcher()
         => Assert.Null(Watcher(DramaFixtures.MakeStorylet("om.flirt"), bindings: Pair(), facts: [Concealed()]));
 
+    [Theory]
+    [InlineData("om.flirt", "content:flirt")]
+    [InlineData("display.kneel", "content:display")]
+    public void AConcealedObserverKeepsHisViewOfThePrelude(string id, string tag)
+        => Assert.Equal("ken", Watcher(
+            DramaFixtures.MakeStorylet(id, tags: [tag]), bindings: Pair(), facts: [Concealed()]));
+
     [Fact]
     public void AFinishBeat_IsAnEncounterBeat()
         => Assert.Equal("ken", Watcher(Finish(), bindings: Pair(), facts: [Concealed()]));

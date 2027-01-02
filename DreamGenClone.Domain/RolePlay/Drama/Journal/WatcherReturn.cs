@@ -190,18 +190,59 @@ public static class WatcherReturn
             }
         }
 
-        // D-378: the marker is scoped to the CURRENT terminal finish. A marker from an earlier encounter must never
-        // suppress the next one's return beat; a later marker is what ends this one.
-        if (terminal is null || sceneClose is null
-            || sceneClose.StepIndex != terminal.StepIndex
-            || resolved is null
-            || resolved.StepIndex < terminal.StepIndex
-            || returned is not null && returned.StepIndex >= resolved.StepIndex)
+        var concealed = ConcealmentState.InForce(facts, stepIndex).IsConcealed(husband);
+        if (!concealed || sceneClose is null)
         {
             return false;
         }
 
-        return ConcealmentState.InForce(facts, stepIndex).IsConcealed(husband);
+        // Never await a watcher return while any encounter involving the wife is currently open.
+        var totalOpens = 0;
+        var totalCloses = 0;
+        foreach (var fact in facts)
+        {
+            if (fact.StepIndex > stepIndex)
+            {
+                continue;
+            }
+            if (string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal))
+            {
+                totalOpens++;
+            }
+            else if (string.Equals(fact.FactTypeId, SceneCloseFactType, StringComparison.Ordinal))
+            {
+                totalCloses++;
+            }
+        }
+        if (totalOpens > totalCloses)
+        {
+            return false;
+        }
+
+        // Case 1: latest scene-close was a terminal-finish close -> wait for finish-resolved, then clear on watcher-returned >= resolved.
+        if (terminal is not null && sceneClose.StepIndex == terminal.StepIndex)
+        {
+            if (resolved is null || resolved.StepIndex < sceneClose.StepIndex)
+            {
+                return false;
+            }
+
+            return returned is null || returned.StepIndex < resolved.StepIndex;
+        }
+
+        // Case 2: latest scene-close was a non-finish close (after any earlier encounter's terminal finish) ->
+        // clear on watcher-returned >= sceneClose, and require a surviving sighting (BelievedPlace) to return to.
+        if (terminal is not null && sceneClose.StepIndex < terminal.StepIndex)
+        {
+            return false;
+        }
+
+        if (returned is not null && returned.StepIndex >= sceneClose.StepIndex)
+        {
+            return false;
+        }
+
+        return LastSeenPlace(facts, [], wife, husband) is not null;
     }
 
     private static bool HasTerminalFinish(IReadOnlyList<Fact> facts)

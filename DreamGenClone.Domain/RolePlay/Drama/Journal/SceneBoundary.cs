@@ -985,7 +985,8 @@ public static class SceneBoundary
             return SeparationReason;
         }
 
-        if (request.EndsEncounter)
+        if (request.EndsEncounter
+            || (request.Storylet is not null && Director.StoryletSelector.IsEncounterEnd(request.Storylet)))
         {
             return DeclaredReason;
         }
@@ -1064,7 +1065,9 @@ public static class SceneBoundary
         };
         if (satisfied)
             return SatietyReason;
-        if (request.EndsEncounter && !terminalThisStep)
+        if ((request.EndsEncounter
+                || (request.Storylet is not null && Director.StoryletSelector.IsEncounterEnd(request.Storylet)))
+            && !terminalThisStep)
             return DeclaredReason;
         foreach (var man in members.ActiveOtherManIds)
         {
@@ -1220,7 +1223,8 @@ public static class SceneBoundary
             return SatietyReason;
         }
 
-        if (request.EndsEncounter)
+        if (request.EndsEncounter
+            || (request.Storylet is not null && Director.StoryletSelector.IsEncounterEnd(request.Storylet)))
         {
             return DeclaredReason;
         }

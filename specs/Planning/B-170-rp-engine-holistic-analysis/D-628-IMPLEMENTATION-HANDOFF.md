@@ -1,10 +1,172 @@
 # D-628 Coding-Agent Implementation Handoff — Independent Encounter Routes, Private-Room Willingness & Non-Finish Endings
 
-**Status:** SLICES 0–3 COMPLETE & VERIFIED — **APPROVED FOR SLICE 4** (2027-01-01). All `S23-G1`..`S23-G10` blocking defects, test-integrity violations, missing Slice 3 regression tests, and 5 additional production/content bugs surfaced by `D628RouteIndependenceTests` have been remediated directly and verified across all three mandatory gates (`dotnet build`: **0 errors**; Schema/Catalog/Editor Gate: **214/214**; Gate 2: **601/606** with **0 D-628 regressions** and exact 19-entry `DramaFolders_HaveNoFallbacks` baseline; Gate 3 Orchestrator/Headless/Multi-Man/Creation: **216/216**). Next action: **Slice 4** (Designed Non-Finish & 0-Act Encounter Endings + Q10 Watcher Non-Finish Return), followed by **Slice 6**.
+**Current status, 2027-01-02:** the three operator-approved live-regression repairs are implemented and
+targeted-tested: **382/382 passed, no skips; solution build 0 errors / 13 warnings**. Pack on disk is
+`drama-core@2.0.56`, 988 entries, hash
+`9be535518b4e01dc0a44b8b0276fc809a032b450b995a29742fb4cff75f72599`.
+**Not seeded, published, restarted or night-accepted.** The older slice-complete header and diagnostic descriptions
+below are historical, not a claim that the running application or every preset has been accepted.
+
+## Approved live-regression repair - implemented, new-session acceptance owed
+
+Operator approval (verbatim): **"Go ahead with all three repairs and targeted verification."**
+Executed directly, without delegation. The old session remains evidence, not a place to repair its committed history.
+
+### Decisions, sources and blast radius
+
+- [code] **Willing covered-public progression:** all eight `act.touch.clothed*` entries admit active concrete-pair
+  facade cover as an alternative to the old structured-disclosure prerequisite. Their existing target-response,
+  arousal, boundary, presence, exposure and clothing rules remain. Cover does not write consent, desire, an act or an
+  encounter. A released cover does not qualify; neutral cover can still end without contact.
+- [code] `DramaStepPlanner` derives concrete positioned partners through
+  `SceneBoundary.HasActiveIndependentRoutePosition`. `AgentDirector` intersects those partners with genuinely
+  drawable, eligible contact candidates. Only for that ready pair, it removes redundant display/flirt and passive
+  watchful proposals and passes readiness into the existing `MayPreferActByOther` policy map. The sole
+  `TurnScheduler.Next` still selects; no reservation, new scheduler, preset override or invented willingness is added.
+  Actual interrupt/confrontation and `conceal.watcher.*` lanes remain; uninvolved partners are not marked ready.
+- [code] **Observer prose:** `HusbandWitness` admits the covered act's public surface and renders every physically
+  in-scene resolved witness, including `misses`/`does-not-care`. It preserves the actual configured perception and
+  reaction rather than manufacturing a sexual discovery. `ContractBuilder` merges clauses into an existing husband
+  position or appends one, never duplicates it; cover-bounded scene clauses do not reveal concealed contact.
+  Off-room witnesses remain outside the shared scene. The separate concealed `WatcherPov` lane now includes
+  flirt/display/cover preludes with non-encounter clauses; physical perception remains required.
+- [code] `StateCommitter.IsOpenHusbandBeat` no longer releases concealment for passive `agenda:watchful`.
+  Both the director and committer use `HusbandWitness.IsPassiveObservation`: `content:facilitate`,
+  `content:interrupt` and `agenda:confront` are actual actions, not passive observation even when tagged watchful.
+  Consumer search found the active `facilitate.*` family; real ask-for-it/give-the-room/look-away director tests and
+  facilitator/interrupt/confrontation/covert-arrangement commit tests preserve it. Actual open husband action and the
+  existing watcher-return/non-finish cleanup remain.
+- [code] **Grounded hearing and trail:** `husband.hears-something` binds a nonrendering concrete other man as well as
+  wife; both are explicitly apart from the husband. The selector reuses `ActContinuity.Open` and
+  `DiscoveryObservation.HasAudibleActPath`: an actual open pair act and an authored carrying sound path are required.
+  Invalid required location sound fails `DRAMA-CFG-002`, naming the room and setting. The emitted `overheard` names
+  the concrete pair, husband and `kind:'encounter'`. Content, `WatcherTrailCue.Pending` and selector cue consumers
+  agree on that shape. Active pair cover excludes private trailing, even with a historical departure cue. Fresh
+  observed departures and actual private-encounter hearing retain their existing trail path.
+- [code] Configuration remains the existing persisted content predicates and `EngineSettings` target-response,
+  agent policy, witness/response, route and private-target blocks, plus authored location sound/adjacency. No new
+  runtime defaults, fallback threshold source, hidden tuning parameter or UI setting was introduced.
+
+### Verification and remaining acceptance
+
+Build: `dotnet build DreamGenClone.sln --no-restore --nologo --verbosity quiet`: **0 errors / 13 warnings**.
+The warnings include existing ImageSharp advisories and vulnerability-feed SSL failure.
+
+Focused gate: `dotnet test DreamGenClone.Tests --no-restore --nologo --filter "<union below>"`
+with `FullyQualifiedName~` for each class, joined by `|`: **382/382, zero failed/skipped**:
+`AgentDirectorTests`, `HusbandWitnessTests`, `WatcherPovTests`, `WatcherTrailCueTests`, `WatcherTrailTests`,
+`StateCommitterTests`, `FacadeCoverD601Tests`, `AgentDirectorMultiManTests`, `DramaStepPlannerTests`,
+`PostEncounterTests`, `WatcherReturnTests`, `WatcherPovContractTests`, `WatcherPovFactsTests`, `AdvanceMatrixTests`,
+`D628RouteIndependenceTests`, `NonFinishEncounterEndTests`, `FacadeCoverTests`, `RouteReadinessTests`,
+`PackValidityTests`, `DisplayWitnessTests`, `DramaStepOrchestratorTests`.
+
+Proofs include all eight covered-contact variants; refusal/released cover; concrete-partner readiness/no bleed;
+bounded public and concealed-prelude observer contracts; passive concealment retention vs actual open action;
+quiet/carrying/invalid sound; public-cover exclusion through both trail consumers; private watcher returns,
+non-finish endings, multi-man post-encounter isolation and pack hash validity. The stale tactile-knowledge fixture
+used the other-initiated act for a wife-initiated directive; it now uses the actual wife-initiated performative row.
+No assertion was deleted or test skipped to hide that mismatch.
+
+The previously observed seven broader crash-pass fixture failures and existing 19-entry fallback guard debt are
+separate unresolved baseline observations, not resolved by this gate. Do not report the full suite green.
+No DB mutation, seed, publish/restart or live/harness night was performed. Next, only when authorized: deploy and seed
+these bits, then an operator-run **new session** must show continued physically valid observer prose alongside
+willing covered contact, no fabricated hearing/private trail, and the independent private/declined/non-finish routes.
+No fixed beat count, forced outcome, all-preset acceptance or live-fix claim follows from the unit gate.
+
+**Status:** CORE D-628 (SLICES 0–4 + S6) & **PASS 2 (NON-SEQUENTIAL MULTI-OTHER-MAN)** COMPLETE, AUDITED & REMEDIATED (2027-01-02). Core D-628 (`drama-core@2.0.54`, `988` entries, hash `9f0ec3aacfaa8b37e49130a05ba67b062f71bf01dce092bfeecbfec4315df3c4`) passes `drama-seed --check` and all 5 consumer unions. Independent audit of Pass 2 caught and directly remediated **5 blocking defects (`P2-G1`..`P2-G5` in §5.1)**: removed a Rule-F1 `??` fallback in `DramaStepPlanner.cs`, fixed duplicate/unconditional `"phase:not-the-encounter"` & global `Phase = Deferred/Rebuffed` locking in `StoryletSelector.cs`, wired `EncounterPhasePolicy.Serves` (`EncounterPhase.PostEncounter` + per-man `Deferred`/`Rebuffed`) and bound-partner `PostEncounterOtherMenAwayIds` across `AgentDirector.cs` and `DramaStepPlanner.cs` (preserving D-478 away rule on the participating man while freeing uninvolved suitors after `composed`/`noticed`), preserved `bestByStoryletId` baseline tiebreak (`DramaStepPlannerTests`), and expanded `PostEncounterTests.cs` (`165/165` Pass 2 + Multi-Man + D-628 gate, `216/216` Gate 3, exact 19-entry `DramaFolders_HaveNoFallbacks` baseline). No DB mutation, app publish/restart, or harness run occurred.
 **Authoritative Spec & Audit:** [D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md](./D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md)
 (§§1–17) and [DECISIONS.md](../../../DECISIONS.md) (`D-628 RULINGS ACCEPTED (Q1–Q12)`).
 **North Star:** [DRAMA-ENGINE-INTENT.md](./DRAMA-ENGINE-INTENT.md) ("Encounter routes are independent").
 **Safe-Change Reference:** [ENCOUNTER-ENGINE-REFERENCE.md](./ENCOUNTER-ENGINE-REFERENCE.md).
+
+## Live acceptance failure - c477a2ba, 2027-01-02 (diagnosed, NOT fixed)
+
+**Historical diagnosis, superseded at source by the approved repair above; the original night remains unaccepted.**
+This entry qualifies the implementation-complete header: passing slice tests did not establish end-to-end acceptance.
+No implementation, content payload, seed, publish/restart or harness change was made in this diagnostic pass.
+
+### Operator expectation (verbatim)
+
+> "she displayed many times, he flirts, asks, prop, these all should lead to encounter with these actors."
+>
+> "husband is obersver so the should be getting his priavete prose and is not, ALL OF THIS WORKED BEFORE The UPDATE was it the desinge or the imppletmenation WHY IS IT ALL BROKEN NOW?"
+
+The preceding report also requires covered-public contact without a private-room follow/hide detour, continued
+husband observer prose, and hearing grounded in the actual pair's encounter rather than a generic noise.
+
+### First lost decisions and regression attribution
+
+- [code] **Design change, not an accidental omission:** Q1/Q5 explicitly removed the quiet sexual-intent clause and
+  `wife-desire-other` / `desire-spoken` effects from neutral `cover.pair.take` (§4.2 below). Commit `d2165f3f`
+  ("Slice 3 Done") implements that removal. The old cover supplied the exact facts required by the first contact
+  storylets; the new cover does not. Independence/neutral cover is valid, but the willing-cover continuation was not
+  proven against the real warm-up pipeline. Do not blindly restore unconditional consent facts.
+- [journal] Session `c477a2ba-8ea0-4924-a64e-090eb0168454`: step 5 `om.flirt` resolved `falls-flat`
+  (propensity 0.4373, draw 0.6295352469), so it did not establish `courted`. Step 7 took cover without a willingness
+  check or intent fact. Original candidate events for steps 8-10 exclude `act.touch.clothed.other` on authored
+  `courted` / `wife-desire-other` / `desire-spoken` / `crossed` prerequisites. These are not evidence of a per-act
+  willingness rejection, and displays alone are not proof that the structured disclosure check landed.
+- [journal] Step 11 `om.leading-question` landed (propensity 0.874053, draw 0.1221327442).
+  **At step 12, contact was already eligible and both actors proposed it**: wife `act.touch.clothed`
+  utility 0.779895; Dean `act.touch.clothed.other` utility 0.856955. Ken's `husband.watchful` utility 1.0 won with an
+  empty scheduler round. Step 14 made another display response owed; at 15 the contact candidate failed
+  `opening:display-response-owed`, and `om.proposition` answered it. Thus the delay is not solely missing intent facts.
+- [code] `AgentDirector.Propose` uses one `TurnScheduler.Next` path; D-508 explicitly retired category precedence.
+  Ready contact under standalone cover does not by itself prevent competing husband agenda beats. Any correction
+  must preserve the single scheduler and explicitly reconcile D-508, not add a hidden forced selection.
+- [journal] **The encounter did open**, at step 16 `act.touch.clothed.other`, followed by step 17
+  `world.commit.a-private-room` to `bunkies` under the same `enc:16:1`. This disproves "cannot trigger", but not the
+  operator's reported delay or missing observer prose. Public frame budget 2 became private budget 5; this is not
+  acceptance of every budget/preset/knowledge-state path.
+- [code; journal] **Wrong hearing/trail coupling:** `husband.hears-something` requires separation, not an actual
+  encounter sound; its authored `overheard` is "her laugh, and then a man answering it". `WatcherTrailCue.Pending`,
+  selector `HasPerceivedDepartureCue`, and `conceal.watcher.trail` accept this hearing as a trail cue. In this session
+  hearing at 8 armed the trail reservation at 9 while the pair remained in covered public positioning.
+- [code; journal] **Observer channels are incomplete:** `WatcherPov.AgentId` requires a concealed, co-located husband
+  and an encounter beat, so displays/overtures do not append that POV. `HusbandWitness.Resolve` excludes ordinary
+  `PublicContact.Covered` ladder acts unless explicitly tagged `content:facade`; `act.touch.clothed.other` has no such
+  tag. `ContractBuilder` appends ordinary witness prose only for an in-scene, worth-rendering reaction. These are
+  different limited lanes, not a complete "observer preset gets physically grounded private prose" contract.
+- [code; journal] **Cleanup compounds the loss:** `StateCommitter.IsOpenHusbandBeat` excludes `watch.*` and
+  `conceal.watcher.*`, but not `husband.watchful`. Step 12 consequently wrote `concealed {cover:none}` despite its
+  watchful role. This cleanup classification predates the current uncommitted D-628 changes; it is an existing
+  interaction exposed by the changed route flow, not proven to be newly authored by this update.
+- [inference] The operator's report that the entire former night worked is retained as operator evidence.
+  Historical before/after session parity has not been measured; do not attribute every existing watcher restriction
+  to D-628 or claim the running release matches the tree.
+
+### Ordered remediation proposal - approval required before code
+
+1. **First: willing covered-public progression + its observer prose, one bounded pass.** Reconcile purposeful
+   willing cover with neutral cover without blanket consent; use existing target response/configured policy as the
+   authority. Preserve the single scheduler, and compose physically valid husband observation on the pair's beat
+   instead of requiring a separate husband agenda beat to interrupt it. Proposed owners:
+   `content/drama/Storylet/cover.pair.take.md` and the existing intent-producing content, `AgentDirector.cs`,
+   `EncounterPhase.cs`, `HusbandWitness.cs`, `WatcherPov.cs`, `ContractBuilder.cs`, and
+   `StateCommitter.cs` (only the watchful cleanup classification). Final changed-file subset depends on the approved
+   willing-cover contract; do not touch every listed owner automatically.
+   Blast radius: standalone neutral cover; accepted/deferred/rebuffed contact; public facade sightlines;
+   open/concealed husband knowledge; actor scheduling; private watcher persistence.
+   Required focused proofs: the c477a2ba ready-pair decision at 12, neutral cover/no accepted act, a real refusal,
+   uninterrupted physically bounded observer private prose across cover/contact, no omniscience, watchful concealment
+   retention, and unchanged private watcher return/non-finish cleanup. Add multi-other-man binding consumer proof if
+   a shared readiness/scheduler predicate changes. Never replace the acceptance check with a preset-name override.
+2. **Then: actual encounter hearing vs private-route trailing.** Ground hearing in committed pair activity and
+   audible location evidence; constrain follow/trail to the intended departure/private-route situation, across content,
+   `WatcherTrailCue` and selector cue consumers together. Prove public cover does not manufacture a trail; preserve
+   real heard encounters, observed departures, private follow variants, repeat encounters and watcher returns.
+3. **Acceptance:** operator-run new session on explicitly republished/reseeded bits. No automatic app or DB work.
+   Observe warm-up -> willing cover -> admitted contact with continued valid observer prose; then separately verify
+   private departure/hearing/trail. Do not impose a fixed beat count, script or automatic finish.
+
+Local read-only reproduction queries (persisted on this machine, but `DreamGenClone.DbQuery/queries` is git-ignored):
+`drama-cover-flow-audit.sql`, `drama-cover-candidates-audit.sql`,
+`drama-cover-state-audit.sql`, and `drama-cover-decision-audit.sql` under `DreamGenClone.DbQuery/queries`.
+No tests were run for these documentation-only findings. Earlier crash verification was 211/211 in the affected
+filter, **not all tests green**: seven broader fixture failures and the 19-entry fallback guard failure remain
+separately observed. The duplicate D-641 decision labels belong to two existing entries; do not overwrite or
+renumber either as part of this investigation.
 
 ## Slice 1 implementation trail — 2027-01-01
 
@@ -495,7 +657,16 @@ D-582, D-603/D-630, or D-608.
 - `[code]` Updated `EncounterPhase` route classification, `DramaStepPlanner` reserved-beat ownership, AgentPolicy route
   alignment, CrossingUtility talk-slip treatment, and inspector condition labels.
 - `[test]` Build: **0 errors**.
-- `[test]` Exact Slice 3 gate: **261/261 passed**.
+- `[test]` Exact Slice 3 gate: **262/262 passed**.
+
+#### Slice 4 implementation trail — 2027-01-01
+
+- `[code]` Added authored `encounter.end.without-finish` and `encounter.end.step-back` storylets.
+- `[code]` Added `ApplyNonFinishEndReservation` and `NonFinishEndOwnsThePool`; the open-encounter invariant now
+  recognizes a real authored exit owner, while an absent exit storylet still throws `DRAMA-SEL-002`.
+- `[code]` Widened `WatcherReturn.AwaitingReturn` for a concealed watcher after a non-finish `scene-close` and protected
+  stale-concealment release when a return is pending.
+- `[test]` Exact Slice 4 gate: **150/150 passed**.
 
 #### §4.3A — Independent Slice 2 + Slice 3 Verification Audit (2027-01-01) — **HOLD SLICE 4: Fix `S23-G1`..`S23-G10`**
 
@@ -621,6 +792,27 @@ watchers return cleanly on non-finish closes instead of stranding in the bunkie.
 - Build 0 errors + targeted tests:
   `dotnet test DreamGenClone.Tests --no-build --nologo --filter "FullyQualifiedName~NonFinishEncounterEndTests|FullyQualifiedName~WatcherReturnTests|FullyQualifiedName~WatcherFollowReservationTests|FullyQualifiedName~PostEncounterTests|FullyQualifiedName~SceneBoundaryTests|FullyQualifiedName~PrivateRouteTests|FullyQualifiedName~StateCommitterTests"`
 
+#### §4.4A — Slice 4 Independent Audit & Direct Remediation Complete (Approved for Slice 6, 2027-01-01)
+
+Independent audit of the coding agent's Slice 4 submission found **8 blocking defects (`S4-G1`–`S4-G8`)** (which had escaped the 150-test Slice 4 filter because `NonFinishEncounterEndTests` used synthetic `MakeStorylet` stubs and omitted `PackCatalogValidationTests` / `RolePlayNoFallbackGuardTests`). All 8 were fixed directly and verified:
+
+| ID | Defect Found in Coding Agent's Slice 4 | Direct Remediation Applied |
+|---|---|---|
+| **S4-G1** | `encounter.end.without-finish.md` & `encounter.end.step-back.md` wrote `fact('returned-composed', {a: wife, b: husband, ...})` without `"husband"` in `roles` (CEL unbound-role crash in `PackCatalogValidationTests`, plus falsely asserting return to husband's room while still in the private room), and had `intention.strength: "agent(wife).affect.tension"` (`0` when `tension == 0`, failing `intention`). | Removed invalid `returned-composed` effect (`scene-close` already clears `SlipIsLive`, talk-slip latch, and `WatcherTrailCue` without poisoning `brief.return-composed.md`), and set strictly positive `1 + ...` intention strength on both storylets. |
+| **S4-G2** | `conceal.watcher.return.md` referenced storylet IDs (`encounter.end.without-finish`, `encounter.end.step-back`) inside `fact(...)` (`PackCatalogValidationTests` unknown-fact-type crash), used append-only-broken `exists(fact('returned-composed', {a: wife}))`, and lacked `count(scene-open) <= count(scene-close)` (allowing mid-encounter watcher return in Encounter 2 after an un-watched Encounter 1 close!). | Replaced with `count(fact('scene-open', {a: wife, b: other})) <= count(fact('scene-close', {a: wife, b: other}))` plus exact freshness `((exists(fact('finish', {})) and beats_since(fact('finish', {}), none: 99) <= 3 and beats_since(fact('finish-resolved', {a: wife}), none: 99) <= 2) or (not exists(fact('finish', {})) or beats_since(fact('scene-close', {}), none: 9999) < beats_since(fact('finish', {}), none: 9999)))`. |
+| **S4-G3** | (a) In `c52586d4` (`FinishPending == true` with warm-up acts still eligible), `ApplyLadderOwnsTheOpenAct` (`:1734`) and `scene-continuity` (`:1836`) excluded `encounter.end.without-finish` BEFORE `ApplyNonFinishEndReservation` ran! (b) `ApplyNonFinishEndReservation` ran **after** `var report = ...` (`:1910`) — leaving `outcome.Report.Candidates` / `AgentDirector` un-updated — AND unconditionally wiped valid S2 husband seam / watcher / route owners whenever `ActsLanded == 0`! | Added `NonFinishSpentBudgetExitNeeded`, `HasOpenEncounterTransitionOwner`, and concrete-pair `MatchesOpenScenePair`; handed ownership out of `ApplyLadderOwnsTheOpenAct` on spent-budget warm-up loop; kept `IsEncounterEnd` through `scene-continuity` and `EncounterPhase.Act`; moved `ApplyNonFinishEndReservation` **before** `report` construction; and excluded `IsEncounterEnd` with `"encounter:active-progression-available"` whenever acts or transition owners own the beat. |
+| **S4-G4** | Coding agent re-applied the unauthorized loosening to `DisplayResponseSelectionTests.cs:71-77`. | Restored `DisplayResponseSelectionTests.cs` to exact `HEAD`. |
+| **S4-G5** | `NonFinishEncounterEndTests.cs` used synthetic `MakeStorylet` stubs only and missed `c52586d4` warm-up-eligible, S2 husband seam protection, disabled-policy `DRAMA-SEL-002`, and multi-encounter watcher return tests. | Rewrote `NonFinishEncounterEndTests.cs` (`5/5` green) against the real authored `.md` payloads covering all 5 invariants. |
+| **S4-G6** | `WatcherReturn.AwaitingReturn` checked `returned.StepIndex >= resolved.StepIndex || returned.StepIndex >= sceneClose.StepIndex` — after Encounter 1 (`resolved` step 6, `returned` step 7), Encounter 2's non-finish `scene-close` (step 14, no new `resolved`) short-circuited on `7 >= 6 == true`, stranding the husband in Encounter 2! Also lacked an open-scene guard. | Rewrote `WatcherReturn.AwaitingReturn` to block while `totalOpens > totalCloses` and branch cleanly on whether the latest `sceneClose` matches `terminal.StepIndex` (requires `resolved >= sceneClose` and `returned < resolved`) vs. non-finish `sceneClose` (requires `returned < sceneClose` and `BelievedPlace != null`). |
+| **S4-G7** | `StateCommitter.WifeIdFromBindings` introduced a Rule-F6 ternary fallback (`? wifeId : string.Empty`) and read `Plan.RoleBindings` (missing on husband/world beats). | Removed `WifeIdFromBindings` and resolved `wife` from `input.State.Agents.Values` (`DramaFolders_HaveNoFallbacks` holds at exact **19**, **0** new hits). |
+| **S4-G8** | Both `encounter.end.*.md` files authored `"endsEncounter":true` on top-level `Storylet` JSON — a property that **does not exist on `Storylet`** (`StoryletOutcome.EndsEncounter` only exists on `checks[].outcomes[]`)! In live play, `StateCommitter` computed `endsEncounter = false`, never closing `scene-close`! Also `StateCommitter.openingTriggered` still had a stale `fact.FactTypeId == RouteOpenerFactType` branch above `IsWillingSlipFact(fact)`. | Removed unknown `"endsEncounter":true` JSON field from both `.md` files; wired `StoryletSelector.IsEncounterEnd` into `StateCommitter.endsEncounter` and all three `SceneBoundary` close-reason checks (`DeclaredReason`); and removed the stale `RouteOpenerFactType` branch in `StateCommitter.openingTriggered`. |
+
+**Slice 4 Final Verification Evidence (`[test]`):**
+- `dotnet build DreamGenClone.sln --nologo -v q` -> **0 errors** (CRLF normalized).
+- Slice 4 + Pack/Catalog Gate (`NonFinishEncounterEndTests|WatcherReturnTests|WatcherFollowReservationTests|PostEncounterTests|SceneBoundaryTests|PrivateRouteTests|StateCommitterTests|PackCatalogValidationTests|CatalogValidatorTests`) -> **173/173 passed (0 failed)**.
+- Combined Slices 1–4 Gate 2 (+ `RolePlayNoFallbackGuardTests`) -> **690/695 passed**, **0 D-628 regressions** (only the 5 pre-existing `HEAD` baseline failures; `DramaFolders_HaveNoFallbacks` holds at exact **19**).
+- Gate 3 (Orchestrator, Headless, Multi-Man & Creation) -> **216/216 passed (0 failed)**.
+
 ---
 
 ### Slice 6 — Pack Manifest, All 5 Consumer Test Unions, & Lockstep Design Docs
@@ -641,6 +833,24 @@ watchers return cleanly on non-finish closes instead of stranding in the bunkie.
      `D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md`, `DRAMA-BACKLOG.md` (D-628 + D-559 + D-625),
      `HOLISTIC-STATE-2026-11-29.md` (§2 & §4), and `VERIFICATION-LOG.md`.
 
+#### Slice 6 verification trail — 2027-01-02
+
+- `[code; pack]` Rebuilt `content/drama/pack.json` with the existing SessionHarness manifest command:
+  `drama-core@2.0.54`, `988` entries, hash
+  `9f0ec3aacfaa8b37e49130a05ba67b062f71bf01dce092bfeecbfec4315df3c4`.
+- `[test]` Read-only `helpers/dbq.ps1 drama-seed --check` via Windows PowerShell: **988 entries validate**, 0 errors.
+- `[test]` Union 1 Routes & Selector: **112/112 passed**.
+- `[test]` Union 2 Content & Cover: **72/72 passed**.
+- `[test]` Union 3 Director, Consent & Planner: **133 passed / 1 failed**. The one red is the documented pre-existing
+  `DisplayResponseSelectionTests.RecordedStep4Shape_TheRoundAndTheDebtLeaveTheOtherMansOverture` HEAD mismatch
+  (`om.flirt` expected, `discovery.someone-notices.suspicious` actual); no D-628 route regression appeared.
+- `[test]` Union 4 Lifecycle, Watcher, Seam & Prompts: **351 passed / 3 failed**. The three reds are documented pre-existing
+  missing `content/drama/Storylet/act.grind.her.other.hungry.md` files in `ContractBuilderTests`.
+- `[test]` Union 5 Schema, Guards & UI: **259 passed / 1 failed**. The red is
+  `RolePlayNoFallbackGuardTests.DramaFolders_HaveNoFallbacks`, matching the exact 19-entry pre-existing fallback baseline;
+  no D-628 or Slice 6 entry was added.
+- `[boundary]` No `drama-seed` write, no dev/snapshot DB mutation, no app publish/restart, and no SessionHarness live run.
+
 ---
 
 ## 5. Queued Single-Focus Follow-Up Passes (Do NOT Mix Into Core D-628)
@@ -651,6 +861,30 @@ passes follow **after** Core D-628 is green and accepted:
 ### 5.1 Pass 2 — Multi-Other-Man Non-Sequential & Back-to-Back Encounters *(NEW operator requirement, 2027-01-01)*
 **Operator requirement (verbatim):** *"existing multi other man is sequential, it finishes the arc with one then the
 other is allowed to start, this is not what is wanted, both other men can have encounters one after the other."*
+
+**Pass 2 implementation trail (2027-01-02):**
+- `[code]` `SceneSelectionContext` now carries concrete `DeferredOtherIds`, `RebuffedOtherIds`, and
+  `RefractoryOtherIds` sets. `EvaluateScene` applies deferred/rebuffed law only to candidates bound to that same man;
+  a fresh other-man binding remains eligible.
+- `[code]` `ApplyPostEncounterPhase` now yields to a concrete uninvolved other-man approach/display/route/ladder
+  candidate after `returned-composed`; before composition, the existing serial settle/world/realization ordering and
+  away-man protection remain. `DramaStepPlanner` no longer reports all cast men away after composition.
+- `[code]` `AgentDirector` accepts concrete post-encounter-away ids so the participant-specific away rule is enforced
+  by the bound agent rather than by a blanket global `OtherManAway` boolean.
+- `[code]` `IsPairLeadUpBeat` now accepts every concrete Drama other-man role and `SceneSituationFacts` accepts an
+  explicit open-scene `otherId` instead of silently selecting a cast-first other.
+- `[test]` Added `Pass2_ComposedBackToBack_AllowsUninvolvedOtherAndKeepsParticipantAway` and
+  `Pass2_DeferredAndRebuffed_ArePerBoundOtherMan` to `PostEncounterTests`.
+- `[test]` Build passes; `PostEncounterTests|StoryletSelectorTests|AgentDirectorMultiManTests|DramaStepPlannerTests`
+  passes **107/107**.
+
+**Pass 2 Independent Audit & Direct Remediation Complete (2027-01-02):**
+- `P2-G1` (`DramaStepPlanner.cs:259`): removed `otherId ?? ...` Rule-F1 violation (`DramaFolders_HaveNoFallbacks` restored to exact **19**).
+- `P2-G2` (`StoryletSelector.cs:525, 8939`): fixed `SceneSelectionContext.For` so global `Phase = Deferred/Rebuffed` only activates when *every* cast other man is deferred/rebuffed (keeping `Phase = None` when a second man is free), and fixed `EvaluateScene` so `"phase:not-the-encounter"` is added at most once and always honors `ServesInApproachOver(entry)` (preserving party/social beats and phase-only synthetic fixtures).
+- `P2-G3` (`EncounterPhase.cs`, `AgentDirector.cs`, `DramaStepPlanner.cs`): wired `PostEncounter`, `DeferredOtherIds`, and `RebuffedOtherIds` into `AgentTurnInput` -> `EncounterState` -> `EncounterPhasePolicy.Serves` (`IsUninvolvedBackToBackCandidate`), fixed `AgentDirector` to check bound other-man roles against `PostEncounterOtherMenAwayIds` (blocking wife-initiated beats bound to the away man too), and removed `&& Composed: false` in `DramaStepPlanner` so the participating man stays away through `Settling` + `World` (D-478) while uninvolved men pursue/route/act freely once `Composed` or `Noticed`.
+- `P2-G4` (`StoryletSelector.cs:1951`): verified `Report.Candidates` already emits all per-man bindings to `AgentDirector` while `bestByStoryletId` preserves the `DramaStepPlannerTests` baseline tiebreak contract.
+- `P2-G5` (`PostEncounterTests.cs`): expanded Pass 2 tests to co-locate both suitors, exercise `AgentDirector.Decide` end-to-end across `PostEncounter` and per-man `Deferred`, and prove suitor alternation across turns.
+- `[test]` Pass 2 + Multi-Man + D-628 Gate: **165/165 passed (0 failed)**; Gate 3 Orchestrator/Headless/Creation: **216/216 passed (0 failed)**; `DramaFolders_HaveNoFallbacks`: exact **19** (**0** new hits).
 
 **Code-verified root causes of sequential locking `[code]`:**
 1. **`SceneSelectionContext.For` (`StoryletSelector.cs:310-335, 470-480`):** picks ONE `other` (`others[0]`) and computes

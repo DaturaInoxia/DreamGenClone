@@ -116,8 +116,7 @@ public static class HusbandWitness
         }
 
         var tags = storylet.Payload.Tags;
-        var coveredFacadeSurface = storylet.Payload.PublicContact == PublicContact.Covered
-            && storylet.Payload.Tags.Contains("content:facade", StringComparer.Ordinal);
+        var coveredFacadeSurface = storylet.Payload.PublicContact == PublicContact.Covered;
         if (!coveredFacadeSurface
             && (tags.Any(CoveredActTags.Contains)
                 || storylet.Payload.PublicContact == PublicContact.Covered
@@ -210,8 +209,9 @@ public static class HusbandWitness
         var visible = sameRoom
             && pairSamePlace
             && sightline
-            && concealment.Perceives(husband.AgentId, wifeId)
-            && concealment.Perceives(husband.AgentId, otherId);
+            && (coveredFacadeSurface
+                || (concealment.Perceives(husband.AgentId, wifeId)
+                    && concealment.Perceives(husband.AgentId, otherId)));
 
         var audible = false;
         if (pairSamePlace && (sameRoom || adjacent))
@@ -259,9 +259,11 @@ public static class HusbandWitness
                 : MissSoundNotRegistered;
 
         var sourceKind = coveredFacadeSurface ? "facade-surface" : "public-surface";
-        var clauses = coveredFacadeSurface
-            ? FacadeSurfaceClauses(originPlace)
-            : ClauseOf(perception, knowledge, response, missReason);
+        var clauses = !inScene
+            ? OffSceneClauses(perception, response)
+            : coveredFacadeSurface
+                ? FacadeSurfaceClauses(perception, knowledge, response, missReason)
+                : ClauseOf(perception, knowledge, response, missReason);
         var effects = EffectsOf(
             storylet.Id,
             husband.AgentId,
@@ -294,22 +296,26 @@ public static class HusbandWitness
     }
 
     /// <summary>
-    /// D-621 / F9: the single condition for giving the husband his own scene position (and so a private channel). He must
-    /// be in this beat's scene room (<see cref="HusbandWitnessDecision.InScene"/>) and the decided response must be an
-    /// inward reaction the reader should hear: explains-away, pretends, thrills, confront-later or participate-later. A
-    /// miss, a does-not-care, a sound-adjacent witness, or one left at the origin of a relocation to another room keeps
-    /// only the witness record and the shared observer clause (plan section 4.1: "Do not add him to every scene").
+    /// An in-scene resolved witness gets private prose even when missing the concealed meaning. An off-room witness
+    /// remains outside the shared scene.
     /// </summary>
     public static bool RendersObserverPosition(HusbandWitnessDecision witness)
     {
         ArgumentNullException.ThrowIfNull(witness);
-        return witness.InScene && ReactionWorthRendering(witness);
+        _ = ReactionWorthRendering(witness);
+        return witness.InScene;
     }
 
+    public static bool IsPassiveObservation(StoryletEntry storylet)
+        => storylet.Payload.Initiator.Role == DramaRoles.Husband
+            && storylet.Payload.Tags.Contains("agenda:watchful", StringComparer.Ordinal)
+            && !storylet.Payload.Tags.Contains("content:facilitate", StringComparer.Ordinal)
+            && !storylet.Payload.Tags.Contains("content:interrupt", StringComparer.Ordinal)
+            && !storylet.Payload.Tags.Contains("agenda:confront", StringComparer.Ordinal)
+            && !storylet.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal);
+
     /// <summary>
-    /// D-621 / F9: the response half of <see cref="RendersObserverPosition(HusbandWitnessDecision)"/>: a decided response
-    /// worth its own render when it is an inward reaction (explains-away, pretends, thrills, confront-later,
-    /// participate-later); a miss is no perception and does-not-care is explicitly no reaction.
+    /// Classifies and validates the resolved response independently of the observer position's physical presence.
     /// </summary>
     public static bool ReactionWorthRendering(HusbandWitnessDecision witness)
     {
@@ -333,16 +339,60 @@ public static class HusbandWitness
         HusbandWitnessDecision witness)
     {
         ArgumentNullException.ThrowIfNull(witness);
+        if (!witness.InScene)
+        {
+            return OffSceneClauses(witness.Perception, witness.Response);
+        }
+
+        if (string.Equals(witness.SourceKind, "facade-surface", StringComparison.Ordinal))
+        {
+            return (witness.MustInclude, witness.MustNot);
+        }
+
         return ClauseOf(witness.Perception, witness.Knowledge, witness.Response, witness.MissReason);
     }
 
-    private static (IReadOnlyList<string> MustInclude, IReadOnlyList<string> MustNot) FacadeSurfaceClauses(
-        LocationDefinition originPlace)
+    /// <summary>
+    /// D-637 (session c477a2ba step 7): when the husband is in an adjacent room (<c>InScene == false</c>, no position on
+    /// this page), the engine still commits <c>witness-response</c> and <c>observed-interaction</c>, but the shared
+    /// scene contract must NOT order the writer to stage him hearing from another room (which violates both
+    /// <c>knowledgeOutsideView</c> for characters who believe him elsewhere and same-room <c>Continuity</c>).
+    /// </summary>
+    private static (IReadOnlyList<string> MustInclude, IReadOnlyList<string> MustNot) OffSceneClauses(
+        string perception,
+        string response)
     {
-        ArgumentNullException.ThrowIfNull(originPlace);
+        var mustNot = new List<string>();
+        if (perception == PerceptionMisses)
+        {
+            mustNot.Add("the husband seeing, hearing or answering this interaction");
+        }
+        else if (response == ResponseConfrontLater)
+        {
+            mustNot.Add("the husband entering this room or confronting her in this beat");
+        }
+        else if (response == ResponseParticipateLater)
+        {
+            mustNot.Add("the husband entering this room or joining the encounter in this beat");
+        }
+        else if (response == ResponseThrills)
+        {
+            mustNot.Add("the husband entering this room, confronting her, or joining in this beat");
+        }
+
+        return ([], mustNot);
+    }
+
+    private static (IReadOnlyList<string> MustInclude, IReadOnlyList<string> MustNot) FacadeSurfaceClauses(
+        string perception, string knowledge, string response, string missReason)
+    {
+        var reaction = ClauseOf(perception, knowledge, response, missReason);
         return (
-            ["The husband observes only the audible and above-cover public surface around the facade cover; his private reaction stays cover-bounded."],
-            ["the husband seeing behind or below the cover, seeing the hidden hands or covered contact, or catching the act"]);
+            [.. reaction.MustInclude,
+                "The husband's private reaction stays bounded to the audible and above-cover public surface, "
+                    + "and to the resolved perception; nothing behind the cover becomes knowledge of the hidden act."],
+            [.. reaction.MustNot,
+                "the husband seeing behind or below the cover, seeing the hidden hands or covered contact, or catching the act"]);
     }
 
     private static (IReadOnlyList<string> MustInclude, IReadOnlyList<string> MustNot) ClauseOf(

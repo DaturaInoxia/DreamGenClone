@@ -1,6 +1,24 @@
 # D-628 — encounter route beats are independent: cover, slip-away, and private-room commitment
 
-**Status:** SLICES 2 & 3 AUDITED — **HOLD SLICE 4 (REMEDIATION REQUIRED ON `S23-G1`..`S23-G10`)** (2027-01-01).
+**Live acceptance correction (2027-01-02): NOT end-to-end accepted.** [journal] Session
+`c477a2ba-8ea0-4924-a64e-090eb0168454` took cover at 7; both actors proposed eligible contact at 12, but the husband
+agenda won; contact opened the encounter only at 16, with private routing at 17. [code] Slice 3 intentionally removed
+the old cover intent facts; the independent-cover/ready-pair continuation and ordinary observer prose contract remain
+incomplete. Generic hearing armed a public-positioning trail, and watchful cleanup released concealment.
+Full historical evidence, attribution and operator quotations are in
+[D-628-IMPLEMENTATION-HANDOFF.md](./D-628-IMPLEMENTATION-HANDOFF.md#live-acceptance-failure---c477a2ba-2027-01-02-diagnosed-not-fixed).
+**Approved follow-up implemented, 2027-01-02:** active covered-pair contact keeps the per-act response authority;
+concrete drawable contact suppresses only redundant pair display/flirt/passive observation inside the existing
+director/policy/scheduler; bounded husband private prose accompanies public contact and concealed preludes; passive
+watch does not release concealment; hearing requires a real open pair act and authored sound path, and public cover
+does not arm a private trail. The handoff's approved-repair section records exact owners, configuration sources,
+consumer proofs and **382/382** focused results, solution build **0 errors**, and manifest `drama-core@2.0.56`.
+The shared passive-observation classifier excludes actual facilitator/interrupt/confrontation actions in both the
+director and committer; the safety gate includes those consumer families rather than treating every watchful tag as passive.
+No new fallback, preset override, forced encounter, DB seed, publish/restart or night run. This repairs the diagnosed
+integration defects, not proof of every character/preset/knowledge-state night. New-session acceptance remains owed.
+
+**Status:** SLICES 0–6 VERIFIED (2027-01-02); PASS 2 AND ADDON PASSES REMAIN OUT OF SCOPE.
 Slice 1 passed (`D-628b` logged); Slice 2 + Slice 3 compiled (`0 errors`) and restored `DramaFolders_HaveNoFallbacks`
 to its 19-entry baseline, **but independent audit caught 10 blocking defects, test-integrity violations, and missing
 regression tests (`S23-G1`..`S23-G10`)**: unauthorized edit + deleted assertions breaking D-527 multi-man finish
@@ -993,6 +1011,6 @@ four bounded addons into the same plan:
 | **Slice 0** — Operator Rulings Q1–Q12 + `D-589 -> D-590` Doc/Comment Fixes | **DONE** | Logged in `DECISIONS.md` (`D-628 RULINGS ACCEPTED (Q1–Q12)` + `D-628b`); handoff created at `D-628-IMPLEMENTATION-HANDOFF.md`. |
 | **Slice 1** — `RouteSettings`, `FactType/private-room-committed`, `RouteReadiness`, Schema/Editor/Fixtures | **DONE & VERIFIED** | Gate 1 `253/254` (19-hit fallback baseline only), Schema/Catalog/Editor `214/214`, Gate 2 `166/166` (`§4.1B` in handoff). |
 | **Slices 2 & 3** — Independent `cover.pair.take`/`leave`, `brief.slip-away.talk`, Willing `world.commit.a-private-room` + Admitted-Act Wife Private Directives, Cover Chaining/Release, P1/P3/P4 Alignment, 3-Family Damping & Watcher Trail Freshness | **DONE & VERIFIED** | All `S23-G1`..`S23-G10` remediated directly + 5 additional bugs caught by `D628RouteIndependenceTests` (`7/7` green); `dotnet build` **0 errors**, Gate 2 **601/606** (**0** D-628 regressions, exact 19-hit fallback baseline), Gate 3 **216/216** (`§4.3B` in handoff). |
-| **Slice 4** — Designed Non-Finish & 0-Act Encounter Endings (`encounter.end.without-finish`, `encounter.end.step-back`) + Q10 Watcher Non-Finish Return | **NEXT (READY)** | Holding per operator pause after Slices 2 & 3 verification. |
-| **Slice 6** — `pack.json` Manifest + `drama-seed --check` + 5 Consumer Test Unions + Lockstep Design Docs | **PENDING (AFTER SLICE 4)** | Note: new pack files (`FactType/private-room-committed.md`, `Storylet/cover.pair.leave.md`, `Storylet/brief.slip-away.talk.md`, plus Slice 4's two `encounter.end.*` files) are registered in `content/drama/pack.json` in Slice 6. |
-| **Pass 2** — Non-Sequential Multi-Other-Man Encounter Alternation | **QUEUED AFTER CORE D-628** | Audited across 4 locking sites in `D-628-IMPLEMENTATION-HANDOFF.md` §5. |
+| **Slice 4** — Designed Non-Finish & 0-Act Encounter Endings (`encounter.end.without-finish`, `encounter.end.step-back`) + Q10 Watcher Non-Finish Return | **DONE & VERIFIED** | Independent audit caught & fixed `S4-G1`..`S4-G8` (`§4.4A` in handoff); Slice 4 + Pack/Catalog Gate **173/173**, Combined Slices 1–4 Gate 2 **690/695** (**0** D-628 regressions, exact 19-hit fallback baseline), Gate 3 **216/216**. |
+| **Slice 6** — `pack.json` Manifest + `drama-seed --check` + 5 Consumer Test Unions + Lockstep Design Docs | **DONE & VERIFIED** | `content/drama/pack.json` bumped to `drama-core@2.0.54` (`988` entries, hash `9f0ec3aacfaa8b37e49130a05ba67b062f71bf01dce092bfeecbfec4315df3c4`), read-only `drama-seed --check` passes, all 5 consumer unions verified (`112/112`, `72/72`, `133/134`, `351/354`, `259/260`; documented HEAD baselines + exact 19-entry fallback ratchet only), and all subsystem design docs updated in lockstep. |
+| **Pass 2** — Non-Sequential Multi-Other-Man Encounter Alternation | **DONE & VERIFIED** | Audited & remediated `P2-G1`..`P2-G5` (`D-628-IMPLEMENTATION-HANDOFF.md` §5.1): per-other-man `DeferredOtherIds`/`RebuffedOtherIds` across `StoryletSelector` + `AgentDirector` + `EncounterPhasePolicy`, composed/noticed back-to-back allowance for uninvolved men while keeping `OtherMenAway` away (D-478), concrete `otherId` in `SceneSituationFacts` & `IsPairLeadUpBeat`, Pass 2 + Multi-Man + D-628 Gate **165/165**, Gate 3 **216/216**, exact 19-hit fallback baseline. |

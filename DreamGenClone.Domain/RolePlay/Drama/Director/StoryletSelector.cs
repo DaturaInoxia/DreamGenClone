@@ -23,6 +23,14 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     public static readonly SceneSelectionContext None = new(false, false, false);
 
     /// <summary>
+    /// PASS 2: state that belongs to a concrete other man, never to the whole cast. Deferred and rebuffed checks exclude
+    /// only candidates bound to one of these men; another eligible other man remains available.
+    /// </summary>
+    public IReadOnlySet<string> DeferredOtherIds { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    public IReadOnlySet<string> RebuffedOtherIds { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    public IReadOnlySet<string> RefractoryOtherIds { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>
     /// Ã‚Â§12 (ENCOUNTER-STATE-MACHINE-DESIGN): the encounter's phase, derived from committed facts in <see cref="For"/>.
     /// The default <see cref="EncounterPhase.None"/> is the pre-Ã‚Â§12 behaviour for fixtures/previews that do not assemble
     /// one; the selector's pre-scene act envelope runs only when the phase is <see cref="EncounterPhase.None"/> or the
@@ -474,10 +482,29 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
             }
         }
 
-        var deferredFact = DeferredAppointment(facts, wife.AgentId, other.AgentId, head, currentMinute);
-        var deferred = deferredFact is not null;
-        // D-299: a refused explicit approach (no later appointment) holds the party/husband beats for a couple of beats.
-        var rebuffed = RebuffWindow(facts, wife.AgentId, other.AgentId, head);
+        Fact? earliestDeferredFact = null;
+        var deferredOtherIds = new HashSet<string>(StringComparer.Ordinal);
+        var rebuffedOtherIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var candidate in others)
+        {
+            if (DeferredAppointment(facts, wife.AgentId, candidate.AgentId, head, currentMinute) is { } candDeferred)
+            {
+                deferredOtherIds.Add(candidate.AgentId);
+                if (earliestDeferredFact is null || AtMinuteOf(candDeferred) < AtMinuteOf(earliestDeferredFact))
+                {
+                    earliestDeferredFact = candDeferred;
+                }
+            }
+            if (RebuffWindow(facts, wife.AgentId, candidate.AgentId, head))
+            {
+                rebuffedOtherIds.Add(candidate.AgentId);
+            }
+        }
+        var deferredFact = earliestDeferredFact;
+        var allOthersDeferred = others.Count > 0 && others.All(candidate => deferredOtherIds.Contains(candidate.AgentId));
+        var allOthersRebuffed = others.Count > 0
+            && !allOthersDeferred
+            && others.All(candidate => deferredOtherIds.Contains(candidate.AgentId) || rebuffedOtherIds.Contains(candidate.AgentId));
         // D-466: after the return and before the realization the night is in the post-encounter window, not the closed
         // encounter's hold and not a fresh pre-scene. The state is derived from the return/aftermath, the composure, the
         // world/timetable window, the wife's realization and the real knowledge state.
@@ -488,9 +515,9 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
                 ? EncounterPhase.Finished
                         : watcherReturnPending || finishReturnPending
                     ? EncounterPhase.Resolved
-                    : deferred
+                    : allOthersDeferred
                         ? EncounterPhase.Deferred
-                        : rebuffed
+                        : allOthersRebuffed
                             ? EncounterPhase.Rebuffed
                             : postEncounter is { Active: true }
                                 ? EncounterPhase.PostEncounter
@@ -514,6 +541,8 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
                 return new SceneSelectionContext(pair.IsOpen, together, gap)
         {
             Phase = phase,
+            DeferredOtherIds = deferredOtherIds,
+            RebuffedOtherIds = rebuffedOtherIds,
             PostEncounter = postEncounter,
             OtherAgentId = other.AgentId,
             OtherManLocationId = other.LocationId,
@@ -1304,6 +1333,8 @@ public static class StoryletSelector
     public const string EncounterPolicyRouteOrBlockFailure = "encounter-policy:route-or-block";
 
     public const string EncounterPolicyFinishNotAllowedFailure = "encounter-policy:finish-not-allowed";
+    public const string NonFinishEndFailure = "encounter:non-finish-end-reserved";
+    public const string EncounterEndTag = "content:encounter-end";
 
     /// <summary>The failure every other candidate carries on the beat the scene's own exit route owns.</summary>
     public const string SceneExitFailure = "scene:route-out";
@@ -1831,6 +1862,7 @@ public static class StoryletSelector
                     || IsApproach(evaluation.Storylet)
                     || IsEncounterRelocation(evaluation.Storylet)
                     || IsRouteBeat(evaluation.Storylet)
+                    || IsEncounterEnd(evaluation.Storylet)
                     || (husbandSeam && EncounterSeam.IsHusbandMove(evaluation.Storylet)))
                 {
                     continue;
@@ -1904,6 +1936,8 @@ public static class StoryletSelector
         // finish-return reservations ran here originally; they are now applied BEFORE the thread/theme/continuity passes
         // (see the block after RetireThemeChain), because those passes could exclude the reserved family first.
 
+
+        ApplyNonFinishEndReservation(evaluations, request);
 
         var report = new List<EligibilityCandidate>(evaluations.Count);
         foreach (var evaluation in evaluations)
@@ -2164,8 +2198,9 @@ public static class StoryletSelector
             return false;
         }
 
-        // R3-02: FinishPending is a budget state, not a guarantee that a finish or route can actually take the beat.
-        // Only hand ownership to the pass when an eligible promoted finish or an eligible D-284/D-535 exit exists.
+        // R3-02 + D-628 Q7: FinishPending is a budget state, not a guarantee that a finish or route can actually take
+        // the beat. Hand ownership out of the ladder pass when an eligible promoted finish, an eligible D-284/D-535
+        // exit, or a D-559 spent-budget non-finish end owns the beat.
         if (request.Scene.FinishPending)
         {
             var promotedFinishAvailable = evaluations.Any(evaluation =>
@@ -2174,7 +2209,12 @@ public static class StoryletSelector
                 && FinishVariation.IsFinish(evaluation.Storylet));
             var sceneExitAvailable = SceneExitRouteNeeded(evaluations, request)
                 || CoverBlockedEscalationNeeded(evaluations, request);
-            if (promotedFinishAvailable || sceneExitAvailable)
+            var nonFinishEndAvailable = NonFinishSpentBudgetExitNeeded(evaluations, request)
+                && evaluations.Any(evaluation =>
+                    evaluation.Report.Eligible
+                    && evaluation.Report.Salience > 0m
+                    && IsEncounterEnd(evaluation.Storylet));
+            if (promotedFinishAvailable || sceneExitAvailable || nonFinishEndAvailable)
             {
                 return false;
             }
@@ -4882,7 +4922,21 @@ public static class StoryletSelector
                 continue;
             }
 
-            if (!EncounterPhasePolicy.ServesInPostEncounter(evaluation.Storylet))
+            if (!post.Composed
+                && !EncounterPhasePolicy.ServesInPostEncounter(evaluation.Storylet))
+            {
+                Exclude(evaluations, i, EncounterPhasePolicy.PostEncounterNotServingFailure);
+                continue;
+            }
+            if (post.Composed
+                && IsBackToBackCandidate(evaluation, post)
+                && !EncounterPhasePolicy.ServesInPostEncounter(evaluation.Storylet))
+            {
+                continue;
+            }
+            if (post.Composed
+                && !IsBackToBackCandidate(evaluation, post)
+                && !EncounterPhasePolicy.ServesInPostEncounter(evaluation.Storylet))
             {
                 Exclude(evaluations, i, EncounterPhasePolicy.PostEncounterNotServingFailure);
                 continue;
@@ -4905,6 +4959,17 @@ public static class StoryletSelector
         }
 
         if (post is null)
+        {
+            return;
+        }
+
+        // PASS 2: after she has composed, the post-encounter serial reservation yields to a concrete
+        // uninvolved/non-participant other-man approach, route, or act. With no such candidate, the existing
+        // world/realization ordering remains intact.
+        if (post.Composed
+            && evaluations.Any(evaluation =>
+                evaluation.Report.Eligible
+                && IsBackToBackCandidate(evaluation, post)))
         {
             return;
         }
@@ -4959,6 +5024,11 @@ public static class StoryletSelector
 
         return false;
     }
+
+    private static bool IsBackToBackCandidate(Evaluation evaluation, PostEncounterState post)
+        => evaluation.Report.Eligible
+            && (post.Composed || post.Noticed)
+            && EncounterPhasePolicy.IsUninvolvedBackToBackCandidate(evaluation.Storylet, evaluation.Bindings, post);
 
     private static bool IsAtAwayOtherManLocation(
         string? sceneLocationId,
@@ -5822,6 +5892,11 @@ public static class StoryletSelector
             return;
         }
 
+        if (NonFinishEndOwnsThePool(evaluations))
+        {
+            return;
+        }
+
         throw new DramaConfigurationException(
             "DRAMA-SEL-002",
             $"Open encounter has no eligible ladder act, finish, or route-out "
@@ -5848,6 +5923,236 @@ public static class StoryletSelector
             evaluation.Report.Eligible
             && evaluation.Report.Salience > 0m
             && EncounterSeam.IsHusbandMove(evaluation.Storylet));
+    }
+
+    internal static bool IsEncounterEnd(StoryletEntry entry)
+        => entry.Payload.Tags.Contains(EncounterEndTag, StringComparer.Ordinal);
+
+    private static bool NonFinishSpentBudgetExitNeeded(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (request.RoutePolicy?.NonFinishEndEnabled != true
+            || request.Scene is not
+            {
+                IsOpen: true,
+                PairTogether: true,
+                FinishPending: true,
+                FinishUnresolved: false,
+                FinishReturnPending: false,
+            })
+        {
+            return false;
+        }
+
+        // If D-284 has an eligible relocation route to take the spent-budget encounter to a finishable place, let D-284 own it.
+        if (SceneExitRouteNeeded(evaluations, request)
+            && evaluations.Any(evaluation =>
+                evaluation.Report.Eligible
+                && evaluation.Report.Salience > 0m
+                && IsEncounterRelocation(evaluation.Storylet)))
+        {
+            return false;
+        }
+
+        var finishableCodes = request.FinishMoves is { Count: > 0 }
+            ? FinishableCodes(request)
+            : null;
+        foreach (var evaluation in evaluations)
+        {
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+            {
+                continue;
+            }
+
+            if (IsFinishFamily(evaluation.Storylet) && IsHisFinish(evaluation.Storylet))
+            {
+                return false;
+            }
+
+            if (ActRungs.CodeOf(evaluation.Storylet.Payload) is { } code
+                && (finishableCodes is null || finishableCodes.Contains(code)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasOpenEncounterTransitionOwner(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (request.Scene?.Frame is { } owedFrame
+            && owedFrame.LocationPolicy != EncounterLocationPolicy.CurrentOnly
+            && ProducersForFrame(owedFrame) is { Count: > 0 } routeProducers)
+        {
+            foreach (var evaluation in evaluations)
+            {
+                if (evaluation.Report.Eligible
+                    && evaluation.Report.Salience > 0m
+                    && routeProducers.Any(routeProducer => IsFrameRouteProducer(evaluation.Storylet, routeProducer))
+                    && !evaluation.Report.Failed.Contains(PrivateRouteFailure, StringComparer.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        if (request.Scene is { FinishPending: true })
+        {
+            foreach (var evaluation in evaluations)
+            {
+                if (evaluation.Report.Eligible
+                    && evaluation.Report.Salience > 0m
+                    && IsEncounterRelocation(evaluation.Storylet)
+                    && !evaluation.Report.Failed.Contains(SceneExitFailure, StringComparer.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        if (request.WatchResponse is "join" or "confront"
+            && ReservedWatcherBeatOwnsThePool(evaluations, "watch." + request.WatchResponse))
+        {
+            return true;
+        }
+
+        if (ReservedWatcherBeatOwnsThePool(evaluations, WatcherFollowId)
+            || ReservedWatcherBeatOwnsThePool(evaluations, WatcherTrailId)
+            || ReservedInterruptEventOwnsThePool(evaluations)
+            || SeamHusbandMoveOwnsThePool(evaluations, request))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool MatchesOpenScenePair(Evaluation evaluation, SelectionRequest request)
+    {
+        if (request.Scene?.OtherAgentId is not { Length: > 0 } sceneOtherId)
+        {
+            return true;
+        }
+
+        foreach (var pair in evaluation.Bindings)
+        {
+            if (DramaRoles.IsOtherMan(pair.Key))
+            {
+                return string.Equals(pair.Value, sceneOtherId, StringComparison.Ordinal);
+            }
+        }
+
+        return true;
+    }
+
+    private static void ApplyNonFinishEndReservation(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (request.PickedStoryletId is not null
+            || request.Scene is not
+            {
+                IsOpen: true,
+                PairTogether: true,
+                FinishUnresolved: false,
+                FinishReturnPending: false,
+            })
+        {
+            return;
+        }
+
+        if (request.RoutePolicy?.NonFinishEndEnabled != true)
+        {
+            for (var index = 0; index < evaluations.Count; index++)
+            {
+                if (evaluations[index].Report.Eligible && IsEncounterEnd(evaluations[index].Storylet))
+                {
+                    Exclude(evaluations, index, "encounter:non-finish-end-disabled");
+                }
+            }
+            return;
+        }
+
+        var hasEligibleAction = false;
+        foreach (var evaluation in evaluations)
+        {
+            if (evaluation.Report.Eligible
+                && evaluation.Report.Salience > 0m
+                && IsOpenEncounterActionCandidate(evaluation, request))
+            {
+                hasEligibleAction = true;
+                break;
+            }
+        }
+
+        var transitionOwnsBeat = HasOpenEncounterTransitionOwner(evaluations, request);
+        var branchASpentWarmUp = !transitionOwnsBeat && NonFinishSpentBudgetExitNeeded(evaluations, request);
+        var branchBNoAction = !transitionOwnsBeat && !hasEligibleAction;
+        if (!branchASpentWarmUp && !branchBNoAction)
+        {
+            for (var index = 0; index < evaluations.Count; index++)
+            {
+                if (evaluations[index].Report.Eligible && IsEncounterEnd(evaluations[index].Storylet))
+                {
+                    Exclude(evaluations, index, "encounter:active-progression-available");
+                }
+            }
+            return;
+        }
+
+        var stepBack = -1;
+        var withoutFinish = -1;
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible
+                || evaluation.Report.Salience <= 0m
+                || !MatchesOpenScenePair(evaluation, request))
+            {
+                continue;
+            }
+            if (string.Equals(evaluation.Storylet.Id, "encounter.end.step-back", StringComparison.Ordinal))
+            {
+                stepBack = index;
+            }
+            if (string.Equals(evaluation.Storylet.Id, "encounter.end.without-finish", StringComparison.Ordinal))
+            {
+                withoutFinish = index;
+            }
+        }
+
+        var reserved = request.Scene.ActsLanded > 0
+            ? (withoutFinish >= 0 ? withoutFinish : stepBack)
+            : (stepBack >= 0 ? stepBack : withoutFinish);
+        if (reserved < 0)
+        {
+            return;
+        }
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            if (index == reserved || !evaluations[index].Report.Eligible)
+            {
+                continue;
+            }
+            Exclude(evaluations, index, NonFinishEndFailure);
+        }
+    }
+
+    private static bool NonFinishEndOwnsThePool(List<Evaluation> evaluations)
+    {
+        var exitFound = false;
+        foreach (var evaluation in evaluations)
+        {
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+            {
+                continue;
+            }
+            if (!IsEncounterEnd(evaluation.Storylet))
+            {
+                return false;
+            }
+            exitFound = true;
+        }
+        return exitFound;
     }
 
     /// <summary>D-621 Slice 4: true when the eligible interrupt event owns the pool.</summary>
@@ -6278,6 +6583,13 @@ public static class StoryletSelector
             }
 
             if (string.Equals(fact.FactTypeId, "overheard", StringComparison.Ordinal)
+                && fact.Args.TryGetValue("kind", out var heardKind)
+                && heardKind is string heardKindText
+                && string.Equals(heardKindText, "encounter", StringComparison.Ordinal)
+                && fact.Args.TryGetValue("b", out var heardPartner)
+                && heardPartner is string partnerId
+                && request.Agents.Any(agent => DramaRoles.IsOtherMan(agent.Role)
+                    && string.Equals(agent.AgentId, partnerId, StringComparison.Ordinal))
                 && fact.Args.TryGetValue("a", out var heard)
                 && heard is string speaker
                 && string.Equals(speaker, wife.AgentId, StringComparison.Ordinal)
@@ -6327,6 +6639,18 @@ public static class StoryletSelector
 
     private static void ApplyWatcherTrailReservation(List<Evaluation> evaluations, SelectionRequest request)
     {
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var candidate = evaluations[index];
+            if (candidate.Report.Eligible && candidate.Storylet.Id == WatcherTrailId
+                && candidate.Bindings.TryGetValue(DramaRoles.Wife, out var wifeId)
+                && DramaRoles.OtherBindings(candidate.Bindings).Any(other =>
+                    FacadeCover.HasCoverInForce(request.State.AllFacts(), wifeId, other.Value)))
+            {
+                Exclude(evaluations, index, "watcher:public-cover-not-departure");
+            }
+        }
+
         // D-621 R2-05: the non-concealed trail is grounded on the perceived departure/overheard cue, not on any
         // historical slipped-away. Exclude an eligible trail even when the one-shot cue is not pending, so an
         // unperceived slip cannot leak into the ordinary AgentDirector proposal pool. The concealed watcher keeps the
@@ -6701,8 +7025,10 @@ public static class StoryletSelector
         for (var index = 0; index < evaluations.Count; index++)
         {
             var evaluation = evaluations[index];
+            var hearing = string.Equals(evaluation.Storylet.Id, "husband.hears-something", StringComparison.Ordinal);
+            var failurePrefix = hearing ? "hearing" : "near-catch";
             if (!evaluation.Report.Eligible
-                || !string.Equals(evaluation.Storylet.Id, NearCatchId, StringComparison.Ordinal))
+                || (!hearing && !string.Equals(evaluation.Storylet.Id, NearCatchId, StringComparison.Ordinal)))
             {
                 continue;
             }
@@ -6711,14 +7037,14 @@ public static class StoryletSelector
                 || !evaluation.Bindings.TryGetValue(DramaRoles.Other, out var otherId)
                 || !evaluation.Bindings.TryGetValue(DramaRoles.Husband, out var husbandId))
             {
-                Exclude(evaluations, index, "near-catch:missing-roles");
+                Exclude(evaluations, index, $"{failurePrefix}:missing-roles");
                 continue;
             }
 
             var openAct = ActContinuity.Open(allFacts, wifeId, otherId);
             if (openAct is null)
             {
-                Exclude(evaluations, index, "near-catch:no-open-act");
+                Exclude(evaluations, index, $"{failurePrefix}:no-open-act");
                 continue;
             }
 
@@ -6727,21 +7053,30 @@ public static class StoryletSelector
             if (wife?.LocationId is not { } pairPlace
                 || husband?.LocationId is not { } husbandPlace)
             {
-                Exclude(evaluations, index, "near-catch:no-sound-path");
+                Exclude(evaluations, index, $"{failurePrefix}:no-sound-path");
                 continue;
             }
 
             decimal? dyadNoise = request.State.TryDyadDimension(wifeId, otherId, "noise", out var noise)
                 ? noise
                 : null;
+            if (hearing && !FrameBands.TryParseSound(
+                request.Places.Require(pairPlace, "encounter hearing sound path").Sound, out _))
+            {
+                throw new DramaConfigurationException("DRAMA-CFG-002",
+                    $"Location '{pairPlace}' requires a valid sound setting for encounter hearing.");
+            }
             if (ActRungs.BandOf(openAct.Code) is not { } rung
                 || !DiscoveryObservation.HasAudibleActPath(request.Places, husbandPlace, pairPlace, dyadNoise, rung))
             {
-                Exclude(evaluations, index, "near-catch:no-sound-path");
+                Exclude(evaluations, index, $"{failurePrefix}:no-sound-path");
                 continue;
             }
 
-            ScaleInterest(evaluations, index, NearCatchAdjacencyInterestBonus);
+            if (!hearing)
+            {
+                ScaleInterest(evaluations, index, NearCatchAdjacencyInterestBonus);
+            }
         }
     }
 
@@ -8606,8 +8941,14 @@ public static class StoryletSelector
         // D-300 (2026-12-10): the approach-over phases are a SELECTION law, not only a director filter. When the selector
         // runs alone (headless/non-directed), an act/display/approach/route/finish beat must not be drawn in Deferred or
         // Rebuffed - the same law the director applies through EncounterPhasePolicy.Serves.
-        if (scene.Phase is EncounterPhase.Deferred or EncounterPhase.Rebuffed
-            && !EncounterPhasePolicy.ServesInApproachOver(entry))
+        var boundOtherIds = DramaRoles.OtherBindings(bindings)
+            .Select(binding => binding.Value)
+            .ToHashSet(StringComparer.Ordinal);
+        var hasPerManApproachOver = scene.DeferredOtherIds.Count > 0 || scene.RebuffedOtherIds.Count > 0;
+        var boundManApproachOver = hasPerManApproachOver && boundOtherIds.Count > 0
+            ? (boundOtherIds.Overlaps(scene.DeferredOtherIds) || boundOtherIds.Overlaps(scene.RebuffedOtherIds))
+            : scene.Phase is EncounterPhase.Deferred or EncounterPhase.Rebuffed;
+        if (boundManApproachOver && !EncounterPhasePolicy.ServesInApproachOver(entry))
         {
             failed.Add("phase:not-the-encounter");
         }
@@ -8753,8 +9094,13 @@ public static class StoryletSelector
         if (wifeId is null
             || bindings.Count != 2
             || !bindings.TryGetValue(DramaRoles.Wife, out var boundWife)
-            || !string.Equals(boundWife, wifeId, StringComparison.Ordinal)
-            || !bindings.TryGetValue(DramaRoles.Other, out var boundOther))
+            || !string.Equals(boundWife, wifeId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var boundOther = DramaRoles.OtherBindings(bindings).FirstOrDefault().Value;
+        if (string.IsNullOrWhiteSpace(boundOther))
         {
             return false;
         }
@@ -8768,7 +9114,7 @@ public static class StoryletSelector
 
         return request.Agents.Any(agent =>
             string.Equals(agent.AgentId, boundOther, StringComparison.Ordinal)
-            && string.Equals(agent.Role, DramaRoles.Other, StringComparison.Ordinal));
+            && DramaRoles.IsOtherMan(agent.Role));
     }
 
     /// <summary>

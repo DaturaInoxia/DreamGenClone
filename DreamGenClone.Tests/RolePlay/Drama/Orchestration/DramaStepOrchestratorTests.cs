@@ -1050,6 +1050,92 @@ public sealed class DramaStepOrchestratorTests
     }
 
     [Fact]
+    public async Task ProseFirst_OffRoomNotTogetherPosition_CommitsWithPresentNarrationOnly_AndWithholdsSceneSoFar()
+    {
+        // D-641 (session c477a2ba step 8): under Verifier policy (prose-first), a not-together storylet staged in the
+        // husband's room (kitchen) that also binds an off-room rendering position (wife in living-room) must NOT throw
+        // DRAMA-CFG-002. Only present participants (ken) enter SceneNarrationContext / STATE IN WORDS, and off-room
+        // becky renders from her actual room (living-room) without receiving SCENE SO FAR from kitchen.
+        var storylet = DramaFixtures.MakeStorylet(
+            "husband.hears-something.pinned",
+            initiatorRole: "husband",
+            intentionPredicate: "true",
+            intentionStrength: "20",
+            roles:
+            [
+                DramaFixtures.Role("husband", renders: true, order: 0),
+                DramaFixtures.Role("wife", renders: true, order: 1),
+            ],
+            preconditions: "present(husband) and not together(husband, wife)",
+            tags: ["agenda:watchful"],
+            interest: "20");
+
+        var setup = BuildScenarioSetup(storylet.Id) with
+        {
+            Cast =
+            [
+                new CastMember("becky", "becky", "char.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "dean", "char.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "ken", "char.ken", "husband", CastControl.Engine, true, []),
+            ],
+        };
+        var head = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: "kitchen", control: AgentControl.Engine, characterDefinitionId: "char.becky"),
+                DramaFixtures.Agent("dean", "other", location: "kitchen", control: AgentControl.Engine, characterDefinitionId: "char.dean"),
+                DramaFixtures.Agent("ken", "husband", location: "living-room", control: AgentControl.Engine, characterDefinitionId: "char.ken"),
+            ],
+            dyads: [DramaFixtures.Dyad("becky", "dean")],
+            clockMinute: 114,
+            stepIndex: 1);
+        var settings = DramaFixtures.Settings() with
+        {
+            AgentControl = new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+                ["ken"] = AgentControl.Engine,
+            },
+        };
+        var proseFirstPolicy = BuildVerifierPolicy(maxRepairs: 1) with
+        {
+            ProseFirst = new ProseFirstSettings(true, true, new ProseFirstNarrationSettings(true)),
+        };
+
+        await using var harness = await Harness.CreateWithProseFirstAsync(
+            maxRepairs: 1,
+            [storylet],
+            head,
+            setup,
+            BuildEngineSettings(),
+            settings,
+            proseFirstPolicy,
+            "<public>Ken listens from the living room.</public><private>He wonders what made her laugh like that.</private>",
+            "<public>She keeps her voice low beside Dean.</public><private>She leans against the counter beside Dean.</private>",
+            VerifierPass,
+            ExtractionEmpty,
+            CloseText);
+
+        var result = await harness.Orchestrator.PlayStepAsync(new DramaStepRequest(
+            SessionId,
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            storylet.Id));
+
+        Assert.True(result.Status == DramaStepStatus.Committed, result.FailureMessage);
+        Assert.True(harness.Completion.Requests.Count >= 3);
+
+        var scenePrompt = harness.Completion.Requests[0].User;
+        Assert.Contains("NARRATION AUTHORITY", scenePrompt, StringComparison.Ordinal);
+        Assert.Contains("ken:", scenePrompt, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("becky:", scenePrompt.Split("NARRATION AUTHORITY", StringSplitOptions.None)[1], StringComparison.OrdinalIgnoreCase);
+
+        var beckyPrompt = harness.Completion.Requests[2].User;
+        Assert.Contains("Kitchen", beckyPrompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("SCENE SO FAR", beckyPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task PlayStep_CommittedStep_AdvancesHeadAndJournalsOneStep()
     {
         await using var harness = await Harness.CreateAsync(
@@ -1599,6 +1685,30 @@ public sealed class DramaStepOrchestratorTests
                 initialState,
                 scenarioSetup,
                 engineSettings,
+                null,
+                null,
+                responses);
+
+        internal static async Task<Harness> CreateWithProseFirstAsync(
+            int maxRepairs,
+            IReadOnlyList<StoryletEntry> storylets,
+            DramaState initialState,
+            ScenarioSetup scenarioSetup,
+            EngineSettings engineSettings,
+            SessionSettings sessionSettings,
+            VerifierPolicy verifierPolicy,
+            params string[] responses)
+            => await CreateCoreAsync(
+                maxRepairs,
+                storylets,
+                null,
+                _ => new RecordingProjector(),
+                DramaProjectionPolicy.Default,
+                initialState,
+                scenarioSetup,
+                engineSettings,
+                sessionSettings,
+                verifierPolicy,
                 responses);
 
         /// <summary>
@@ -1646,6 +1756,8 @@ public sealed class DramaStepOrchestratorTests
                 null,
                 null,
                 null,
+                null,
+                null,
                 responses);
 
         private static async Task<Harness> CreateCoreAsync(
@@ -1657,6 +1769,8 @@ public sealed class DramaStepOrchestratorTests
             DramaState? initialState,
             ScenarioSetup? scenarioSetup,
             EngineSettings? engineSettings,
+            SessionSettings? sessionSettings,
+            VerifierPolicy? verifierPolicy,
             params string[] responses)
         {
             var db = await DramaTestDb.CreateAsync();
@@ -1671,7 +1785,7 @@ public sealed class DramaStepOrchestratorTests
             var close = new DramaCloseClient(completionClient, new FixedModelResolver(AppFunction.DramaNarrativeClose));
             var extraction = new DramaExtractionClient(completionClient, new FixedModelResolver(AppFunction.DramaExtraction));
             var repairLoop = new RepairLoop(render, verifier, sink);
-            var catalog = BuildCatalog(maxRepairs, storylets, scenarioSetup, engineSettings);
+            var catalog = BuildCatalog(maxRepairs, storylets, scenarioSetup, engineSettings, verifierPolicy: verifierPolicy);
 
             var head = initialState ?? DramaFixtures.State(
                 agents: DefaultAgents(),
@@ -1685,13 +1799,14 @@ public sealed class DramaStepOrchestratorTests
             await db.Journal.WriteSnapshotAsync(head);
 
             var now = DateTime.UtcNow;
+            var effectiveSettings = sessionSettings ?? DramaFixtures.Settings();
             var session = new DramaSessionRecord(
                 SessionId,
                 ScenarioId,
                 DramaSessionStatus.Ready,
                 42L,
                 "{}",
-                JsonSerializer.Serialize(DramaFixtures.Settings(), DramaJson.Options),
+                JsonSerializer.Serialize(effectiveSettings, DramaJson.Options),
                 1,
                 StateHasher.Compute(head),
                 1,
@@ -1803,7 +1918,8 @@ public sealed class DramaStepOrchestratorTests
         IReadOnlyList<StoryletEntry> storylets,
         ScenarioSetup? scenarioSetup = null,
         EngineSettings? engineSettings = null,
-        bool includeWitnessResponse = true)
+        bool includeWitnessResponse = true,
+        VerifierPolicy? verifierPolicy = null)
     {
         var catalog = new InMemoryDramaCatalogStore();
         catalog.AddPayload(CatalogKinds.EngineSettings, "engine", "Global", engineSettings ?? BuildEngineSettings());
@@ -1812,7 +1928,7 @@ public sealed class DramaStepOrchestratorTests
             catalog.AddPayload(CatalogKinds.EncounterPolicy, id, "Global", policy);
         }
 
-        catalog.AddPayload(CatalogKinds.VerifierPolicy, "verifier.default", "Global", BuildVerifierPolicy(maxRepairs));
+        catalog.AddPayload(CatalogKinds.VerifierPolicy, "verifier.default", "Global", verifierPolicy ?? BuildVerifierPolicy(maxRepairs));
         catalog.AddPayload(CatalogKinds.TimeframeProfile, "timeframe.the-party", "Global", DramaFixtures.Timeframe());
         catalog.AddPayload(CatalogKinds.WritingStyle, "style.sultry", "Global", BuildWritingStyle());
         catalog.AddPayload(CatalogKinds.TempoBounds, "tempo.steady", "Global", new TempoBounds(TempoMode.Scene, new WordRange(1, 500)));

@@ -95,10 +95,24 @@ public sealed class WatcherTrailCueTests
 
         // The husband's overheard history is the other cue; it also repeats.
         Assert.True(WatcherTrailCue.Pending(
-            [FactAt(10, "overheard", ("a", Wife), ("by", Husband), ("what", "her laugh"))],
+            [FactAt(10, "overheard", ("a", Wife), ("b", Other), ("by", Husband), ("kind", "encounter"), ("what", "their breath"))],
             Agents(husbandAt: DramaFixtures.LivingRoom, otherAt: DramaFixtures.Garden),
             stepIndex: 30,
             DramaFixtures.PostEncounterPolicy()));
+    }
+
+    [Fact]
+    public void GenericSoundAndActivePublicCover_DoNotManufactureAPrivateTrail()
+    {
+        var agents = Agents(DramaFixtures.LivingRoom, DramaFixtures.Garden);
+        Assert.False(WatcherTrailCue.Pending(
+            [FactAt(29, "overheard", ("a", Wife), ("by", Husband), ("what", "her laugh"))],
+            agents, 30, DramaFixtures.PostEncounterPolicy()));
+        Assert.False(WatcherTrailCue.Pending(
+            [
+                FactAt(28, "cover", ("a", Wife), ("b", Other), ("kind", "table"), ("scope", "facade")),
+                FactAt(29, "overheard", ("a", Wife), ("b", Other), ("by", Husband), ("kind", "encounter")),
+            ], agents, 30, DramaFixtures.PostEncounterPolicy()));
     }
 
     [Fact]

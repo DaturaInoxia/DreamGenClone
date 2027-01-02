@@ -7130,3 +7130,94 @@ The operator agrees with the recommended D-627 weather component, in full. Weath
 ### D-627k -- D-627 Scope and interfaces section added (operator, 2027-01-01) -- DESIGN DOCUMENT CHANGE; no code
 
 Added **§1.3 Scope and interfaces** to the D-627 master design. It defines D-627's ownership (scenario/world data N8; scenario/world beats, activities, timetable, venue/attendance, movement interface; N9 time system including open time-summary requirement; N10 weather D19; N5 unattended acceptance; N1 variation contribution; N15 production-feed interface; X1 pluggability) and the interfaces/non-goals to the owners of arcs, encounters, actor autonomy, history, memory, operator controls (N6/N7/N11-N13), production, legacy parity, reason-for-cheating and combined/planning encounter content (N14/N16/N17/N18). Added boundary rules (one selector, page-first principals, journal authority, scenario data not code, no fallbacks, no assumption of unimplemented features) and a roadmap coverage table. No engine/content/pack/DB/app/session change; no acceptance claim.
+### D-631 -- D-604 incorporated with B-201: stored fact scope is a shared first slice; no backfill (operator, 2027-01-01) -- DIRECTION; design decisions open
+
+Stored fact scope (where each new fact happened and who perceived it, written by the engine at commit) is slice S0.5 of the B-201 Drama production feed and is shared with D-604. It replaces D-604's replay-derived scope. D-604 stays a separate linked document for the leak fixes (extraction authority, writer/verifier parity, private visibility, residue). B-201's backfill of existing sessions is dropped: new sessions are started after code changes and old ones are purged by the operator. Field-level decisions are listed in D-604 section 17. No code/content/pack/DB/app/session change; no acceptance claim.
+
+### D-632 -- Roadmap folder structure adopted; epic E01 production data foundation (operator, 2027-01-02) -- DIRECTION
+
+All new planning, design, feature and bug documents for code agents live under `specs/Planning/ROADMAP/` (rules: its `CONVENTIONS.md`). Work is Epic, Stage, Phase, Task; files do not move on status change; legacy folders are linked, not moved. One foundation epic plus one epic per medium: E01 (recording, image feed, shared contract for all media), then E02 image, E03 audio, E04 video, E05 AVN. The B-201 plan moved to `ROADMAP/EPICS/E01-production-data-foundation/DESIGN.md` (the D-631 path is superseded). Feed design rulings stay open. Documentation only.
+
+### D-633 -- Presence record approved; journal over prose; resolvable references and spatial placement (operator, 2027-01-02) -- DIRECTION
+
+Approved: the per-step presence record and the fact scope read from it (DESIGN section 10.4). The studio never works anything out from prose again: whatever can be recorded on the journal is recorded there, and prose supplies only what cannot be. Every character, location, garment and asset a beat uses is recorded as a reference that resolves. The journal records where characters are relative to each other and within the room or location. The data must serve the Omniscient view and each character's POV. Supersedes DESIGN section 10.1's "leave it in the prose". No code yet.
+
+### D-634 -- The writer decides and reports placement; moments are their own component (operator, 2027-01-02) -- DIRECTION
+
+Placement is decided by the writer and reported by it, not decided by the engine. The report does not have to be perfect and must never cause a beat validation error or a session story model retry. Moments are generated automatically by their own component, not fixed at one per beat, per act or at the end: a moment is a snapshot in time of a beat that an image can be generated from, with enough significance and purpose to the plot to be worth one. Extra LLM calls are allowed (several if needed); each must be small, concise and quick, and must run on the local Basalt Qwen model, not a flagship model. No code yet.
+
+### D-635 -- Try both placement report methods; composition needs frame placement (operator, 2027-01-02) -- DIRECTION
+
+Try both ways for the writer to report placement (inside the story response, and a small second call) and keep the better one. Image composition must know who is left, centre, right, front and back. Carry-over of unchanged placement and the definition of a significant moment are not yet ruled. No code yet.
+
+### D-636 -- Every beat has moments, finer grained than encounter highlights (operator, 2027-01-02) -- DIRECTION
+
+The proposed significance purposes are accepted, but moments are finer grained than that: every beat has moments, not just encounters, enough to convey the beat in images that are part of the AVN. The grain and rating rules are being designed in E01-S1-P5. No code yet.
+
+### D-637 -- Off-scene sound-adjacent HusbandWitness omits shared-scene MustInclude & guest-occupied cover.pair.take resolves FacadeSightline (operator approval, 2027-01-02, session `c477a2ba` step 7) -- IMPLEMENTED AT SOURCE + TESTS
+
+In session `c477a2ba` step 7 (`cover.pair.take` in `living-room` after Ken moved solo to `garden` at step 6 while Becky still believed `living-room`), two defects caused a 4-way `DRAMA-VER-001` Catch-22:
+1. `HusbandWitness` (`InScene == false`, sound-adjacent `perception = 'heard'`) injected `"The husband hears the interaction from where he is and can place what he heard without seeing it."` into the shared `living-room` scene `MustInclude`, deadlocking `DeterministicVerifier` (`knowledgeOutsideView` if `garden` was named) against `LlmVerifier` (`Continuity` if Ken was staged at the hearth or walked in, and `mustIncludeMissing` if omitted). `HusbandWitness.OffSceneClauses` now keeps `MustInclude` empty when `!InScene` while preserving the engine `witness-response` / `observed-interaction` facts and `MustNot` non-escalation guards (`InScene == true` witnesses keep their full `MustInclude`).
+2. `SceneBriefBuilder` gated `FacadeSightline` on `Situation.Kind == Facade` and hardcoded `audienceRoles = { Husband }`, leaving `FacadeSightline = null` on `cover.pair.take` when Ken was in `garden` (`Situation.Kind == Open`, guests in `living-room`), which omitted `FacadeTakeCoverClause` and left `"the cover spot named in this contract"` dangling. `SceneBriefBuilder` now resolves `FacadeSightline` on `FacadeCover.IsCoverTakeBeat` against the present room audience (`"guests"` / room vantages). Targeted suites `109/109` green; `DramaFolders_HaveNoFallbacks` unchanged at `19`. No DB seed or app restart performed.
+
+### D-638 -- The app analyses the whole beat into moments; test early on Basalt qwen; background cast become Asset Manager characters (operator, 2027-01-02) -- DIRECTION
+
+The whole-beat split shown for session `c477a2ba` step 5 is what the app must do. Trial it now on the local Basalt `qwen4`. Dana, Graham and Priya are to become characters in Asset Manager. First trial results are in E01-S1-P5. No app code yet.
+
+### D-639 -- The composer's data is the main source of image requirements (operator, 2027-01-02) -- DIRECTION
+
+The roleplay/studio/production image composition is to be fully researched and is the main requirements source: the Drama record needs to generally supply all the same data that is behind the Composition Composer. Recorded in `specs/Planning/ROADMAP/EPICS/E01-production-data-foundation/COMPOSER-DATA-CONTRACT.md`. No app code yet.
+
+### D-640 -- The Drama engine produces production data as it goes, not through the legacy analysis chain (operator, 2027-01-02) -- DIRECTION
+
+The Drama engine is to produce the required data as it plays, without the heavy, error-prone multi-stage LLM analysis the legacy RP sessions use. The same data as D-639, produced differently. E01 DESIGN §11.
+
+### D-641 -- Scene details belong to the engine; all cast in Asset Manager, POV for principals only; code writes the studio records (operator, 2027-01-02) -- DIRECTION
+
+1. Time of day, lighting, mood and objects are part of the Drama engine: the session is to be aware of them, added where missing. Prose may or may not use them.
+2. Every character is in Asset Manager. Only the wife, husband and other man or men get a point of view; background characters do not.
+3. The studio receives the data as its existing records, written by code from the journal.
+
+### D-641 -- Off-room `not together(...)` rendering positions under `verifier.prose-first` (`BuildScenePrompt`, `ViewBuilder`, `RepairLoop`, `husband.hears-something.md`) (operator approval, 2027-01-02, session `c477a2ba` step 8) -- IMPLEMENTED AT SOURCE + SEEDED `drama-core@2.0.55`
+
+In session `c477a2ba` step 8 (`husband.hears-something` staged in `garden` where Ken stood while Becky and Dean stayed under cover in `living-room` after step 7 `cover.pair.take`), switching to `Verifier policy (prose-first)` (`allowParticipantInteriority == true`) threw `DRAMA-CFG-002: narration participant '4a3e7417-...' requires present, supplied state`:
+1. `DramaStepOrchestrator.BuildScenePrompt` now scopes `presentScenePositions`, `presentMoodNotes`, and `motiveNotes` to `present` agents at `sceneLocation`; `SceneNarrationContext` grants interiority narration authority only to `presentScenePositions` (skipping off-room `not together` positions while still throwing `DRAMA-CFG-002` if a present participant lacks supplied state or if `participantStates.Count == 0`).
+2. `ViewBuilder.BuildView` keeps an off-room `PositionKind.Scene` position (when `ArrivedAgentIds` is supplied and the agent is neither at `SceneLocationId` nor in `ArrivedAgentIds`) at its actual committed `LocationId` with its own room's `Present` / `BelievedPresence`, and excludes off-room rendering positions from `SceneLocationId`'s `Present`.
+3. `RepairLoop` withholds `SCENE SO FAR` / `SCENE ON THE PAGE` from off-room `PositionKind.Scene` positions (`Present == false` in `request.Presence`) so another room's scene prose never leaks into their `<private>` prompt.
+4. `content/drama/Storylet/husband.hears-something.md` sets `"wife": { "renders": false }` (matching `husband.listens.md`), re-manifested and seeded into `dev.db` as `drama-core@2.0.55` (`988` entries, hash `72b11169f2817a4674ca6c03330d06e2e728025b60110060997420faed1a5102`). Targeted suite `211/211` green; `DramaFolders_HaveNoFallbacks` unchanged at `19`. No app publish/restart performed per operator instruction.
+
+### D-628 live-regression follow-up -- all three repairs approved, implemented and targeted-tested (2027-01-02)
+
+Operator approval (verbatim): **"Go ahead with all three repairs and targeted verification."**
+The operator explicitly rejected making concealed encounter watching the only observer prose path.
+This amends the earlier narrower witness/prelude/passive-watch/hearing contracts, not the independent-route,
+neutral-cover, per-act consent, single-scheduler or watcher-return requirements.
+
+1. [code] Active concrete-pair facade cover may satisfy the clothed-contact disclosure prerequisite, never the
+   configured target response. Drawable contact for a positioned partner filters redundant pair display/flirt and
+   passive observation; the existing partner preference map and sole scheduler select. No blanket consent,
+   preset-name override, forced opener or new hidden configuration is introduced.
+2. [code] Physically in-scene public observers retain private prose under cover, including missed meaning, bounded
+   to actual perception; concealed observers also get non-encounter prelude prose. Existing husband positions merge
+   clauses without duplicates. Off-room witnesses remain outside shared narration. Passive watchful does not release
+   concealment; actual open husband action and existing returns still do.
+3. [code] Hearing requires the concrete pair's actually open act and authored audible path. Invalid required sound
+   fails explicitly. Hearing and both trail consumers share the concrete `kind:'encounter'` cue; active public cover
+   does not manufacture a private trail. Actual private-departure and repeat/return paths remain.
+
+Direct implementation, no delegation. Exact source/configuration and consumer trail is in the D-628 handoff
+approved-repair section. **375/375 focused tests, no skips; solution build 0 errors / 13 warnings.**
+Manifest on disk: `drama-core@2.0.56`, 988 entries, hash
+`9be535518b4e01dc0a44b8b0276fc809a032b450b995a29742fb4cff75f72599`.
+No seed, DB write, publish/restart or night run. Prior broader fixture/fallback debt remains separately recorded.
+The failed `c477a2ba` night is not repaired retroactively; authorized deployment/seed and the operator's new session
+remain acceptance. This append does not rewrite or renumber the two existing D-641 entries.
+
+**D-628 follow-up safety verification (same approved pass).** The final consumer search found actual
+`facilitate.*` actions tagged `agenda:watchful`. They are not passive observation. Director filtering and commit
+cleanup now share `HusbandWitness.IsPassiveObservation`, which exempts `content:facilitate`,
+`content:interrupt` and `agenda:confront` while preserving the existing covert-arrangement/return rules.
+Seven additional regression cases prove three real facilitator director rows and facilitator/interrupt/
+confrontation/covert-arrangement commit behavior. Final affected-class union: **382/382 passed, no skips**;
+final solution build **0 errors / 13 warnings**. This supersedes the intermediate 375/375 proof above.
+Pack remains 2.0.56; no seed, deployment, restart or night. No new operator decision, hidden knob or scope expansion.

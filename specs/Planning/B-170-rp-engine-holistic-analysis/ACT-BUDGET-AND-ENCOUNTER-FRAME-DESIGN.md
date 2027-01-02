@@ -701,12 +701,15 @@ he is actually visible there; a concealed husband does not cause a false occupie
 
 ### 13.2 Route-producer options
 
-> **D-628 operator requirements (2027-01-01) — route independence; this producer-per-frame recommendation is under
-> review.** `cover.pair.take`, `brief.slip-away`, and `world.commit.a-private-room` are independent route beats that can
-> each start and end on their own; cover can lead to private or slip; private is not only from cover; a private-room
-> commitment means the pair are willing to have an encounter (not all acts guaranteed), while a slip-away may also be
-> talk. See [D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md](D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md);
-> mechanics open. [code; docs]
+> **D-628 route independence landed (2027-01-02, `drama-core@2.0.54`).** `cover.pair.take` (with standalone
+> `cover.pair.leave`), `brief.slip-away.talk` / willing `brief.slip-away*`, and `world.commit.a-private-room` are
+> independent route beats: closed-scene selection no longer binds one producer per frame (`ApplyCoverStarterReservation`
+> and `ApplyClosedPairRouteReservation` are retired), `world.commit.a-private-room` is wife-initiated and gated by
+> `RouteReadiness.Evaluate` (`EngineSettings.routes`) with live admitted-act families in wife `PrivateDirectives` only,
+> and open non-`Private` escalation (`ProducersForFrame`) admits both `brief.slip-away` and
+> `world.commit.a-private-room` while excluding `brief.slip-away.talk`. See
+> [D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md](D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md).
+> `[code; content; test; docs]`
 
 The current candidates are the authored `content:relocation` rows:
 

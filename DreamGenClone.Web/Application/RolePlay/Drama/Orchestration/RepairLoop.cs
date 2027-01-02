@@ -747,15 +747,21 @@ public sealed class RepairLoop
             // in the game-room, in the same step, and the reader got two contradictory scenes. The shared scene render
             // plus the earlier positions' accepted text is passed to the later ones, so the scene is continuous and the
             // initiator's beat is what the others answer.
-            var prompt = sceneSoFar.Count == 0
-                ? engine.Prompt
-                : engine.Prompt with
+            RenderRequest prompt;
+            if (sceneSoFar.Count == 0 || IsOffRoomScenePosition(engine.Plan, request.Presence))
+            {
+                prompt = engine.Prompt;
+            }
+            else
+            {
+                prompt = engine.Prompt with
                 {
                     UserMessage = engine.Prompt.UserMessage
                         + DramaPromptBuilder.SceneSoFarSection(
                             string.Join("\n\n", sceneSoFar),
                             HasHiddenVantage(engine.Prompt)),
                 };
+            }
 
             var result = await _render.RenderAsync(prompt, cancellationToken);
             calls.Add(result.Call);
@@ -971,17 +977,21 @@ public sealed class RepairLoop
             // before the appended blocks on each attempt.
             var originalUserMessage = WithoutPositionPageContext(engine.Prompt.UserMessage);
 
+            var pageContext = string.Empty;
+            if (!string.IsNullOrWhiteSpace(sceneText) && !IsOffRoomScenePosition(engine.Plan, request.Presence))
+            {
+                pageContext = DramaPromptBuilder.SceneOnThePageSection(
+                    sceneText,
+                    HasHiddenVantage(engine.Prompt));
+            }
+
             var repairPrompt = engine.Prompt with
             {
                 UserMessage = VerifierFeedback.BuildRepairMessage(
                     originalUserMessage,
                     request.Format,
                     candidate.Violations)
-                    + (string.IsNullOrWhiteSpace(sceneText)
-                        ? string.Empty
-                        : DramaPromptBuilder.SceneOnThePageSection(
-                            sceneText,
-                            HasHiddenVantage(engine.Prompt))),
+                    + pageContext,
             };
 
             var result = await _render.RenderAsync(repairPrompt, cancellationToken);
@@ -998,6 +1008,12 @@ public sealed class RepairLoop
     /// </summary>
     private static bool HasHiddenVantage(RenderRequest prompt)
         => prompt.ViewSummary.Contains("Hidden vantage OF THIS ROOM", StringComparison.Ordinal);
+
+    private static bool IsOffRoomScenePosition(PositionPlan plan, IReadOnlyList<AgentPresence> presence)
+        => plan.Kind == PositionKind.Scene
+            && presence.Any(entry =>
+                string.Equals(entry.AgentId, plan.AgentId, StringComparison.Ordinal)
+                && !entry.Present);
 
     private static string WithoutPositionPageContext(string userMessage)
     {

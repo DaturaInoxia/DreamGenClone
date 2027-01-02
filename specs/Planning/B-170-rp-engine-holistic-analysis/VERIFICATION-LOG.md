@@ -3,6 +3,49 @@
 > made during Pass 4; where they disagree, the session file is authoritative for Pass 4.
 # DRAMA â€” VERIFICATION LOG
 
+## D-628 approved live-regression repair - 2027-01-02; targeted-tested, not night-accepted
+
+Operator: **"Go ahead with all three repairs and targeted verification."** Direct implementation, no delegation.
+Original evidence remains session `c477a2ba-8ea0-4924-a64e-090eb0168454`, especially cover 7, hearing/trail 8/9,
+eligible contact displaced by watchful 12, and encounter/private routing 16/17.
+
+- [code] Active scoped pair cover is a prerequisite alternative in all eight `act.touch.clothed*` entries, not
+  consent or an opener. Existing per-act response rejects refusal and released cover.
+- [code] `DramaStepPlanner` uses `SceneBoundary.HasActiveIndependentRoutePosition`; `AgentDirector` intersects
+  concrete positioned partners with drawable contact, filters redundant pair display/flirt/passive-watch, and feeds
+  the existing `MayPreferActByOther` policy. Single scheduler, manager, actual interrupt and other-man isolation remain.
+- [code] `HusbandWitness`/`ContractBuilder` supply valid in-scene public-surface private prose under cover, including
+  missed meaning, and merge existing husband positions. Concealed `WatcherPov` includes non-encounter preludes,
+  retaining perception limits. `StateCommitter` keeps passive-watch concealment, not actual open-action concealment.
+- [code] `StoryletSelector` grounds hearing through `ActContinuity.Open` and
+  `DiscoveryObservation.HasAudibleActPath`; invalid required sound fails `DRAMA-CFG-002`. Content and both trail
+  consumers agree on a concrete pair/husband `kind:'encounter'` cue. Public pair cover excludes trailing; private
+  departure and watcher-return/non-finish paths remain.
+- Build: `dotnet build DreamGenClone.sln --no-restore --nologo --verbosity quiet`: **0 errors / 13 warnings**.
+- Final gate: `dotnet test DreamGenClone.Tests --no-restore --nologo --filter "<D-628 handoff approved-repair class union>"`
+  with console minimal logger: **382 passed / 0 failed / 0 skipped**, 12 seconds. The handoff lists the exact 21
+  `FullyQualifiedName~` class selectors, joined by `|`.
+- Added consumer proofs include concrete readiness/no bleed, all eight contact variants/refusal/release, observer
+  contracts and concealed prelude, invalid/quiet/carrying sound, public-cover rejection in both trail consumers.
+  Final consumer review found `content:facilitate` rows also tagged watchful; the director and committer now share
+  `HusbandWitness.IsPassiveObservation`, exempting actual facilitator/interrupt/confrontation actions. Seven added
+  action-family cases cover three real director rows and four commit cleanup cases, including covert arrangement.
+  This supersedes the intermediate 375/375 run, not its historical observation.
+  Existing private return, post-encounter, multi-man, route-budget and orchestration tests are in the union.
+  One older tactile-knowledge fixture was corrected to use the actual wife-initiated act; the other-initiated
+  act correctly does not give her that private tactile directive. No weakened assertion or skip.
+- Manifest-only command:
+  `dotnet run --no-build --project DreamGenClone.SessionHarness -- pack-manifest --dir content\drama --version 2.0.56`.
+  **988 entries**, hash `9be535518b4e01dc0a44b8b0276fc809a032b450b995a29742fb4cff75f72599`;
+  `PackValidityTests` confirms the manifest matches the files. This did not run a session or seed a database.
+
+No DB mutation/seed, publish/restart, live night or harness night. Existing ImageSharp advisories/SSL feed warnings
+are not repaired here. The seven broader fixture failures and existing 19-entry fallback-guard debt from the earlier
+crash-pass audits remain separate unresolved observations; no full-suite-green claim.
+Updated handoff, route plan, intent, component reference, selection spec, night invariants, backlog and holistic index.
+Next: authorized deployment/seed and an operator-run **new session** for actual progression, continued bounded observer
+prose, no fabricated hearing/trail and independent private/declined/non-finish acceptance.
+
 ## D-604 - public-prose / knowledge boundary investigation (2026-12-29, session `9aed5daa`, follow-up to D-603)
 
 - [journal] Session `9aed5daa` step 12 committed `finish` on the Public channel with `a=Dean`, `b=Becky`, `place=On Tits`, `act=grinding`; step 13 committed `finish-resolved` on the Private channel with `how=leave`. The residue and choice are already in state.
@@ -4516,3 +4559,42 @@ Operator: "watcher should not have anything to do with how encounters start, or 
 - [test] WatcherFollowReservationTests.AFollowVariant_IsTheReservedWatcherOwner_NotRejectedByTheOpenEncounterInvariant (hunting jealousy 60/voyeurism 10; ashamed humiliation 60/voyeurism 10) selects the variant and does not throw DRAMA-SEL-002; class **9/9 passed**.
 - [test] Consumer filter WatcherResponseReservationTests, EncounterSeamTests, WatcherTrailTests, WatcherTrailCueTests: **34 passed / 2 failed pre-existing and unrelated** — EncounterSeamTests.AnUnperceivedSlip_ExcludesTheTrailFromTheOrdinaryProposalPool and ASecondEncounterPerceivedDeparture_AfterAReturn_KeepsTheTrailEligible fail on intention because the fixture sets disposition.voyeurism 40 while conceal.watcher.trail requires >=45. The changed owner path does not touch the trail gate; these were not introduced by D-629.
 - [status] FIXED at source + targeted tests; build succeeded (warnings only). No app publish/restart/harness; acceptance is a new session on the republished build. Session 76fc7fe6 is evidence, not a test bed. [code; test]
+
+## D-628 Slice 6 manifest and consumer-union closeout (2027-01-02)
+
+- [pack] Rebuilt `content/drama/pack.json` with the existing SessionHarness manifest command:
+  `drama-core@2.0.54`, `988` entries, hash
+  `9f0ec3aacfaa8b37e49130a05ba67b062f71bf01dce092bfeecbfec4315df3c4`.
+- [test] `helpers/dbq.ps1 drama-seed --check` via Windows PowerShell: **988 entries validate**, 0 errors.
+- [test] Union 1 Routes & Selector: **112/112**.
+- [test] Union 2 Content & Cover: **72/72**.
+- [test] Union 3 Director, Consent & Planner: **133/134**; the sole red is the pre-existing
+  `DisplayResponseSelectionTests.RecordedStep4Shape_TheRoundAndTheDebtLeaveTheOtherMansOverture` HEAD mismatch.
+- [test] Union 4 Lifecycle, Watcher, Seam & Prompts: **351/354**; the three reds are the pre-existing missing
+  `act.grind.her.other.hungry.md` fixture file in `ContractBuilderTests`.
+- [test] Union 5 Schema, Guards & UI: **259/260**; the sole red is the exact 19-entry
+  `DramaFolders_HaveNoFallbacks` fallback baseline, with no D-628 entry added.
+- [boundary] No dev/snapshot DB mutation, app publish/restart, or harness run.
+
+## D-628 Pass 2 — non-sequential multi-other-man encounters (2027-01-02)
+
+- [code] `SceneSelectionContext` carries per-other-man deferred/rebuffed/refractory id sets.
+- [code] `EvaluateScene` applies deferred/rebuffed locks only to candidates bound to the locked concrete man.
+- [code] `ApplyPostEncounterPhase` returns to normal post-encounter serialization unless an eligible concrete
+  uninvolved other-man approach/display/route/ladder candidate exists after `returned-composed`.
+- [code] `AgentDirector` uses concrete post-encounter-away ids; `DramaStepPlanner` stops reporting all men away after
+  composition and `DramaStepPlanner.SceneSituationFacts` accepts the open scene's bound other id.
+- [test] Added `PostEncounterTests.Pass2_ComposedBackToBack_AllowsUninvolvedOtherAndKeepsParticipantAway`
+  and `PostEncounterTests.Pass2_DeferredAndRebuffed_ArePerBoundOtherMan`.
+- [test] Solution build: 0 errors.
+- [test] Targeted Pass 2 and adjacent suites:
+  `PostEncounterTests|StoryletSelectorTests|AgentDirectorMultiManTests|DramaStepPlannerTests` = **107/107 passed**.
+- [boundary] No DB mutation, app publish/restart, or harness run.
+
+## D-641 — off-room `not together` rendering positions under `verifier.prose-first` & `drama-core@2.0.55` (2027-01-02)
+
+- [journal] Session `c477a2ba-8ea0-4924-a64e-090eb0168454` committed `step:7:3` (`cover.pair.take`) under `verifier.prose-first`, then failed `step:8:1` (`husband.hears-something` in `garden`, Becky in `living-room`) with `DRAMA-CFG-002` at `DramaStepOrchestrator.cs:3835`.
+- [code] `DramaStepOrchestrator.BuildScenePrompt` scopes `presentScenePositions`, `presentMoodNotes`, `motiveNotes`, `dimensionBandNotes`, and `SceneNarrationContext` to `present` agents; `ViewBuilder.BuildView` keeps off-room `PositionKind.Scene` positions at their actual committed `LocationId` when `ArrivedAgentIds` is explicit; `RepairLoop` withholds `SCENE SO FAR` / `SCENE ON THE PAGE` from off-room `PositionKind.Scene` positions.
+- [pack] `husband.hears-something.md` sets `"wife": {"renders": false}`; re-manifested `drama-core@2.0.55` (`988` entries, hash `72b11169f2817a4674ca6c03330d06e2e728025b60110060997420faed1a5102`) and seeded `dev.db` (`inserted=0 upgraded=1 skippedOperatorEdited=3 unchanged=984 pruned=0`).
+- [test] Solution build: **0 errors**. Targeted suite `ViewBuilderTests|DramaStepOrchestratorTests|PackValidityTests|ProseFirstVerificationTests|RepairLoopTests|DramaScenePromptBuilderTests`: **211/211 passed**. `DramaFolders_HaveNoFallbacks` unchanged at exact **19** baseline.
+- [boundary] No app publish/restart or harness run performed per operator instruction.

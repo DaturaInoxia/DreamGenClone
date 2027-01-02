@@ -311,11 +311,24 @@ public static class ViewBuilder
         // there for this beat's views, so the belief table's `sight` branch must see it — otherwise a character the beat
         // has just moved is "last known" somewhere else, which is exactly the measured step-17 refusal (session
         // 5e590e3d: Ken moved into the hallway with the beat, believed at the game room seven beats earlier).
+        string viewLocationId;
+        var explicitArrivals = request.ArrivedAgentIds is not null;
+        if (explicitArrivals
+            && position.Kind == PositionKind.Scene
+            && !string.Equals(agent.LocationId, request.SceneLocationId, StringComparison.Ordinal)
+            && !request.ArrivedAgentIds!.Contains(agent.AgentId, StringComparer.Ordinal))
+        {
+            // D-641: an off-room not-together Scene position (neither at SceneLocationId nor moved there by
+            // ArrivedAgentIds) stays in its actual committed room rather than being projected into SceneLocationId.
+            viewLocationId = agent.LocationId;
+        }
+        else
+        {
+            viewLocationId = request.SceneLocationId;
+        }
+
         var scenePresent = new HashSet<string>(StringComparer.Ordinal)
         {
-            // The view IS the position: its own LocationId is the scene by construction (`ActorView.LocationId` below),
-            // so the holder of the view is at the scene for this beat. That is the "a character always knows where they
-            // are" half of the fix: their own place needs no sighting, no last-known and no decay.
             agent.AgentId,
         };
         var present = new List<PresentAgent>();
@@ -326,10 +339,25 @@ public static class ViewBuilder
                 continue;
             }
 
-            var inScene = string.Equals(pair.Value.LocationId, request.SceneLocationId, StringComparison.Ordinal)
-                || IsRenderingPosition(request, pair.Key)
-                || (request.ArrivedAgentIds is not null
-                    && request.ArrivedAgentIds.Contains(pair.Key, StringComparer.Ordinal));
+            bool inScene;
+            if (explicitArrivals)
+            {
+                if (string.Equals(viewLocationId, request.SceneLocationId, StringComparison.Ordinal))
+                {
+                    inScene = string.Equals(pair.Value.LocationId, request.SceneLocationId, StringComparison.Ordinal)
+                        || request.ArrivedAgentIds!.Contains(pair.Key, StringComparer.Ordinal);
+                }
+                else
+                {
+                    inScene = string.Equals(pair.Value.LocationId, viewLocationId, StringComparison.Ordinal)
+                        && !request.ArrivedAgentIds!.Contains(pair.Key, StringComparer.Ordinal);
+                }
+            }
+            else
+            {
+                inScene = string.Equals(pair.Value.LocationId, request.SceneLocationId, StringComparison.Ordinal)
+                    || IsRenderingPosition(request, pair.Key);
+            }
             if (!inScene)
             {
                 continue;
@@ -406,7 +434,7 @@ public static class ViewBuilder
             agent.AgentId,
             position.Control,
             frame,
-            request.SceneLocationId,
+            viewLocationId,
             present,
             history,
             beliefs,
@@ -416,7 +444,7 @@ public static class ViewBuilder
             request.State.StepIndex,
             BelievedPresenceBuilder.For(
                 request.State,
-                request.SceneLocationId,
+                viewLocationId,
                 agent.AgentId,
                 beatIndex,
                 concealment,

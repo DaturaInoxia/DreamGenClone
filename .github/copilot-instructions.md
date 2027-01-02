@@ -240,6 +240,11 @@ ssh -i artifacts/runpod/ssh_ed25519 -p <SSH_PORT> root@<SSH_IP> \
 Full runbook: `helpers/runpod/deployments/image-gen-juggernaut/README.md`. Do not tune prompts
 or settings to chase this — it is an infrastructure issue.
 
+## Project Roadmap
+
+All new planning, design, feature and bug documents for code agents go under `specs/Planning/ROADMAP/`, following
+`specs/Planning/ROADMAP/CONVENTIONS.md`. Do not create new `specs/Planning/B-*` or `specs/###-*` folders.
+
 ## Project Backlog
 
 The project backlog is at `specs/Planning/backlog.md`.

@@ -1129,7 +1129,7 @@ public static class StateCommitter
             boundaryLocations[agent.Key] = agent.Value.LocationId;
         }
 
-        var endsEncounter = false;
+        var endsEncounter = Director.StoryletSelector.IsEncounterEnd(input.Storylet);
         foreach (var check in input.Plan.Checks)
         {
             if (ctx.Withheld is not null && ctx.Withheld.Contains(check.CheckId))
@@ -1155,7 +1155,6 @@ public static class StateCommitter
             string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
             || string.Equals(fact.FactTypeId, SceneBoundary.GroupFactType, StringComparison.Ordinal)
             // D-590 (amended by D-628): encounter-opening facts.
-            || string.Equals(fact.FactTypeId, SceneBoundary.RouteOpenerFactType, StringComparison.Ordinal)
             || string.Equals(fact.FactTypeId, "private-room-committed", StringComparison.Ordinal)
             || IsWillingSlipFact(fact)
             || (string.Equals(fact.FactTypeId, "intimacy-step", StringComparison.Ordinal)
@@ -1286,6 +1285,24 @@ public static class StateCommitter
             && !ctx.NewFacts.Any(fact =>
                 string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
                 && fact.Truth);
+        if (closedWithoutFinish && !isOpenHusbandBeat)
+        {
+            var allFacts = input.State.Facts.Concat(ctx.NewFacts).ToList();
+            var wife = input.State.Agents.Values.FirstOrDefault(agent =>
+                string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal));
+            if (wife is not null)
+            {
+                if (WatcherReturn.AwaitingReturn(allFacts, husband.AgentId, wife.AgentId, input.Plan.StepIndex))
+                {
+                    return;
+                }
+                if (WatcherReturn.BelievedPlace(allFacts, wife.AgentId, husband.AgentId) is { } believedPlace)
+                {
+                    ctx.WorkingLocations[husband.AgentId] = believedPlace;
+                    ctx.Moves.Add(new MoveUpdate(husband.AgentId, believedPlace));
+                }
+            }
+        }
         if (!isOpenHusbandBeat && !closedWithoutFinish)
         {
             return;
@@ -1323,6 +1340,7 @@ public static class StateCommitter
 
         return !storylet.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal)
             && !storylet.Id.StartsWith("watch.", StringComparison.Ordinal)
+            && !HusbandWitness.IsPassiveObservation(storylet)
             && !storylet.Id.StartsWith("facilitate.arrange-to-watch", StringComparison.Ordinal);
     }
 

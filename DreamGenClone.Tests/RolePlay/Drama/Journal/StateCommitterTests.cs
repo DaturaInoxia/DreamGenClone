@@ -701,8 +701,15 @@ public sealed class StateCommitterTests
         Assert.Contains(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
     }
 
-    [Fact]
-    public void AnOpenHusbandBeat_ReleasesStaleConcealment()
+    [Theory]
+    [InlineData("husband.watchful", false, null)]
+    [InlineData("husband.check-in", true, null)]
+    [InlineData("facilitate.ask-for-it", true, "content:facilitate")]
+    [InlineData("husband.interrupt", true, "content:interrupt")]
+    [InlineData("husband.confront", true, "agenda:confront")]
+    [InlineData("facilitate.arrange-to-watch.covert", false, "content:facilitate")]
+    public void OnlyAnOpenHusbandAction_ReleasesConcealment_NotPassiveWatching(
+        string id, bool releases, string? actionTag)
     {
         var state = DramaFixtures.State(facts:
         [
@@ -710,26 +717,28 @@ public sealed class StateCommitterTests
                 [("agent", (object)"ken"), ("cover", (object)"dark")]),
         ]);
         var storylet = DramaFixtures.MakeStorylet(
-            "husband.watchful",
+            id,
             initiatorRole: "husband",
             intentionPredicate: "agent(husband).need.attention >= 0",
             intentionStrength: "agent(husband).need.attention",
-            tags: ["agenda:watchful"],
+            tags: actionTag is not null
+                ? ["agenda:watchful", actionTag]
+                : id == "husband.watchful" ? ["agenda:watchful"] : [],
             roles: [DramaFixtures.Role("husband")],
             preconditions: "true",
             interest: "10");
-        var plan = DramaFixtures.Plan("husband.watchful");
+        var plan = DramaFixtures.Plan(id);
 
         var result = Commit(storylet: storylet, plan: plan, state: state);
 
-        Assert.Contains(result.NewFacts, fact =>
+        Assert.Equal(releases, result.NewFacts.Any(fact =>
             fact.FactTypeId == "concealed"
             && fact.Args.TryGetValue("agent", out var agent)
             && agent is string agentId
             && agentId == "ken"
             && fact.Args.TryGetValue("cover", out var cover)
             && cover is string coverText
-            && coverText == "none");
+            && coverText == "none"));
     }
 
     private static CommitResult Commit(

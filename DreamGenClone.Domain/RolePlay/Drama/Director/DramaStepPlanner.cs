@@ -222,7 +222,7 @@ public static class DramaStepPlanner
             "DRAMA-CFG-003", $"Encounter '{id.Value}' scene projection requires its bound other man.");
         var situation = ActSituationDerivation.Resolve(situations,
             SceneSituationFacts(state, setup, frame.CurrentLocationId,
-                AgentPresence.ForState(state, frame.CurrentLocationId), frame));
+                AgentPresence.ForState(state, frame.CurrentLocationId), frame, other));
         var actsLanded = EncounterBudgetAccountant.ActsLanded(state.Facts, id);
         return scene with
         {
@@ -252,10 +252,15 @@ public static class DramaStepPlanner
         => ActContinuity.Open(facts, wifeId, otherId) is { } open && open.Scene == sceneNumber ? open.Code : null;
 
     public static ActSituationFacts SceneSituationFacts(DramaState state, ScenarioSetup setup,
-        string sceneLocation, IReadOnlyList<AgentPresence> presence, EncounterFrame? frame)
+        string sceneLocation, IReadOnlyList<AgentPresence> presence, EncounterFrame? frame,
+        string? otherId = null)
     {
         var wife = state.Agents.Values.FirstOrDefault(agent => agent.Role == DramaRoles.Wife)?.AgentId;
-        var other = state.Agents.Values.FirstOrDefault(agent => DramaRoles.IsOtherMan(agent.Role))?.AgentId;
+        var other = otherId;
+        if (other is null)
+        {
+            other = state.Agents.Values.FirstOrDefault(agent => DramaRoles.IsOtherMan(agent.Role))?.AgentId;
+        }
         var husband = state.Agents.Values.FirstOrDefault(agent => agent.Role == DramaRoles.Husband)?.AgentId;
         var concealment = ConcealmentState.InForce(state);
         var coverInForce = wife is not null && other is not null && concealment.SharesGroupWith(wife, other)
@@ -829,7 +834,20 @@ public static class DramaStepPlanner
                 OpenActBeats: openActBeats,
                 DurationIntent: durationIntent,
                 RecentActFamilyCounts: recentActFamilyCounts,
-                RoutePolicy: input.Selection.RoutePolicy),
+                RoutePolicy: input.Selection.RoutePolicy,
+                PostEncounterOtherMenAwayIds:
+                    request.Scene?.PostEncounter is { OtherManAway: true } awayPost
+                        ? awayPost.OtherMenAway
+                        : null,
+                PostEncounter: request.Scene?.PostEncounter,
+                DeferredOtherIds: request.Scene?.DeferredOtherIds,
+                RebuffedOtherIds: request.Scene?.RebuffedOtherIds,
+                PositionedOtherIds: agents
+                    .Where(agent => DramaRoles.IsOtherMan(agent.Role))
+                    .Where(other => agents.Any(wife => wife.Role == DramaRoles.Wife
+                        && SceneBoundary.HasActiveIndependentRoutePosition(view.State.Facts, wife.AgentId, other.AgentId)))
+                    .Select(other => other.AgentId)
+                    .ToHashSet(StringComparer.Ordinal)),
             input.AgentsActedThisRound,
             displayConsumedFamilies: input.DisplayConsumedFamilies,
             agentTiebreaks: tiebreaks);
@@ -1009,6 +1027,7 @@ public static class DramaStepPlanner
     private static bool IsReservedBeat(SelectionResult result, SelectionRequest request) =>
         result.Storylet.Payload.Tags.Contains("content:finish-resolve", StringComparer.Ordinal)
         || result.Storylet.Payload.Tags.Contains("content:finish-return", StringComparer.Ordinal)
+        || result.Storylet.Payload.Tags.Contains("content:encounter-end", StringComparer.Ordinal)
         || (request.Scene is { Phase: EncounterPhase.PostEncounter }
             && (result.Storylet.Payload.Tags.Contains(StoryletSelector.RealizationTag, StringComparer.Ordinal)
                 || result.Storylet.Payload.Tags.Contains(StoryletSelector.ReturnSettleTag, StringComparer.Ordinal)

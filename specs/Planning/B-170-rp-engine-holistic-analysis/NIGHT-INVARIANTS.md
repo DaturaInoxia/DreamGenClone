@@ -10,17 +10,28 @@ observed it. Where this page and a newer session disagree, the session wins and 
 
 The night's acceptance shape is:
 
-> prologue / party → approach → slip away → open encounter (acts, one per beat) → his finish → resolve → return →
-> composed surface. `[spec: DRAMA-ENGINE-INTENT.md §"The encounter is the goal"]` `[spec: D142-ACT-IN-PROGRESS-SPEC.md §11]`
+> warm-up / approach → independently chosen public-covered or private opportunity → admitted encounter acts →
+> configured finish or non-finish ending → applicable resolve / return → composed surface.
+> `[spec: DRAMA-ENGINE-INTENT.md §"Encounter routes are independent"; D-628 implementation handoff]`
 
-The two variants share one lifecycle. **The non-watcher path** is: the pair slip to a private place, play the budgeted
-acts, reach HIS terminal finish, play resolve/cleanup, and return to the ordinary surface. **The watcher path** adds:
-the husband goes to a separate hidden vantage first; every act also has his concealed POV and private reaction; he
-watches the terminal finish and resolve; then a **rendered** `conceal.watcher.return` takes him back to the place his
-wife believes he is, before her return. His watching never spends an act, and the release is only the
+The variants share the existing encounter lifecycle, not a mandatory route chain. Neutral cover may end without
+an encounter; private commitment and slip-away remain independent. Public-covered contact does not require a
+private slip or husband follow/hide. A physically present public observer has bounded private prose alongside
+the pair action, including a resolved missed meaning. The **concealed watcher path**, when actually chosen, adds
+his justified POV/private reaction, including non-encounter preludes; neither lane manufactures discovery.
+At the applicable ending, a **rendered** `conceal.watcher.return` takes the concealed watcher back to the place his
+wife believes he is, before her return. His watching never spends an act, and the return release is only the
 `watcher-returned` marker written by that rendered beat (D-378, superseding D-376). If no sighting of him survives,
 he is not moved and is not released — an explicit skip, never a guess. `[spec: operator's 2026-12-13 acceptance
 definition; code: `WatcherReturn`, `StoryletSelector`]
+
+[code] D-628 regression correction: passive watchful observation does not release concealment.
+`husband.hears-something` requires the concrete pair's open act and authored audible path; public cover does not
+manufacture a private trail. Actual facilitator/interrupt/confrontation actions retain their agency and open-action
+cleanup even when tagged watchful; the director and committer share the classifier.
+The D-628 handoff records **382/382** focused consumer proofs and source manifest
+2.0.56; the operator's new session remains acceptance. This amends the old private-only/finish-only reading above,
+not the watcher-return integrity or per-act consent rules.
 
 Each invariant below is a **state/eligibility rule**, not a script. The manager's pick remains the law; the ladder owns the
 open encounter; no lower layer may refuse the pick except a genuine boundary/limit/consent.

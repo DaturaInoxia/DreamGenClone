@@ -430,8 +430,8 @@ today.
 - A genuinely current public fact remains visible to an agent at that beat's location and unobscured by the
   cover/witness decision.
 - A covered-facade husband does not receive pair-act facts he cannot perceive.
-- A holder-only `lied`, `hides-knows`, or `noted` fact reaches only its authorized holder.
-- Replay of the old `9aed5daa` session produces the same state hash chain and corrected new view projections.
+- A holder-only `lied`, `hides-knows`, or `noticed` fact reaches only its authorized holder.
+- (Superseded by section 17: no old-session replay proof.)
 
 #### Workstream B - Extraction narration authority
 
@@ -591,3 +591,26 @@ the real journal and an operator-owned app session show the corrected knowledge 
    `wife.composes`, and any additional matching return storylets?
 7. **Residue perception:** keep Workstream E deferred until after A-D, or authorize a separate D-592-compatible sign
    and visibility model?
+
+### 17. Stored fact scope, shared with the production feed (D-631, 2027-01-01)
+
+This section supersedes the "safe implementation shape" in 12.1, open decision 1, Workstream A step 1 and every
+old-session replay proof. The operator starts new sessions after code changes, so no retrofit or migration is needed.
+
+**Direction:** each new fact stores where it happened and who perceived it, written by the engine at commit and never
+changed afterwards. It is the first slice (S0.5, now stage
+[E01-S1](../ROADMAP/EPICS/E01-production-data-foundation/S1-recording/STAGE.md)) of the
+[B-201 production feed](../ROADMAP/EPICS/E01-production-data-foundation/DESIGN.md), which reads the same data for a
+moment's cast and a character's viewpoint.
+
+**Already done by D-630:** the generated "her private thought or interiority" must-not and the private wording in the
+return/composure storylets named in Workstream D are removed. The rest of A-C and E is unchanged.
+
+**Open decisions before S0.5:**
+
+1. What is stored: observer set, location, or both (recommended: both).
+2. Which facts: every new fact, or only `Public` (recommended: every new fact).
+3. Who decides the observers: the engine at commit from presence, cover, line of sight/sound and the witness result
+   (recommended), with no value taken from prose.
+4. Later discovery: a new fact for the discoverer, never an edit to the original (recommended).
+5. The remaining D-604 rulings (2-7 above).

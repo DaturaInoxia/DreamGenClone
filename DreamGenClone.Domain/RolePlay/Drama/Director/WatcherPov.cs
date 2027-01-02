@@ -88,7 +88,7 @@ public static class WatcherPov
         }
 
         // (5) The beat is worth watching: it stages the encounter itself.
-        if (!IsEncounterBeat(storylet.Payload))
+        if (!IsEncounterBeat(storylet.Payload) && !IsPreludeBeat(storylet))
         {
             return null;
         }
@@ -168,6 +168,11 @@ public static class WatcherPov
 
         return false;
     }
+
+    public static bool IsPreludeBeat(StoryletEntry storylet)
+        => storylet.Payload.Tags.Contains("content:flirt", StringComparer.Ordinal)
+            || storylet.Payload.Tags.Contains("content:display", StringComparer.Ordinal)
+            || string.Equals(storylet.Id, StoryletSelector.CoverStarterId, StringComparison.Ordinal);
 
     private static bool WritesEncounterFact(IReadOnlyList<string> effects)
     {

@@ -37,9 +37,15 @@ public static class WatcherTrailCue
         }
 
         var wife = AgentIn(agents, DramaRoleNames.Wife);
-        var other = AgentIn(agents, DramaRoleNames.Other);
+        var others = agents.Where(agent => DramaRoles.IsOtherMan(agent.Role)).ToList();
         var husband = AgentIn(agents, DramaRoleNames.Husband);
-        if (wife is null || other is null || husband is null)
+        if (wife is null || others.Count == 0 || husband is null)
+        {
+            return false;
+        }
+
+        if (agents.Any(agent => DramaRoles.IsOtherMan(agent.Role)
+            && FacadeCover.HasCoverInForce(facts, wife.AgentId, agent.AgentId)))
         {
             return false;
         }
@@ -93,6 +99,12 @@ public static class WatcherTrailCue
                     || slipHow is not string slipHowText
                     || !string.Equals(slipHowText, "talk", StringComparison.Ordinal));
             var isOverheard = string.Equals(fact.FactTypeId, OverheardFact, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("kind", out var heardKind)
+                && heardKind is string heardKindText
+                && string.Equals(heardKindText, "encounter", StringComparison.Ordinal)
+                && fact.Args.TryGetValue("b", out var heardPartner)
+                && heardPartner is string partnerId
+                && others.Any(other => string.Equals(other.AgentId, partnerId, StringComparison.Ordinal))
                 && fact.Args.TryGetValue("a", out var heardWho) && heardWho is string heardAgent
                 && string.Equals(heardAgent, wife.AgentId, StringComparison.Ordinal)
                 && fact.Args.TryGetValue("by", out var listener) && listener is string listenerId
@@ -121,7 +133,6 @@ public static class WatcherTrailCue
 
         if (fresh
             && wife.LocationId is not null
-            && other.LocationId is not null
             && husband.LocationId is not null
             && !string.Equals(husband.LocationId, wife.LocationId, StringComparison.Ordinal)
             && !ConcealmentState.InForce(facts, stepIndex).IsConcealed(husband.AgentId))
@@ -131,9 +142,8 @@ public static class WatcherTrailCue
 
         if (!cue
             || wife.LocationId is null
-            || other.LocationId is null
             || husband.LocationId is null
-            || !string.Equals(wife.LocationId, other.LocationId, StringComparison.Ordinal)
+            || !others.Any(other => string.Equals(wife.LocationId, other.LocationId, StringComparison.Ordinal))
             || string.Equals(husband.LocationId, wife.LocationId, StringComparison.Ordinal)
             || ConcealmentState.InForce(facts, stepIndex).IsConcealed(husband.AgentId))
         {

@@ -34,6 +34,16 @@ below); nothing in this roadmap assumes either.
 | 4 | Video | [04-VIDEO/DIGEST.md](04-VIDEO/DIGEST.md) | B-113 / B-150 / B-152 / B-155 / B-156 | **Designed/scoped, none implemented** |
 | 5 | AVN presentation | [05-AVN-PRESENTATION/DIGEST.md](05-AVN-PRESENTATION/DIGEST.md) | B-101 story-presentation-timeline | **Designed** — no implementation exists |
 
+## Epics (added 2027-01-02, D-632)
+
+| Epic | Delivers | Status |
+|---|---|---|
+| [E01 Production data foundation](EPICS/E01-production-data-foundation/EPIC.md) | The data every media leg needs, proven on images | draft, awaiting rulings |
+| E02–E05 | Image, audio, video, AVN (listed in E01) | not started |
+
+Where new documents go and how work is tracked: [CONVENTIONS.md](CONVENTIONS.md). Work items live in `EPICS/`,
+`FEATURES/`, `BUGS/` and `RESEARCH/`; templates in `TEMPLATES/`.
+
 ## Folder structure (reorganized 2026-12-23)
 
 Each leg owns a folder; within it, documents or subfolders appear **depending on the depth of material** —

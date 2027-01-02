@@ -47,7 +47,16 @@ public sealed record AgentTurnInput(
     /// <summary>D-459 / D-558: rolling recent act-family hit counts across the configured recent-use window.</summary>
     IReadOnlyDictionary<string, int>? RecentActFamilyCounts = null,
     /// <summary>D-628: persisted encounter-route thresholds and alignment.</summary>
-    RouteSettings? RoutePolicy = null);
+    RouteSettings? RoutePolicy = null,
+    /// <summary>PASS 2: concrete participant ids away in a post-encounter window.</summary>
+    IReadOnlySet<string>? PostEncounterOtherMenAwayIds = null,
+    /// <summary>PASS 2: post-encounter snapshot so composed back-to-back uninvolved men serve in AgentDirector.</summary>
+    PostEncounterState? PostEncounter = null,
+    /// <summary>PASS 2: per-other-man deferred appointment set.</summary>
+    IReadOnlySet<string>? DeferredOtherIds = null,
+    /// <summary>PASS 2: per-other-man rebuffed window set.</summary>
+    IReadOnlySet<string>? RebuffedOtherIds = null,
+    IReadOnlySet<string>? PositionedOtherIds = null);
 
 /// <summary>D-178: one candidate the manager filtered out before the proposal, with the condition it failed.</summary>
 public sealed record AgentBlocked(string AgentId, string StoryletId, string Condition);
@@ -147,6 +156,7 @@ public static class AgentDirector
             .ToList();
 
         var actAvailable = false;
+        var positionedActPartners = new HashSet<string>(StringComparer.Ordinal);
         foreach (var candidate in drawable)
         {
             if (!entries.TryGetValue(candidate.StoryletId, out var actEntry))
@@ -158,18 +168,36 @@ public static class AgentDirector
                 || actEntry.Payload.Tags.Contains("finish", StringComparer.Ordinal))
             {
                 actAvailable = true;
-                break;
+                if (input.PositionedOtherIds is { } positioned
+                    && AdvanceResponse.KindOf(actEntry.Payload) == AdvanceResponse.Act)
+                {
+                    foreach (var (_, otherId) in DramaRoles.OtherBindings(candidate.Bindings))
+                    {
+                        if (positioned.Contains(otherId))
+                        {
+                            positionedActPartners.Add(otherId);
+                        }
+                    }
+                }
             }
         }
 
-        var state = new EncounterState(input.Phase, actAvailable, input.Intent);
+        var state = new EncounterState(
+            input.Phase,
+            actAvailable,
+            input.Intent,
+            PostEncounter: input.PostEncounter,
+            DeferredOtherIds: input.DeferredOtherIds,
+            RebuffedOtherIds: input.RebuffedOtherIds);
         var wifeId = input.Agents.FirstOrDefault(agent =>
             string.Equals(agent.Role, DramaRoleNames.Wife, StringComparison.Ordinal))?.AgentId;
         var phaseNeedsTheAct = state.Phase is EncounterPhase.Act or EncounterPhase.Finished or EncounterPhase.Resolved
             || (state.Phase is EncounterPhase.None && state.ActAvailable);
-        // D-298/D-299: in the deferred/rebuffed phases the filter is INVERTED - the ordinary party/husband beats are what
-        // serve, and the act/approach/route are the ones that must not take the beat.
-        var approachOverPhase = state.Phase is EncounterPhase.Deferred or EncounterPhase.Rebuffed;
+        // D-298/D-299 + Pass 2: in deferred/rebuffed (including per-man deferred/rebuffed when Phase stays None for an
+        // uninvolved second man), enforce the approach-over intent match on candidates bound to that man.
+        var approachOverPhase = state.Phase is EncounterPhase.Deferred or EncounterPhase.Rebuffed
+            || state.DeferredOtherIds is { Count: > 0 }
+            || state.RebuffedOtherIds is { Count: > 0 };
         // D-466: the post-encounter window is an ALLOW-list phase too (compose, regular life/world, realization). The
         // next approach may not take the beat before the realization, even though the pre-scene would normally admit it.
         var postEncounterPhase = state.Phase is EncounterPhase.PostEncounter;
@@ -183,6 +211,21 @@ public static class AgentDirector
             var initiatorRole = entry.Payload.Initiator.Role;
             if (initiatorRole is null)
             {
+                continue;
+            }
+
+            var pairReady = DramaRoles.OtherBindings(candidate.Bindings)
+                .Any(other => positionedActPartners.Contains(other.Value));
+            var passiveWatch = HusbandWitness.IsPassiveObservation(entry);
+            if ((passiveWatch && positionedActPartners.Count > 0)
+                || (pairReady && (entry.Payload.Tags.Contains("content:display", StringComparer.Ordinal)
+                    || entry.Payload.Tags.Contains("content:flirt", StringComparer.Ordinal))))
+            {
+                var blockedAgentId = candidate.Bindings.TryGetValue(initiatorRole, out var boundId)
+                    ? boundId
+                    : throw new DramaConfigurationException("DRAMA-CFG-003",
+                        $"Storylet '{entry.Id}' requires an initiator binding for '{initiatorRole}'.");
+                blockedCandidates.Add(new AgentBlocked(blockedAgentId, entry.Id, "positioned-pair:contact-ready"));
                 continue;
             }
 
@@ -215,9 +258,25 @@ public static class AgentDirector
                     $"AgentDirector: storylet '{entry.Id}' binds initiator role '{initiatorRole}' to missing agent '{agentId}'.");
             }
 
-            // D-466 (operator scope correction): while the other man is away for the return/compose part, no
-            // agent-initiated beat binds him. World/ambient beats have no agent initiator and are not filtered here.
-            if (input.OtherManAway && EncounterPhasePolicy.BindsTheOtherMan(entry))
+            // D-466 + Pass 2: while a closed encounter's participating other man is away, no agent-initiated beat
+            // (whether initiated by him or by the wife) may bind that away man; uninvolved other men remain free.
+            var participantIsAway = false;
+            if (input.PostEncounterOtherMenAwayIds is { } awayIds)
+            {
+                foreach (var (_, boundOtherId) in DramaRoles.OtherBindings(candidate.Bindings))
+                {
+                    if (awayIds.Contains(boundOtherId))
+                    {
+                        participantIsAway = true;
+                        break;
+                    }
+                }
+            }
+            else if (input.OtherManAway && EncounterPhasePolicy.BindsTheOtherMan(entry))
+            {
+                participantIsAway = true;
+            }
+            if (participantIsAway)
             {
                 blockedCandidates.Add(new AgentBlocked(agentId, entry.Id, EncounterPhasePolicy.PostCounterOtherManAwayFailure));
                 continue;
@@ -291,6 +350,14 @@ public static class AgentDirector
 
         IReadOnlySet<string> acted = agentsActedThisRound is null ? EmptyAgentSet : agentsActedThisRound;
 
+        var actPreferences = input.MayPreferActByOther is { } preferences
+            ? new Dictionary<string, bool>(preferences, StringComparer.Ordinal)
+            : new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var partnerId in positionedActPartners)
+        {
+            actPreferences[partnerId] = true;
+        }
+
         var proposals = new List<AgentProposal>();
         foreach (var (agentId, candidates) in byAgent.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
@@ -308,7 +375,7 @@ public static class AgentDirector
                     OpenActCode: input.OpenActCode,
                     OpenActRegister: input.OpenActRegister,
                     MayPreferAct: input.MayPreferAct,
-                    MayPreferActByOther: input.MayPreferActByOther,
+                    MayPreferActByOther: actPreferences.Count > 0 ? actPreferences : input.MayPreferActByOther,
                     MayAnswerDisplayResponse: wifeId is not null
                         && DramaRoles.IsOtherMan(agent.Role)
                         && input.DisplayResponses?.IsOwed(wifeId, agentId) == true,

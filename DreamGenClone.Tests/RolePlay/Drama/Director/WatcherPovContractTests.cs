@@ -77,6 +77,21 @@ public sealed class WatcherPovContractTests
     }
 
     [Fact]
+    public void AConcealedPreludeObserver_DoesNotAcquireEncounterOrSpeechInstructions()
+    {
+        var watcher = Build(LoadStorylet("om.flirt"), watcherPovAgentId: "ken")
+            .Positions.Single(position => position.AgentId == "ken");
+
+        Assert.Equal(PositionKind.WatcherPov, watcher.Kind);
+        Assert.DoesNotContain(watcher.Contract.MustInclude, clause => clause == ContractBuilder.WatcherPovSpeechClause);
+        Assert.DoesNotContain(watcher.Contract.MustInclude, clause => clause == ContractBuilder.WatcherPovSightClause);
+        Assert.DoesNotContain(watcher.Contract.MustInclude, clause =>
+            clause == ContractBuilder.FirstWatcherReactionClause
+            || clause == ContractBuilder.RepeatWatcherReactionClause);
+        Assert.Contains(watcher.Contract.MustNot, clause => clause == ContractBuilder.WatcherPovNoPartInItClause);
+    }
+
+    [Fact]
     public void ConcealedWatcher_RequiresItsOwnControl_AndDoesNotUseTheOpenWatchersControl()
     {
         var error = Assert.Throws<DramaConfigurationException>(() => Build(
@@ -213,7 +228,7 @@ public sealed class WatcherPovContractTests
     public void AClothedTouchOfHisCock_PrivateCarriesHisEndowmentAndTheWantToSeeItBare()
     {
         // D-475: the target actor's own endowed bands, not the wife's own (20/20 = Short/Narrow) and not a generic guess.
-        var storylet = LoadStorylet("act.touch.clothed.other.performative");
+        var storylet = LoadStorylet("act.touch.clothed.performative");
         var other = With(
             DramaFixtures.Agent("dean", "other"),
             ("sex.endowmentLength", 72m),

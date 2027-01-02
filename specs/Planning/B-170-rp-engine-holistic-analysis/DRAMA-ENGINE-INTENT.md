@@ -245,6 +245,28 @@ authored action; absent content is an explicit configuration error, not a generi
 
 ## Encounter routes are independent (D-628 operator requirements, 2027-01-01)
 
+**Operator clarification, 2027-01-02 (implemented at source; new-session acceptance owed):** independent/neutral cover must
+not erase the willing actors' progression from display, flirt, ask and accepted advance into an admitted encounter.
+A willing covered-public pair does not need a private-room follow/hide detour. The observer husband's physically
+grounded private prose belongs alongside the pair's action, not only on a separate husband agenda beat; it must not
+grant him concealed contact knowledge beyond his actual sight/sound evidence. Hearing concerns the actual pair's
+encounter and its audible activity, not an invented generic sound used to manufacture a trail. Preserve neutral cover
+that ends without contact and per-act refusal/acceptance; never substitute a preset label for actual willingness.
+The live failure and approved, targeted-tested correction are recorded in
+[D-628-IMPLEMENTATION-HANDOFF.md](./D-628-IMPLEMENTATION-HANDOFF.md#live-acceptance-failure---c477a2ba-2027-01-02-diagnosed-not-fixed).
+
+[code] Active concrete-pair cover can satisfy the contact's old disclosure prerequisite, never its per-act response.
+When that positioned pair has drawable admitted contact, the existing director removes redundant pair display/flirt
+and passive watchful proposals, and prices the act through the existing partner preference map and single scheduler.
+Observation belongs alongside the action: physically in-scene public witnesses retain private prose even when missing
+the concealed meaning; concealed preludes remain non-encounter observations. Passive watching does not release cover.
+Encounter hearing requires the concrete pair's actually open act and authored sound path, and active public cover is
+not a private-departure cue. The existing target-response/witness/route/private-target configuration remains the
+authority; no preset-name substitute or new hidden behavior knob. Actual facilitation, interruption and confrontation
+remain actions even when tagged watchful; the director and committer share that classification.
+[Tests: handoff approved-repair gate, 382/382;
+pack on disk 2.0.56, not seeded or deployed.]
+
 `cover.pair.take`, `brief.slip-away`, and `world.commit.a-private-room` are independent route beats, not a frame-bound
 chain. Each can start and end on its own; none requires another route, an act, an encounter, or a finish;
 `cover.pair.take` can lead to `world.commit.a-private-room` or `brief.slip-away`, and `world.commit.a-private-room` is not
@@ -257,15 +279,28 @@ end without an encounter. `cover.pair.take` can start and end on its own without
 not force an encounter, a ladder act, or a finish; an open encounter still decides its acts by per-act
 state/place/consent gates (`AdvanceMatrix`/`ExposurePolicy`), and a route or encounter with no accepted act or no
 permitted finish needs a designed end (D-559/D-625), not `DRAMA-SEL-002`. Bug = acts should be available but there are
-none; gap = the engine put them in a situation they are not willing to be in. Rulings Q1–Q12 are accepted (`DECISIONS.md`, 2027-01-01) and handed off for one-slice-at-a-time implementation in
-[D-628-IMPLEMENTATION-HANDOFF.md](D-628-IMPLEMENTATION-HANDOFF.md) (plus Pass 2 queued for non-sequential /
-back-to-back multi-other-man encounters); the current frame-bound model (D-590 route-opens-encounter / D-590f
-closed-pair route reservation / D-372 open-encounter invariant / D-588 cover starter / D-591 unconditional
-`desire-spoken` on routes / D-535 `ProducerForFrame` / D-284 route-out; note D-589 is the husband camera-plant fix, not
-route-opens) is under replacement. Feasibility review, code-verified gaps, working-subsystem compatibility matrix,
-pre-encounter audit (§16), end-to-end scope audit (§17), and phased implementation plan live in
+none; gap = the engine put them in a situation they are not willing to be in. Rulings Q1–Q12 (`DECISIONS.md`, 2027-01-01)
+are **implemented across Slices S0–S4 + S6** in `drama-core@2.0.54` ([D-628-IMPLEMENTATION-HANDOFF.md](D-628-IMPLEMENTATION-HANDOFF.md);
+live operator session acceptance owed, with Pass 2 queued for non-sequential / back-to-back multi-other-man encounters):
+the retired forced reservations (`ApplyCoverStarterReservation` D-588, `ApplyClosedPairRouteReservation` D-590f) and
+singular `ProducerForFrame` are replaced by independent positioning beats (`cover.pair.take`, `cover.pair.leave`,
+`brief.slip-away.talk`), `RouteReadiness`-gated openers (`world.commit.a-private-room`, willing `brief.slip-away*`),
+multi-producer open-frame escalation (`ProducersForFrame`), designed non-finish endings (`encounter.end.without-finish`,
+`encounter.end.step-back`), and Q10 non-finish watcher return. Feasibility review, code-verified gaps, working-subsystem
+compatibility matrix, pre-encounter audit (§16), end-to-end scope audit (§17), and ledger (§18) live in
 [D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md](D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md).
-[operator requirements 2027-01-01; code; content; docs]
+[operator requirements 2027-01-01; code; content; test; docs]
+
+**Pass 2 — non-sequential multi-other-man encounters (2027-01-02).** The context now carries
+deferred/rebuffed/refractory state per concrete other man; a binding to one man's lock does not lock every other man.
+After `returned-composed`, an uninvolved other man may supply an approach, route, or ladder candidate back-to-back,
+while the participating man's pair-specific away/refractory state remains enforced. The targeted multi-man gate is
+`PostEncounterTests|StoryletSelectorTests|AgentDirectorMultiManTests|DramaStepPlannerTests`, green 107/107.
+
+**D-628 Slice 6 lockstep close (2027-01-02).** `content/drama/pack.json` is `drama-core@2.0.54` with `988` entries and
+hash `9f0ec3aacfaa8b37e49130a05ba67b062f71bf01dce092bfeecbfec4315df3c4`; read-only `drama-seed --check` passes.
+Five consumer unions report 112/112, 72/72, 133/134, 351/354, and 259/260; only documented HEAD/baseline reds remain
+(one display-selection fixture, three missing legacy grind storylet files, and the exact 19-entry fallback ratchet).
 
 ## The writer gets wants, not the selector's table
 

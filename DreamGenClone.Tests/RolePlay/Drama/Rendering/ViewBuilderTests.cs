@@ -447,6 +447,49 @@ public sealed class ViewBuilderTests
         Assert.DoesNotContain(becky.Present, present => present.AgentId == "ken");
     }
 
+    [Fact]
+    public void OffRoomNotTogetherPosition_WhenArrivalsAreExplicit_StaysInActualRoomAndOutOfScenePresent()
+    {
+        // D-641 (session c477a2ba step 8): when an adjacent/not-together storylet stages at Kitchen (Ken's room)
+        // with no movement (arrivedAgentIds: []), an off-room Scene position (Becky in LivingRoom) stays in LivingRoom
+        // with Dean and is not projected into Ken's Kitchen PRESENT list.
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: DramaFixtures.LivingRoom),
+                DramaFixtures.Agent("dean", "other", location: DramaFixtures.LivingRoom),
+                DramaFixtures.Agent("ken", "husband", location: DramaFixtures.Kitchen),
+            ],
+            stepIndex: 7,
+            clockMinute: 114);
+
+        var request = new ViewRequest(
+            state,
+            [Position("ken"), Position("becky")],
+            [],
+            [],
+            Bindings,
+            [],
+            DramaFixtures.Intentions(),
+            DramaFixtures.Kitchen,
+            new HistoryWindow(12, 6, new MemoryWindow(1, 4, 2, 400)),
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            [],
+            DramaFixtures.Setup(),
+            ArrivedAgentIds: []);
+
+        var views = ViewBuilder.Build(request);
+        var ken = views.Single(view => view.AgentId == "ken");
+        var becky = views.Single(view => view.AgentId == "becky");
+
+        Assert.Equal(DramaFixtures.Kitchen, ken.LocationId);
+        Assert.Empty(ken.Present);
+
+        Assert.Equal(DramaFixtures.LivingRoom, becky.LocationId);
+        Assert.Contains(becky.Present, present => present.AgentId == "dean");
+        Assert.DoesNotContain(becky.Present, present => present.AgentId == "ken");
+    }
+
     private static IReadOnlyList<ActorView> Build(
         DramaState state,
         IReadOnlyList<PositionPlan> positions,

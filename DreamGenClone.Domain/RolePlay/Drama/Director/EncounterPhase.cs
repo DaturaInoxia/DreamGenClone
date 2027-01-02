@@ -53,7 +53,10 @@ public sealed record EncounterState(
     EncounterIntent Intent,
     string? WifeId = null,
     string? OtherId = null,
-    int HeadStepIndex = 0);
+    int HeadStepIndex = 0,
+    PostEncounterState? PostEncounter = null,
+    IReadOnlySet<string>? DeferredOtherIds = null,
+    IReadOnlySet<string>? RebuffedOtherIds = null);
 
 /// <summary>
 /// Whether a proposal SERVES the encounter in the current phase (ENCOUNTER-STATE-MACHINE-DESIGN §12.3). This is the
@@ -125,8 +128,22 @@ public static class EncounterPhasePolicy
             && !string.Equals(candidate.Entry.Id, "brief.slip-away.talk", StringComparison.Ordinal);
         var isPreEncounterRoute = isRelocationRoute
             || tags.Contains("content:route", StringComparer.Ordinal);
+        var isEncounterEnd = tags.Contains(StoryletSelector.EncounterEndTag, StringComparer.Ordinal);
         var isResolve = tags.Contains(StoryletSelector.FinishResolveTag, StringComparer.Ordinal);
         var isReturn = tags.Contains(StoryletSelector.FinishReturnTag, StringComparer.Ordinal);
+
+        var boundOtherIds = new List<string>(2);
+        foreach (var (_, boundOtherId) in DramaRoles.OtherBindings(candidate.Bindings))
+        {
+            boundOtherIds.Add(boundOtherId);
+        }
+
+        if (boundOtherIds.Count > 0
+            && ((state.DeferredOtherIds is { Count: > 0 } deferredIds && boundOtherIds.Any(deferredIds.Contains))
+                || (state.RebuffedOtherIds is { Count: > 0 } rebuffedIds && boundOtherIds.Any(rebuffedIds.Contains))))
+        {
+            return ServesInApproachOver(candidate.Entry);
+        }
 
         return state.Phase switch
         {
@@ -134,14 +151,17 @@ public static class EncounterPhasePolicy
             // (cover, talk slip, willing slip, private room) serves; a non-act serves only while no act is legal.
             EncounterPhase.None => isAct || isHusbandParticipant || isInterruption || isApproach || isPreEncounterRoute || !state.ActAvailable,
 
-            // The open scene: the act/finish and the scene's genuine interruptions serve; only encounter relocation
-            // routes (willing slip / private room, never standalone cover or talk slip) serve; with an act legal, the
-            // ordinary pool does not.
-            EncounterPhase.Act => isAct || isHusbandParticipant || isInterruption || isRelocationRoute || !state.ActAvailable,
+            // The open scene: the act/finish, reserved non-finish encounter ends, and the scene's genuine interruptions
+            // serve; only encounter relocation routes (willing slip / private room, never standalone cover or talk slip)
+            // serve; with an act legal, the ordinary pool does not.
+            EncounterPhase.Act => isAct || isEncounterEnd || isHusbandParticipant || isInterruption || isRelocationRoute || !state.ActAvailable,
 
-            // The deferred appointment and the refused approach: the approach is over. The party/husband beats serve; the
-            // act, the approach, the route and the finish families do not. A scene interruption still serves.
-            EncounterPhase.Deferred or EncounterPhase.Rebuffed => ServesInApproachOver(candidate.Entry),
+            // The deferred appointment and the refused approach: the approach is over for the deferred/rebuffed man.
+            // If per-man sets are supplied and this candidate binds only uninvolved men, pre-scene rules apply.
+            EncounterPhase.Deferred or EncounterPhase.Rebuffed => boundOtherIds.Count > 0
+                && (state.DeferredOtherIds is { Count: > 0 } || state.RebuffedOtherIds is { Count: > 0 })
+                    ? (isAct || isHusbandParticipant || isInterruption || isApproach || isPreEncounterRoute || !state.ActAvailable)
+                    : ServesInApproachOver(candidate.Entry),
 
             // The aftermath: the resolve (and the interruption that ends the scene) serves.
             EncounterPhase.Finished => isInterruption || isResolve,
@@ -149,12 +169,52 @@ public static class EncounterPhasePolicy
             // The return.
             EncounterPhase.Resolved => isInterruption || isReturn,
 
-            // D-466: the post-encounter window. The composure/read, the conceal, the regular-life/world beats and the
-            // realization own the beat; an act, display, approach or the public facade must wait for the realization.
-            EncounterPhase.PostEncounter => ServesInPostEncounter(candidate.Entry),
+            // D-466 + D-628 Pass 2: the post-encounter window. Before composure/read, only settle/world/realization
+            // serve; once composed (or noticed), an uninvolved other man (!OtherMenAway) may pursue, route, or act
+            // back-to-back while the closed encounter's man stays away.
+            EncounterPhase.PostEncounter => ServesInPostEncounter(candidate.Entry)
+                || (state.PostEncounter is { } post
+                    && (post.Composed || post.Noticed)
+                    && IsUninvolvedBackToBackCandidate(candidate.Entry, candidate.Bindings, post)),
 
             _ => false,
         };
+    }
+
+    public static bool IsUninvolvedBackToBackCandidate(
+        StoryletEntry entry,
+        IReadOnlyDictionary<string, string> bindings,
+        PostEncounterState post)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(bindings);
+        ArgumentNullException.ThrowIfNull(post);
+
+        var tags = entry.Payload.Tags;
+        var isBackToBackBeat = tags.Contains("ladder", StringComparer.Ordinal)
+            || tags.Contains("finish", StringComparer.Ordinal)
+            || tags.Contains("agenda:pursue", StringComparer.Ordinal)
+            || tags.Contains("agenda:opportunity", StringComparer.Ordinal)
+            || tags.Contains("om", StringComparer.Ordinal)
+            || tags.Contains("content:route", StringComparer.Ordinal)
+            || tags.Contains(StoryletSelector.RelocationTag, StringComparer.Ordinal)
+            || tags.Contains("content:display", StringComparer.Ordinal);
+        if (!isBackToBackBeat)
+        {
+            return false;
+        }
+
+        var hasOther = false;
+        foreach (var (_, agentId) in DramaRoles.OtherBindings(bindings))
+        {
+            hasOther = true;
+            if (post.IsOtherManAway(agentId))
+            {
+                return false;
+            }
+        }
+
+        return hasOther;
     }
 
     /// <summary>

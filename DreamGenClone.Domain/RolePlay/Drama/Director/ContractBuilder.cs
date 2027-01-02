@@ -1664,6 +1664,28 @@ public static class ContractBuilder
                 PositionKind.Scene));
         }
 
+        if (request.HusbandWitness is { InScene: true } boundWitness)
+        {
+            for (var index = 0; index < positions.Count; index++)
+            {
+                if (positions[index].AgentId != boundWitness.HusbandAgentId)
+                {
+                    continue;
+                }
+                var position = positions[index];
+                positions[index] = position with
+                {
+                    Contract = position.Contract with
+                    {
+                        MustInclude = position.Contract.MustInclude.Concat(boundWitness.MustInclude)
+                            .Distinct(StringComparer.Ordinal).ToList(),
+                        MustNot = position.Contract.MustNot.Concat(boundWitness.MustNot)
+                            .Distinct(StringComparer.Ordinal).ToList(),
+                    },
+                };
+            }
+        }
+
         // D-316 (2026-12-11): the concealed watcher's POV position â€” appended LAST, after the pair's, so the scene
         // contract (Plans[0]) stays theirs and the scene band, the cast and the transcript order are unchanged. It takes
         // precedence over the open-watcher append: after W12 writes `hides-knows`, the ordinary table can select the
@@ -3179,13 +3201,22 @@ public static class ContractBuilder
             ? request.SceneVoyeurDescription!.Trim()
             : request.WatcherVantage;
         var silent = ActForbidsSpeech(request.Storylet.Payload);
-        mustInclude.Add(silent ? WatcherPovSightClauseNoSpeech : WatcherPovSightClause);
+        var prelude = !WatcherPov.IsEncounterBeat(request.Storylet.Payload)
+            && WatcherPov.IsPreludeBeat(request.Storylet);
+        mustInclude.Add(prelude
+            ? "His covert view and private reaction belong to this public exchange only, from his committed position. "
+                + "Write in his own voice what his sightline actually gives him. Do not invent contact, a sexual act, "
+                + "or knowledge of the pair's private intent; their quiet words do not become audible merely because he watches."
+            : silent ? WatcherPovSightClauseNoSpeech : WatcherPovSightClause);
         if (vantage is { Length: > 0 })
         {
             mustInclude.Add(WatcherVantageClause(vantage));
         }
 
-        mustInclude.Add(WatcherCurrentStagingClause);
+        if (!prelude)
+        {
+            mustInclude.Add(WatcherCurrentStagingClause);
+        }
         if (request.Finish is not null)
         {
             mustInclude.Add(WatcherFinishCoverClause);
@@ -3201,19 +3232,22 @@ public static class ContractBuilder
             .Where(beat => beat.FacadeVoice && beat.Vocal > 0)
             .OrderByDescending(beat => beat.Vocal)
             .FirstOrDefault();
-        mustInclude.Add(silent
+        if (!prelude)
+        {
+            mustInclude.Add(silent
             ? WatcherPovNoSpeechClause
             : facadeBeat is not null
                 ? WatcherPovFacadeSpeechClause
                 : PairVocalBand(request) is { } pairBand && pairBand <= 1
                     ? WatcherPovMuffledSpeechClause
                     : WatcherPovSpeechClause);
+        }
         mustInclude.Add(WatcherPovLandingClause);
-        if (request.FirstWatchedEncounter is true)
+        if (!prelude && request.FirstWatchedEncounter is true)
         {
             mustInclude.Add(FirstWatcherReactionClause);
         }
-        else if (request.FirstWatchedEncounter is false)
+        else if (!prelude && request.FirstWatchedEncounter is false)
         {
             mustInclude.Add(RepeatWatcherReactionClause);
         }

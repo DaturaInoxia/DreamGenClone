@@ -57,6 +57,58 @@ public sealed class FacadeCoverD601Tests
     }
 
     [Theory]
+    [InlineData("act.touch.clothed")]
+    [InlineData("act.touch.clothed.hesitant")]
+    [InlineData("act.touch.clothed.hungry")]
+    [InlineData("act.touch.clothed.performative")]
+    [InlineData("act.touch.clothed.other")]
+    [InlineData("act.touch.clothed.other.hesitant")]
+    [InlineData("act.touch.clothed.other.hungry")]
+    [InlineData("act.touch.clothed.other.performative")]
+    public void FirstContactUnderActiveFacadeCover_DoesNotRequireAFabricatedDisclosure(string id)
+    {
+        var wife = DramaFixtures.Agent("becky", DramaRoles.Wife, arousal: 60m);
+        var other = DramaFixtures.Agent("dean", DramaRoles.Other, arousal: 60m) with
+        {
+            Dims = new SortedDictionary<string, decimal>(DramaFixtures.Agent("dean", DramaRoles.Other, arousal: 60m).Dims,
+                StringComparer.Ordinal) { ["drive.pursuit"] = 70m },
+        };
+        var cover = DramaFixtures.MakeFact("cover", "cover", 1200,
+            ("a", "becky"), ("b", "dean"), ("kind", "table"), ("scope", "facade")) with { StepIndex = 1 };
+        var state = DramaFixtures.State(agents: [wife, other], facts: [cover], stepIndex: 2);
+        var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["wife"] = "becky", ["other"] = "dean",
+        };
+        var expression = CelParser.Parse(LoadPackStorylet(id).Payload.Preconditions);
+        Assert.Equal(true, CelEvaluator.Evaluate(expression, DramaFixtures.View(state), bindings));
+
+        var release = DramaFixtures.MakeFact("release", "cover", 1201,
+            ("a", "becky"), ("b", "dean"), ("kind", "none")) with { StepIndex = 2 };
+        var released = state with { Facts = [cover, release], StepIndex = 3 };
+        Assert.Equal(false, CelEvaluator.Evaluate(expression, DramaFixtures.View(released), bindings));
+    }
+
+    [Fact]
+    public void FacadeCoverDoesNotOverrideTheTargetsConfiguredRefusal()
+    {
+        var wife = DramaFixtures.Agent("becky", DramaRoles.Wife, arousal: 0m);
+        wife.Dims["sex.libido"] = 0m;
+        wife.Dims["disposition.conscience"] = 100m;
+        wife.Dims["disposition.boundaryFirmness"] = 100m;
+        wife.Dims["affect.guilt"] = 100m;
+        var other = DramaFixtures.Agent("dean", DramaRoles.Other, arousal: 60m);
+        other.Dims["drive.pursuit"] = 70m;
+        var cover = DramaFixtures.MakeFact("cover", "cover", 1200,
+            ("a", "becky"), ("b", "dean"), ("kind", "table"), ("scope", "facade"));
+        var state = DramaFixtures.State(agents: [wife, other], facts: [cover]);
+        var bindings = new Dictionary<string, string> { ["wife"] = "becky", ["other"] = "dean" };
+
+        Assert.NotEmpty(AdvanceMatrix.ActFailures(LoadPackStorylet("act.touch.clothed.other"), bindings,
+            state.Facts, DramaFixtures.View(state), DramaFixtures.AdvanceResponsePolicy()));
+    }
+
+    [Theory]
     [InlineData("act.breast", "2d", RoomGraph.UpperBodyActFamily)]
     [InlineData("act.bare-skin", "2a", RoomGraph.UpperBodyActFamily)]
     [InlineData("act.undress", "2b", RoomGraph.FullBodyActFamily)]
@@ -435,5 +487,65 @@ public sealed class FacadeCoverD601Tests
             state, [nearFact], plan, nearCatch.Payload, LocationMap.From([noSightlines]),
             workingLocations, ConcealmentState.InForce(state.Facts), DramaFixtures.FactIds());
         Assert.Empty(ungrounded);
+    }
+
+    [Fact]
+    public void CoverPairTake_InGuestOccupiedPublicRoomWithHusbandOutside_ResolvesCoverZoneAndInjectsNamedCoverClause()
+    {
+        // D-637 (session c477a2ba step 7): when Ken is in garden (Situation.Kind == Open) while guests are in living-room,
+        // standalone cover.pair.take must still resolve living-room.drinks-sideboard and inject FacadeTakeCoverClause so
+        // "the cover spot named in this contract" actually names the spot!
+        var living = LoadPartyRoom("living-room");
+        var coverTake = LoadPackStorylet("cover.pair.take");
+        var setup = DramaFixtures.Setup() with { Locations = [living] };
+        var environment = setup.Environments![0];
+        var (_, pacing) = DramaFixtures.PacingBudgets().First();
+
+        var brief = SceneBriefBuilder.Build(new SceneFrame(
+            setup,
+            living,
+            environment,
+            pacing,
+            [coverTake],
+            ["becky", "dean"],
+            ["Guest 1", "Host"],
+            HasOpenScene: false,
+            SceneNumber: 0,
+            BeatsCommittedInScene: 0,
+            Rung: 2,
+            CoverKind: null,
+            PairConcealed: false,
+            Situation: new ActSituation(ActSituationKind.Open, 2, false, 0),
+            Selected: coverTake,
+            MaxCoverDiscoverRisk: 60m));
+
+        Assert.NotNull(brief.FacadeSightline);
+        Assert.Equal("living-room.drinks-sideboard", brief.FacadeSightline!.ZoneId);
+
+        var zone = RoomGraph.Zone(living, brief.FacadeSightline.ZoneId);
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            coverTake,
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = "becky", ["other"] = "dean" },
+            [],
+            [],
+            DramaFixtures.Tempo(),
+            "tempo.steady",
+            2,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+            },
+            Brief: brief,
+            RelocationApplied: false,
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
+            FacadeCoverZone: zone));
+
+        foreach (var pos in contracts.Positions)
+        {
+            Assert.Contains(pos.Contract.MustInclude, clause =>
+                clause.Contains(brief.FacadeSightline.ZoneLabel, StringComparison.Ordinal));
+        }
     }
 }

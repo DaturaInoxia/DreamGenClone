@@ -876,6 +876,254 @@ public sealed class PostEncounterTests
     }
 
     [Fact]
+    public void Pass2_ComposedBackToBack_AllowsUninvolvedOtherInSelectorAndDirector_AndKeepsParticipantAway()
+    {
+        const string sam = "sam";
+        var baseAgents = Agents(wifeArousal: 58.77m).ToList();
+        var dean = baseAgents.Single(agent => agent.AgentId == Other) with { LocationId = "living-room" };
+        var samBase = DramaFixtures.Agent(sam, DramaRoles.Other) with { LocationId = "living-room" };
+        var samDims = new SortedDictionary<string, decimal>(samBase.Dims, StringComparer.Ordinal)
+        {
+            ["need.attention"] = 60m,
+            ["drive.pursuit"] = 60m,
+        };
+        var samAgent = samBase with { Dims = samDims };
+        var agents = new List<AgentRuntime>
+        {
+            baseAgents.Single(agent => agent.AgentId == Wife),
+            baseAgents.Single(agent => agent.AgentId == Husband),
+            dean,
+            samAgent,
+        };
+        const string encounterId = "enc:20:1";
+        var facts = new List<Fact>
+        {
+            F("p-open", SceneBoundary.OpenFactType, 2000, 20,
+                ("a", Wife), ("b", Other), ("scene", 1m),
+                (EncounterFrame.Args.Encounter, encounterId), ("participants", $"{Wife};{Other}")),
+            F("p-close", SceneBoundary.CloseFactType, 2200, 22,
+                ("a", Wife), ("b", Other), ("reason", "satiety"), ("scene", 1m),
+                (EncounterFrame.Args.Encounter, encounterId), ("participants", $"{Wife};{Other}")),
+            F("p-return", "aftermath", 2300, 23, ("a", Wife), ("kind", "return")),
+            F("p-composed", "returned-composed", 2400, 24, ("a", Wife), ("b", Husband), ("what", "composed")),
+        };
+
+        var wifeRoute = DramaFixtures.MakeStorylet(
+            "wife.flirt.back-to-back",
+            initiatorRole: "wife",
+            tags: ["agenda:opportunity", "content:flirt"],
+            preconditions: "present(wife) and present(other) and together(wife, other)",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var otherPursue = DramaFixtures.MakeStorylet(
+            "om.flirt.back-to-back",
+            initiatorRole: "other",
+            intentionPredicate: "agent(other).need.attention > 0",
+            intentionStrength: "agent(other).need.attention",
+            tags: ["agenda:pursue", "om"],
+            preconditions: "present(wife) and present(other) and together(wife, other)",
+            roles: [DramaFixtures.Role("other"), DramaFixtures.Role("wife", order: 1)]);
+        StoryletEntry[] storylets = [wifeRoute, otherPursue];
+
+        var scene = SceneSelectionContext.For(facts, agents, stepIndex: 25, DramaFixtures.PostEncounterPolicy())!;
+        Assert.Equal(EncounterPhase.PostEncounter, scene.Phase);
+        Assert.NotNull(scene.PostEncounter);
+        Assert.True(scene.PostEncounter!.IsOtherManAway(Other));
+        Assert.False(scene.PostEncounter.IsOtherManAway(sam));
+
+        var outcome = Select(storylets, facts, stepIndex: 25, scene: scene, agents: agents);
+
+        // Co-located Dean is filtered out on wifeRoute and blocked with post-encounter:other-man-away on otherPursue, while Sam stays eligible on both!
+        Assert.DoesNotContain(outcome.Report.Candidates, c =>
+            c.StoryletId == wifeRoute.Id
+            && c.Eligible
+            && c.Bindings.TryGetValue("other", out var o) && o == Other);
+        var wifeSam = outcome.Report.Candidates.Single(c =>
+            c.StoryletId == wifeRoute.Id
+            && c.Bindings.TryGetValue("other", out var o) && o == sam);
+        Assert.True(wifeSam.Eligible, string.Join(",", wifeSam.Failed));
+
+        var deanPursue = outcome.Report.Candidates.Single(c =>
+            c.StoryletId == otherPursue.Id
+            && c.Bindings.TryGetValue("other", out var o) && o == Other);
+        var samPursue = outcome.Report.Candidates.Single(c =>
+            c.StoryletId == otherPursue.Id
+            && c.Bindings.TryGetValue("other", out var o) && o == sam);
+        Assert.False(deanPursue.Eligible);
+        Assert.Contains(EncounterPhasePolicy.PostEncounterNotServingFailure, deanPursue.Failed);
+        Assert.True(samPursue.Eligible, string.Join(",", samPursue.Failed));
+
+        // AgentDirector ALSO admits Sam (and Becky->Sam) during PostEncounter once composed, while blocking any candidate bound to away Dean!
+        var drawable = outcome.Report.Candidates.Where(c => c.Eligible && c.Salience > 0m).ToList();
+        var syntheticWifeToDean = wifeSam with
+        {
+            Bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = Wife,
+                ["other"] = Other,
+            },
+        };
+        var turn = AgentDirector.Decide(
+            new AgentTurnInput(
+                storylets,
+                [.. drawable, syntheticWifeToDean],
+                agents,
+                PlaceUndressLimit: "partial",
+                CoLocatedAgentIds: [Wife, Husband, Other, sam],
+                Intent: new EncounterIntent("encounter", "other", "finish", "concealed", 1m, [EncounterManager.Privacy]),
+                Policy: DramaFixtures.DirectorPolicy(),
+                Phase: scene.Phase,
+                OtherManAway: false,
+                PostEncounterOtherMenAwayIds: scene.PostEncounter.OtherMenAway,
+                PostEncounter: scene.PostEncounter),
+            agentsActedThisRound: new HashSet<string>([Wife, Husband], StringComparer.Ordinal));
+
+        Assert.NotNull(turn.Proposal);
+        Assert.Equal(sam, turn.Proposal!.AgentId);
+        Assert.Equal("om.flirt.back-to-back", turn.Proposal.Candidate.Entry.Id);
+        Assert.DoesNotContain(turn.Proposals, p => p.AgentId == Other);
+        Assert.Contains(turn.Blocked, b =>
+            b.AgentId == Wife
+            && b.StoryletId == wifeRoute.Id
+            && b.Condition == EncounterPhasePolicy.PostCounterOtherManAwayFailure);
+    }
+
+    [Fact]
+    public void Pass2_DeferredAndRebuffed_ArePerBoundOtherManInSelectorAndDirector()
+    {
+        var baseAgents = Agents(wifeArousal: 58.77m).ToList();
+        const string sam = "sam";
+        var dean = baseAgents.Single(agent => agent.AgentId == Other);
+        var samBase = DramaFixtures.Agent(sam, DramaRoles.Other);
+        var samDims = new SortedDictionary<string, decimal>(samBase.Dims, StringComparer.Ordinal)
+        {
+            ["need.attention"] = 60m,
+            ["drive.pursuit"] = 60m,
+        };
+        var samAgent = samBase with { Dims = samDims };
+        var agents = new List<AgentRuntime>
+        {
+            baseAgents.Single(agent => agent.AgentId == Wife),
+            baseAgents.Single(agent => agent.AgentId == Husband),
+            dean,
+            samAgent,
+        };
+
+        var deferred = F("pass2-deferred", "secret-meeting", 300, 2,
+            ("a", Wife), ("b", Other), ("atMinute", 400m));
+        var scene = SceneSelectionContext.For([deferred], agents, stepIndex: 3, DramaFixtures.PostEncounterPolicy())!;
+        Assert.Equal(EncounterPhase.None, scene.Phase);
+        Assert.Contains(Other, scene.DeferredOtherIds);
+        Assert.DoesNotContain(sam, scene.DeferredOtherIds);
+
+        var pursue = DramaFixtures.MakeStorylet(
+            "om.flirt.per-man",
+            initiatorRole: "other",
+            intentionPredicate: "agent(other).need.attention > 0",
+            intentionStrength: "agent(other).need.attention",
+            tags: ["agenda:pursue", "om"],
+            preconditions: "present(wife) and present(other)",
+            roles: [DramaFixtures.Role("other"), DramaFixtures.Role("wife", order: 1)]);
+        var partySocial = DramaFixtures.MakeStorylet(
+            "party.chat.per-man",
+            initiatorRole: "wife",
+            tags: ["agenda:socialize"],
+            preconditions: "present(wife) and present(other)",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+
+        var outcome = Select([pursue, partySocial], [deferred], stepIndex: 3, scene: scene, agents: agents);
+
+        var deanPursue = outcome.Report.Candidates.Single(c =>
+            c.StoryletId == pursue.Id && c.Bindings["other"] == Other);
+        var samPursue = outcome.Report.Candidates.Single(c =>
+            c.StoryletId == pursue.Id && c.Bindings["other"] == sam);
+        var deanSocial = outcome.Report.Candidates.Single(c =>
+            c.StoryletId == partySocial.Id && c.Bindings["other"] == Other);
+
+        Assert.False(deanPursue.Eligible);
+        Assert.Equal(["phase:not-the-encounter"], deanPursue.Failed);
+        Assert.True(samPursue.Eligible, string.Join(",", samPursue.Failed));
+        Assert.True(deanSocial.Eligible, string.Join(",", deanSocial.Failed));
+
+        var drawable = outcome.Report.Candidates.Where(c => c.Eligible && c.Salience > 0m).ToList();
+        var turn = AgentDirector.Decide(
+            new AgentTurnInput(
+                [pursue, partySocial],
+                drawable,
+                agents,
+                PlaceUndressLimit: "partial",
+                CoLocatedAgentIds: [Wife, Husband, Other, sam],
+                Intent: new EncounterIntent("encounter", "other", "finish", "concealed", 1m, [EncounterManager.Privacy]),
+                Policy: DramaFixtures.DirectorPolicy(),
+                Phase: scene.Phase,
+                DeferredOtherIds: scene.DeferredOtherIds,
+                RebuffedOtherIds: scene.RebuffedOtherIds),
+            agentsActedThisRound: new HashSet<string>([Wife, Husband], StringComparer.Ordinal));
+
+        Assert.NotNull(turn.Proposal);
+        Assert.Equal(sam, turn.Proposal!.AgentId);
+        Assert.Equal(pursue.Id, turn.Proposal.Candidate.Entry.Id);
+    }
+
+    [Fact]
+    public void Pass2_CoLocatedSuitors_BothRemainDrawableAndAlternateAcrossTurns()
+    {
+        var baseAgents = Agents(wifeArousal: 58.77m).ToList();
+        const string sam = "sam";
+        var deanBase = baseAgents.Single(agent => agent.AgentId == Other);
+        var deanDims = new SortedDictionary<string, decimal>(deanBase.Dims, StringComparer.Ordinal)
+        {
+            ["need.attention"] = 65m,
+            ["drive.pursuit"] = 65m,
+        };
+        var samBase = DramaFixtures.Agent(sam, DramaRoles.Other);
+        var samDims = new SortedDictionary<string, decimal>(samBase.Dims, StringComparer.Ordinal)
+        {
+            ["need.attention"] = 60m,
+            ["drive.pursuit"] = 60m,
+        };
+        var agents = new List<AgentRuntime>
+        {
+            baseAgents.Single(agent => agent.AgentId == Wife),
+            baseAgents.Single(agent => agent.AgentId == Husband),
+            deanBase with { Dims = deanDims },
+            samBase with { Dims = samDims },
+        };
+
+        var pursue = DramaFixtures.MakeStorylet(
+            "om.flirt.both",
+            initiatorRole: "other",
+            intentionPredicate: "agent(other).need.attention > 0",
+            intentionStrength: "agent(other).need.attention",
+            tags: ["agenda:pursue", "om"],
+            preconditions: "present(wife) and present(other)",
+            roles: [DramaFixtures.Role("other"), DramaFixtures.Role("wife", order: 1)]);
+        var scene = SceneSelectionContext.For([], agents, stepIndex: 2, DramaFixtures.PostEncounterPolicy())!;
+        var outcome = Select([pursue], [], stepIndex: 2, scene: scene, agents: agents);
+
+        var drawable = outcome.Report.Candidates.Where(c => c.Eligible && c.Salience > 0m).ToList();
+        Assert.Equal(2, drawable.Count);
+
+        var input = new AgentTurnInput(
+            [pursue],
+            drawable,
+            agents,
+            PlaceUndressLimit: "partial",
+            CoLocatedAgentIds: [Wife, Husband, Other, sam],
+            Intent: new EncounterIntent("encounter", "other", "finish", "concealed", 1m, [EncounterManager.Privacy]),
+            Policy: DramaFixtures.DirectorPolicy(),
+            Phase: scene.Phase);
+
+        var firstTurn = AgentDirector.Decide(input, agentsActedThisRound: new HashSet<string>(StringComparer.Ordinal));
+        Assert.NotNull(firstTurn.Proposal);
+        var firstMan = firstTurn.Proposal!.AgentId;
+        Assert.True(firstMan is Other or sam);
+
+        var secondTurn = AgentDirector.Decide(input, agentsActedThisRound: new HashSet<string>([firstMan], StringComparer.Ordinal));
+        Assert.NotNull(secondTurn.Proposal);
+        Assert.Equal(firstMan == Other ? sam : Other, secondTurn.Proposal!.AgentId);
+    }
+
+    [Fact]
     public void PostEncounterState_UsesAuthoredPostEncounterSettings_AndRejectsInvalidBounds()
     {
         var agents = Agents(wifeArousal: 58.77m);

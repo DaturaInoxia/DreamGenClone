@@ -122,6 +122,21 @@ public sealed class PackValidityTests
     }
 
     [Fact]
+    public void Pack_HusbandHearsSomething_DoesNotRenderOffRoomWife()
+    {
+        var packDir = Path.Combine(TestRepositoryRoot.Find(), PackRelativePath);
+        var entry = ContentPackFormat.ReadEntry(
+            File.ReadAllText(Path.Combine(packDir, "Storylet", "husband.hears-something.md")));
+        var storylet = Assert.IsType<Storylet>(
+            PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+
+        var husband = Assert.Single(storylet.Roles, role => role.Name == "husband");
+        var wife = Assert.Single(storylet.Roles, role => role.Name == "wife");
+        Assert.True(husband.Renders);
+        Assert.False(wife.Renders);
+    }
+
+    [Fact]
     public void ActStoryletDescriptions_NameTheirActualIntimacyStepCode()
     {
         // B.2 (2026-12-16): the act storylets' generated descriptions said "intimacy-step code 1c" for every act while

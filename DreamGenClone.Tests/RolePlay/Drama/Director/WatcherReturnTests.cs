@@ -66,6 +66,34 @@ public sealed class WatcherReturnTests
         => Assert.Null(Decide(state: State(concealed: true, seen: true), finished: false, resolved: true));
 
     [Fact]
+    public void NonFinishSceneClose_WithBelievedPlace_AwaitsReturn()
+    {
+        var close = DramaFixtures.MakeFact(
+            "close-1",
+            "scene-close",
+            1210,
+            ("a", Wife),
+            ("b", Dean),
+            ("scene", 1m));
+        var sighting = DramaFixtures.MakeFact(
+            "sighting-1",
+            "seen",
+            1200,
+            ("observer", Wife),
+            ("target", Husband),
+            ("loc", Supposed));
+        var conceal = DramaFixtures.MakeFact(
+            "conceal-1",
+            "concealed",
+            1190,
+            ("agent", Husband),
+            ("cover", "dark"));
+        var facts = new[] { sighting, conceal, close };
+
+        Assert.True(WatcherReturn.AwaitingReturn(facts, Husband, Wife, 22));
+    }
+
+    [Fact]
     public void AnInActFinish_WithoutATerminalFinishOrResolve_DoesNotReturn()
     {
         // D-356 + D-376: her in-act finish is not the encounter's end and has no resolve. The terminal readers are what

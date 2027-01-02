@@ -234,8 +234,8 @@ public sealed class HusbandWitnessTests
 
     [Theory]
     [InlineData("om.touch")]
-    [InlineData("publicfacade.under-cover")]
-    public void CoveredContact_IsNotPublicWitnessSurface(string storyletId)
+    [InlineData("act.touch.clothed.other")]
+    public void CoveredContact_RendersAnOpenObserversPrivateProseWithoutRevealingContact(string storyletId)
     {
         var storylet = Load(storyletId);
         var decision = HusbandWitness.Resolve(
@@ -248,7 +248,11 @@ public sealed class HusbandWitnessTests
             0,
             DramaFixtures.HusbandWitnessPolicy(), DramaFixtures.HusbandResponsePolicy());
 
-        Assert.Null(decision);
+        Assert.NotNull(decision);
+        Assert.Equal("facade-surface", decision!.SourceKind);
+        var observer = Assert.Single(Contract(storylet, decision, bindHusband: true), position => position.AgentId == Husband);
+        Assert.NotNull(observer.Contract.PrivateWordTarget);
+        Assert.Contains(observer.Contract.MustNot, clause => clause.Contains("hidden hands", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -403,7 +407,7 @@ public sealed class HusbandWitnessTests
     }
 
     [Fact]
-    public void AMissedPublicWitness_StaysOutOfTheScene()
+    public void AMissedPublicWitness_KeepsPrivateProseWithoutInventingPerception()
     {
         var storylet = Storylet("om.public-banter", ["observable:public-exchange"]);
         var witness = HusbandWitness.Resolve(
@@ -419,11 +423,11 @@ public sealed class HusbandWitnessTests
 
         var positions = Contract(storylet, witness, bindHusband: false);
 
-        Assert.DoesNotContain(positions, position => position.AgentId == Husband);
+        Assert.Single(positions, position => position.AgentId == Husband);
     }
 
     [Fact]
-    public void ACaringNonVoyeurWitness_StaysOutOfTheScene()
+    public void ACaringNonVoyeurWitness_KeepsHisOwnPrivateReaction()
     {
         var storylet = Storylet("om.public-banter", ["observable:public-exchange"]);
         var witness = HusbandWitness.Resolve(
@@ -443,7 +447,7 @@ public sealed class HusbandWitnessTests
 
         var positions = Contract(storylet, witness, bindHusband: false);
 
-        Assert.DoesNotContain(positions, position => position.AgentId == Husband);
+        Assert.Single(positions, position => position.AgentId == Husband);
     }
 
     [Fact]
@@ -510,6 +514,69 @@ public sealed class HusbandWitnessTests
         Assert.Equal(first.Effects, second.Effects);
     }
 
+    [Fact]
+    public void ASoundAdjacentOffSceneWitness_RecordsWitnessFact_WithoutInjectingAnImpossibleSceneMustInclude()
+    {
+        // D-637 (session c477a2ba step 7): Ken is in adjacent garden while Becky and Dean are in living-room
+        // (Sound == "carries"). He hears from outside (InScene == false), commits witness-response, and must NOT
+        // inject "The husband hears..." into the living-room scene contract (which deadlocks knowledgeOutsideView vs Continuity).
+        var livingWithSound = DramaFixtures.Locations().Single(l => l.Id == DramaFixtures.LivingRoom) with
+        {
+            Sound = "carries",
+            Adjacent = [DramaFixtures.Garden, DramaFixtures.Kitchen],
+        };
+        var gardenAdjacent = DramaFixtures.Locations().Single(l => l.Id == DramaFixtures.Garden) with
+        {
+            Adjacent = [DramaFixtures.LivingRoom],
+        };
+        var locations = DramaFixtures.Locations().Select(l =>
+            l.Id == DramaFixtures.LivingRoom ? livingWithSound
+            : l.Id == DramaFixtures.Garden ? gardenAdjacent
+            : l).ToList();
+
+        var baseState = StateWith(
+            husbandPerceptiveness: 100m,
+            husbandAttentiveness: 100m,
+            voyeurism: 90m,
+            riskTolerance: 90m);
+        var agentsWithGardenKen = new SortedDictionary<string, AgentRuntime>(baseState.Agents, StringComparer.Ordinal)
+        {
+            [Husband] = baseState.Agents[Husband] with { LocationId = DramaFixtures.Garden },
+        };
+        var state = baseState with { Agents = agentsWithGardenKen };
+
+        var coverTake = Storylet("cover.pair.take", ["content:route", "observable:public-exchange", "witness:public-surface"]);
+        var witness = HusbandWitness.Resolve(
+            coverTake,
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = Other },
+            state,
+            DramaFixtures.LivingRoom,
+            LocationMap.From(locations),
+            42UL,
+            0,
+            DramaFixtures.HusbandWitnessPolicy(),
+            DramaFixtures.HusbandResponsePolicy());
+
+        Assert.NotNull(witness);
+        Assert.Equal(HusbandWitness.PerceptionHeard, witness!.Perception);
+        Assert.False(witness.InScene);
+        Assert.False(HusbandWitness.RendersObserverPosition(witness));
+        Assert.Contains("perception: 'heard'", Assert.Single(witness.Effects), StringComparison.Ordinal);
+
+        Assert.Empty(witness.MustInclude);
+        var positions = Contract(coverTake, witness, bindHusband: false);
+        Assert.DoesNotContain(positions, p => p.AgentId == Husband);
+        var sceneContract = ContractBuilder.SceneContractFor(
+            positions[0].Contract,
+            new WordRange(200, 400),
+            husbandWitness: witness,
+            storyletId: coverTake.Id);
+        Assert.DoesNotContain(sceneContract.MustInclude, clause =>
+            clause.Contains("The husband hears", StringComparison.Ordinal));
+        Assert.Contains(sceneContract.MustNot, clause =>
+            clause.Contains("confronting her", StringComparison.Ordinal));
+    }
+
     private static HusbandWitnessDecision? Resolve(decimal husbandPerceptiveness, decimal husbandAttentiveness)
         => HusbandWitness.Resolve(
             Storylet("om.public-banter", ["observable:public-exchange"]),
@@ -520,6 +587,26 @@ public sealed class HusbandWitnessTests
             42UL,
             0,
             DramaFixtures.HusbandWitnessPolicy(), DramaFixtures.HusbandResponsePolicy());
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    public void AColocatedObserverKeepsPrivateProseAcrossFlirtAndCoveredContact(int perception)
+    {
+        foreach (var id in new[] { "om.flirt", "act.touch.clothed.other" })
+        {
+            var storylet = Load(id);
+            var witness = HusbandWitness.Resolve(storylet, Bindings(), StateWith(perception, perception),
+                DramaFixtures.LivingRoom, LocationMap.From(DramaFixtures.Locations()), 42UL, 0,
+                DramaFixtures.HusbandWitnessPolicy(), DramaFixtures.HusbandResponsePolicy());
+            Assert.NotNull(witness);
+            Assert.Single(Contract(storylet, witness!, false), position => position.AgentId == Husband);
+            if (perception == 0)
+            {
+                Assert.Equal(HusbandWitness.PerceptionMisses, witness!.Perception);
+            }
+        }
+    }
 
     private static SortedDictionary<string, string> Bindings() => new(StringComparer.Ordinal)
     {
@@ -567,7 +654,8 @@ public sealed class HusbandWitnessTests
             [],
             controls,
             names,
-            HusbandWitness: witness)).Positions;
+            HusbandWitness: witness,
+            PrivateTarget: DramaFixtures.PrivateTargetPolicy())).Positions;
     }
 
     private static DramaState StateWith(

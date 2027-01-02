@@ -1,5 +1,29 @@
 # Encounter acts — selection, order and cooldowns (gathered spec)
 
+## D-628 approved regression correction - 2027-01-02
+
+- [code] The eight `act.touch.clothed*` entries accept active scoped pair cover as an alternative to the old
+  disclosure prerequisite; all ordinary eligibility and target-response rules remain. Released cover and refusal
+  do not become accepted acts. Neutral `cover.pair.take` does not manufacture encounter or consent facts.
+- [code] `DramaStepPlanner` supplies concrete active-route partners through
+  `SceneBoundary.HasActiveIndependentRoutePosition`. `AgentDirector` intersects this with drawable eligible contact,
+  removes only redundant ready-pair display/flirt and passive watchful proposals, and sets the existing
+  `MayPreferActByOther` map for those concrete partners. This corrects the pre-advance act discount without a new
+  formula, preset threshold or category-priority picker. Genuine interrupt/confrontation and concealed-watcher
+  beats remain.   The shared `HusbandWitness.IsPassiveObservation` excludes actual facilitation/interruption/confrontation actions,
+  even if also tagged watchful; commit cleanup uses the same classification. `AgentPolicy.Propose` and the sole
+  `TurnScheduler.Next` still own selection; manager pin/real vetoes
+  and uninvolved men retain their existing paths.
+- [code] `StoryletSelector.ApplyNearCatchAdjacency` now also grounds `husband.hears-something` through
+  `ActContinuity.Open` and `DiscoveryObservation.HasAudibleActPath`; missing/invalid required sound is explicit
+  `DRAMA-CFG-002`, never guessed. Near-catch retains its own existing interest bonus.
+  `WatcherTrailCue.Pending`, `HasPerceivedDepartureCue` and the trail content consume only concrete
+  `overheard {a:wife,b:other,by:husband,kind:'encounter'}`. Active public pair cover excludes trailing through both
+  reservation and ordinary selector paths. Observed private departures still qualify.
+- Targeted consumer proof: D-628 handoff approved-repair gate **382/382**, including ready/ineligible/different-man
+  scheduling, all eight contact variants, refusal/release, sound-path and both trail consumers. No full-suite,
+  all-preset or live-night acceptance claim; pack on disk `drama-core@2.0.56`, not seeded/deployed.
+
 **Gathered 2026-12-29.** This page collects the three questions about encounter acts into one place: **how an act is
 chosen**, **what orders them**, and **what their cooldowns are**. It is a gather, not a design: every line is either
 read in the implementation (`[code]`, with file:line) or read in the authored pack (`[content]`, with file), and the
@@ -324,39 +348,40 @@ The act-relevant order, with each pass's exclusion reason:
 | 13 | `ApplyCrossingBias` | crossed pair: courtship ×0.35, direct/invitation ×1.5; acts unaffected | — |
 | 14-15 | `ApplyThemes` / `RetireThemeChain` | theme sparks; every `content:theme` entry excluded by tag | named theme failure |
 | 16-18 | watcher trail / follow / watch-response reservations | each owns the beat ahead of the ladder | `watcher:trail-reserved`, `watcher:follow-reserved`, `watcher:response-reserved` |
-| **19** | **`ApplyLadderOwnsTheOpenAct`** | every non-ladder candidate excluded; an unpromoted finish and the watcher family drop to salience 0; relocations preserved when the D-284 exit or a cover-blocked escalation is needed | `encounter:the-open-act-owns-the-beat` |
+| **19** | **`ApplyLadderOwnsTheOpenAct`** | every non-ladder candidate excluded; an unpromoted finish and the watcher family drop to salience 0; relocations preserved when D-284/D-535 exit is needed; returns early when D-559/D-628 spent-budget non-finish end owns the beat | `encounter:the-open-act-owns-the-beat` |
 | **20** | **`ApplyFinishReservation`** | the reserved ending owns the beat; every other eligible candidate excluded | `finish:reserved-for-the-encounter` |
-| 21-24 | finish-resolve / watcher-return / finish-return / return-settle reservations | each owns the beat | `finish:resolve-reserved`, `watcher:return-reserved`, `finish:return-reserved`, `return:settle-reserved` |
-| 25 | `ApplyPrivateRouteReservation` | the frame-owed route reserves its named producer | `route:private-reserved`, `route:completed` |
+| 21-24 | finish-resolve / watcher-return / finish-return / return-settle reservations | each owns the beat (watcher-return widened by D-628 Q10 to cover non-finish closes with `BelievedPlace`) | `finish:resolve-reserved`, `watcher:return-reserved`, `finish:return-reserved`, `return:settle-reserved` |
+| 24a-24b | `ApplyRouteOpenerPreEncounterGate` / `ApplyRouteReadinessGate` | closed-scene route pre-encounter & beat-floor checks (`EngineSettings.routes`) + destination `RouteReadiness.Evaluate` on closed scenes and open non-`Private` frames | `route:display-response-owed`, `route:pre-encounter-required`, `route:min-beats-unmet`, `route:not-willing-for-encounter` |
+| 25 | `ApplyPrivateRouteReservation` | the frame-owed route reserves its named producer from `ProducersForFrame` (`brief.slip-away.talk` excluded) | `route:private-reserved`, `route:completed`, `route:private-frame-ladder-owns` |
 | 26 | `ApplySceneExitReservation` | budget spent and no eligible finish/finishable act → the pair's relocation route owns the beat | `scene:route-out` |
 | 27 | `ApplyThread` | continuation kind ×3, resolving ×2, world ×0.35, other ordinary kinds excluded | `thread:<live kind>` |
 | 28-29 | post-encounter phase / theme-act reservation | — | — |
 | **30** | **`ApplyFinishableLastAct`** | on the last allowed act beat a non-finishable warm-up is excluded, provided a finishable act is eligible | `budget:must-end-finishable` |
-| **31** | scene continuity (inline `SS:1773-1814`) | every ordinary candidate excluded while a sex act with salience > 0 is eligible | `scene-continuity` |
+| **31** | scene continuity (inline `SS:1818-1848`) | every ordinary candidate excluded while a sex act with salience > 0 is eligible (`IsRouteBeat` and `IsEncounterEnd` preserved) | `scene-continuity` |
 | **32** | **`ApplyBudgetAllocation`** | budget spent → `ApplyFinishAtBudget`: every eligible **his**-finish interest ×(3 × 1.5 = **4.5**). Ceiling reached and not spent → `ApplyFinishAtCeiling`: ×3 | — |
 | **33** | **`ApplyAlternation`** | after 3 consecutive beats of one kind, that kind is excluded while a playable alternative remains | `alternation:<kind>` |
 | **34** | **`ApplyHusbandRotation`** | if the last 4 beats bound no husband and an engine-controlled husband exists, candidates that do not bind him are excluded | `husband:due` |
 | **35** | **`ApplyRecentRepeatExclusion`** | storylets chosen in the last 6 beats are excluded while a non-recent alternative exists | `repeat:recent` |
 | **36** | **`ApplyStatedIntention`** | beats that do not bind every person named in the previous step's live `intention` fact are excluded | `intention:due` |
-| 37 | `ApplyRouteOpenerPreEncounterGate` | route openers excluded on an owed display response or no played pre-encounter step | `route:display-response-owed`, `route:pre-encounter-required` |
-| 38 | `ApplyCoverStarterReservation` | an eligible `cover.pair.take` is reserved; the previous encounter's opener family is damped ×0.50 | `encounter:the-cover-starter-opens` |
-| 39-40 | finish variation / arrival reservation | — | named finish-variation failures, `arrival:reserved` |
-| 41-43 | advance-compromise ceiling / plan-needed / closed-pair route | withhold highest eligible act band on pending compromise; reserve pre-scene route on accepted advance with no eligible act; reserve next route after a prior encounter closed | `advance:compromise-ceiling:<otherId>`, `plan:needed`, `route:reserved-after-close` |
-| **44** | **`EnforceOpenEncounterHasAction`** | an open encounter must retain at least one admissible action with salience > 0 | throws `DRAMA-SEL-002` / `encounter:no-act-or-finish` |
-| 45 | selectable filter | only `Eligible && Salience > 0`; best evaluation per storylet id | — |
-| 46 | weighted draw | the `director.select` stream, salience as weight | — |
+| 37 | `ApplyRouteVarietyDamping` | single-pass `recentRouteOpenerDamping` (`×0.50`) on the latest opener family (`cover`, `slip`, `talk-slip`, `private-room`); D-588 `ApplyCoverStarterReservation` & D-590f `ApplyClosedPairRouteReservation` retired in D-628 | — |
+| 38-39 | finish variation / arrival reservation | — | named finish-variation failures, `arrival:reserved` |
+| 40-41 | advance-compromise ceiling / plan-needed | withhold highest eligible act band on pending compromise; reserve highest-salience willing relocation route (`world.commit.a-private-room` or willing `brief.slip-away*`, never `talk`) on accepted advance with no eligible act | `advance:compromise-ceiling:<otherId>`, `plan:needed` |
+| **42** | **`ApplyNonFinishEndReservation`** | when `EngineSettings.routes.nonFinishEndEnabled` is true and no act/finish/route/watcher/interrupt/seam owns the open encounter (or warm-up budget is spent with no finish/finishable act/route), reserves `encounter.end.without-finish` (`ActsLanded > 0`) or `encounter.end.step-back` (`ActsLanded == 0`); otherwise excludes `content:encounter-end` | `encounter:non-finish-end-reserved`, `encounter:active-progression-available` |
+| **43** | **`EnforceOpenEncounterHasAction`** | an open encounter must retain at least one admissible action or one of the 8 designed transition/exit owners with salience > 0 | throws `DRAMA-SEL-002` / `encounter:no-act-or-finish` |
+| 44 | selectable filter | only `Eligible && Salience > 0`; best evaluation per storylet id | — |
+| 45 | weighted draw | the `director.select` stream, salience as weight | — |
 
-**Why the order matters** (`ENCOUNTER-ENGINE-REFERENCE.md` §7.1; `[code: SS:1690-1953, AD:130-150]`): watcher trail,
+**Why the order matters** (`ENCOUNTER-ENGINE-REFERENCE.md` §7.1; `[code: SS:1690-1960, AD:130-150]`): watcher trail,
 follow, and `join`/`confront` response reservations run **before** open-act ownership (D-397, D-609) so a post-slip
 trail, private-relocation follow, or world-changing watcher response owns its beat ahead of the ladder; open-act
-ownership preserves D-284/D-535 relocation routes (`SceneExitRouteNeeded`, `CoverBlockedEscalationNeeded`) and
-concealment beats (D-580) so later route passes can see them; finish/resolve/return reservations run before
-thread/post-encounter/theme/continuity or those passes exclude the only legal aftermath; the watcher-return reservation
-runs before the wife return so he is back first; pre-encounter route passes run in strict order
-(`ApplyRouteOpenerPreEncounterGate` → `ApplyCoverStarterReservation` → `ApplyPlanNeededReservation` →
-`ApplyClosedPairRouteReservation`); `EnforceOpenEncounterHasAction` runs after every reservation and coherence pass so
-it sees both surviving actions and any reserved transition; and the manager reads the same drawable set
-(`Eligible && Salience > 0`), not the whole report.
+ownership preserves D-284/D-535 relocation routes (`SceneExitRouteNeeded`, `CoverBlockedEscalationNeeded`), concealment
+beats (D-580), and yields on D-559/D-628 spent-budget warm-up exits (`NonFinishSpentBudgetExitNeeded`); finish/resolve/
+return reservations run before thread/post-encounter/theme/continuity or those passes exclude the only legal aftermath;
+the watcher-return reservation runs before the wife return so he is back first; `ApplyRouteOpenerPreEncounterGate` and
+`ApplyRouteReadinessGate` run **before** `ApplyPrivateRouteReservation` so unready willing routes are excluded before
+any route reservation can pick them; `ApplyNonFinishEndReservation` runs right before `report` construction and
+`EnforceOpenEncounterHasAction` so `outcome.Report.Candidates`, `AgentDirector`, and the open-encounter invariant all
+see the same surviving set (`Eligible && Salience > 0`).
 
 ### 4.6 The manager's pick
 

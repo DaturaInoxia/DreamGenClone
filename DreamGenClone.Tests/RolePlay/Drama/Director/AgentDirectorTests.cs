@@ -161,7 +161,8 @@ public sealed class AgentDirectorTests
                 Candidate("act.gaze", ("wife", Wife), ("other", Other)),
             ],
             [
-                Agent(Wife, "wife", ("disposition.exhibitionism", 90m), ("affect.arousal", 60m), ("need.climax", 80m)),
+                Agent(Wife, "wife", ("disposition.exhibitionism", 90m), ("affect.arousal", 60m), ("need.climax", 80m),
+                    ("disposition.riskTolerance", 50m)),
                 Agent(Other, "other", ("drive.pursuit", 60m), ("need.sexual", 50m)),
                 Agent(Husband, "husband", ("disposition.attentiveness", 15m)),
             ],
@@ -633,6 +634,67 @@ public sealed class AgentDirectorTests
             Intent([EncounterManager.Privacy]),
             Policy,
             DisplayResponses: map);
+
+    [Theory]
+    [InlineData(true, Other, null)]
+    [InlineData(false, Other, null)]
+    [InlineData(true, "sam", null)]
+    [InlineData(true, Other, "facilitate.ask-for-it")]
+    [InlineData(true, Other, "facilitate.give-the-room")]
+    [InlineData(true, Other, "facilitate.look-away")]
+    public void PositionedReadyPair_ComposesObservationInsteadOfAnotherWatchOrDisplay(
+        bool contactEligible, string positionedPartner, string? husbandAction)
+    {
+        var contact = Candidate("act.touch.clothed.other", ("wife", Wife), ("other", Other)) with
+        {
+            Eligible = contactEligible,
+        };
+        var entries = new List<StoryletEntry>
+        {
+            Entry("act.touch.clothed.other"), Entry("husband.watchful"), Entry("display.kneel"),
+        };
+        var candidates = new List<EligibilityCandidate>
+        {
+            contact, Candidate("husband.watchful", ("husband", Husband), ("wife", Wife)),
+            Candidate("display.kneel", ("wife", Wife), ("other", Other)),
+        };
+        if (husbandAction is not null)
+        {
+            entries.Add(Entry(husbandAction));
+            candidates.Add(Candidate(husbandAction, ("husband", Husband), ("wife", Wife), ("other", Other)));
+        }
+        var input = new AgentTurnInput(
+            entries, candidates,
+            [
+                Agent(Wife, "wife", ("disposition.exhibitionism", 90m), ("affect.arousal", 60m), ("need.climax", 80m)),
+                Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m), ("need.attention", 80m),
+                    ("disposition.riskTolerance", 50m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 100m), ("disposition.voyeurism", 100m),
+                    ("need.attention", 80m), ("disposition.riskTolerance", 50m)),
+            ],
+            "full", [Wife, Other], Intent([]), Policy,
+            PositionedOtherIds: new HashSet<string>([positionedPartner], StringComparer.Ordinal));
+
+        var turn = AgentDirector.Decide(input);
+        if (contactEligible && positionedPartner == Other)
+        {
+            if (husbandAction is null)
+            {
+                Assert.Equal("act.touch.clothed.other", turn.Proposal?.Candidate.Entry.Id);
+            }
+            Assert.Contains(turn.Blocked!, blocked => blocked.StoryletId == "husband.watchful");
+            Assert.Contains(turn.Blocked!, blocked => blocked.StoryletId == "display.kneel");
+        }
+        else
+        {
+            Assert.DoesNotContain(turn.Blocked!, blocked => blocked.Condition == "positioned-pair:contact-ready");
+        }
+        if (husbandAction is not null)
+        {
+            Assert.DoesNotContain(turn.Blocked!, blocked =>
+                blocked.StoryletId == husbandAction && blocked.Condition == "positioned-pair:contact-ready");
+        }
+    }
 
     private static EncounterIntent Intent(IReadOnlyList<string> conditions) =>
         new("encounter", "other", "finish", "concealed", 1m, conditions);
