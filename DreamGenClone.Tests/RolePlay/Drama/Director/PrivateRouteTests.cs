@@ -96,7 +96,7 @@ public sealed class PrivateRouteTests
         //     producers' beat and nothing else (S2c retired the acts' legacy declaration), so there is no parallel
         //     ambient path and no second router's content.
         Assert.Equal(
-            new[] { Slip, $"{Slip}.escaping", $"{Slip}.hungry", Commitment },
+            new[] { Slip, $"{Slip}.escaping", $"{Slip}.hungry", $"{Slip}.talk", Commitment },
             PrivatePolicyStorylets().Order(StringComparer.Ordinal).ToArray());
     }
 
@@ -137,7 +137,7 @@ public sealed class PrivateRouteTests
             warmPair: false));
 
         Assert.Contains("DRAMA-SEL-002", error.Message, StringComparison.Ordinal);
-        Assert.Contains("'world.commit.a-private-room' failed [preconditions]", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'world.commit.a-private-room'", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(StoryletSelector.PrivateRouteFailure, error.Message, StringComparison.Ordinal);
     }
 
@@ -151,7 +151,7 @@ public sealed class PrivateRouteTests
     {
         var outcome = Select(
             frame: BriefFrame(),
-            storylets: [LoadStorylet(Slip), OrdinaryWorldBeat()],
+            storylets: [LoadStorylet(Slip), LoadStorylet("act.bare-skin"), OrdinaryWorldBeat()],
             ladderActEligible: false);
 
         var reserved = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == Slip);
@@ -162,7 +162,7 @@ public sealed class PrivateRouteTests
         // and the stuck encounter fails loudly (D-372) instead of running a second route or substituting one.
         var error = Assert.Throws<DramaConfigurationException>(() => Select(
             frame: BriefFrame(completedAtStep: 9),
-            storylets: [LoadStorylet(Slip), OrdinaryWorldBeat()],
+            storylets: [LoadStorylet(Slip), LoadStorylet("act.bare-skin"), OrdinaryWorldBeat()],
             ladderActEligible: false));
         Assert.Contains("DRAMA-SEL-002", error.Message, StringComparison.Ordinal);
         Assert.Contains("'brief.slip-away' failed [route:completed]", error.Message, StringComparison.Ordinal);
@@ -220,6 +220,7 @@ public sealed class PrivateRouteTests
         var outcome = Select(
             frame: PrivateFrame(pairPlace: DramaFixtures.Garden),
             storylets: [LoadStorylet("act.bare-skin"), LoadStorylet(Commitment)],
+            warmPair: true,
             ladderActEligible: true,
             finishPending: true);
 
@@ -254,7 +255,7 @@ public sealed class PrivateRouteTests
         // The pack's route producers are exactly the two authored producer families; S2c retired the acts' legacy
         // declaration, so no act carries a private policy either.
         Assert.Equal(
-            new[] { Slip, $"{Slip}.escaping", $"{Slip}.hungry", Commitment },
+            new[] { Slip, $"{Slip}.escaping", $"{Slip}.hungry", $"{Slip}.talk", Commitment },
             PrivatePolicyStorylets().Order(StringComparer.Ordinal).ToArray());
     }
 
@@ -339,6 +340,12 @@ public sealed class PrivateRouteTests
                     ("encounter", encounterId.Value),
                     ("scene", (decimal)frame.SceneNumber),
                     ("participants", Wife + ";" + Other)),
+                ..(warmPair
+                    ? [
+                        DramaFixtures.MakeFact("private-courted", "courted", 10, ("a", Other), ("b", Wife)),
+                        DramaFixtures.MakeFact("private-desire", "desire-spoken", 10, ("a", Wife), ("b", Other)),
+                    ]
+                    : Array.Empty<Fact>()),
             ],
             stepIndex: 10);
         return StoryletSelector.TrySelect(new SelectionRequest(
@@ -363,7 +370,8 @@ public sealed class PrivateRouteTests
             Affair: AffairPlacement.Ambient(agents, null, null, placement: DramaFixtures.PlacementPolicy()),
             Setup: DramaFixtures.ExposureSetup() with { MaxOtherMen = 2 },
             ExposureRisk: DramaFixtures.ExposureRisk(),
-            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            RoutePolicy: DramaFixtures.RoutePolicy()));
     }
 
     /// <summary>

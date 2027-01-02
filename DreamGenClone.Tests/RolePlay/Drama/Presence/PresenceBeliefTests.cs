@@ -916,7 +916,8 @@ public sealed class PresenceBeliefTests
                 Awareness: DramaFixtures.AwarenessPolicy(),
                 HusbandWitness: DramaFixtures.HusbandWitnessPolicy(),
                 HusbandResponse: DramaFixtures.HusbandResponsePolicy(),
-                HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy()),
+                HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy(),
+                Routes: DramaFixtures.RoutePolicy()),
             new WritingStyle(["plain"], "third limited", "past", ["purple"]),
             new IntensityRung(
                 3,

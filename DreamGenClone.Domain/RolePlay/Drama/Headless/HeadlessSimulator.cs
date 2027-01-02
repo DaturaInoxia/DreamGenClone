@@ -137,6 +137,7 @@ public sealed record HeadlessRunConfig(
     HusbandResponseSettings? HusbandResponsePolicy = null,
     HusbandInterruptSettings? HusbandInterruptPolicy = null,
     ExposureRiskSettings? ExposureRiskPolicy = null,
+    RouteSettings? RoutePolicy = null,
     /// <summary>D-618 (A2-02): the pinned reason definitions the commit evaluates; optional for configs that pin none.</summary>
     IReadOnlyList<ReasonDefinitionEntry>? Reasons = null);
 
@@ -431,7 +432,8 @@ public static class HeadlessSimulator
                 HusbandInterruptPolicy: config.HusbandInterruptPolicy,
                 HusbandInterruptDrawIndex: StreamIndex(state, StoryletSelector.HusbandInterruptStream),
                 AgentTiebreakDrawIndex: StreamIndex(state, AgentPolicy.TiebreakStream),
-                DisplayConsumedFamilies: DramaStepPlanner.DisplayFamiliesConsumedThisEncounter(state.Facts, agents));
+                DisplayConsumedFamilies: DramaStepPlanner.DisplayFamiliesConsumedThisEncounter(state.Facts, agents),
+                RoutePolicy: config.RoutePolicy);
             var encounterEpoch = selectionRequest.Scene?.Encounter.Epoch;
             if (encounterEpoch is { } currentEpoch && reactionRoundEpoch != currentEpoch)
             {
@@ -574,6 +576,17 @@ public static class HeadlessSimulator
                 state,
                 displayNames);
 
+            RouteReadinessResult? privateRoomReadiness = null;
+            if (string.Equals(chosen.Storylet.Id, "world.commit.a-private-room", StringComparison.Ordinal))
+            {
+                privateRoomReadiness = RouteReadiness.Evaluate(
+                    chosen.Storylet,
+                    chosen.Bindings,
+                    sceneLocationId,
+                    selectionRequest,
+                    selectionRequest.RoutePolicy!.PrivateRoomMinAdmittedBand);
+            }
+
             var contracts = ContractBuilder.Build(new ContractRequest(
                 chosen.Storylet,
                 chosen.Bindings,
@@ -599,7 +612,9 @@ public static class HeadlessSimulator
                 // discovery beat names what happened instead of the binary "cheated".
                 Betrayal: BetrayalHistory.Of(state, chosen.Bindings),
                 PrivateTarget: config.PrivateTarget,
-                DiscoveryGround: discoveryGround));
+                DiscoveryGround: discoveryGround,
+                PrivateRoomAdmittedFamilies: privateRoomReadiness?.AdmittedActFamilies,
+                PrivateRoomFinishPermitted: privateRoomReadiness?.FinishPermitted));
 
             draws.AddRange(chosen.Draws);
             draws.AddRange(checks.Draws);
@@ -608,7 +623,10 @@ public static class HeadlessSimulator
                 config.Settings, config.LocationPrivacy, window,
                 config.ExposureRiskPolicy?.HardCeilings?.RequireMaxCoverDiscoverRisk());
             var opensEncounter = selectionRequest.Scene?.IsOpen != true
-                && DramaStepPlanner.MayOpenEncounter(chosen.Storylet.Payload);
+                && DramaStepPlanner.MayOpenEncounter(
+                    chosen.Storylet.Payload,
+                    state.Facts,
+                    chosen.Bindings);
             var encounter = opensEncounter
                 ? (selectionRequest.Scene?.Encounter
                     ?? throw ConfigError($"Storylet '{chosen.Storylet.Id}' opens an encounter without a selection identity.")).Opening()
@@ -624,6 +642,18 @@ public static class HeadlessSimulator
             var routeRelocation = (opensEncounter || selectionRequest.Scene?.IsOpen == true)
                 && StoryletRelocations.IsPrivatePolicy(chosen.Storylet.Payload.Relocation)
                     ? chosen.Storylet.Payload.Relocation : null;
+            var encounterTransition = DramaStepPlanner.PlanEncounterTransition(
+                chosen.Storylet,
+                selectionRequest.Scene,
+                encounter,
+                encounterId,
+                pendingFrame,
+                routeRelocation,
+                routeRelocation is not null
+                    && relocationApplied
+                    && !StoryletRelocations.IsActThatNeverMoves(chosen.Storylet.Payload));
+            pendingFrame = encounterTransition.PendingFrame;
+            routeRelocation = encounterTransition.RouteRelocation;
 
             var plan = new StepPlan(
                 $"{StepIdPrefix}:{sessionId}:{stepIndex}",
@@ -643,7 +673,7 @@ public static class HeadlessSimulator
                 // COHESION STAGE 1: a scheduled closing beat is a pin, not a drawn thread beat.
                 Picked: picked is not null,
                 AgentDirection: chosen.AgentDirection,
-                Encounter: encounter,
+                Encounter: encounterTransition.Encounter,
                 // THE PARTY AS CONCURRENT ARENAS: the live timetable, journaled with the plan (the same reading the
                 // orchestrator records).
                 Arenas: ArenaSchedule.Read(liveArenas, agents),
@@ -654,10 +684,8 @@ public static class HeadlessSimulator
                 // beat's private relocation policy and whether it fired, W6b's act rule included (an act never moves
                 // the pair, so an act's declared policy is never a route). The boundary writes the successor frame from it.
                 RouteRelocation: routeRelocation,
-                RouteApplied: routeRelocation is not null
-                    && relocationApplied
-                    && !StoryletRelocations.IsActThatNeverMoves(chosen.Storylet.Payload),
-                EncounterId: encounterId,
+                RouteApplied: encounterTransition.RouteApplied,
+                EncounterId: encounterTransition.EncounterId,
                 MaxOtherMen: encounterId is null ? null : config.Setup.MaxOtherMen,
                 DiscoveryGround: discoveryGround);
 

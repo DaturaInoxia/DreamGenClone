@@ -3,6 +3,7 @@ using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
 
@@ -17,13 +18,41 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Orchestration;
 public sealed class RouteOpenerUnearnedRungTests
 {
     [Fact]
+    public void IndependentCoverAndTalkSlip_DoNotOpenEncounterByRouteFact()
+    {
+        var cover = DramaFixtures.MakeStorylet(
+            "cover.pair.take",
+            effects: ["fact('cover', {a: wife, b: other, kind: 'table', scope: 'facade'}, channel: 'Private')"]);
+        var talk = DramaFixtures.MakeStorylet(
+            "brief.slip-away.talk",
+            effects: ["fact('slipped-away', {a: wife, b: other, how: 'talk'}, channel: 'Public')"]);
+
+        Assert.False(ActRungs.WritesRouteOpener(cover.Payload));
+        Assert.False(ActRungs.WritesRouteOpener(talk.Payload));
+    }
+
+    [Fact]
+    public void PrivateCommitmentAndWillingSlip_OpenByRouteFact()
+    {
+        var privateCommitment = DramaFixtures.MakeStorylet(
+            "world.commit.a-private-room",
+            effects: ["fact('private-room-committed', {a: wife, b: other}, channel: 'Private')"]);
+        var willingSlip = DramaFixtures.MakeStorylet(
+            "brief.slip-away",
+            effects: ["fact('slipped-away', {a: wife, b: other, how: 'slipped'}, channel: 'Public')"]);
+
+        Assert.True(ActRungs.WritesRouteOpener(privateCommitment.Payload));
+        Assert.True(ActRungs.WritesRouteOpener(willingSlip.Payload));
+    }
+
+    [Fact]
     public async Task RouteOpener_WithUnearnedRung_StillCommitsItsSceneOpenWithAnEncounterId()
     {
         var routeOpener = DramaFixtures.MakeStorylet(
-            "route.test.cover",
+            "route.test.private-commit",
             roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
             tags: ["content:route", "content:concealment", "agenda:conceal"],
-            effects: ["fact('cover', {a: wife, b: other, kind: 'table'}, channel: 'Private')"],
+            effects: ["fact('private-room-committed', {a: wife, b: other}, channel: 'Private')"],
             checks: [],
             contract: new StoryletContract(
                 ["the moon turns green"],
@@ -80,20 +109,19 @@ public sealed class RouteOpenerUnearnedRungTests
         =>
         [
             new(
-                "cover",
+                "private-room-committed",
                 new FactType(
-                    FactCategory.LoadBearing,
+                    FactCategory.Texture,
                     FactObservability.Observable,
                     OutcomeClass.Perception,
                     [
                         new FactArg("a", FactArgType.Agent, true),
                         new FactArg("b", FactArgType.Agent, true),
-                        new FactArg("kind", FactArgType.Tag, false),
                     ],
                     [],
                     [],
                     false,
-                    "test cover")),
+                    "test private-room commitment")),
             DramaFixtures.MakeFactType("scene-open"),
             DramaFixtures.MakeFactType("encounter-frame"),
             DramaFixtures.MakeFactType("speech-mode"),

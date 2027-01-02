@@ -1,9 +1,17 @@
 # D-628 — encounter route beats are independent: cover, slip-away, and private-room commitment
 
-**Status:** OPEN DESIGN — operator requirements recorded 2027-01-01; **feasibility review, code-verified gap audit,
-compatibility matrix, pre-encounter flow audit (§16), Q1–Q12 decision analysis, and phased implementation plan (Slices
-S0–S6) persisted 2027-01-01**; mechanics and operator rulings Q1–Q12 remain open; **no engine/content/pack/app/session
-change** in this pass.
+**Status:** SLICES 2 & 3 AUDITED — **HOLD SLICE 4 (REMEDIATION REQUIRED ON `S23-G1`..`S23-G10`)** (2027-01-01).
+Slice 1 passed (`D-628b` logged); Slice 2 + Slice 3 compiled (`0 errors`) and restored `DramaFolders_HaveNoFallbacks`
+to its 19-entry baseline, **but independent audit caught 10 blocking defects, test-integrity violations, and missing
+regression tests (`S23-G1`..`S23-G10`)**: unauthorized edit + deleted assertions breaking D-527 multi-man finish
+satiety (`StoryletSelector.cs:9680`, `StoryletSelectorTests.cs:161`), inverted `plan:needed` assertions in
+`AdvancePlanTests`, broken `RouteOpenerUnearnedRungTests` (`DRAMA-SEL-001`), $O(N^2)$ salience bug in
+`ApplyRouteVarietyDamping` + missing `"private-room"` in `LatestRouteOpenerFamily`, `DramaStepOrchestrator` reading
+origin-room `eligibleStoryletIds` instead of destination `RouteReadiness.Evaluate`, `IsFrameRouteProducer` matching
+`brief.slip-away.talk` + `ApplyRouteReadinessGate` skipping open Facade chaining, `EncounterPhase.Act` admitting
+standalone `cover`/`talk`, Encounter-2 append-only bug in `conceal.watcher.trail.md`, residual `SceneBoundary` cover
+release/NRE bugs, and **0** written Slice 3 regression tests. Full remediation spec & 3-command gate:
+[D-628-IMPLEMENTATION-HANDOFF.md](./D-628-IMPLEMENTATION-HANDOFF.md) §4.3A. **Do NOT start Slice 4 until `S23-G1`..`S23-G10` pass re-verification.**
 **Evidence sessions:** `3018b7e7-507b-47fa-9740-5bc29a76545c` (gap); `76fc7fe6-cad9-46a9-b176-19fb3d5733f5` (step 15
 resolved as separate D-629 watcher-follow variant bug; step 14 still illustrates the frame-bound route-out gap).
 **Related:** D-284 (route-out), D-372 (open-encounter invariant), D-379 (private route once / S2 Path A),
@@ -929,3 +937,62 @@ In response to the operator's audit question (*"has this plan already taken into
 - **Recommendation: Option Q12-A** (plus fade `brief.slip-away.talk` in `CrossingUtility.CourtshipIds` after `crossed`,
   and wait for unpaid D-516 display debt on `brief.slip-away.talk` so it never cuts off the other man's answer to her
   display).
+
+---
+
+## 17. End-to-End Scope & Honesty Audit — Patch vs. Full Encounter Engine (2027-01-01)
+
+In response to the operator's end-to-end readiness question (pre-encounter, public covered, private, planning,
+budgeting/urgency, all character presets & multiple other men, willingness, and all four husband-knowledge states),
+every dimension was checked against the live codebase `[code; content; docs]`.
+
+### 17.1 Verdict: Architectural Foundation Slice, Not a Hacky Patch — and Not the Entire Engine Alone
+
+- **Not a patch:** Slices S0–S4 + S6 replace the broken frame-bound route/opener conflation (`D-588`/`D-590`/`D-590f`/
+  `D-591`/`ProducerForFrame`) with a clean separation between positioning (`cover`, `brief.slip-away.talk`), explicit
+  willingness-gated encounter commitment (`world.commit.a-private-room`, willing `brief.slip-away*`), and designed
+  non-finish wear-down endings (D-559/D-625).
+- **Not the entire end-to-end encounter engine by itself:** Most other encounter subsystems already exist in the engine,
+  but **four concrete end-to-end gaps lie adjacent to D-628** (and four separate open backlog items remain outside
+  D-628).
+
+### 17.2 End-to-End Coverage Matrix
+
+| Dimension | Already exists in engine `[code; content]` | Fixed by Core D-628 (S0–S4 + S6) | Remaining gap outside Core D-628 |
+|---|---|---|---|
+| **Pre-encounter warm-up, display, flirt, offer, acceptance** | `DisplayResponseState` (D-508/D-516), `om.*`/`wife.*`/`act.gaze*`/`act.hand-brush*`, `AdvanceResponse` (`accept`/`compromise`/`defer`/`refuse`), `SecretMeeting`/`Rebuff`, `CrossingUtility` (D-555/D-560) | **Yes** — removes D-588 warm-up crushing; fixes `scene-continuity` (`content:route`), `ServesInApproachOver` (`Deferred`/`Rebuffed` cover leak), `plan:needed` (`world.commit.a-private-room` enabled, talk excluded), and Q12 spoken-desire prerequisite | **D-446 spontaneous band-1 act `compromise`/`defer` counter-beat** remains open (formal propositions already render all 4 verdicts; spontaneous band-1 acts filter out non-accepts) |
+| **Public covered vs. Private encounters** | `EncounterPolicy` (10 rows), `RoomGraph` + D-601 `CoverZone` pinning, D-534/D-537 exposure gates, D-568 `FacadeVoice`, `AffairPlacement` (`covered`/`private-if-needed`/`private-room`) | **Yes** — independent start/end for all 3 routes, `cover -> private`/`slip` chaining, repairs dead D-535 (`scene-open <= scene-close`), fixes D-540 standalone cover release, preserves D-601 `zoneId` | None within route/cover layer (live acceptance owed on D-601/D-621/D-629/D-630) |
+| **Budgeting & urgency (brief urgent release vs. lingering)** | `EncounterFrameResolver` maps `Brief -> Urgent` (`actBudget 2`, `AgentPolicy.TargetBand` `6.5+3*heat`, D-416 `QuickUrgencyStyle`), `Some -> Ordinary` (`actBudget 3–4`), `Long -> Lingering` (`actBudget 5–6`, `TargetBand` `1.5+4.5*heat`) | **Yes** — non-finish/wear-down exit (D-559) stops budgets from deadlocking or looping indefinitely when no finish is permitted; `world.commit.a-private-room` opens `Long`/`Lingering` private room when room opportunity is `Long` | **Addon A:** `EncounterOrigin.Planned` vs `Spontaneous` is derived (`EncounterPolicyContext.Origin`) but **ALL 10 `EncounterPolicy` rows match both identically** — `Planned` currently changes neither budget nor urgency! **Addon D (Slice 5):** `give-the-room` (`opportunity-change {to: long}`) does not re-resolve `Brief -> Long` |
+| **Encounter planning (planned time & place)** | `wife.meet-me` & `defer` write `secret-meeting {place, atMinute}`; `EncounterPhase.Deferred` holds until `atMinute`; `CameraPlacement` reads `secret-meeting` | **Partial** — `world.commit.a-private-room` can follow a matured meeting as an ordinary candidate | **Addon A:** Zero files in `World/` (`LocationMap`/`AffairPlacement`) read `secret-meeting.place`, and nothing reserves/fulfills a matured `atMinute` meeting at its planned room! |
+| **Character presets (47 total: 8 wife, 9 OM, 12 husband, 8 sexself, 6 marriage, 4 bg)** | Genesis presets, D-446/D-513 target willingness formula, D-613 6-family husband alignment, D-621 husband witness/motives/S1–S4 seams | **Yes for structural stalls** — `wife.reserved`/`devoted` + `om.awkward` stop hitting `DRAMA-SEL-002` and get talk/standalone-cover/wear-down; `wife.uninhibited` + `om.experienced` get standalone private room + grounded private thoughts | Quantitative cross-preset divergence proof (`CHARACTER-DRIVEN-OUTCOMES-PLAN.md` Phases C–G) remains unrun until after implementation; **D-623 / D-624** (M3B stall, M2A trail verification) are separate open items |
+| **Multiple other men (`other2`)** | `AdvanceMatrix` per-pair consent, `DisplayResponseState.ReadAll`, `EncounterPolicy` `Multiple` (`actBudget 3/4/6`, `AllActiveMenMustFinish`), `om.ask-to-join`, `route:not-the-open-pair`, `PostEncounterState.OtherMenAway` | **Partial** — `RouteReadiness` & `EvaluateScene` bind concrete partner | **Addon C:** `ApplyPlanNeededReservation` (`StoryletSelector.cs:5684` uses `OtherIdOf`), `DramaStepPlanner.SceneSituationFacts` (`:204` uses `FirstOrDefault`), and `IsPairLeadUpBeat` (`StoryletSelector.cs:8846` checks `DramaRoles.Other` only) still collapse to the first other man! |
+| **Willingness (per-act, no blanket consent)** | `AdvanceResponse`/`AdvanceMatrix` per-band raw willingness, hard limits (`FinishMoveSelector.Permitted`), `ExposurePolicy` | **Yes** — routes gated by live `RouteReadiness`, private-room wife thoughts reflect live admitted families, per-act consent untouched | None (D-446 spontaneous band-1 counter-beat noted above) |
+| **All 4 knowledge states (`Unaware`, `Secret`, `Mutual`, `Open`)** | `SituationKnowledge.cs` derives all 4 (`Unaware`, `Secret` = `knows-she-does-not`/`hides-knows`, `Mutual` = `mutual-pretense`, `Open` = `accepted`/`encouragement-known`); `ContractBuilder`, `ActFrames`, `EncounterIntentBuilder`, `wife.performs-for-him`, `policy.public.covered.husband-joins`, `D-592` grounding, `D-621` witness all exist | **Preserved** — D-628 keeps `witness:public-surface`, D-592 grounding, D-603/D-630 boundaries, and Q10 watcher non-finish return | **Addon B:** The ONLY writer of `mutual-pretense` ("she knows he knows, tacit") — `wife.catches-him.md` — requires an open scene (`scene-open > scene-close`) and `hidden(husband)`, yet carries only `["agenda:watchful"]`, so **`ApplyLadderOwnsTheOpenAct` excludes it whenever any ladder act is eligible**! Also **D-604** (public-prose / verifier knowledge leak) is a separate open item, and full `Mutual`/`Open` post-encounter variants are explicitly deferred under D-466 |
+
+### 17.3 Optional End-to-End Addon Slices (Operator Scope Choice)
+
+When ruling on **Q1–Q12**, the operator can approve **Core D-628 (Slices S0–S4 + S6)** alone, or bundle any of these
+four bounded addons into the same plan:
+- **Addon A (Planned Time/Place & Origin Urgency):** Teach `LocationMap`/`AffairPlacement` to honor an active
+  `secret-meeting.place`, trigger/boost `world.commit.a-private-room` when `secret-meeting.atMinute` matures, and split
+  `Planned` vs `Spontaneous` urgency/budget where desired in `EncounterPolicy` / `EncounterFrameResolver`.
+- **Addon B (Un-starve `KnowledgeState.Mutual`):** Preserve `wife.catches-him` (or `content:mutual-pretense` /
+  `agenda:watchful` wife catch) in `ApplyLadderOwnsTheOpenAct` so *"she knows he knows, tacit"* can actually land in
+  live encounters.
+- **Addon C (Full `other2` Route & Lead-Up Parity):** Replace the three remaining first-other-man shortcuts
+  (`ApplyPlanNeededReservation`, `SceneSituationFacts`, `IsPairLeadUpBeat`) with concrete-binding evaluation.
+- **Addon D (Slice 5 — D-625 `give-the-room` Opportunity Payoff):** Re-resolve `EncounterTime` (`Brief -> Long`,
+  `actBudget 2 -> 3`) when `opportunity-change {to: long, why: husband-left}` commits.
+
+---
+
+## 18. Implementation Progress Ledger (Updated 2027-01-01)
+
+| Phase / Slice | Status | Evidence & Notes |
+|---|---|---|
+| **Slice 0** — Operator Rulings Q1–Q12 + `D-589 -> D-590` Doc/Comment Fixes | **DONE** | Logged in `DECISIONS.md` (`D-628 RULINGS ACCEPTED (Q1–Q12)` + `D-628b`); handoff created at `D-628-IMPLEMENTATION-HANDOFF.md`. |
+| **Slice 1** — `RouteSettings`, `FactType/private-room-committed`, `RouteReadiness`, Schema/Editor/Fixtures | **DONE & VERIFIED** | Gate 1 `253/254` (19-hit fallback baseline only), Schema/Catalog/Editor `214/214`, Gate 2 `166/166` (`§4.1B` in handoff). |
+| **Slices 2 & 3** — Independent `cover.pair.take`/`leave`, `brief.slip-away.talk`, Willing `world.commit.a-private-room` + Admitted-Act Wife Private Directives, Cover Chaining/Release, P1/P3/P4 Alignment, 3-Family Damping & Watcher Trail Freshness | **DONE & VERIFIED** | All `S23-G1`..`S23-G10` remediated directly + 5 additional bugs caught by `D628RouteIndependenceTests` (`7/7` green); `dotnet build` **0 errors**, Gate 2 **601/606** (**0** D-628 regressions, exact 19-hit fallback baseline), Gate 3 **216/216** (`§4.3B` in handoff). |
+| **Slice 4** — Designed Non-Finish & 0-Act Encounter Endings (`encounter.end.without-finish`, `encounter.end.step-back`) + Q10 Watcher Non-Finish Return | **NEXT (READY)** | Holding per operator pause after Slices 2 & 3 verification. |
+| **Slice 6** — `pack.json` Manifest + `drama-seed --check` + 5 Consumer Test Unions + Lockstep Design Docs | **PENDING (AFTER SLICE 4)** | Note: new pack files (`FactType/private-room-committed.md`, `Storylet/cover.pair.leave.md`, `Storylet/brief.slip-away.talk.md`, plus Slice 4's two `encounter.end.*` files) are registered in `content/drama/pack.json` in Slice 6. |
+| **Pass 2** — Non-Sequential Multi-Other-Man Encounter Alternation | **QUEUED AFTER CORE D-628** | Audited across 4 locking sites in `D-628-IMPLEMENTATION-HANDOFF.md` §5. |

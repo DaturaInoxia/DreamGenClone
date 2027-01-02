@@ -821,7 +821,7 @@ public sealed class AgentPolicyTests
             candidates,
             dimensions,
             Policy,
-            OpenActCode: "4c",
+            OpenActCode: "2e",
             OpenActBeats: 2,
             DurationIntent: DurationIntentKind.Lingering,
             RecentActFamilyCounts: new Dictionary<string, int>(StringComparer.Ordinal) { ["grinding"] = 2 }));
@@ -836,7 +836,7 @@ public sealed class AgentPolicyTests
         var dimensions = Dimensions(("affect.arousal", 70m), ("need.climax", 60m), ("disposition.riskTolerance", 70m));
         var candidates = new[]
         {
-            Candidate("act.grind.her"), // 4c -> active open act
+            Candidate("act.grind.bare"), // 2e -> active open act
             Candidate("act.oral.him"),  // 5b -> unplayed
         };
 
@@ -847,13 +847,13 @@ public sealed class AgentPolicyTests
             candidates,
             dimensions,
             Policy with { MaxOpenActContinuationBeats = 1 },
-            OpenActCode: "4c",
+            OpenActCode: "2e",
             OpenActBeats: 1,
             DurationIntent: DurationIntentKind.Lingering,
             RecentActFamilyCounts: new Dictionary<string, int>(StringComparer.Ordinal) { ["grinding"] = 1 }));
 
         Assert.NotNull(proposal);
-        Assert.Equal("act.grind.her", proposal!.Candidate.Entry.Id);
+        Assert.Equal("act.grind.bare", proposal!.Candidate.Entry.Id);
     }
 
     [Fact]
@@ -1069,7 +1069,7 @@ public sealed class AgentPolicyTests
     [Fact]
     public void TheWife_PrefersHigherPartnerArousal_WhileEqualPartnerArousalStillTiesCleanly()
     {
-        var deanCandidate = Candidate("act.grind.her") with
+        var deanCandidate = Candidate("act.grind.bare") with
         {
             Bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
             {
@@ -1079,7 +1079,7 @@ public sealed class AgentPolicyTests
             },
             PartnerArousal = 25.5m,
         };
-        var samCandidate = Candidate("act.grind.her") with
+        var samCandidate = Candidate("act.grind.bare") with
         {
             Bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
             {
@@ -1111,7 +1111,7 @@ public sealed class AgentPolicyTests
             Wife,
             DramaRoleNames.Wife,
             AgentGoals.ForRole(DramaRoleNames.Wife),
-            [Candidate("act.grind.her")],
+            [Candidate("act.grind.bare")],
             dimensions,
             Policy));
         Assert.NotNull(baseline);
@@ -1145,7 +1145,7 @@ public sealed class AgentPolicyTests
     [Fact]
     public void TheWife_MixedMissingPartnerArousal_FailsFastWithDramaCfg002()
     {
-        var deanCandidate = Candidate("act.grind.her") with
+        var deanCandidate = Candidate("act.grind.bare") with
         {
             Bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
             {
@@ -1155,7 +1155,7 @@ public sealed class AgentPolicyTests
             },
             PartnerArousal = 25.5m,
         };
-        var missingArousalSam = Candidate("act.grind.her") with
+        var missingArousalSam = Candidate("act.grind.bare") with
         {
             Bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
             {

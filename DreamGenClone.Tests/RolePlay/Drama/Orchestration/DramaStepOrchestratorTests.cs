@@ -1949,7 +1949,8 @@ public sealed class DramaStepOrchestratorTests
             Awareness: DramaFixtures.AwarenessPolicy(),
             HusbandWitness: DramaFixtures.HusbandWitnessPolicy(),
             HusbandResponse: DramaFixtures.HusbandResponsePolicy(),
-            HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy());
+            HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy(),
+            Routes: DramaFixtures.RoutePolicy());
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(

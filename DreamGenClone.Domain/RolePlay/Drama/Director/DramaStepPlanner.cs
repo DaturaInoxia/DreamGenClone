@@ -1,4 +1,4 @@
-﻿using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Random;
@@ -132,7 +132,8 @@ public static class DramaStepPlanner
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentException.ThrowIfNullOrWhiteSpace(sceneLocationId);
 
-        if (scene?.Encounter.IsOpen == true || !MayOpenEncounter(storylet.Payload))
+        if (scene?.Encounter.IsOpen == true
+            || !MayOpenEncounter(storylet.Payload, policy.State.Facts, bindings))
         {
             return null;
         }
@@ -141,11 +142,67 @@ public static class DramaStepPlanner
     }
 
     /// <summary>
-    /// D-589: a beat opens the encounter when it is a finish or when it writes a route fact. An act never opens.
+    /// D-590 (amended by D-628): whether a beat may open an encounter when no encounter is currently open.
     /// </summary>
     public static bool MayOpenEncounter(Storylet payload)
         => payload.Tags.Contains("finish", StringComparer.Ordinal)
             || ActRungs.WritesRouteOpener(payload);
+
+    public static bool MayOpenEncounter(
+        Storylet payload,
+        IReadOnlyList<Fact> stateFacts,
+        IReadOnlyDictionary<string, string> bindings)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(stateFacts);
+        ArgumentNullException.ThrowIfNull(bindings);
+        if (payload.Tags.Contains("finish", StringComparer.Ordinal)
+            || ActRungs.WritesRouteOpener(payload))
+        {
+            return true;
+        }
+        if (!bindings.TryGetValue(DramaRoles.Wife, out var wifeId))
+        {
+            return false;
+        }
+        foreach (var (_, otherId) in DramaRoles.OtherBindings(bindings))
+        {
+            if ((PhysicalContact.IsContact(payload) || ActRungs.CodeOf(payload) is not null)
+                && SceneBoundary.HasActiveIndependentRoutePosition(stateFacts, wifeId, otherId))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public sealed record EncounterTransition(
+        bool OpensEncounter,
+        EncounterIdentity? Encounter,
+        EncounterId? EncounterId,
+        EncounterFrame? PendingFrame,
+        string? RouteRelocation,
+        bool RouteApplied);
+
+    public static EncounterTransition PlanEncounterTransition(
+        StoryletEntry storylet,
+        SceneSelectionContext? scene,
+        EncounterIdentity? encounter,
+        EncounterId? encounterId,
+        EncounterFrame? pendingFrame,
+        string? routeRelocation,
+        bool routeApplied)
+    {
+        ArgumentNullException.ThrowIfNull(storylet);
+        var opens = scene?.IsOpen != true && MayOpenEncounter(storylet.Payload);
+        return new EncounterTransition(
+            opens,
+            encounter,
+            encounterId,
+            pendingFrame,
+            routeRelocation,
+            routeApplied);
+    }
 
     public static SceneSelectionContext? SceneBudget(SceneSelectionContext? scene, DramaState state,
         ScenarioSetup setup, ActSituationTable situations)
@@ -771,7 +828,8 @@ public static class DramaStepPlanner
                 MayPreferActByOther: mayPreferActByOther,
                 OpenActBeats: openActBeats,
                 DurationIntent: durationIntent,
-                RecentActFamilyCounts: recentActFamilyCounts),
+                RecentActFamilyCounts: recentActFamilyCounts,
+                RoutePolicy: input.Selection.RoutePolicy),
             input.AgentsActedThisRound,
             displayConsumedFamilies: input.DisplayConsumedFamilies,
             agentTiebreaks: tiebreaks);
@@ -949,35 +1007,13 @@ public static class DramaStepPlanner
     }
 
     private static bool IsReservedBeat(SelectionResult result, SelectionRequest request) =>
-        // D-588: the reserved cover starter is the law. Without this the planner ran the director over a beat the
-        // selector had already reserved, the director proposed a rival, and the pinned re-selection overrode it - the
-        // reservation was decorative on every live session (31f5c09b / 4877d140: the conditions held, the beat never
-        // played, and the slip-away took the slot instead).
-        string.Equals(result.Storylet.Id, StoryletSelector.CoverStarterId, StringComparison.Ordinal)
-        || IsClosedPairRouteReservation(result)
-        || result.Storylet.Payload.Tags.Contains("content:finish-resolve", StringComparer.Ordinal)
+        result.Storylet.Payload.Tags.Contains("content:finish-resolve", StringComparer.Ordinal)
         || result.Storylet.Payload.Tags.Contains("content:finish-return", StringComparer.Ordinal)
         || (request.Scene is { Phase: EncounterPhase.PostEncounter }
             && (result.Storylet.Payload.Tags.Contains(StoryletSelector.RealizationTag, StringComparer.Ordinal)
                 || result.Storylet.Payload.Tags.Contains(StoryletSelector.ReturnSettleTag, StringComparer.Ordinal)
                 || SceneThread.IsWorldBeat(result.Storylet.Payload)));
 
-    private static bool IsClosedPairRouteReservation(SelectionResult result)
-    {
-        // D-590: the closed-pair route reservation is proven by its named exclusion on every other eligible candidate.
-        // A route merely eligible beside rivals is not reserved; the director must still be allowed to propose normally.
-        foreach (var candidate in result.Report.Candidates)
-        {
-            if (candidate.Failed.Contains(StoryletSelector.RouteReservedFailure, StringComparer.Ordinal))
-            {
-                return string.Equals(result.Storylet.Id, "brief.slip-away", StringComparison.Ordinal)
-                    || result.Storylet.Id.StartsWith("brief.slip-away.", StringComparison.Ordinal)
-                    || string.Equals(result.Storylet.Id, StoryletSelector.CoverStarterId, StringComparison.Ordinal);
-            }
-        }
-
-        return false;
-    }
     private static bool IsOpeningArrival(SelectionResult result, SelectionRequest request) =>
         request.StepIndex <= 2
         && result.Storylet.Payload.Tags.Contains("content:arrival", StringComparer.Ordinal);

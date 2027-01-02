@@ -468,7 +468,7 @@ public sealed class EncounterSeamTests
         var husband = DramaFixtures.Agent(Husband, "husband", location: DramaFixtures.Kitchen) with
         {
             Dims = WithDimension(
-                WithDimension(DramaFixtures.Agent(Husband, "husband").Dims, "disposition.voyeurism", 40m),
+                WithDimension(DramaFixtures.Agent(Husband, "husband").Dims, "disposition.voyeurism", 50m),
                 "disposition.attentiveness",
                 40m),
         };

@@ -117,7 +117,8 @@ public sealed record EngineSettings(
     /// <summary>D-621 R2-04 (Option 3): the authored husband disposition response thresholds shared by the public-surface witness, the display witness and the watcher pass. Required; no code defaults.</summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HusbandResponseSettings? HusbandResponse = null,
     /// <summary>D-621 Slice 4: seeded oblivious-husband interrupt event policy. Required; no code defaults.</summary>
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HusbandInterruptSettings? HusbandInterrupt = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HusbandInterruptSettings? HusbandInterrupt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteSettings? Routes = null)
 {
     public FinishSettings RequireFinish()
         => Finish ?? throw new DramaConfigurationException(
@@ -173,7 +174,23 @@ public sealed record EngineSettings(
         => HusbandInterrupt ?? throw new DramaConfigurationException(
             "DRAMA-CFG-002",
             "EngineSettings.husbandInterrupt is required; oblivious-husband interrupt policy has no code defaults.");
+
+    public RouteSettings RequireRoutes()
+        => Routes ?? throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            "EngineSettings.routes is required; encounter route thresholds and alignment have no code defaults.");
 }
+
+/// <summary>D-628: authored encounter-route readiness and alignment policy. Missing or invalid values fail DRAMA-CFG-002.</summary>
+public sealed record RouteSettings(
+    [property: JsonRequired] int PrivateRoomMinAdmittedBand,
+    [property: JsonRequired] int WillingSlipMinAdmittedBand,
+    [property: JsonRequired] int MinPartyBeatsBeforeWillingRoute,
+    [property: JsonRequired] decimal CoverRouteAlignment,
+    [property: JsonRequired] decimal TalkSlipRouteAlignment,
+    [property: JsonRequired] decimal WillingSlipRouteAlignment,
+    [property: JsonRequired] decimal PrivateRoomRouteAlignment,
+    [property: JsonRequired] bool NonFinishEndEnabled);
 
 /// <summary>
 /// D-621 Slice 1: authored plan-time husband witness policy. Perception propensity is the weighted average of

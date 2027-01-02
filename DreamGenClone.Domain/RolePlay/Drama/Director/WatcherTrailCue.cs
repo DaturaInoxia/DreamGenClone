@@ -67,7 +67,8 @@ public static class WatcherTrailCue
                 && fact.Args.TryGetValue("kind", out var kind)
                 && kind is string kindText
                 && string.Equals(kindText, "return", StringComparison.Ordinal);
-            if ((isClose || isReturn) && fact.StepIndex > cueCutoff)
+            var isReturnedComposed = string.Equals(fact.FactTypeId, "returned-composed", StringComparison.Ordinal);
+            if ((isClose || isReturn || isReturnedComposed) && fact.StepIndex > cueCutoff)
             {
                 cueCutoff = fact.StepIndex;
             }
@@ -87,7 +88,10 @@ public static class WatcherTrailCue
 
             var isSlip = string.Equals(fact.FactTypeId, SlipAwayFact, StringComparison.Ordinal)
                 && fact.Args.TryGetValue("a", out var slipWho) && slipWho is string slipAgent
-                && string.Equals(slipAgent, wife.AgentId, StringComparison.Ordinal);
+                && string.Equals(slipAgent, wife.AgentId, StringComparison.Ordinal)
+                && (!fact.Args.TryGetValue("how", out var slipHow)
+                    || slipHow is not string slipHowText
+                    || !string.Equals(slipHowText, "talk", StringComparison.Ordinal));
             var isOverheard = string.Equals(fact.FactTypeId, OverheardFact, StringComparison.Ordinal)
                 && fact.Args.TryGetValue("a", out var heardWho) && heardWho is string heardAgent
                 && string.Equals(heardAgent, wife.AgentId, StringComparison.Ordinal)

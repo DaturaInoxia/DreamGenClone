@@ -454,7 +454,8 @@ internal static class FirstRunFixture
             Awareness: DramaFixtures.AwarenessPolicy(),
             HusbandWitness: DramaFixtures.HusbandWitnessPolicy(),
             HusbandResponse: DramaFixtures.HusbandResponsePolicy(),
-            HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy());
+            HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy(),
+            Routes: DramaFixtures.RoutePolicy());
 
     private static WritingStyle WritingStyle()
         => new(["keep the prose tactile"], "third", "past", ["purple prose"]);

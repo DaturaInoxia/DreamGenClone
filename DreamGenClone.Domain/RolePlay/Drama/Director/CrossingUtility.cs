@@ -39,6 +39,7 @@ public static class CrossingUtility
         "wife.lead",
         "wife.pursue.patient",
         "wife.proposition",
+        "brief.slip-away.talk",
         "act.gaze",
         "act.gaze.hesitant",
         "act.gaze.hungry",

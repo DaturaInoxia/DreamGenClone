@@ -472,7 +472,9 @@ public sealed class EncounterRouteTests
             Threads: threads,
             FinishMoves: moves,
             Setup: DramaFixtures.Setup() with { MaxOtherMen = 2 },
-            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            FinishPolicy: DramaFixtures.FinishPolicy(),
+            RoutePolicy: DramaFixtures.RoutePolicy());
 
         return StoryletSelector.TrySelect(request);
     }

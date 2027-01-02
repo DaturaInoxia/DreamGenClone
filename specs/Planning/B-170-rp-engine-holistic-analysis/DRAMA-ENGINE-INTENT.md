@@ -257,11 +257,13 @@ end without an encounter. `cover.pair.take` can start and end on its own without
 not force an encounter, a ladder act, or a finish; an open encounter still decides its acts by per-act
 state/place/consent gates (`AdvanceMatrix`/`ExposurePolicy`), and a route or encounter with no accepted act or no
 permitted finish needs a designed end (D-559/D-625), not `DRAMA-SEL-002`. Bug = acts should be available but there are
-none; gap = the engine put them in a situation they are not willing to be in. Mechanics remain open pending operator
-rulings Q1–Q12; the current frame-bound model (D-590 route-opens-encounter / D-590f closed-pair route reservation / D-372
-open-encounter invariant / D-588 cover starter / D-591 unconditional `desire-spoken` on routes / D-535 `ProducerForFrame`
-/ D-284 route-out; note D-589 is the husband camera-plant fix, not route-opens) is under revision. Feasibility review,
-code-verified gaps, working-subsystem compatibility matrix, and phased implementation plan (Slices S0–S6) live in
+none; gap = the engine put them in a situation they are not willing to be in. Rulings Q1–Q12 are accepted (`DECISIONS.md`, 2027-01-01) and handed off for one-slice-at-a-time implementation in
+[D-628-IMPLEMENTATION-HANDOFF.md](D-628-IMPLEMENTATION-HANDOFF.md) (plus Pass 2 queued for non-sequential /
+back-to-back multi-other-man encounters); the current frame-bound model (D-590 route-opens-encounter / D-590f
+closed-pair route reservation / D-372 open-encounter invariant / D-588 cover starter / D-591 unconditional
+`desire-spoken` on routes / D-535 `ProducerForFrame` / D-284 route-out; note D-589 is the husband camera-plant fix, not
+route-opens) is under replacement. Feasibility review, code-verified gaps, working-subsystem compatibility matrix,
+pre-encounter audit (§16), end-to-end scope audit (§17), and phased implementation plan live in
 [D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md](D-628-ENCOUNTER-ROUTE-INDEPENDENCE-AND-WILLINGNESS-PLAN.md).
 [operator requirements 2027-01-01; code; content; docs]
 

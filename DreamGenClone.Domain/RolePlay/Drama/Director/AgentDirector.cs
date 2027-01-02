@@ -45,7 +45,9 @@ public sealed record AgentTurnInput(
     /// <summary>D-226 / D-558: the open encounter frame's duration intent, or null when no encounter frame is open.</summary>
     DurationIntentKind? DurationIntent = null,
     /// <summary>D-459 / D-558: rolling recent act-family hit counts across the configured recent-use window.</summary>
-    IReadOnlyDictionary<string, int>? RecentActFamilyCounts = null);
+    IReadOnlyDictionary<string, int>? RecentActFamilyCounts = null,
+    /// <summary>D-628: persisted encounter-route thresholds and alignment.</summary>
+    RouteSettings? RoutePolicy = null);
 
 /// <summary>D-178: one candidate the manager filtered out before the proposal, with the condition it failed.</summary>
 public sealed record AgentBlocked(string AgentId, string StoryletId, string Condition);
@@ -312,7 +314,8 @@ public static class AgentDirector
                         && input.DisplayResponses?.IsOwed(wifeId, agentId) == true,
                     OpenActBeats: input.OpenActBeats,
                     DurationIntent: input.DurationIntent,
-                    RecentActFamilyCounts: input.RecentActFamilyCounts),
+                     RecentActFamilyCounts: input.RecentActFamilyCounts,
+                     RoutePolicy: input.RoutePolicy),
                 managerBias);
             if (proposal is not null)
             {

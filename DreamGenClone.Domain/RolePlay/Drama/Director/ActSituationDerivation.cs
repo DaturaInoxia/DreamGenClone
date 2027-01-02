@@ -143,7 +143,17 @@ public static class ActSituationDerivation
 
             if (string.Equals(fact.FactTypeId, "slipped-away", StringComparison.Ordinal))
             {
-                live = true;
+                var talk = fact.Args.TryGetValue("how", out var how)
+                    && how is string howText
+                    && string.Equals(howText, "talk", StringComparison.Ordinal);
+                if (!talk)
+                {
+                    live = true;
+                }
+            }
+            else if (string.Equals(fact.FactTypeId, "scene-close", StringComparison.Ordinal))
+            {
+                live = false;
             }
             else if (string.Equals(fact.FactTypeId, "returned-composed", StringComparison.Ordinal)
                 || (string.Equals(fact.FactTypeId, "aftermath", StringComparison.Ordinal)

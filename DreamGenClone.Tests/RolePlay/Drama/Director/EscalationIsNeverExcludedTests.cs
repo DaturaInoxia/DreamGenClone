@@ -170,21 +170,14 @@ public sealed class EscalationIsNeverExcludedTests
             {
                 var outcome = Select(themeAct: true, otherNonLadder: true, concealmentBeat: true, scene: null);
 
-                // The reservation reserves the beat: an eligible cover candidate is the chosen beat, and the ordinary
-                // pool is displaced (journaled with the named failure) rather than left to the draw.
-                var chosen = outcome.Result.Storylet.Id;
-                Assert.Equal("cover.pair.take", chosen, ignoreCase: false);
-
-                // The reservation displaces the whole rival pool - ordinary beats AND the warm-up acts, because before the
-                // encounter opens a ladder act is a rival for the starter, not the encounter's own beat.
-                var displaced = outcome.Report.Candidates
-                    .Where(candidate => !candidate.Eligible
-                        && candidate.Failed.Any(failure => failure.StartsWith(
-                            StoryletSelector.CoverStarterFailure, StringComparison.Ordinal)))
-                    .Select(candidate => candidate.StoryletId)
-                    .ToList();
-                Assert.Contains("wife.socialize", displaced);
-                Assert.Contains("act.gaze", displaced);
+                // D-628 Q5: cover is competitive, never forced. It remains an eligible route and no
+                // CoverStarterFailure/closed-pair reservation is emitted for it.
+                Assert.Contains(
+                    outcome.Report.Candidates,
+                    candidate => candidate.StoryletId == "cover.pair.take" && candidate.Eligible);
+                Assert.DoesNotContain(
+                    outcome.Report.Candidates,
+                    candidate => candidate.Failed.Contains(StoryletSelector.CoverStarterFailure, StringComparer.Ordinal));
             }
 
             /// <summary>
@@ -331,7 +324,7 @@ public sealed class EscalationIsNeverExcludedTests
             [Fact]
             public void D598_ProseExtractedCourtedAtStep2_DoesNotUnlockRouteOpeners_AndLeavesPreEncounterEligible()
             {
-                var storylets = new[] { "cover.pair.take", "brief.slip-away", "display.kneel", "om.flirt" }
+                var storylets = new[] { "cover.pair.take", "brief.slip-away", "act.touch.clothed.other", "display.kneel", "om.flirt" }
                     .Select(Load)
                     .ToList();
                 var wifeBase = DramaFixtures.Agent(Wife, "wife", arousal: 60m, location: DramaFixtures.LivingRoom);
@@ -370,11 +363,12 @@ public sealed class EscalationIsNeverExcludedTests
                     new(Other, Wife, null, new SortedDictionary<string, decimal>(StringComparer.Ordinal) { ["trust"] = 40m, ["attraction"] = 70m, ["access"] = 50m, ["concealment"] = 20m }),
                 };
 
-                // Exact df82e9a6 step 2: Genesis wife-desire-other + Prose courted from world.join-the-party.
+                // Exact df82e9a6 step 2 (+ D-628 Q12): Genesis wife-desire-other + Prose courted/desire-spoken from world.join-the-party.
                 var proseFacts = new List<Fact>
                 {
                     new("f0", "wife-desire-other", new(StringComparer.Ordinal) { ["a"] = Wife, ["b"] = Other }, "Genesis", "Backstory", true, 0, 0, false, null, null),
                     new("f2", "courted", new(StringComparer.Ordinal) { ["a"] = Other, ["b"] = Wife, ["what"] = "lingering look" }, "Prose", "Public", true, 2, 25, false, null, null),
+                    new("f2b", "desire-spoken", new(StringComparer.Ordinal) { ["a"] = Wife, ["b"] = Other }, "Prose", "Private", true, 2, 25, false, null, null),
                 };
                 var locations = LocationsWithCover();
                 var blockedOutcome = TrySelectReal(storylets, agents, DramaFixtures.State(agents: agents, dyads: dyads, facts: proseFacts), new SceneSelectionContext(false, true, false), locations);
@@ -393,6 +387,10 @@ public sealed class EscalationIsNeverExcludedTests
                 var engineFacts = new List<Fact>(proseFacts)
                 {
                     new("f3", "advance-started", new(StringComparer.Ordinal) { ["a"] = Other, ["b"] = Wife, ["kind"] = "overture", ["beat"] = "om.flirt" }, "Engine", "Private", true, 3, 35, false, null, null),
+                    DramaFixtures.MakeFact("desire-spoken-test", "desire-spoken", 20,
+                        ("a", Wife), ("b", Other)),
+                    DramaFixtures.MakeFact("wife-desire-test", "wife-desire-other", 20,
+                        ("a", Wife), ("b", Other)),
                 };
                 for (var sb = 0; sb < 7; sb++)
                 {
@@ -434,7 +432,7 @@ public sealed class EscalationIsNeverExcludedTests
             [Fact]
             public void D612_SlipAway_IsBlockedUntilThePartyHasPlayedSevenCommittedBeats()
             {
-                var storylets = new[] { "brief.slip-away", "display.kneel" }.Select(Load).ToList();
+                var storylets = new[] { "brief.slip-away", "act.touch.clothed.other", "display.kneel" }.Select(Load).ToList();
                 var wifeBase = DramaFixtures.Agent(Wife, "wife", arousal: 60m, location: DramaFixtures.LivingRoom);
                 var otherBase = DramaFixtures.Agent(Other, "other", arousal: 60m, location: DramaFixtures.LivingRoom);
                 var agents = new List<AgentRuntime>
@@ -478,7 +476,14 @@ public sealed class EscalationIsNeverExcludedTests
 
                 List<Fact> WithSceneBeats(int count, int firstStep = 2)
                 {
-                    var facts = new List<Fact> { preEncounter };
+                    var facts = new List<Fact>
+                    {
+                        preEncounter,
+                        DramaFixtures.MakeFact("desire-spoken-test", "desire-spoken", 20,
+                            ("a", Wife), ("b", Other)),
+                        DramaFixtures.MakeFact("wife-desire-test", "wife-desire-other", 20,
+                            ("a", Wife), ("b", Other)),
+                    };
                     for (var i = 0; i < count; i++)
                     {
                         facts.Add(new Fact($"sb{firstStep + i}", "scene-beat",
@@ -659,7 +664,8 @@ public sealed class EscalationIsNeverExcludedTests
                         Affair: new DreamGenClone.Domain.RolePlay.Drama.World.AffairContext(Placement: DramaFixtures.PlacementPolicy()),
                         FinishMoves: RealFinishMoves(),
                         AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
-                        FinishPolicy: DramaFixtures.FinishPolicy()));
+                        FinishPolicy: DramaFixtures.FinishPolicy(),
+                        RoutePolicy: DramaFixtures.RoutePolicy()));
     }
 
     /// <summary>
@@ -850,7 +856,8 @@ public sealed class EscalationIsNeverExcludedTests
             Scene: scene,
             Themes: themes,
                         Threads: threads,
-                        AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
+                        AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+                        RoutePolicy: DramaFixtures.RoutePolicy()));
     }
 
 }

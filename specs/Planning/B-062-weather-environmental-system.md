@@ -1,5 +1,9 @@
 # B-062 — Weather & Environmental System for RP Engine
 
+> **Legacy RP design reference only for D-627.** This document targets the older RolePlay/theme engine. It is a design
+> reference for weather concepts, not the D-627 target. D-627's generic weather/environment component is **D19**
+> (`WORLD-SCENARIO-BEATS-DECISION-ANALYSIS.md`); **REQ-N10** is the latest requirement notes. `[operator; spec]`
+
 **State:** designed
 **Priority:** low
 **Scope:** large

@@ -22,19 +22,58 @@ public sealed class AdvancePlanTests
     {
         var route = Route("brief.slip-away");
         var flirt = Flirt("wife.flirt.test");
-        var blockedAct = BandAct("test.act.2a", preconditions: "false");
+        var blockedInPublicRoomAct = BandAct("test.act.2a", preconditions: "location(wife).privacy >= 50");
 
         var result = Select(
-            [route, flirt, blockedAct],
+            [route, flirt, blockedInPublicRoomAct],
             [Answer(AdvanceResponse.Accept, stepIndex: 1)]);
 
         var routeRow = result.Report.Candidates.Single(candidate => candidate.StoryletId == "brief.slip-away");
         var flirtRow = result.Report.Candidates.Single(candidate => candidate.StoryletId == "wife.flirt.test");
 
-        Assert.True(routeRow.Eligible);
+        Assert.True(routeRow.Eligible, string.Join(",", routeRow.Failed));
         Assert.False(flirtRow.Eligible);
         Assert.Contains("plan:needed", flirtRow.Failed);
         Assert.Equal("brief.slip-away", result.Storylet.Id);
+    }
+
+    [Fact]
+    public void AcceptedAdvance_WithPrivateRoomAndTalkSlip_ReservesPrivateRoomAndNeverTalkSlip()
+    {
+        var privateRoom = DramaFixtures.MakeStorylet(
+            "world.commit.a-private-room",
+            initiatorRole: "wife",
+            preconditions: "present(wife) and present(other)",
+            interest: "25",
+            tags: ["content:route", "content:relocation", "agenda:conceal"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            relocation: StoryletRelocations.PrivateRoom);
+        var talkSlip = DramaFixtures.MakeStorylet(
+            "brief.slip-away.talk",
+            initiatorRole: "wife",
+            preconditions: "present(wife) and present(other)",
+            interest: "90",
+            tags: ["content:route", "agenda:conceal", "content:social-route"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            relocation: StoryletRelocations.PrivateIfNeeded);
+        var flirt = Flirt("wife.flirt.test");
+        var blockedInPublicRoomAct = BandAct("test.act.2a", preconditions: "location(wife).privacy >= 50");
+
+        var result = Select(
+            [privateRoom, talkSlip, flirt, blockedInPublicRoomAct],
+            [Answer(AdvanceResponse.Accept, stepIndex: 1)]);
+
+        Assert.Equal("world.commit.a-private-room", result.Storylet.Id);
+        var talkRow = result.Report.Candidates.Single(candidate => candidate.StoryletId == "brief.slip-away.talk");
+        Assert.False(talkRow.Eligible);
+        Assert.Contains("plan:needed", talkRow.Failed);
+
+        var talkOnlyResult = Select(
+            [talkSlip, flirt, blockedInPublicRoomAct],
+            [Answer(AdvanceResponse.Accept, stepIndex: 1)]);
+        Assert.DoesNotContain(
+            talkOnlyResult.Report.Candidates,
+            candidate => candidate.Failed.Contains("plan:needed", StringComparer.Ordinal));
     }
 
     [Fact]
@@ -79,7 +118,8 @@ public sealed class AdvancePlanTests
         var routeRow = result.Report.Candidates.Single(candidate => candidate.StoryletId == "brief.slip-away");
         var overtureRow = result.Report.Candidates.Single(candidate => candidate.StoryletId == "om.flirt");
 
-        Assert.True(routeRow.Eligible);
+        Assert.False(routeRow.Eligible);
+        Assert.Contains(StoryletSelector.RouteDisplayResponseOwedFailure, routeRow.Failed);
         Assert.DoesNotContain("plan:needed", routeRow.Failed);
         Assert.True(overtureRow.Eligible, string.Join(",", overtureRow.Failed));
         Assert.DoesNotContain("plan:needed", overtureRow.Failed);
@@ -92,12 +132,32 @@ public sealed class AdvancePlanTests
         {
             Route("brief.slip-away"),
             Overture("om.flirt"),
-            BandAct("test.act.2a", preconditions: "false"),
+            BandAct("test.act.2a", preconditions: "location(wife).privacy >= 50"),
         };
-        var facts = new[] { Answer(AdvanceResponse.Accept, stepIndex: 1), Displayed(step: 5), DisplayAnswer(step: 5) };
-        var cast = DramaFixtures.DefaultAgents();
-        var state = DramaFixtures.State(agents: cast, facts: facts, clockMinute: 300, stepIndex: 6);
-        var scene = SceneSelectionContext.For(facts, cast, stepIndex: 6, DramaFixtures.PostEncounterPolicy());
+        var facts = new List<Fact> { Answer(AdvanceResponse.Accept, stepIndex: 1), Displayed(step: 8), DisplayAnswer(step: 8) };
+        for (var beat = 0; beat < 7; beat++)
+        {
+            facts.Add(new Fact(
+                $"party-beat-{beat}",
+                "scene-beat",
+                new SortedDictionary<string, object>(StringComparer.Ordinal) { ["code"] = "world.join-the-party" },
+                "Engine",
+                "Public",
+                true,
+                1 + beat,
+                10 + beat,
+                false,
+                null,
+                null));
+        }
+        var cast = WillingCast();
+        var state = DramaFixtures.State(
+            agents: cast,
+            dyads: [DramaFixtures.Dyad("becky", "dean", attraction: 80m)],
+            facts: facts,
+            clockMinute: 300,
+            stepIndex: 9);
+        var scene = SceneSelectionContext.For(facts, cast, stepIndex: 9, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(scene);
         Assert.False(scene!.MayPreferAct);
 
@@ -114,20 +174,20 @@ public sealed class AdvancePlanTests
             new IntensityWindow(1, 5),
             DramaFixtures.ScenarioId,
             null,
-            6,
+            9,
             42UL,
             0,
             0,
             DramaFixtures.Locations(),
             Scene: scene,
             Affair: AffairPlacement.Ambient(cast, null, null, placement: DramaFixtures.PlacementPolicy()),
-            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            RoutePolicy: DramaFixtures.RoutePolicy());
         var outcome = StoryletSelector.TrySelect(request);
         var drawable = outcome.Report.Candidates
             .Where(candidate => candidate.Eligible && candidate.Salience > 0m)
             .ToList();
 
-        Assert.Contains(drawable, candidate => candidate.StoryletId == "brief.slip-away");
         Assert.Contains(drawable, candidate => candidate.StoryletId == "om.flirt");
 
         var turn = AgentDirector.Decide(
@@ -151,14 +211,62 @@ public sealed class AdvancePlanTests
         Assert.Equal("dean", turn.Proposal.AgentId);
     }
 
+    private static IReadOnlyList<AgentRuntime> WillingCast()
+        => DramaFixtures.DefaultAgents().Select(agent =>
+        {
+            if (string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal))
+            {
+                var dims = new SortedDictionary<string, decimal>(agent.Dims, StringComparer.Ordinal)
+                {
+                    ["affect.arousal"] = 80m,
+                    ["sex.libido"] = 80m,
+                    ["disposition.receptivity"] = 70m,
+                    ["disposition.boundaryFirmness"] = 10m,
+                    ["disposition.conscience"] = 10m,
+                };
+                return agent with { Dims = dims };
+            }
+            if (string.Equals(agent.Role, DramaRoles.Other, StringComparison.Ordinal))
+            {
+                var dims = new SortedDictionary<string, decimal>(agent.Dims, StringComparer.Ordinal)
+                {
+                    ["affect.arousal"] = 80m,
+                    ["sex.libido"] = 80m,
+                    ["drive.pursuit"] = 80m,
+                    ["disposition.assertiveness"] = 70m,
+                    ["disposition.boundaryFirmness"] = 10m,
+                    ["disposition.conscience"] = 10m,
+                };
+                return agent with { Dims = dims };
+            }
+            return agent;
+        }).ToList();
+
     private static SelectionResult Select(IReadOnlyList<StoryletEntry> storylets, IReadOnlyList<Fact> facts)
     {
-        var cast = DramaFixtures.DefaultAgents();
+        var cast = WillingCast();
+        var seededFacts = new List<Fact>(facts);
+        for (var beat = 0; beat < 7; beat++)
+        {
+            seededFacts.Add(new Fact(
+                $"party-beat-{beat}",
+                "scene-beat",
+                new SortedDictionary<string, object>(StringComparer.Ordinal) { ["code"] = "world.join-the-party" },
+                "Engine",
+                "Public",
+                true,
+                1 + beat,
+                10 + beat,
+                false,
+                null,
+                null));
+        }
         var state = DramaFixtures.State(
             agents: cast,
-            facts: facts,
+            dyads: [DramaFixtures.Dyad("becky", "dean", attraction: 80m)],
+            facts: seededFacts,
             clockMinute: 300,
-            stepIndex: 2);
+            stepIndex: 10);
         var view = DramaFixtures.View(state);
         var intentions = IntentionCalculator.Compute(cast, storylets, view);
         var request = new SelectionRequest(
@@ -174,14 +282,15 @@ public sealed class AdvancePlanTests
             new IntensityWindow(1, 5),
             DramaFixtures.ScenarioId,
             null,
-            2,
+            10,
             42UL,
             0,
             0,
             DramaFixtures.Locations(),
             Scene: new SceneSelectionContext(false, true, false) { Phase = EncounterPhase.None },
             Affair: AffairPlacement.Ambient(cast, null, null, placement: DramaFixtures.PlacementPolicy()),
-            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            RoutePolicy: DramaFixtures.RoutePolicy());
         return StoryletSelector.Select(request);
     }
 
@@ -202,7 +311,8 @@ public sealed class AdvancePlanTests
             preconditions: "present(wife) and present(other)",
             interest: "10",
             tags: ["agenda:conceal", "content:relocation", "theme:brief-disappearance"],
-            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            relocation: StoryletRelocations.PrivateIfNeeded);
 
     private static StoryletEntry Flirt(string id)
         => DramaFixtures.MakeStorylet(

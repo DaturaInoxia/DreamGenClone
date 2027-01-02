@@ -92,7 +92,11 @@ public static class EncounterPhasePolicy
         var isAct = tags.Contains("ladder", StringComparer.Ordinal)
             || tags.Contains("finish", StringComparer.Ordinal)
             || tags.Contains("content:display", StringComparer.Ordinal);
-        var isInterruption = StoryletSelector.IsSceneInterruption(candidate.Entry);
+        var isStandalonePositionRoute = string.Equals(candidate.Entry.Id, StoryletSelector.CoverStarterId, StringComparison.Ordinal)
+            || string.Equals(candidate.Entry.Id, "cover.pair.leave", StringComparison.Ordinal)
+            || string.Equals(candidate.Entry.Id, "brief.slip-away.talk", StringComparison.Ordinal);
+        var isInterruption = StoryletSelector.IsSceneInterruption(candidate.Entry)
+            && !isStandalonePositionRoute;
         // D-195 (2026-12-07, session f92d5108): the other man's approach is the PRE-SCENE's own beat. The one-pager's
         // WarmUp lists the om/display/world cover beats as legal beside the first act; with an act legal, the pursuit
         // was filtered as phase:not-the-encounter on every beat (the journal's blocked list named om.flirt/om.pursue/
@@ -117,19 +121,23 @@ public static class EncounterPhasePolicy
         // continues in a place that can hold it; a manager that blocked it because "the phase expects an act" would veto
         // the only route out of a scene whose place admits no finishable act (session 9e544698). It is not an act; the
         // manager's hard conditions still apply, and the selector only forces it when the scene cannot reach a finish.
-        var isRoute = tags.Contains(StoryletSelector.RelocationTag, StringComparer.Ordinal);
+        var isRelocationRoute = tags.Contains(StoryletSelector.RelocationTag, StringComparer.Ordinal)
+            && !string.Equals(candidate.Entry.Id, "brief.slip-away.talk", StringComparison.Ordinal);
+        var isPreEncounterRoute = isRelocationRoute
+            || tags.Contains("content:route", StringComparer.Ordinal);
         var isResolve = tags.Contains(StoryletSelector.FinishResolveTag, StringComparer.Ordinal);
         var isReturn = tags.Contains(StoryletSelector.FinishReturnTag, StringComparer.Ordinal);
 
         return state.Phase switch
         {
-            // The pre-scene: an act serves always; the approach serves (the warm-up's seduction); the route serves (the
-            // pair may go somewhere private before the act); a non-act serves only while no act is legal.
-            EncounterPhase.None => isAct || isHusbandParticipant || isInterruption || isApproach || isRoute || !state.ActAvailable,
+            // The pre-scene: an act serves always; the approach serves (the warm-up's seduction); any independent route
+            // (cover, talk slip, willing slip, private room) serves; a non-act serves only while no act is legal.
+            EncounterPhase.None => isAct || isHusbandParticipant || isInterruption || isApproach || isPreEncounterRoute || !state.ActAvailable,
 
-            // The open scene: the act/finish and the scene's genuine interruptions serve; the route serves (it is the
-            // escalation's own move); with an act legal, the ordinary pool does not.
-            EncounterPhase.Act => isAct || isHusbandParticipant || isInterruption || isRoute || !state.ActAvailable,
+            // The open scene: the act/finish and the scene's genuine interruptions serve; only encounter relocation
+            // routes (willing slip / private room, never standalone cover or talk slip) serve; with an act legal, the
+            // ordinary pool does not.
+            EncounterPhase.Act => isAct || isHusbandParticipant || isInterruption || isRelocationRoute || !state.ActAvailable,
 
             // The deferred appointment and the refused approach: the approach is over. The party/husband beats serve; the
             // act, the approach, the route and the finish families do not. A scene interruption still serves.
@@ -174,7 +182,8 @@ public static class EncounterPhasePolicy
         // D-517 (operator, 2026-12-20): the post-encounter regular-life window is the couple's ordinary life. The
         // wife's post-encounter movement is the probe to her husband; a solo wife world movement (the air/escape beat)
         // is not a regular-life beat of this window. The same beat remains ordinary outside the post-encounter phase.
-        if (IsSoloWifeWorldMovement(entry))
+        if (IsSoloWifeWorldMovement(entry)
+            || tags.Contains("content:route", StringComparer.Ordinal))
         {
             return false;
         }
@@ -245,11 +254,17 @@ public static class EncounterPhasePolicy
             || tags.Contains("content:display", StringComparer.Ordinal);
         var isApproach = tags.Contains("agenda:pursue", StringComparer.Ordinal)
             || tags.Contains("agenda:opportunity", StringComparer.Ordinal);
-        var isRoute = tags.Contains(StoryletSelector.RelocationTag, StringComparer.Ordinal);
+        var isRoute = tags.Contains(StoryletSelector.RelocationTag, StringComparer.Ordinal)
+            || tags.Contains("content:route", StringComparer.Ordinal);
         var isResolve = tags.Contains(StoryletSelector.FinishResolveTag, StringComparer.Ordinal);
         var isReturn = tags.Contains(StoryletSelector.FinishReturnTag, StringComparer.Ordinal);
 
+        if (isRoute)
+        {
+            return false;
+        }
+
         return StoryletSelector.IsSceneInterruption(entry)
-            || (!isAct && !isApproach && !isRoute && !isResolve && !isReturn);
+            || (!isAct && !isApproach && !isResolve && !isReturn);
     }
 }

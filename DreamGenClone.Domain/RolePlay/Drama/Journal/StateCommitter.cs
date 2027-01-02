@@ -120,6 +120,17 @@ public sealed record CommitResult(
 /// </summary>
 public static class StateCommitter
 {
+    private static bool IsWillingSlipFact(Fact fact)
+    {
+        if (!string.Equals(fact.FactTypeId, SceneBoundary.RouteOpenerFactType, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        return !fact.Args.TryGetValue("how", out var how)
+            || how is not string text
+            || !string.Equals(text, "talk", StringComparison.Ordinal);
+    }
+
     /// <summary>The provenance recorded on every fact and dimension this committer commits.</summary>
     public const string Provenance = "Engine";
 
@@ -1143,9 +1154,17 @@ public static class StateCommitter
         var openingTriggered = ctx.NewFacts.Any(fact =>
             string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
             || string.Equals(fact.FactTypeId, SceneBoundary.GroupFactType, StringComparison.Ordinal)
-            // D-589: the ROUTE beat opens the encounter, never an act.
+            // D-590 (amended by D-628): encounter-opening facts.
             || string.Equals(fact.FactTypeId, SceneBoundary.RouteOpenerFactType, StringComparison.Ordinal)
-            || string.Equals(fact.FactTypeId, "cover", StringComparison.Ordinal));
+            || string.Equals(fact.FactTypeId, "private-room-committed", StringComparison.Ordinal)
+            || IsWillingSlipFact(fact)
+            || (string.Equals(fact.FactTypeId, "intimacy-step", StringComparison.Ordinal)
+                && input.Plan.RoleBindings.TryGetValue(DramaRoles.Wife, out var wifeId)
+                && DramaRoles.OtherBindings(input.Plan.RoleBindings).Any(other =>
+                    SceneBoundary.HasActiveIndependentRoutePosition(
+                        input.State.Facts.Concat(ctx.NewFacts).ToList(),
+                        wifeId,
+                        other.Value))));
         var boundaryEncounterId = input.Plan.EncounterId is { } plannedEncounterId
             && plannedEncounterId.IsOpenedAtStep(input.Plan.StepIndex)
             && !openingTriggered

@@ -80,7 +80,8 @@ public sealed class AgentDirectorTests
                 CoLocatedAgentIds: [Wife, Other],
                 Intent: Intent([EncounterManager.Privacy]),
                 Policy: Policy,
-                Phase: EncounterPhase.None),
+                Phase: EncounterPhase.None,
+                RoutePolicy: DramaFixtures.RoutePolicy()),
             new HashSet<string>([Wife], StringComparer.Ordinal));
 
         Assert.NotNull(turn.Proposal);

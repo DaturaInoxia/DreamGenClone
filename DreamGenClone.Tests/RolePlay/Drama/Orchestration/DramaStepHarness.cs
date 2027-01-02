@@ -617,6 +617,7 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             HusbandWitness: DramaFixtures.HusbandWitnessPolicy(),
             HusbandResponse: DramaFixtures.HusbandResponsePolicy(),
             HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy(),
+            Routes: DramaFixtures.RoutePolicy(),
             // D-620: an encounter-opening step draws speech modes; the fixture pack must state the speech policy (no
             // code default is substituted). These are the authored-shape values the orchestrator tests use.
             Speech: new SpeechSettings(

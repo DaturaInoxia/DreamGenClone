@@ -1,5 +1,9 @@
 # TIME SYSTEM — BREAKOUT DESIGN
 
+**Current/as-is — not the D-627 forward target.** The operator's going-forward time design discussion is
+[TIME-DESIGN-FORWARD-DISCUSSION.md](TIME-DESIGN-FORWARD-DISCUSSION.md), built from the prior-art comparison. This
+document remains the current system design and as-is reference; it is not to be kept as the target time design.
+
 **Status:** Phase A built (2026-11-26, §12); §11 ruled 2026-12-01; Phases B–E are design. **Re-stamped
 2026-12-21 against the code:** the `time-jump` fact landed early via **D-302 (2026-12-10)** — §4.2 and §9
 Phase B updated accordingly; `time-passed` still does not exist. The deferred-appointment declared skip
@@ -8,6 +12,30 @@ mechanics*; the occasions/timetable (slots, activities, chooser) stays in `TIME-
 **Problem item:** D-006 (P0) — the DRAMA-BACKLOG time item, not the DECISIONS.md D-006 ("Appetite is the
 genesis attraction"); the two D-### namespaces are separate. **Related:** D-075 (repeated beat / pacing), D-064 (drift uses elapsed hours),
 D-053 (late-night and breakfast slots), D-052 (the night's horizon).
+
+**Time-model lineage (2027-01-01 review).** The prior-art comparison has been moved to
+[TIME-DESIGN-FORWARD-DISCUSSION.md](TIME-DESIGN-FORWARD-DISCUSSION.md); the **desired direction** is carried
+forward there: story time is a real continuous
+clock, the clock is the substrate or event rate, the four-speed law governs narrative duration, and the fiction clock
+stays separate from real-time content timers. This current time-system document is as-is, not the target. The implementation foundation is
+[B-173](../B-173-continuous-world-clock-research/README.md) (continuous clock, duration step, clock-native timeline
+end/extend, schedules/events, replay); the later approved
+[TIME-TEMPO-GRANULARITY.md](TIME-TEMPO-GRANULARITY.md) is the design of record for tempo (prose mode), story time
+(scene Duration + Gap) and granularity, and supersedes B-173's tempo-band duration selection. B-173's deterministic
+character schedules and off-screen advance are amended by this page's D17/D18 requirements; see master design §1.1.
+
+**2027-01-01 requirement (D16 / D-627d).** The time system must support scenario-configurable timelines, not just the
+Party's one-night shape. Each scenario declares its own venues, activities and timeline; start/end, period/chapter units,
+recurrence, quiet windows and horizon are scenario data. The Party is the one-day 19:00–11:00 implementation prototype;
+other scenarios may span several days, a week, a month or a year. Long spans need periods/chapters and summary/skip
+mechanics, not minute-by-minute simulation; the current night/day `chapterUnit`/`DayCycle` and the 60-step auto-play cap
+are not universal shapes. See the [decision analysis](WORLD-SCENARIO-BEATS-DECISION-ANALYSIS.md) D16.
+
+**Cut scenes/time shifts (D18 / D-627f).** A cut is a first-class generic transition, not just a clock skip: it advances
+to a target time/period, transforms the roster/locations (stayers at breakfast, leavers out, sleepers wake) and can
+render a cut scene or perform an engine time shift. People can be active, sleeping, pretending-to-sleep or left/out;
+cut transitions must respect active/watch/required content and must be journaled. This is key for the Party's
+night-to-morning transition and for other scenarios' days/weeks/months.
 
 ---
 
@@ -86,8 +114,8 @@ band, one layer down.
 6. **The horizon matters more than the number.** The night has a shape (arrive → party → late → overnight →
    breakfast). Being an hour adrift across nine beats breaks the shape even if every individual beat is plausible.
 
-*How other systems handle story time, and why no LLM-RP frontend is a usable model here: see the Prior art section at
-the end of this document.*
+*How other systems handle story time, and why no LLM-RP frontend is a usable model here: see the going-forward
+[TIME-DESIGN-FORWARD-DISCUSSION.md](TIME-DESIGN-FORWARD-DISCUSSION.md).*
 
 ---
 
@@ -392,60 +420,10 @@ The timetable/activity systems are unchanged and remain the generic source: the 
 
 ---
 
-## Prior art — how other systems handle story time (2026-12-21)
+## Prior art — moved to the forward discussion
 
-Researched after the design was challenged ("what does SillyTavern do?"). External claims cite the source read; claims
-about this engine are tagged [code].
-
-### SillyTavern: no story clock at all
-
-SillyTavern paces in **messages** and separately exposes the **real** wall clock; nothing records in-fiction time
-([macros](https://docs.sillytavern.app/usage/core-concepts/macros/), [World Info](https://docs.sillytavern.app/usage/core-concepts/worldinfo/)):
-
-- `{{time}}`, `{{date}}`, `{{isotime}}`, `{{weekday}}`, `{{idleDuration}}` inject the player's local clock, not the
-  fiction's — a night scene played at noon is told it is noon unless the card overrides it.
-- World Info Timed Effects (Sticky / Cooldown / Delay) "are measured in messages (not pairs of messages/exchanges), with
-  0 meaning there is no effect." The clock is the message index.
-- Entry Probability is a per-scan chance; there is no per-minute rate.
-- No state records elapsed time, so "an hour later" in one paragraph and "still early" in the next cannot be reconciled.
-
-The newer frontends in that lineage are the same: Marinara's lorebook timing counts messages (Sticky / Cooldown / Delay)
-and activations (Ephemeral) ([docs](https://github.com/Pasta-Devs/Marinara-Engine/blob/main/docs/lorebooks/entries.md)).
-
-The ecosystem's clock is an extension: seasons/days/years, a four-state time of day, and "**configurable minutes passed
-per action**" plus a manual `advanceTime(60)` ([SillyTavern RPG extension](https://github.com/cryhell/Rpg-extension)).
-That is a fixed cost per turn — the same arbitrary number with less variance, and unable to reach a 02:00 horizon.
-
-### The other families
-
-| system | time unit | who decides duration | pattern |
-|---|---|---|---|
-| SillyTavern / Marinara | message | nobody — the prose | no clock: paces *content*, not time |
-| ST RPG extension | action | fixed minutes per action | a visible clock, cheaply |
-| [Generative Agents](https://arxiv.org/abs/2304.03442) | simulated minute | a generated plan, split into hour chunks then minute chunks | the clock is the substrate |
-| [Versu](https://www.cs.uky.edu/~sgware/reading/papers/evans2014versu.pdf) | simulation tick | the practice being played carries the duration | a "beat" is a practice, not a card |
-| [Crusader Kings II](https://ck2.paradoxwikis.com/Event_modding) | game day | mean-time-to-happen — a distribution ("90 days" = 50% chance) | duration as an event *rate*, never a scene's length |
-| Inform 7 | turn | one minute per turn; work durations configurable | the simplest consistent clock |
-| [StoryNexus / Fallen London](https://www.failbettergames.com/news/upcoming) | real hours | timers ("a living story … runs on a timer") | content delivery separated from fiction time |
-| narratology ([Genette](https://refubium.fu-berlin.de/bitstream/handle/fub188/48701/503-DemskeBloom-2025.pdf?sequence=1)) | a relation, not a number | the discourse's *speed* vs story time | the principled version of "how long did that take" |
-
-Caveat: the Versu paper could not be read directly (the PDF host refused); that row rests on secondary descriptions.
-The SillyTavern and Marinara claims are from their own docs.
-
-### What that means here
-
-1. **SillyTavern's lack of a clock is why it has no time bugs — and no time consequences either.** This engine claims
-   minutes: facts carry `ClockMinute` ([code] `DramaFactRecord`), drift is applied per elapsed hour ([code]
-   `DriftApplier.Apply(elapsedHours, …)`), completion reads the clock ([code] `CompletionCheck`). The claim has to be
-   true or removed; choosing "no clock" would mean dropping drift-over-time and the night's shape, not just fixing a bug.
-2. **Where a clock exists in games, it is either the substrate or an event rate.** Generative Agents, Versu, Inform and
-   CK2's day ticks schedule against the clock; CK2's MTTH is a distribution for *when an event fires*, never for how long
-   a scene took. This supports §11's ruling: rate distributions belong to event scheduling, never to beat elapsed.
-3. **The four-speed law is Genette's narrative-duration typology.** Scene (story time ≈ discourse time), Summary
-   (compressed), Ellipsis (story passes, discourse skips), Pause (discourse continues, story stops) — and `TempoMode`
-   already carries exactly those four values ([code] `TempoBounds.cs`). §11 (mode → legal band) is that rule; §3.3's kind
-   rows are authoring advice. The random draw was a *summary* behaviour applied to a *scene*.
-4. **Two clocks are normal.** Failbetter separates a real-time timer (content delivery) from fictional time (qualities):
-   §9 Phase E's split is the same — fiction time is the ledger, schedule time is the slots/activities/chooser that own
-   the horizon.
-
+The prior-art comparison (SillyTavern/Marinara, ST RPG extension, Generative Agents, Versu, Crusader Kings II, Inform 7,
+StoryNexus/Fallen London, narratology) has been extracted into
+[TIME-DESIGN-FORWARD-DISCUSSION.md](TIME-DESIGN-FORWARD-DISCUSSION.md), which is the going-forward desired-direction
+discussion. This current/as-is time-system document no longer holds the research section; the forward discussion is the
+target, and this document is not.

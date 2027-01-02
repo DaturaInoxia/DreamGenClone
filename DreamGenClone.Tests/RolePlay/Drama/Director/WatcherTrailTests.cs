@@ -192,7 +192,7 @@ public sealed class WatcherTrailTests
         state.SetPresence(Dean, DramaFixtures.Garden);
         state.SetAgentDimension(Husband, "disposition.voyeurism", 84m);
         state.SetAgentDimension(Husband, "disposition.attentiveness", 77m);
-        state.AddFactAtStep("slipped-away", Args(("a", Wife), ("b", Dean), ("how", "unnoticed")), 1200, 8);
+        state.AddFactAtStep("slipped-away", Args(("a", Wife), ("b", Dean), ("how", "slipped")), 1200, 8);
         state.AddFactAtStep("concealed", Args(("agent", Husband), ("cover", "dark")), 1300, 9);
         state.AddFactAtStep("concealed", Args(("agent", Husband), ("cover", "none")), 1400, 14);
         state.AddFactAtStep("watcher-returned", Args(("a", Husband)), 1400, 14);

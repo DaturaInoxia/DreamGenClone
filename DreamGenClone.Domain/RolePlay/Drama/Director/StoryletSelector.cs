@@ -1015,7 +1015,9 @@ public sealed record SelectionRequest(
     /// candidate is eligible; null on callers whose pool cannot contain it.</summary>
     HusbandInterruptSettings? HusbandInterruptPolicy = null,
     /// <summary>D-621 IG-06: the journaled draw index of the husband-interrupt stream.</summary>
-    long HusbandInterruptDrawIndex = 0)
+    long HusbandInterruptDrawIndex = 0,
+    /// <summary>D-628: persisted route-policy thresholds and alignment. Missing policy fails when route readiness is evaluated.</summary>
+    RouteSettings? RoutePolicy = null)
 {
     /// <summary>The scenario's declared places, the one answer existence and adjacency come from.</summary>
     public LocationMap Places { get; } = LocationMap.From(Locations);
@@ -1744,6 +1746,9 @@ public static class StoryletSelector
         // cannot-finish route-out; this pass never widens it. A completed frame never routes again: the pass excludes
         // the route producers from the ordinary draw (except when D-284's terminal case owns the beat, which keeps its
         // own trigger and may still use the same relocation beats to reach a finishable place).
+        ApplyRouteOpenerPreEncounterGate(evaluations, request);
+        ApplyRouteReadinessGate(evaluations, request);
+
         ApplyPrivateRouteReservation(evaluations, request);
 
         // D-284 (2026-12-09): A SCENE THAT CANNOT REACH A FINISHABLE ACT TAKES THE PAIR'S ROUTE OUT. When the scene's
@@ -1825,6 +1830,7 @@ public static class StoryletSelector
                     || IsSceneInterruption(evaluation.Storylet)
                     || IsApproach(evaluation.Storylet)
                     || IsEncounterRelocation(evaluation.Storylet)
+                    || IsRouteBeat(evaluation.Storylet)
                     || (husbandSeam && EncounterSeam.IsHusbandMove(evaluation.Storylet)))
                 {
                     continue;
@@ -1871,19 +1877,9 @@ public static class StoryletSelector
         // immediately previous step - a beat that binds the person it names is preferred over one that does not.
         ApplyStatedIntention(evaluations, request);
 
-        // D-598 (operator, 2026-12-28, session df82e9a6 step 2-3): the ONE authoritative Engine-proven pre-encounter
-        // gate for encounter route openers (`cover.pair.take` and `brief.slip-away*`). Prose-extracted `courted` on
-        // `world.join-the-party` or step-0 Genesis facts can never unlock a route opener; an actual Engine-authored
-        // pre-encounter beat since the last scene-close (with no unpaid display debt) must land first.
-        ApplyRouteOpenerPreEncounterGate(evaluations, request);
-
-        // D-588 (operator, 2026-12-26): a willing, unobserved pair whose encounter has not opened yet gets the cover
-        // beat PROMOTED, not left to the lottery. The actor's stats were already at ceiling and the beat was eligible at
-        // ~5-10% of the draw for four straight beats without ever being picked; willingness alone never converted into
-        // selection. When the pair are together, no third party can see them, and no scene is open, the take-cover beat
-        // is reserved for the beat. It still has to be eligible (the display-response debt and the privacy clause still
-        // apply); a pinned beat is never displaced.
-        ApplyCoverStarterReservation(evaluations, request);
+        // D-628 Q5: cover, slip-away and private-room routes compete through the normal proposal race.
+        // Soft recent-opener damping is the only preference; it never reserves or displaces a route beat.
+        ApplyRouteVarietyDamping(evaluations, request);
 
         // THE FINISH-VARIATION PASS (2026-11-21 night): the same finish variant may not repeat within a scene while
         // another admitted variant is available, and a repeated landing place is excluded while another place is
@@ -1903,11 +1899,6 @@ public static class StoryletSelector
         ApplyAdvanceCompromiseCeiling(evaluations, request);
         ApplyPlanNeededReservation(evaluations, request);
 
-                // D-590: a closed pair's next route must be able to open the next encounter again. This runs after every
-                // coherence pass because it can only promote an already-eligible route; it never re-arms a candidate a bool
-                // pass excluded. The open encounter's own private-route/finish/return/watcher reservations ran earlier and are
-                // recognised by this pass, which never steals their beat.
-                ApplyClosedPairRouteReservation(evaluations, request);
 
         // THE ENCOUNTER ENDS ON THE FINISH / THE AFTERMATH (2026-11-29, 2026-12-03): the finish, finish-resolve and
         // finish-return reservations ran here originally; they are now applied BEFORE the thread/theme/continuity passes
@@ -2526,14 +2517,99 @@ public static class StoryletSelector
     /// <summary>D-598: an encounter route opener requires an Engine-committed pre-encounter step since the last scene close.</summary>
     public const string RoutePreEncounterRequiredFailure = "route:pre-encounter-required";
 
-    /// <summary>D-612 (operator, 2026-12-30, session c1ffadfb): the slip-away route opener must not fire before the pair
-    /// has been at the party for this many committed beats — the private move was landing three beats into the party,
-    /// before the public escalation had earned it. Counted as the committed <c>scene-beat</c> beats since the last scene
-    /// close (the same window D-598 uses), so a re-encounter's slip-away needs its own seven.</summary>
-    public const int RouteOpenerMinBeats = 7;
-
     /// <summary>D-612: the slip-away was excluded because the party had not yet played its minimum committed beats.</summary>
     public const string RouteMinBeatsUnmetFailure = "route:min-beats-unmet";
+    public const string RouteNotWillingFailure = "route:not-willing-for-encounter";
+
+    private static bool IsTalkSlipRoute(StoryletEntry entry)
+        => string.Equals(entry.Id, "brief.slip-away.talk", StringComparison.Ordinal);
+
+    private static bool IsWillingSlipRoute(StoryletEntry entry)
+        => IsFrameRouteProducer(entry, "brief.slip-away")
+            && !IsTalkSlipRoute(entry);
+
+    private static bool IsPrivateRoomRoute(StoryletEntry entry)
+        => string.Equals(entry.Id, "world.commit.a-private-room", StringComparison.Ordinal);
+
+    private static bool IsCoverRoute(StoryletEntry entry)
+        => string.Equals(entry.Id, CoverStarterId, StringComparison.Ordinal);
+
+    private static void ApplyRouteReadinessGate(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if ((request.Scene?.IsOpen == true
+                && request.Scene.Frame?.SituationKind == ActSituationKind.Private)
+            || request.PickedStoryletId is not null
+            || request.State is not StateCelView stateView)
+        {
+            return;
+        }
+        var hasWillingRoute = evaluations.Any(evaluation =>
+            evaluation.Report.Eligible
+            && evaluation.Report.Salience > 0m
+            && (IsPrivateRoomRoute(evaluation.Storylet)
+                || IsWillingSlipRoute(evaluation.Storylet)));
+        if (!hasWillingRoute)
+        {
+            return;
+        }
+        if (request.RoutePolicy is not { } policy)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Willing encounter routes require EngineSettings.routes; readiness has no code default.");
+        }
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+            {
+                continue;
+            }
+            if (!IsPrivateRoomRoute(evaluation.Storylet)
+                && !IsWillingSlipRoute(evaluation.Storylet))
+            {
+                continue;
+            }
+
+            if (!evaluation.Bindings.TryGetValue(DramaRoles.Wife, out _))
+            {
+                continue;
+            }
+            var partner = DramaRoles.OtherBindings(evaluation.Bindings).FirstOrDefault();
+            if (partner.Key is null)
+            {
+                continue;
+            }
+
+            var destination = World.ScenePlacement.TryResolve(
+                evaluation.Storylet.Payload,
+                evaluation.Bindings,
+                stateView.State,
+                request.Places,
+                evaluation.Storylet.Id,
+                request.Affair);
+            if (destination is null)
+            {
+                Exclude(evaluations, index, RouteNotWillingFailure);
+                continue;
+            }
+
+            var minBand = IsPrivateRoomRoute(evaluation.Storylet)
+                ? policy.PrivateRoomMinAdmittedBand
+                : policy.WillingSlipMinAdmittedBand;
+            var readiness = RouteReadiness.Evaluate(
+                evaluation.Storylet,
+                evaluation.Bindings,
+                destination,
+                request,
+                minBand);
+            if (!readiness.Ready)
+            {
+                Exclude(evaluations, index, RouteNotWillingFailure);
+            }
+        }
+    }
 
     private static void ApplyRouteOpenerPreEncounterGate(List<Evaluation> evaluations, SelectionRequest request)
     {
@@ -2552,9 +2628,11 @@ public static class StoryletSelector
                 continue;
             }
 
-            var isRouteOpener = string.Equals(evaluation.Storylet.Id, CoverStarterId, StringComparison.Ordinal)
-                || IsFrameRouteProducer(evaluation.Storylet, "brief.slip-away");
-            if (!isRouteOpener)
+            var isTalkSlip = IsTalkSlipRoute(evaluation.Storylet);
+            var isWillingSlip = IsWillingSlipRoute(evaluation.Storylet);
+            var isPrivateRoom = IsPrivateRoomRoute(evaluation.Storylet);
+            var isCover = IsCoverRoute(evaluation.Storylet);
+            if (!isCover && !isWillingSlip && !isTalkSlip && !isPrivateRoom)
             {
                 continue;
             }
@@ -2580,13 +2658,20 @@ public static class StoryletSelector
             }
 
             var displayDebtOwed = request.Scene?.DisplayResponses?.IsOwed(wifeId, otherId) == true
-                || (request.Scene?.DisplayResponses is null
-                    && request.Scene?.DisplayResponse is { Owed: true }
+                || (request.Scene?.DisplayResponse is { Owed: true }
                     && (request.Scene.OtherAgentId is null
-                        || string.Equals(request.Scene.OtherAgentId, otherId, StringComparison.Ordinal)));
+                        || string.Equals(request.Scene.OtherAgentId, otherId, StringComparison.Ordinal)))
+                || DisplayResponseState.Read(celView.State.Facts, wifeId, otherId).Owed;
             if (displayDebtOwed)
             {
                 Exclude(evaluations, index, RouteDisplayResponseOwedFailure);
+                continue;
+            }
+
+            // D-628 Q4/Q11/Q12: a talk-only slip-away waits on unpaid display debt so the other man still answers her
+            // display, but is an early social/warm-up move exempt from Engine pre-encounter and willing-route beat floors.
+            if (isTalkSlip)
+            {
                 continue;
             }
 
@@ -2596,11 +2681,21 @@ public static class StoryletSelector
                 continue;
             }
 
-            // D-612: the slip-away must not fire before the party has played its minimum committed beats.
-            if (IsFrameRouteProducer(evaluation.Storylet, "brief.slip-away")
-                && CountCommittedBeatsSinceClose(celView.State.Facts) < RouteOpenerMinBeats)
+            // D-612 / D-628 Q11-A: willing slip-away and private-room routes require the configured minimum party beats;
+            // standalone cover and talk-slip are exempt.
+            if (isWillingSlip || isPrivateRoom)
             {
-                Exclude(evaluations, index, RouteMinBeatsUnmetFailure);
+                if (request.RoutePolicy is not { } routePolicy)
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        "Willing route openers require EngineSettings.routes.minPartyBeatsBeforeWillingRoute.");
+                }
+
+                if (CountCommittedBeatsSinceClose(celView.State.Facts) < routePolicy.MinPartyBeatsBeforeWillingRoute)
+                {
+                    Exclude(evaluations, index, RouteMinBeatsUnmetFailure);
+                }
             }
         }
     }
@@ -2671,6 +2766,15 @@ public static class StoryletSelector
             {
                 return true;
             }
+
+            if (string.Equals(fact.FactTypeId, AdvanceResponse.FactType, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("verdict", out var verdictRaw)
+                && verdictRaw is string verdictText
+                && (string.Equals(verdictText, AdvanceResponse.Accept, StringComparison.Ordinal)
+                    || string.Equals(verdictText, AdvanceResponse.Compromise, StringComparison.Ordinal)))
+            {
+                return true;
+            }
         }
 
         // Direct post-crossed move `om.assumes` writes stat deltas only (no fact); recognize it when played after the
@@ -2697,142 +2801,76 @@ public static class StoryletSelector
         return false;
     }
 
-    private static void ApplyCoverStarterReservation(List<Evaluation> evaluations, SelectionRequest request)
+    private static void ApplyRouteVarietyDamping(List<Evaluation> evaluations, SelectionRequest request)
     {
-        // The pair test reads the CEL state, never `AgentRuntime.LocationId`: the runtime copy is the cast sheet's declared
-        // place and is stale/null for a live session, while the state carries the committed location facts (session
-        // 05a30593 steps 5-8: the cover beat was eligible at 7638-8587 and the reservation never fired because the
-        // runtime location never matched).
-        var wife = request.Agents.FirstOrDefault(agent => string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal));
-        if (wife is null)
+        if (request.DirectorPolicy is not { } directorPolicy
+            || request.State is not StateCelView celView)
         {
             return;
         }
-
-        var other = request.Agents.FirstOrDefault(agent =>
-            agent.Role.StartsWith(DramaRoles.Other, StringComparison.Ordinal)
-            && CelFunctions.Together(request.State, wife.AgentId, agent.AgentId));
-        if (other is null)
-        {
-            return;
-        }
-
-        // D-588: the reservation only fires while the encounter has NOT opened. An open act owns the beat, so with a scene
-        // open the cover beat stays an ordinary candidate and nothing is displaced.
-        if (request.Scene?.IsOpen == true)
-        {
-            return;
-        }
-
-        var reserved = -1;
-        for (var index = 0; index < evaluations.Count; index++)
-        {
-            var evaluation = evaluations[index];
-            if (!string.Equals(evaluation.Storylet.Id, CoverStarterId, StringComparison.Ordinal)
-                || !evaluation.Report.Eligible
-                || evaluation.Report.Salience <= 0m)
-            {
-                continue;
-            }
-
-            reserved = index;
-            break;
-        }
-
-        if (reserved < 0)
+        var damping = directorPolicy.RequireRecentRouteOpenerDamping();
+        if (damping >= 1m)
         {
             return;
         }
 
         for (var index = 0; index < evaluations.Count; index++)
         {
-            if (index == reserved)
+            var candidate = evaluations[index];
+            if (!candidate.Report.Eligible
+                || candidate.Report.Salience <= 0m
+                || !candidate.Bindings.TryGetValue(DramaRoles.Wife, out var wifeId))
             {
                 continue;
             }
 
-            var evaluation = evaluations[index];
-            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+            var family = RouteFamilyOf(candidate.Storylet);
+            if (family is null)
             {
                 continue;
             }
 
-            // A ladder act is the encounter's OWN beat only while the encounter is open. Before it opens the warm-up acts
-            // are rivals for the starter, not the encounter's beat, so they yield to the cover too (session b1f653e0 step
-            // 6: `act.touch.clothed.other` won the draw at 4413 against a reserved cover at 7860).
-            if (IsLadderActReady(evaluation.Storylet) && request.Scene?.IsOpen == true)
+            var partner = DramaRoles.OtherBindings(candidate.Bindings).FirstOrDefault();
+            if (partner.Key is null)
             {
                 continue;
             }
 
-            // THE ROUTE IS NOT A RIVAL (operator, 2026-12-26): the frame's own route producer - the slip-away family - is
-            // what `ApplyPlanNeededReservation` reserves once an accepted advance has no eligible act. This pass runs
-            // BEFORE it, so displacing the route here killed the brief's reserved beat before it could be reserved (the
-            // brief was working and this broke it). The route keeps its slot; the cover takes the ordinary pool and the
-            // warm-up acts that were competing to start the facade encounter.
-            if (IsFrameRouteProducer(evaluation.Storylet, "brief.slip-away"))
+            var lastFamily = LatestRouteOpenerFamily(celView.State.Facts, wifeId, partner.Value);
+            if (lastFamily is null || !string.Equals(family, lastFamily, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            // D-621 Slice 3: a bounded husband seam move at S1 stays in the race; the cover starter reservation does not
-            // crush it (one move per scene is enforced by EncounterSeam).
-            if (EncounterSeam.Of(request) == EncounterSeamKind.S1PreEncounter
-                && EncounterSeam.IsHusbandMove(evaluation.Storylet))
+            evaluations[index] = candidate with
             {
-                continue;
-            }
-
-            evaluations[index] = evaluation with
-            {
-                Report = evaluation.Report with
+                Report = candidate.Report with
                 {
-                    Eligible = false,
-                    Salience = 0m,
-                    Interest = 0m,
-                    Failed = [.. evaluation.Report.Failed, CoverStarterFailure],
+                    Salience = candidate.Report.Salience * damping,
                 },
             };
         }
+    }
 
-        // D-595 (2026-12-28): soft route-opener variety damping. Repeating the same opener family (facade cover vs.
-        // private slip-away) is NEVER banned — multiple facade encounters remain legal — but the opener family that
-        // started the previous encounter is softly damped so both route shapes stay genuinely competitive.
-        if (request.DirectorPolicy is { } directorPolicy && request.State is StateCelView celView)
+    private static string? RouteFamilyOf(StoryletEntry entry)
+    {
+        if (string.Equals(entry.Id, CoverStarterId, StringComparison.Ordinal))
         {
-            var damping = directorPolicy.RequireRecentRouteOpenerDamping();
-            if (damping < 1m)
-            {
-                var lastOpener = LatestRouteOpenerFamily(celView.State.Facts, wife.AgentId, other.AgentId);
-                if (lastOpener is not null)
-                {
-                    for (var index = 0; index < evaluations.Count; index++)
-                    {
-                        var evaluation = evaluations[index];
-                        if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
-                        {
-                            continue;
-                        }
-
-                        var matchesLast = string.Equals(lastOpener, "cover", StringComparison.Ordinal)
-                            ? string.Equals(evaluation.Storylet.Id, CoverStarterId, StringComparison.Ordinal)
-                            : IsFrameRouteProducer(evaluation.Storylet, "brief.slip-away");
-                        if (!matchesLast)
-                        {
-                            continue;
-                        }
-
-                        evaluations[index] = evaluation with
-                        {
-                            Report = evaluation.Report with
-                            {
-                                Salience = evaluation.Report.Salience * damping,
-                            },
-                        };
-                    }
-                }
-            }
+            return "cover";
         }
+        if (IsTalkSlipRoute(entry))
+        {
+            return "talk-slip";
+        }
+        if (IsWillingSlipRoute(entry))
+        {
+            return "slip";
+        }
+        if (IsPrivateRoomRoute(entry))
+        {
+            return "private-room";
+        }
+        return null;
     }
 
     private static string? LatestRouteOpenerFamily(IReadOnlyList<Fact> facts, string wifeId, string otherId)
@@ -2855,9 +2893,16 @@ public static class StoryletSelector
             {
                 candidateFamily = "cover";
             }
+            else if (string.Equals(fact.FactTypeId, "private-room-committed", StringComparison.Ordinal))
+            {
+                candidateFamily = "private-room";
+            }
             else if (string.Equals(fact.FactTypeId, "slipped-away", StringComparison.Ordinal))
             {
-                candidateFamily = "slip";
+                var isTalk = fact.Args.TryGetValue("how", out var rawHow)
+                    && rawHow is string howText
+                    && string.Equals(howText, "talk", StringComparison.Ordinal);
+                candidateFamily = isTalk ? "talk-slip" : "slip";
             }
 
             if (candidateFamily is not null && (newest is null || fact.StepIndex >= newest.StepIndex))
@@ -5100,6 +5145,7 @@ public static class StoryletSelector
             return;
         }
 
+
         if (frame.RouteCompletedAtStep is not null)
         {
             // THE ROUTE RAN ONCE. SceneBoundary.ValidateRouteRequest forbids committing a second route for an
@@ -5118,13 +5164,42 @@ public static class StoryletSelector
             return;
         }
 
+        if (frame.SituationKind == ActSituationKind.Private
+            && request.Scene is { IsOpen: true }
+            && evaluations.Any(evaluation =>
+                evaluation.Report.Eligible
+                && evaluation.Report.Salience > 0m
+                && IsLadderActReady(evaluation.Storylet)))
+        {
+            for (var index = 0; index < evaluations.Count; index++)
+            {
+                if (!evaluations[index].Report.Eligible)
+                {
+                    continue;
+                }
+
+                var storylet = evaluations[index].Storylet;
+                if (storylet.Id == "world.commit.a-private-room"
+                    || storylet.Id == "brief.slip-away"
+                    || storylet.Id == "brief.slip-away.hungry"
+                    || storylet.Id == "brief.slip-away.escaping"
+                    || storylet.Id == "brief.slip-away.talk"
+                    || storylet.Id == "cover.pair.take"
+                    || storylet.Id == "cover.pair.leave")
+                {
+                    Exclude(evaluations, index, "route:private-frame-ladder-owns");
+                }
+            }
+            return;
+        }
+
         if (frame.LocationPolicy == EncounterLocationPolicy.CurrentOnly)
         {
             return;
         }
 
-        var producer = ProducerForFrame(frame);
-        if (producer is null)
+        var producers = ProducersForFrame(frame);
+        if (producers.Count == 0)
         {
             return;
         }
@@ -5193,7 +5268,8 @@ public static class StoryletSelector
                 continue;
             }
 
-            if (!IsFrameRouteProducer(evaluation.Storylet, producer!))
+            if (!producers.Any(producer =>
+                    IsFrameRouteProducer(evaluation.Storylet, producer)))
             {
                 continue;
             }
@@ -5296,204 +5372,26 @@ public static class StoryletSelector
     /// The trigger is deliberately narrow:
     /// <list type="bullet">
     /// <item>an encounter has already opened in this NIGHT (<see cref="SceneSelectionContext.Encounter"/> Epoch > 0),
-    /// so a first-ever pre-encounter beat and a night with no encounter never reserve. The epoch is the night's
-    /// count of <c>scene-open</c> facts; the pair's own <c>Number</c> is 0 for a different suitor who has not had
-    /// his own encounter, and using it would suppress the route for the wife's next pair.</item>
-    /// <item>the scene is closed (<see cref="SceneSelectionContext.IsOpen"/> false), so an open encounter's route is
-    /// owned by its frame, not this pass;</item>
-    /// <item>the pair are together, so the route is actually playable;</item>
-    /// <item>the beat is not an explicit pin, and no earlier designed reservation already owns it.</item>
-    /// </list>
-    /// Only an already-eligible route producer is promoted: the pass never makes an ineligible route eligible and
-    /// never substitutes another route. It runs after every coherence pass, so it cannot resurrect a candidate another
-    /// pass excluded.
-    /// </para>
-    /// </summary>
-    private static void ApplyClosedPairRouteReservation(List<Evaluation> evaluations, SelectionRequest request)
-    {
-        if (request.PickedStoryletId is not null
-            || request.Scene is not
-            {
-                IsOpen: false,
-                PairTogether: true,
-                Phase: EncounterPhase.None,
-                            Encounter.Epoch: > 0,
-            })
-        {
-            return;
-        }
-
-        if (CoverStarterReservationOwnsThePool(evaluations) || EarlierReservationOwnsThePool(evaluations))
-        {
-            return;
-        }
-
-        var reserved = -1;
-        for (var index = 0; index < evaluations.Count; index++)
-        {
-            var evaluation = evaluations[index];
-            if (!evaluation.Report.Eligible
-                || evaluation.Report.Salience <= 0m
-                || !(IsFrameRouteProducer(evaluation.Storylet, "brief.slip-away")
-                    || IsFrameRouteProducer(evaluation.Storylet, CoverStarterId))
-                || !IsScenePairRoute(evaluation, request))
-            {
-                continue;
-            }
-
-            if (reserved < 0
-                || evaluation.Report.Salience > evaluations[reserved].Report.Salience
-                || (evaluation.Report.Salience == evaluations[reserved].Report.Salience
-                    && string.CompareOrdinal(evaluation.Storylet.Id, evaluations[reserved].Storylet.Id) < 0))
-            {
-                reserved = index;
-            }
-        }
-
-        if (reserved < 0)
-        {
-            return;
-        }
-
-        for (var index = 0; index < evaluations.Count; index++)
-        {
-            if (index == reserved || !evaluations[index].Report.Eligible)
-            {
-                continue;
-            }
-
-            Exclude(evaluations, index, RouteReservedFailure);
-        }
-    }
-
     /// <summary>
-    /// D-590: the route reservation is for the pair the scene loop is ABOUT, not another co-located suitor. Binding the
-    /// route to a different other man would open a different pair's encounter while the plan carries the scene pair's
-    /// encounter id, which is the `enc:19:3` vs `enc:13:2` mismatch. Single-other-man scenes have no second binding.
+    /// The frame's own named route producers (design §13.2; widened by D-628 Q2/D-535): a covered public (<c>Facade</c>)
+    /// frame may chain to either willing <c>brief.slip-away</c> or <c>world.commit.a-private-room</c>; a <c>Brief</c>
+    /// frame uses willing <c>brief.slip-away</c>; a <c>Private</c> frame uses <c>world.commit.a-private-room</c>. Talk
+    /// slip-aways (<c>brief.slip-away.talk</c>) are non-encounter social routes and never match here.
     /// </summary>
-    private static bool IsScenePairRoute(Evaluation evaluation, SelectionRequest request)
-    {
-        if (request.Scene?.OtherAgentId is not { Length: > 0 } otherAgentId)
-        {
-            return true;
-        }
-
-        var partners = DramaRoles.OtherBindings(evaluation.Bindings);
-        return partners.Count == 1
-            && string.Equals(partners[0].Value, otherAgentId, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// D-590: the closed-pair route reservation must not displace D-588's cover starter. When that reservation owns the
-    /// beat, every other eligible candidate carries <see cref="CoverStarterFailure"/>.
-    /// </summary>
-    private static bool CoverStarterReservationOwnsThePool(List<Evaluation> evaluations)
-    {
-        var coverReserved = false;
-        foreach (var evaluation in evaluations)
-        {
-            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
-            {
-                continue;
-            }
-
-            if (string.Equals(evaluation.Storylet.Id, CoverStarterId, StringComparison.Ordinal)
-                && !evaluation.Report.Failed.Contains(CoverStarterFailure, StringComparer.Ordinal))
-            {
-                coverReserved = true;
-                continue;
-            }
-
-            // D-588 deliberately PRESERVES the frame's route producer (the brief.slip-away family) as an
-            // alternative starter, so its presence without the cover-starter failure is expected; anything else
-            // without the failure means D-588 did not own this beat.
-            if (IsFrameRouteProducer(evaluation.Storylet, "brief.slip-away"))
-            {
-                continue;
-            }
-
-            if (!evaluation.Report.Failed.Contains(CoverStarterFailure, StringComparer.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        return coverReserved;
-    }
-
-    /// <summary>
-    /// D-590: a designed transition that already reserved the beat (D-588's cover starter, the D-284 route-out,
-    /// a private route, a watcher trail/response/follow, a finish resolve/return, the return settle,
-    /// the post-encounter phase, or the plan-needed route) owns it; the closed-pair reservation must not
-    /// steal it. The proof is one eligible survivor and at least one candidate carrying that reservation's
-    /// named exclusion.
-    /// </summary>
-    private static bool EarlierReservationOwnsThePool(List<Evaluation> evaluations)
-    {
-        var eligible = 0;
-        var hasReservedFailure = false;
-        foreach (var evaluation in evaluations)
-        {
-            if (evaluation.Report.Eligible && evaluation.Report.Salience > 0m)
-            {
-                eligible++;
-            }
-
-            if (hasReservedFailure)
-            {
-                continue;
-            }
-
-            foreach (var failure in ReservedFailureNames)
-            {
-                if (evaluation.Report.Failed.Contains(failure, StringComparer.Ordinal))
-                {
-                    hasReservedFailure = true;
-                    break;
-                }
-            }
-        }
-
-        return eligible == 1 && hasReservedFailure;
-    }
-
-    private static readonly string[] ReservedFailureNames =
-    [
-        FinishReservedFailure,
-        SceneExitFailure,
-        PrivateRouteFailure,
-        WatcherTrailFailure,
-        WatcherResponseFailure,
-        WatcherFollowFailure,
-        FinishResolveFailure,
-        FinishReturnFailure,
-        ReturnSettleFailure,
-        "plan:needed",
-        EncounterPhasePolicy.PostEncounterSettleFailure,
-        EncounterPhasePolicy.PostEncounterWorldFailure,
-        EncounterPhasePolicy.PostEncounterRealizationFailure,
-    ];
-
-    /// <summary>
-    /// The frame's own named route producer (design §13.2): the slip-away family is a <c>Brief</c> encounter's route
-    /// (the actor slip), the private-room commitment is a <c>Private</c> encounter's route (the actor commitment to a
-    /// real room). The kinds whose cells carry no route policy (<c>CurrentOnly</c>) never reserve one.
-    /// </summary>
-    private static string? ProducerForFrame(EncounterFrame frame)
+    private static IReadOnlyList<string> ProducersForFrame(EncounterFrame frame)
         => frame.SituationKind switch
         {
-            // D-535: a covered public (facade) frame's continuation is the actor's slip away; a route beat is not a
-            // competitor of the acts (the D-242 facade -> brief continuation).
-            ActSituationKind.Facade => "brief.slip-away",
-            ActSituationKind.Brief => "brief.slip-away",
-            ActSituationKind.Private => "world.commit.a-private-room",
-            _ => null,
+            ActSituationKind.Facade => ["brief.slip-away", "world.commit.a-private-room"],
+            ActSituationKind.Brief => ["brief.slip-away"],
+            ActSituationKind.Private => ["world.commit.a-private-room"],
+            _ => [],
         };
 
-    /// <summary>The named producer match: the exact id, or the family prefix the producer's variants share.</summary>
+    /// <summary>The named producer match: the exact id, or a willing variant of the producer's family (never talk-slip).</summary>
     private static bool IsFrameRouteProducer(StoryletEntry entry, string producer)
-        => string.Equals(entry.Id, producer, StringComparison.Ordinal)
-            || entry.Id.StartsWith(producer + ".", StringComparison.Ordinal);
+        => !IsTalkSlipRoute(entry)
+            && (string.Equals(entry.Id, producer, StringComparison.Ordinal)
+                || entry.Id.StartsWith(producer + ".", StringComparison.Ordinal));
 
     /// <summary>The pair's current place for the frame's floor check: the wife's recorded location.</summary>
     private static string? PairPlace(SelectionRequest request)
@@ -5520,7 +5418,7 @@ public static class StoryletSelector
         if (scene is not { IsOpen: true, Frame: { } frame }
             || frame.SituationKind != ActSituationKind.Facade
             || frame.LocationPolicy == EncounterLocationPolicy.CurrentOnly
-            || ProducerForFrame(frame) is null)
+            || ProducersForFrame(frame).Count == 0)
         {
             return false;
         }
@@ -5680,21 +5578,6 @@ public static class StoryletSelector
             return;
         }
 
-        var wifeId = WifeIdOf(request);
-        var otherId = OtherIdOf(request);
-            if (wifeId is null || otherId is null)
-            {
-                return;
-            }
-
-            var facts = request.State.AllFacts();
-                    // D-516: HasAccepted owns the display-debt check too. A prior formal accept cannot reserve the route while
-                    // the other man still owes his own overture for a later taken display.
-                    if (!AcceptedAdvanceGate.HasAccepted(facts, wifeId, otherId))
-        {
-            return;
-        }
-
         foreach (var evaluation in evaluations)
         {
             if (evaluation.Report.Eligible && evaluation.Report.Salience > 0m && IsEscalation(evaluation.Storylet))
@@ -5709,7 +5592,27 @@ public static class StoryletSelector
             var evaluation = evaluations[index];
             if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m
                 || !IsEncounterRelocation(evaluation.Storylet)
+                || IsTalkSlipRoute(evaluation.Storylet)
                 || evaluation.Storylet.Payload.Initiator?.Role is null)
+            {
+                continue;
+            }
+            if (!evaluation.Bindings.TryGetValue(DramaRoles.Wife, out var routeWifeId))
+            {
+                continue;
+            }
+            var routePartner = DramaRoles.OtherBindings(evaluation.Bindings).FirstOrDefault();
+            if (routePartner.Key is null)
+            {
+                continue;
+            }
+            var facts = request.State.AllFacts();
+            if (!AcceptedAdvanceGate.HasAccepted(facts, routeWifeId, routePartner.Value))
+            {
+                continue;
+            }
+            if (request.Scene?.DisplayResponses?.IsOwed(routeWifeId, routePartner.Value) == true
+                || DisplayResponseState.Read(facts, routeWifeId, routePartner.Value).Owed)
             {
                 continue;
             }
@@ -5860,7 +5763,7 @@ public static class StoryletSelector
         // beat is not thrown away as a dead ladder.
         if (request.Scene?.Frame is { } owedFrame
             && owedFrame.LocationPolicy != EncounterLocationPolicy.CurrentOnly
-            && ProducerForFrame(owedFrame) is { } routeProducer)
+            && ProducersForFrame(owedFrame) is { Count: > 0 } routeProducers)
         {
             foreach (var evaluation in evaluations)
             {
@@ -5869,7 +5772,8 @@ public static class StoryletSelector
                     continue;
                 }
 
-                if (IsFrameRouteProducer(evaluation.Storylet, routeProducer)
+                if (routeProducers.Any(routeProducer =>
+                        IsFrameRouteProducer(evaluation.Storylet, routeProducer))
                     && !evaluation.Report.Failed.Contains(PrivateRouteFailure, StringComparer.Ordinal))
                 {
                     return;
@@ -8712,7 +8616,9 @@ public static class StoryletSelector
             // a route bound to a DIFFERENT suitor is not a legal beat: it would open a second pair scene while the plan and
             // boundary carry the open pair's durable encounter id, so the commit fails the identity check.
             if (scene is { IsOpen: true, OtherAgentId: { Length: > 0 } sceneOtherId }
-                && ActRungs.WritesRouteOpener(entry.Payload))
+                && (ActRungs.WritesRouteOpener(entry.Payload)
+                    || string.Equals(entry.Id, "world.commit.a-private-room", StringComparison.Ordinal)
+                    || string.Equals(entry.Id, "brief.slip-away.talk", StringComparison.Ordinal)))
             {
                 var boundOtherMen = DramaRoles.OtherBindings(bindings);
                 if (boundOtherMen.Count > 0
@@ -8873,6 +8779,9 @@ public static class StoryletSelector
     /// </summary>
     internal static bool IsEncounterRelocation(StoryletEntry entry)
         => entry.Payload.Tags.Contains(RelocationTag, StringComparer.Ordinal);
+
+    private static bool IsRouteBeat(StoryletEntry entry)
+        => entry.Payload.Tags.Contains("content:route", StringComparer.Ordinal);
 
     /// <summary>The ignition model's own entries: their eligibility is gated on the live slots, never by the scene loop.</summary>
     private static bool IsContentTheme(StoryletEntry entry)

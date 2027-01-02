@@ -40,7 +40,9 @@ public sealed record EncounterPolicyContext(EncounterPolicyResolver Resolver, Sc
         var role = husbandParticipates ? EncounterHusbandRole.Participant
             : husband is null ? EncounterHusbandRole.Absent : EncounterHusbandRole.Outsider;
         var participants = new EncounterParticipantSet(wife, men, [], role, husband, thirdParticipants, Capacity());
-        return Resolve(participants, Origin(State.Facts, participants), sceneNumber, sceneNumber, locationId, locationId);
+        var pinnedCoverZoneId = ActiveCoverZoneId(State.Facts, wife, men);
+        return Resolve(participants, Origin(State.Facts, participants), sceneNumber, sceneNumber, locationId, locationId,
+            pinnedCoverZoneId);
     }
 
     public EncounterFrame Successor(EncounterFrame previous, IReadOnlyList<Fact> facts, bool force)
@@ -123,7 +125,7 @@ public sealed record EncounterPolicyContext(EncounterPolicyResolver Resolver, Sc
     }
 
     private EncounterFrame Resolve(EncounterParticipantSet participants, EncounterOrigin origin, int encounterNumber,
-        int sceneNumber, string openingLocation, string location)
+        int sceneNumber, string openingLocation, string location, string? pinnedCoverZoneId = null)
     {
         var environment = SceneBriefBuilder.SelectEnvironment(Setup, new StateCelView(State, Settings, LocationPrivacy, Recent));
         var reading = EncounterAxesDerivation.Derive(
@@ -132,12 +134,43 @@ public sealed record EncounterPolicyContext(EncounterPolicyResolver Resolver, Sc
             Place(location),
             environment,
             origin,
-            MaxCoverDiscoverRisk);
+            MaxCoverDiscoverRisk,
+            pinnedCoverZoneId);
         return EncounterFrameResolver.Resolve(Resolver, reading, encounterNumber, sceneNumber, openingLocation, location);
     }
 
     private LocationDefinition Place(string id) => Setup.Locations.SingleOrDefault(place => place.Id == id)
         ?? throw new DramaConfigurationException("DRAMA-CFG-002", $"Encounter place '{id}' is not authored.");
+
+    private static string? ActiveCoverZoneId(IReadOnlyList<Fact> facts, string wifeId, IReadOnlyList<string> otherIds)
+    {
+        var concealment = ConcealmentState.InForce(facts);
+        foreach (var record in concealment.Records)
+        {
+            if (!string.Equals(record.FactTypeId, "cover", StringComparison.Ordinal)
+                || string.Equals(record.Cover, ConcealmentState.NoCover, StringComparison.OrdinalIgnoreCase)
+                || !record.Agents.Contains(wifeId, StringComparer.Ordinal))
+            {
+                continue;
+            }
+            if (!otherIds.Any(otherId => record.Agents.Contains(otherId, StringComparer.Ordinal)))
+            {
+                continue;
+            }
+            var fact = facts.ElementAtOrDefault(record.Order - 1);
+            if (fact is null)
+            {
+                continue;
+            }
+            if (fact.Args.TryGetValue("zoneId", out var zone)
+                && zone is string zoneValue
+                && !string.IsNullOrWhiteSpace(zoneValue))
+            {
+                return zoneValue;
+            }
+        }
+        return null;
+    }
 
     private int Capacity() => Setup.MaxOtherMen
         ?? throw new DramaConfigurationException("DRAMA-CFG-002", "ScenarioSetup.maxOtherMen is required.");
@@ -153,7 +186,10 @@ public sealed record EncounterPolicyContext(EncounterPolicyResolver Resolver, Sc
                 || Has(fact, "code", "brief.slip-away")
                 || Has(fact, "code", "brief.slip-away.hungry")
                 || Has(fact, "code", "brief.slip-away.escaping")));
-        return plannedRoute || afterClose.Any(fact =>
+        var privateCommitment = afterClose.Any(fact =>
+            fact.FactTypeId == "private-room-committed"
+            && Names(fact, participants.WifeId));
+        return plannedRoute || privateCommitment || afterClose.Any(fact =>
             (Names(fact, participants.WifeId)
                 && (fact.FactTypeId is "secret-meeting" or "slipped-away"
                     || (fact.FactTypeId == "offer-answered" && Has(fact, "answer", "accepted"))))

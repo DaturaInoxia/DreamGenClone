@@ -1,11 +1,36 @@
 # Time and occasions — design proposal
 
+**Current/as-is — not the D-627 forward target.** The going-forward time design discussion is
+[TIME-DESIGN-FORWARD-DISCUSSION.md](TIME-DESIGN-FORWARD-DISCUSSION.md), built from the prior-art comparison of other
+role-play systems. This document remains the current occasions/timetable design and as-is reference.
+
 **Status: partially built (re-stamped 2026-12-21 against the code).** The chooser, the arena timetable, the
 montage commit, the day cycle and the D-053 late-night/breakfast slots are **implemented and wired** (see the
 "Built" notes in §3.4–§3.6, §4.1b and §7). What remains open: the `Programme` content kind with per-slot
 `duration` bands and `spine`/`weight` fields (§3.3 — the shipped `ActivityArena` carries none of these),
 `span = open` / weekly rhythm (T4), and the Campground day-template content (§4.2). The clock mechanics
 (elapsed per beat) are owned by `TIME-SYSTEM-DESIGN.md`, whose Phases B–E are still design.
+
+**Time-model lineage (2027-01-01 review).** The desired direction is the prior-art comparison carried forward in
+[TIME-DESIGN-FORWARD-DISCUSSION.md](TIME-DESIGN-FORWARD-DISCUSSION.md) (story clock, clock as substrate/event rate,
+four-speed law, two clocks); this current time/occasions document is as-is, not the target.
+B-173's continuous clock/duration-step/event-scheduling research is the implementation foundation; TIME-TEMPO-GRANULARITY
+is the later design of record for tempo/scene-duration/gap/granularity and supersedes B-173's tempo-band duration
+selection. This page adds the scenario-configurable period/recurrence/timeline layer D16
+needs; B-173's deterministic character schedule is not an assignment model (D17). See master design §1.1.
+
+**2027-01-01 requirement (D16 / D-627d).** The model is generic and scenario-configurable. Each scenario declares its
+own venues, activities and **timeline**; the Party is the one-day 19:00–11:00 implementation prototype, while other
+scenarios may span several days, a week, a month or a year. Timeline start/end, period/chapter units, recurrence
+(day/week/month/year or explicit occurrences), quiet windows and horizon are scenario data, not engine constants. Long
+spans need periods/chapters and summaries/skips, not minute-by-minute simulation; week/month/year recurrence is a
+requirement, not an “open-ended later” assumption. See the [decision analysis](WORLD-SCENARIO-BEATS-DECISION-ANALYSIS.md)
+(D16) and [Party living-world design](PARTY-SCENARIO-LIVING-WORLD-DESIGN.md) for the prototype distinction.
+
+**Cut scenes/time shifts (D18 / D-627f).** The overnight-to-morning transition needs a first-class cut, not a blanket
+skip: people leave or go to bed and are out of the active session, the husband may pretend sleep, and a cut advances to
+the next morning with the stayers at breakfast and leavers out. The cut must be generic (other scenarios' nights/days/
+weeks/months), journaled, and must not skip active/watch/required content. See D18.
 
 ---
 

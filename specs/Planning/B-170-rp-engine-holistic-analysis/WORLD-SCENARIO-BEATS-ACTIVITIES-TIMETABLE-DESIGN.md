@@ -1,10 +1,14 @@
 # World, Scenario Beats, Activities and Timetable — holistic design discussion
 
-**Status: DISCUSSION DRAFT — D13's concept (background group actor with a count; D-627a), D14's overnight/morning
-direction (private opportunity, next-day breakfast and optional morning choice; D-627b) and D15's prose-affordance
-direction (pool/darts/bar are venue/prose, not activities; D-627c) are ruled; their mechanics and every other decision
-remain open. The earlier D-626 “baseline” was based on question-widget responses the operator did not give; it is
-withdrawn. The analysis and recommendations are proposals for discussion.**
+**Status: DISCUSSION DRAFT — D13's distributed background-population concept (D-627a, corrected D-627e), D14's
+corrected overnight direction (no special couple flow; leave/bed/out; cut D18; D-627f), D15's prose-affordance
+direction (pool/darts/bar are venue/prose, not activities; D-627c), D16's generic scenario-configuration/time-scale
+requirement (D-627d) and D17/D18 (venue attraction/distributed crowd; cut/rest states) are recorded; the prior-art
+comparison is the desired direction (D-627h), now carried into `TIME-DESIGN-FORWARD-DISCUSSION.md` (D-627i), with the
+current TIME-SYSTEM as-is and not the target. D19 records the optional generic weather/environment component
+(B-062 legacy reference only; REQ-N10 latest requirement). §1.3 (D-627k) defines the scope and interfaces to the other
+roadmap requirements. Their mechanics and every other decision remain open. The earlier D-626 “baseline” was based on question-widget responses the operator did
+not give; it is withdrawn. The analysis and recommendations are proposals for discussion.**
 
 Companion documents:
 
@@ -16,6 +20,21 @@ Companion documents:
   pros/cons, recommendations and impacts for every decision.
 - [PARTY-SCENARIO-LIVING-WORLD-DESIGN.md](PARTY-SCENARIO-LIVING-WORLD-DESIGN.md) — the operator's Party expectations
   and the venue/population/timetable proposal.
+- [B-173 continuous-world-clock research brief](../B-173-continuous-world-clock-research/README.md) and
+  [design spec](../B-173-continuous-world-clock-research/DESIGN-SPEC.md) — the foundational time-model research
+  (continuous clock, duration step, schedules, timeline end/extend).
+- [TIME-TEMPO-GRANULARITY.md](TIME-TEMPO-GRANULARITY.md) — the approved (not yet implemented) three-dial time design
+  (tempo, story time, granularity); the current design of record for tempo/duration/gap behaviour where it supersedes
+  B-173.
+- [TIME-DESIGN-FORWARD-DISCUSSION.md](TIME-DESIGN-FORWARD-DISCUSSION.md) — the **going-forward time design discussion**
+  built from the prior-art comparison (other role-play systems; desired direction).
+- [TIME-SYSTEM-DESIGN.md](TIME-SYSTEM-DESIGN.md) — the **current/as-is** time system design (not the D-627 forward
+  target); the prior-art comparison it contained is carried forward in the forward discussion.
+- [TIME-AND-OCCASIONS-DESIGN.md](TIME-AND-OCCASIONS-DESIGN.md) — occasions/schedules and the day/timetable design.
+- [B-062 weather & environmental system](../B-062-weather-environmental-system.md) — **legacy RP design reference only**
+  for the weather component (not the D-627 target).
+- [ROADMAP/01-NARRATIVE/REQUIREMENTS — REQ-N10](../ROADMAP/01-NARRATIVE/REQUIREMENTS.md) — the latest weather requirement
+  notes (time-of-year awareness, weather→choice coupling, clock dependency).
 
 The entry rules still apply: the page is the reader's authority for what was seen; the engine is the authority for
 what is true off-page; the encounter is still the goal; a missing gate/state input fails loudly rather than falling
@@ -47,6 +66,198 @@ The decisions are: what the authority boundary is, what is a page versus a hidde
 actor decisions interact, what the timetable may move, and how the choice is journaled and replayed. The detailed
 options, consequences and impact analysis are in
 [WORLD-SCENARIO-BEATS-DECISION-ANALYSIS.md](WORLD-SCENARIO-BEATS-DECISION-ANALYSIS.md).
+
+### 1.1 Prior-art time research: the desired direction
+
+The time-design research the operator wants included is the **prior-art comparison** comparing other role-play and
+narrative systems. It is now carried forward in the new
+[TIME-DESIGN-FORWARD-DISCUSSION.md](TIME-DESIGN-FORWARD-DISCUSSION.md), a going-forward design discussion moved out of
+what was the prior-art comparison in the current [TIME-SYSTEM-DESIGN.md](TIME-SYSTEM-DESIGN.md) (the comparison was
+researched 2026-12-21). **The current TIME-SYSTEM design is as-is and is not the target to keep as the D-627 time
+design.** The
+forward discussion is the desired direction; the table below is its summary. `[operator; spec]`
+
+| system / family | time unit | who decides duration | pattern |
+|---|---|---|---|
+| SillyTavern / Marinara | message | nobody — the prose | no story clock; paces content, not time |
+| ST RPG extension | action | fixed minutes per action | a visible clock, cheaply |
+| Generative Agents | simulated minute | a generated plan, split into hour chunks then minute chunks | the clock is the substrate |
+| Versu | simulation tick | the practice being played carries the duration | a “beat” is a practice, not a card |
+| Crusader Kings II | game day | mean-time-to-happen (a distribution) | duration as an event rate, never a scene's length |
+| Inform 7 | turn | one minute per turn; work durations configurable | the simplest consistent clock |
+| StoryNexus / Fallen London | real hours | timers | content delivery separated from fiction time |
+| narratology (Genette) | a relation, not a number | the discourse's speed vs story time | the principled “how long did that take” |
+
+**Desired direction adopted from that research:**
+
+1. **Story time is a first-class continuous clock.** A message count, a fixed minute-per-action, or a one-minute turn is
+   not the D-627 model. The engine claims minutes — facts are clock-stamped, drift is per elapsed hour and completion
+   reads the clock — so the claim has to be true rather than decorative. `[spec; code]`
+2. **Where a clock exists, it is the substrate or an event rate.** Schedules and scenario events run against the clock;
+   CK2-style MTTH distributions govern *when an event fires*, never how long a scene took. Event-rate distributions
+   belong to event scheduling, not beat elapsed.
+3. **The four-speed law is narrative duration.** Scene (story time ≈ discourse time), Summary (compressed), Ellipsis
+   (story passes, discourse skips) and Pause (discourse continues, story stops) are Genette's categories and map
+   directly to TIME-TEMPO's mode values. D16's long spans and D18's cut are Summary/Ellipsis use, not bugs or arbitrary
+   skips.
+4. **Two clocks are normal, but they are separate.** StoryNexus/Fallen London separates a real-time content-delivery
+   timer from fictional time. D-627 owns the fiction-time ledger; any real-time content timers are a separate delivery
+   concern and must not be conflated with the story clock.
+5. **The comparison is the reason the engine cannot regress to “no clock”.** SillyTavern has no time bugs because it
+   has no story time; D-627's drift, night shape, schedule and cut requirements depend on the clock being real.
+
+**Fit with D-627 — and where it stops:**
+
+- **D16 (multi-scale timelines):** the prior art supports a real story clock with scene/summary/ellipsis and event
+  timing; it does not define week/month/year calendar period units, recurrence or chapter compression. Those remain D16
+  extensions.
+- **D17 (venue schedule and choices):** scheduled events use clock anchors and event rates; the prior art does not
+  model actor/named-background/crowd free choice, clumping, expected-role non-exclusion or session variation. Those
+  remain D17 additions.
+- **D18 (cut/rest):** the cut is the Ellipsis pattern with explicit roster/rest-state changes; the prior art supports
+  the time model but does not define leave/bed/sleep/pretend states, stayers at breakfast or the cut-page choice.
+- **D14 correction:** the quiet-house/cut direction fits the story-clock model; the prior art supports no special couple
+  flow and no message-derived overnight.
+- **Implementation research:** B-173 and TIME-TEMPO remain the implementation-level foundations (see §1.2); the prior-art
+  comparison is the **desired-direction evidence**, not a second implementation spec.
+
+**Caveats.** The external comparisons are research evidence from the cited sources, not current engine truth. The Versu
+row rests on secondary descriptions; SillyTavern/Marinara claims are from their own documentation. `[spec]`
+
+**Forward design discussion.** The full comparison, desired direction, D-627 implications, current-vs-forward boundary
+and open questions are in [TIME-DESIGN-FORWARD-DISCUSSION.md](TIME-DESIGN-FORWARD-DISCUSSION.md). The current
+`TIME-SYSTEM-DESIGN`/`TIME-AND-OCCASIONS-DESIGN` describe what exists; they are not the D-627 target.
+
+### 1.2 Implementation time foundations: B-173 and TIME-TEMPO — fit review
+
+The implementation-level time research is **B-173** (`README.md` research brief + `DESIGN-SPEC.md`) and the later
+approved **TIME-TEMPO-GRANULARITY**. They are a good fit for D-627 as the **implementation foundation**, but they are not
+identical authorities and must be included with reconciliation rather than copied wholesale. B-173 is not the
+prior-art desired-direction document in §1.1; it is the continuous-clock/duration-step architecture research.
+
+**What they supply that D-627 needs:**
+
+- **B-173** gives the continuous world clock: an absolute simulated instant, a **duration step** that advances the clock
+  once per step, 0..N narrated moments inside a step (a 0-moment step is a pure time skip with a clock marker), a
+  clock-native timeline end and explicit extend, clock-anchored schedules/events, seeded/replayable simulation and a
+  dual history window. Its framework fits D16's multi-scale requirement and D18's cut/time-shift requirement.
+- **TIME-TEMPO-GRANULARITY** gives the current three-dial separation: **tempo** (how the prose is written), **story time**
+  (scene duration + declared gap), and **granularity** (how finely a scene is cut, without changing elapsed time).
+  Its tempo modes (scene/summary/ellipsis/pause), scene `Duration`, explicit `Gap` (overnight/few days/weeks), fractional
+  intensity envelope and long-span examples are the better fit for D16's week/month/year timelines and D18's cut.
+  `[spec]`
+- **What D-627 adds on top:** D16's scenario-configurable period/chapter units and recurrence across week/month/year;
+  D17's actor/named-background/crowd venue choice and session variation; D18's explicit rest/leave states and richer
+  roster cut. These are D-627 deltas, not contradictions of the clock foundation.
+
+**Where B-173 must be reconciled or amended:**
+
+| B-173 / TIME-TEMPO statement | D-627 position |
+|---|---|
+| B-173: the director chooses the step duration within tempo/span bounds. | **Use TIME-TEMPO as the later design of record** for tempo/duration: tempo has no minutes; the storylet's scene `Duration` plus its declared `Gap` advances the clock; granularity changes beats, not elapsed time. Do not restore per-turn tempo-dwell (`TIME-TEMPO-GRANULARITY` §1–§4). |
+| B-173: every character has a schedule template (clock instant → location/activity/presence), and off-screen simulation advances every character over the step before generation. | **Not a command model.** D17's operator correction requires principals, named background actors and distributed crowd counts to choose venues with per-session variation; expected roles are not gates. Schedules/templates may supply availability, defaults and event times, but **principals remain page-first/no silent teleport (D7)**, and crowd counts are distributed (D13/D17). Off-screen advance cannot silently relocate a principal. |
+| B-173: a 0-moment step is a pure time skip with a clock marker. | **The base, not the whole cut.** D14/D18 require a richer generic cut: people leave/bed and are out, stayers at breakfast, sleepers wake, the husband may pretend sleep, optional cut-scene page, and protection of active/watch/required content. A pure time skip alone does not transform the roster or rest states. |
+| B-173's Leap duration (up to 7 days) and day/week grid; TIME-TEMPO's `Gap` (overnight/few days/weeks). | Good mechanisms, but D16 must define the **period/chapter and recurrence unit** for week/month/year scenarios. B-173's 7-day maximum does not by itself implement a year timeline; D16's period/occurrence/compression model is the extension. Month/year calendar/timezone/DST semantics remain open (D16). |
+| B-173's schedules/events: an event inside the duration fires and is offered as a candidate moment. | D-627's D1/D2/D9 force model adds **silent/candidate/required** forms and boundary/blocking semantics. The event clock anchor is adopted; the force taxonomy is D-627's. |
+| B-173's SimClock uses an absolute story instant + scenario start/time zone; current Drama code uses `TimeframeProfile` start/span/chapter units. | B-173 is **research/design**, not current implementation truth. D16/D18 should design the absolute-clock/period model; they must not claim the current Drama code already implements it. A story calendar (or explicit timezone policy) is required for month/year and DST safety. |
+| B-173 uses step/moment/beat vocabulary from the pre-Drama research; D-627 uses step/page/beat and the Drama selector/encounter vocabulary. | Include a vocabulary crosswalk in implementation planning; do not import B-173's terms blindly. B-173's step/moment/beat concepts map to the duration-step/narrated-moment/storylet-instance layer, but D-627's page/beat/encounter language remains the Drama authority. |
+
+**Recommendation.** Include B-173 as the **foundational time-model research reference** in D-627, alongside the current
+design-of-record `TIME-TEMPO-GRANULARITY` and the clock/occasion docs. Do not make B-173 a second story/timetable
+authority. D16 records the multi-scale extension; D17 overrides B-173's deterministic character-schedule reading; D18
+extends the pure time skip into a cut/rest-state transition. The detailed fit and decision impact are recorded in
+D16–D18 in the decision analysis. `[spec]`
+
+### 1.3 Scope and interfaces
+
+D-627 is the **world/scenario/timetable/movement** design. It owns the world-facing contract and the interfaces to the
+other roadmap legs; it is not the actor model, arc model, encounter engine, memory system, operator UX, production
+pipeline or legacy-parity program. This section is the scope boundary. The roadmap requirements are operator goals
+([narrative requirements](../ROADMAP/01-NARRATIVE/REQUIREMENTS.md), [platform requirement](../ROADMAP/REQUIREMENTS-PLATFORM.md));
+they are the source for this boundary, not evidence of implementation. `[spec]`
+
+#### D-627 owns
+
+- **Scenario/world design (N8):** venues, activities, scenario events, timelines, weather and actor/venue options are
+  scenario data; no Party room/activity/season names and no code-only defaults.
+- **World/scenario beats, activities, timetable and venue availability/appeal:** D1–D15, including world beats,
+  scenario beats/events, activity occurrences, venue affordance data and the one-selector decision order (D3).
+- **Actor location/movement at the world boundary (D6–D10 and D17):** page-first principals, background/named-background
+  venue choice, distributed background counts, attendance and the movement-record boundary. The actor model owns why an
+  actor wants something; D-627 owns the world opportunity and the movement contract.
+- **Time-system requirements (N9):** story clock/calendar, urgency, appointments, time skipping, **time summaries** and
+  time-of-day world adjustments. D-627 D16/D18 cover the clock/timeline/cut side; time summaries remain an explicitly
+  open design requirement, not a solved feature. The forward time discussion is the desired direction, and the current
+  TIME-SYSTEM is as-is, not the target.
+- **Weather/environment (N10):** D19's optional generic component (B-062 is legacy reference only).
+- **Unattended operation (N5):** acceptance that a full scenario can run from beginning to end without an operator,
+  including a week/month/year span, cuts/skips, horizon and auto-play. This is a D-627-level acceptance property, not a
+  separate engine.
+- **Variation (N1) contribution:** seeded schedule/weather/venue/crowd variation and emergent clumps. The overall “no two
+  sessions alike” goal is owned by the actor/director model; D-627 supplies one variation surface and must not force
+  sameness.
+- **Production-feed interface (N15):** any new world/scenario/cut beat kind exposes the metadata/data needed by the
+  production feed. The production pipeline (B-100/B-111 and the AVN legs) remains its owner; D-627 does not implement
+  image/audio/video generation.
+- **Pluggability (X1):** no hard-wired weather provider, calendar, LLM detector, scheduler or production tool. Use the
+  repository's established client/resolver/compiler seams; swapping a tool must not require surgery in D-627.
+
+#### Interfaces — not owned by D-627
+
+| Area | Owner / authority | D-627's interface |
+|---|---|---|
+| **Arcs (N3)** | `Director/ArcRecognizer.cs`; B-175; no-script invariant | D-627 emits facts/events/scene context. Arcs are recognized from what happened, never scripted or selected by the timetable. D-627 must not add an arc script or a second story director. |
+| **Encounters (N3)** | [ENCOUNTER-ENGINE-REFERENCE](ENCOUNTER-ENGINE-REFERENCE.md); `EncounterPhase`; the encounter is the goal | World/activity/scenario beats yield to an open encounter; no preemption; required event waits/blocks. The encounter's sequence/act budget/finish/return is not D-627. The post-encounter world window may use D-627's generic world/ambient beats but does not change encounter ownership. |
+| **Actor model/autonomy (N2)** | [B-174 actor model](../B-174-character-actor-model-research/DESIGN-SPEC.md); B-174 research; the DRAMA-ENGINE-INTENT north star | D-627 supplies the world-facing venue/activity options, attendance (D17) and movement rails (D6–D10). Personality, motivation, actor policy, character state and relationship dynamics belong to the actor model; D-627 must not redefine them. |
+| **History (N3)** | Journal/`StateCommitter`/`DayCycle`/world history; the journal is the state authority | Every D-627 world change, time skip, cut, occurrence and movement goes through the journal and is replayable. Do not create a parallel history table, direct DB state or unjournaled clock. |
+| **Memory/recall (N4)** | `ActorMemory`/`ActorMemoryBuilder`; context/memory design | D-627 records time summaries, cut/off-page intervals, presence and facts that memory can consume. Full recall, indefinite-session scaling and belief-evidence are separate; D-627 must not claim they are solved by cuts. |
+| **Operator controls (N6, N7, N11, N12, N13)** | Separate operator/selection/replay/rewrite designs | Leave hooks: the one-selector decision order (D3), force/blocking semantics (D2/D9), journal replay/state alignment and the separation of world state from page text. D-627 does not design steering UX, operator actor choices, a storylet picker, replay directives or beat rewrite. |
+| **Production pipeline (N15)** | B-100/B-111, image/audio/video/AVN legs | Emit the beat/world data those legs require; do not build their pipeline. Fully automatic per-beat images are a cross-leg design. |
+| **Legacy parity (N14)** | Parity checklist through `ARCHITECTURE-V2`/roadmap | D-627 features must be visible to the parity checklist; D-627 is not the parity program. |
+| **Reason for cheating (N16)** | Character/genesis/reason design; `RESEARCH/cheating-reasons.md` | D-627 may read existing actor state in D17; it does not author the reason model or depend on a future reason model to function. |
+| **Combined storylets / encounter planning (N17, N18)** | Encounter/content designs | D-627 must not assume a fixed ladder, one act per beat or a specific combined-render capability. Encounter ownership stays with the encounter system. |
+
+#### Boundary rules
+
+1. **One selector, one story director.** D-627 adds no second scheduler; scenario events and activities are passes/
+   opportunities inside the selector (D3). Operator storylet choice (N11) must attach to that selector, not bypass it.
+2. **Page-first principals.** D-627 does not silently move a principal (D7); world events, schedules, weather and cuts
+   follow the page/skip/cut rules and the movement-record authority.
+3. **Journal is the state authority.** No duplicate state or side channel; every cut, skip, occurrence and weather/climate
+   transition is replayable from committed records.
+4. **Scenario data, not code.** Every scenario's venues/activities/timeline/weather/actor options are declarations; no
+   Party-specific or tool-specific branches.
+5. **No fallbacks for gate/state inputs.** Missing required data fails loudly; D-627 must not silently invent an actor,
+   venue, season, clock or weather state.
+6. **The encoder of time is not the actor model.** D-627 decides *when* an opportunity exists and *what the world is*;
+   the actor/director decides what the character wants and does; the selector decides the page.
+7. **No silent assumption of unimplemented features.** The design may reference N1–N18 as requirements/interfaces, but
+   must not assume operator steering/replay/rewrite, reason/cheating, combined storylets, encounter planning or
+   production emission are already built.
+
+#### Roadmap coverage at this boundary
+
+| Roadmap | In D-627? | Handling |
+|---|---|---|
+| N1 variation | contributing | Schedule/weather/venue/crowd variation; overall owned by actor/director. |
+| N2 autonomous actors | interface | D17 venue/attendance slice; actor model owns the rest. |
+| N3 world systems | own time/weather/scenario; interface arcs/encounters/history | Explicit boundary table above. |
+| N4 memory | interface | Time summaries/cut/history facts; memory design separate. |
+| N5 unattended | acceptance | Long-span/cut/auto-play acceptance; no separate engine. |
+| N6/N7 operator controls | hook | Leave selector/journal/state hooks; separate UX/design. |
+| N8 data-driven scenarios | own | Scenario data contract; no engine hardcode. |
+| N9 time system | own | Clock/calendar/urgency/appointments/skips/time summaries/time-of-day adjustments; time summaries open. |
+| N10 weather | own | D19 optional generic component; B-062 reference only. |
+| N11–N13 operator selection/replay/rewrite | hook | One selector; journal replay/state alignment; separate designs. |
+| N14 parity | checklist | D-627 features in parity scope; not the program. |
+| N15 production feed | interface | New beat kinds expose production metadata; pipeline separate. |
+| N16 reason for cheating | separate | May read actor state; does not own reasons. |
+| N17/N18 encounter content/planning | separate | Do not assume/constrain encounter design. |
+| X1 pluggability | constraint | Use seams; no hard-wired provider/tool. |
+
+The detailed decisions for the owned items stay in this document and the
+[decision analysis](WORLD-SCENARIO-BEATS-DECISION-ANALYSIS.md); the interface owners listed above remain the authority for
+their areas. `[spec]`
 
 ---
 
@@ -215,8 +426,11 @@ proposed design; no expectation has been accepted by the operator yet.
 - **R-9 — No hidden plot changes.** A page-bound scenario beat's world effects commit with its page. A silent world
   event's effects commit without a page and are visible to the next beat's world context and the inspector. The
   engine may not silently convert a page-bound beat into a world event.
-- **R-10 — Generic across scenarios.** The Party (one night), the Campground (days) and an open-ended life use the
-  same model and the same engine rules. Differences are declarations, not branches. `[spec]`
+- **R-10 — Generic across scenarios and time scales.** Every scenario configures its own **venues, activities and
+  timeline**; the model and engine rules are shared. The Party is the implementation prototype and happens to be a
+  one-day timeline; other scenarios may span several days, a week, a month or a year. The engine must not hard-code the
+  Party's rooms, activities, one-night phases or 19:00–11:00 span. Differences are declarations, not engine branches.
+  `[spec]`
 - **R-11 — Deterministic and replayable.** Schedule resolution, actor decisions, movement, activity attendance and
   event firing must be deterministic for a seed and derived from the journal. An old session must replay its old
   data; new fields are additive and validated.
@@ -227,27 +441,57 @@ proposed design; no expectation has been accepted by the operator yet.
 - **R-14 — The world serves the story.** Scenario beats must be selective. Scheduling every ambient possibility as a
   "beat" recreates filler pages. A scenario beat is for a scenario moment, not a replacement for the generic world
   lane.
-- **R-15 — A populated party.** The Party may have more people than the named cast; existing background actors may
-  stay. The operator's direction (D13): a **background group actor** represents random people and their count, reusable
-  in other scenarios, not story-important and different from named background actors; it can arrive, move between
-  venues and leave, and it must count for privacy/occupancy without becoming a named character. The group actor's exact
-  mechanics are still open. See [PARTY-SCENARIO-LIVING-WORLD-DESIGN.md](PARTY-SCENARIO-LIVING-WORLD-DESIGN.md) and D13.
+- **R-15 — A populated party, distributed across venues.** The Party may have more people than the named cast; existing
+  background actors may stay. The operator's direction (D13): **background group actors** represent random people and
+  their counts, reusable in other scenarios, not story-important and different from named background actors. The
+  population is **distributed across venues at once** — people may be at all venues early; it is not a single group
+  that moves venue to venue. Counts can arrive, split, grow/shrink, clump and leave; they must count for
+  privacy/occupancy without becoming named characters. Venue choice and per-session variation are R-21/D17. The exact
+  mechanics are still open. See [PARTY-SCENARIO-LIVING-WORLD-DESIGN.md](PARTY-SCENARIO-LIVING-WORLD-DESIGN.md), D13 and
+  D17.
 - **R-16 — Venues and affordances.** A venue can host social activities and fine props. The operator's D15 direction:
   pool table, dartboard and bar (and similar fine props) are **prose/venue affordances**, not activities; they give the
   writer things for actors to be doing while in that location. Social modes that need a beat/choice/availability can be
   activities; stateful room-graph cover/vantage objects remain venue data. Activity granularity is decided per meaning,
   not per prop.
 - **R-17 — The night has a shape.** The Party must be able to express arrival/gather, the buffet at a time, the spread
-  across venues, wind-down and guest departure, the overnight private opportunity, and morning breakfast/getting ready
-  to leave as data (activities/events), not a hard-coded engine phase.
-- **R-18 — The morning is played.** Breakfast is the next-day “what happened” and must be playable; the scenario's
-  horizon must not cut the night off at breakfast's opening. The morning can offer a state-gated wife+other opportunity
-  before leaving (some wives want one more encounter; others return to regular life), not a fixed type branch. A later
-  closing occasion is required after breakfast/get-ready/morning. See D14 (D-627b).
-- **R-19 — The overnight is the private opportunity.** The main point of the overnight is the wife+other private
-  opportunity (state decides whether it happens; the scenario does not force it). The party/social crowd goes quiet,
-  but the private lane remains live and is not skipped; whole-house quiet is rejected. The social-quiet/skip mechanism
-  must not swallow the private window. See D14 (D-627b).
+  across venues, wind-down and guest departure, people going to bed/leaving and being out of the active session, and
+  morning breakfast/getting ready to leave as data (activities/events), not a hard-coded engine phase.
+- **R-18 — The morning is played after a cut.** Breakfast is the next-day “what happened” and must be playable; the
+  scenario's horizon must not cut the night off at breakfast's opening. A **cut scene/time shift** (D18) from the end of
+  the night to the next morning places the actors who stayed at breakfast; leavers are out. Any wife+other encounter
+  before leaving is an ordinary actor choice, not a scheduled couple activity and not a fixed type branch. A later
+  closing occasion is required after breakfast/get-ready/departure. See D14/D18.
+- **R-19 — The overnight is ordinary quiet, with no special couple rule.** There is no special flow or scheduled
+  private lane that gives the wife and other man extended time alone. Other people leave or go to bed and are sleeping
+  or pretending to sleep; that absence provides ordinary privacy, and the actors' ordinary state/choice decides whether
+  anything happens. The scenario must make people leave and put people to bed; they are out of the active session.
+  The exception is the husband: he may go to bed but pretend sleep because he suspects/knows and wants to watch or catch
+  them. See D14/D18. This is the **Party's configuration** of generic rest/leave and cut mechanics, not an engine-wide
+  assumption.
+- **R-20 — Configurable timelines and time scales.** The timeline is scenario data: start/end, time unit/period
+  (hours, days, weeks, months, years), chapters/period boundaries, recurrence, quiet windows and horizon. The Party's
+  one-day 19:00–11:00 timeline is the prototype; other scenarios can be several days, a week, a month or a year. Long
+  spans must resolve occurrences and use period/chapter summaries or skips rather than simulating every minute of a
+  year; the engine must not assume a one-night world or hard-code Party phases. See D16 and D-627d; the time-model
+  foundation, prior-art direction and reconciliation with B-173/TIME-TEMPO are in §1.1–1.2.
+- **R-21 — Venue attraction, actor agency and session variation.** The venue schedule opens/closes the opportunities
+  for pre-encounter/encounter prospects and social life, and provides appeal/social cues; it does not assign people. Principals, named background actors and distributed background
+  counts choose venues on their own and must not make the same choices every session. The schedule can create a clump
+  (a buffet/hot-tub/game-room gathering) that leaves other locations freer for a time; that clump is emergent. The wife/
+  husband/other may be at the hot tub together in some sessions and not others. Expected roles are not exclusions. See
+  D17/D-627e.
+- **R-22 — Cut scenes and time shifts are first-class.** A scenario can declare a cut from the end of a night/period to
+  a target morning/period, transform the roster/locations (stayers at breakfast, leavers out, sleepers wake) and
+  optionally render a cut-scene page or perform an engine time shift. The cut is generic across scenarios (D16/D18), must
+  respect active/watch/required content, and must not be a hidden Party night skip. See D18/D-627f.
+- **R-23 — Weather/environment is a generic scenario component.** Weather/environment is optional scenario-owned state:
+  climate/season/time-of-year, current weather, and per-location/venue exposure (indoor/outdoor/sheltered/microclimate).
+  It evolves against the story clock/calendar and scheduled events, not a theme marker or arbitrary per-turn draw. It
+  changes venue/activity availability and appeal and actor/named-background/crowd choices, is public world context in
+  the prompt, and may be a generic world beat. It is optional (no-weather scenarios have none), generic (no Party
+  hardcode), and not itself a narrative gate, theme affinity, or actor/story agent. B-062 is legacy design reference
+  only; REQ-N10 is the latest requirement notes. See D19/D-627j.
 
 ### 4.2 Derived requirements (recommended, not yet ruled)
 
@@ -288,10 +532,13 @@ new mutable scheduler table.
 beat spans a minute at which something was due, the event is handled at the boundary after that beat. This preserves
 the existing “a scene may outlive a slot” rule and avoids a second narrative interruption inside a page.
 
-**Recurrence.** For v1, an activity's window recurs on each day of the timeframe at its authored minute-of-day; a
-scenario event is one-shot unless it declares recurrence. Day templates and date overrides come from
-[TIME-AND-OCCASIONS-DESIGN.md](TIME-AND-OCCASIONS-DESIGN.md) and are the basis for a Campground timetable. Weekly /
-open-ended recurrence is later.
+**Recurrence and scale.** The model must be configurable per scenario: the Party prototype uses a one-day 19:00–11:00
+timeline with minute-of-day windows; other scenarios can declare several days, a week, a month or a year, their own
+period/chapter boundaries, and recurrence rules across those periods. Activity windows and scenario events may be
+one-shot or recurring at the declared periods; a long span is not simulated minute-by-minute — periods/chapters,
+summary beats and skips carry it. Day/week/month/year templates and overrides are derived from
+[TIME-AND-OCCASIONS-DESIGN.md](TIME-AND-OCCASIONS-DESIGN.md) and the scenario's timeline. The current Party's one-day
+window is the implementation prototype, not the schema's only shape. See D16 / D-627d.
 
 **Storage recommendation (pending):** keep `ScenarioSetup.activities` and add a `scenarioEvents` collection to the
 scenario setup. Introduce a code-level `Timetable`/occurrence read model, not a new catalog content kind, until there
@@ -399,6 +646,30 @@ in [ACTOR-LOCATION-MOVEMENT-DESIGN.md](ACTOR-LOCATION-MOVEMENT-DESIGN.md). The c
 - the actor decision is journaled with the actor, the options, the chosen action and the utility/reason;
 - one movement record is the commit authority; prose can confirm it but cannot override it.
 
+### 5.7 Weather and environment
+
+Weather is an optional, scenario-owned environmental layer that modifies the opportunities in this design; it is not
+another actor and not a theme machine. The design direction (D19 / D-627j) is:
+
+- **Scenario declaration:** default climate/season/time-of-year, initial/current weather, and location/venue exposure
+  (indoor, outdoor, sheltered, microclimate). The Party is a one-day one-night prototype and can use a simple cool/clear
+  night; a multi-day/week/month/year scenario can vary weather by season and period.
+- **State and evolution:** current condition/intensity/description (and whatever temperature/humidity fields the ruling
+  chooses) evolves against the story clock/calendar. Changes use scheduled weather events/fronts or event-rate rules,
+  not a hidden per-turn random draw and not an LLM-detected value as sole authority.
+- **Effects:** weather changes venue/activity availability and appeal and the actor/named-background/crowd attendance
+  choices of D17. A rainy/garden or storm condition can reduce an outdoor venue's appeal or availability and pull people
+  indoors; a hot tub/garden/smoke/vape context can be more or less attractive according to weather. It must not force a
+  scripted move or a specific couple outcome; actors still choose.
+- **Public world state:** weather is a public world fact (B-174) and scene context; it may be a generic world beat or
+  ambient beat. It is not a private/knowledge-gated fact unless a specific scenario declares it so (e.g. hidden
+  condition).
+- **Optionality/no coupling:** scenarios without weather have none. Do not import B-062's legacy theme-marker
+  direction, `WeatherSeverity` narrative gate, theme-affinity, pacing/intensity nudges or LLM-detection authority;
+  B-062 is a design reference only. REQ-N10's time-of-year and weather→choice requirements are the requirement source.
+- **Generic:** no Party weather, venue names or season logic in engine rules; the same component serves the Party,
+  Campground and other scenarios (D16/D17/D18).
+
 ---
 
 ## 6. Alternatives and consequences
@@ -492,8 +763,10 @@ generic form before content depends on it.
 ### DQ-6 — Timetable shape and recurrence. — OPEN
 
 **PROPOSED:** Extend `ScenarioSetup` with scenario events; keep activities. Introduce a code-level occurrence read
-model. Activities recur daily within the timeframe unless a day override says otherwise; scenario events are
-one-shot unless they declare recurrence. Multi-day is built on the existing day-cycle; weekly/open-ended is later.
+model. A scenario declares its own timeline and recurrence at the supported period units; the Party's one-day schedule
+is one configuration, not the model. Day templates and overrides remain the basis; multi-day, week, month and year
+spans need explicit period/chapter boundaries and summary/skip mechanics (D16). Week/month/year is a design requirement,
+not an “open-ended later” assumption; implementation can stage it behind the same model.
 
 ### DQ-7 — Preemption. — OPEN (recommendation: wait; only an authored interruption)
 

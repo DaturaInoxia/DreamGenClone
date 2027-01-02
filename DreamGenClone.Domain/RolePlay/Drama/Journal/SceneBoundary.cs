@@ -465,9 +465,9 @@ public static class SceneBoundary
             }
 
             // A group fact alone does not start an encounter: the scene boundary opens on the ROUTE beat, exactly as the
-            // pair rule does (D-589). The step must also carry a route fact - `slipped-away`, `cover` or a finish - naming
-            // two of the group's participants, so a group beat that merely gathers the three (a wife bringing the second
-            // man into the room) records who was present without inventing an encounter.
+            // pair rule does (D-590; amended by D-628). The step must also carry a route fact or a finish naming two of
+            // the group's participants, so a group beat that merely gathers the three (a wife bringing the second man
+            // into the room) records who was present without inventing an encounter.
             if (!HasGroupIntimacy(request.StepFacts, participants))
             {
                 continue;
@@ -539,9 +539,19 @@ public static class SceneBoundary
         foreach (var fact in request.StepFacts)
         {
             var isFinish = string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal);
+            var isPrivateCommitment = string.Equals(fact.FactTypeId, "private-room-committed", StringComparison.Ordinal);
+            var isWillingSlip = string.Equals(fact.FactTypeId, RouteOpenerFactType, StringComparison.Ordinal)
+                && IsWillingSlipFact(fact);
+            var isActOpener = string.Equals(fact.FactTypeId, "intimacy-step", StringComparison.Ordinal)
+                && TryPair(fact, out var wifeId, out var otherId)
+                && HasActiveIndependentRoutePosition(
+                    request.StateFacts.Concat(request.StepFacts).ToList(),
+                    wifeId,
+                    otherId);
             if (!isFinish
-                && !string.Equals(fact.FactTypeId, RouteOpenerFactType, StringComparison.Ordinal)
-                && !string.Equals(fact.FactTypeId, "cover", StringComparison.Ordinal))
+                && !isPrivateCommitment
+                && !isWillingSlip
+                && !isActOpener)
             {
                 continue;
             }
@@ -785,6 +795,49 @@ public static class SceneBoundary
         //     re-resolves a policy, and the open scene carries the routed place for every later reader. The write is
         //     placed AFTER the closers so a scene this pass ends (separation, satiety, interruption) takes no route:
         //     a frame whose encounter is over has nothing left to route. ---
+        var routeWifeBeforeApply = request.RoleBindings.TryGetValue(DramaRoles.Wife, out var releaseWifeId)
+            ? releaseWifeId
+            : null;
+        var routeOtherBeforeApply = DramaRoles.OtherBinding(request.RoleBindings)?.Value;
+        var routePairBeforeApply = routeWifeBeforeApply is not null && routeOtherBeforeApply is not null
+            ? FindPairScene(pairs, groups, routeWifeBeforeApply, routeOtherBeforeApply)
+            : null;
+        var storyletRelocatesPrivate = (request.Storylet is not null
+                && StoryletRelocations.IsPrivatePolicy(request.Storylet.Payload.Relocation))
+            || StoryletRelocations.IsPrivatePolicy(request.RouteRelocation);
+        var talkSlipBeforeApply = request.StepFacts.Any(fact =>
+            string.Equals(fact.FactTypeId, RouteOpenerFactType, StringComparison.Ordinal)
+            && fact.Args.TryGetValue("how", out var how)
+            && how is string howText
+            && string.Equals(howText, "talk", StringComparison.Ordinal));
+        var pairMovedOnStep = request.RouteApplied
+            || talkSlipBeforeApply
+            || request.Moves.Any(move =>
+                string.Equals(move.AgentId, routeWifeBeforeApply, StringComparison.Ordinal)
+                || string.Equals(move.AgentId, routeOtherBeforeApply, StringComparison.Ordinal));
+        if (routeWifeBeforeApply is not null
+            && routeOtherBeforeApply is not null
+            && (storyletRelocatesPrivate || talkSlipBeforeApply)
+            && pairMovedOnStep)
+        {
+            decimal releaseScene = 0m;
+            EncounterId? releaseEncounterId = null;
+            if (routePairBeforeApply is not null)
+            {
+                releaseScene = routePairBeforeApply.Scene;
+                releaseEncounterId = routePairBeforeApply.EncounterId;
+            }
+
+            ReleaseFacadeCoverOnRoute(
+                request,
+                stamped,
+                newFacts,
+                routeWifeBeforeApply,
+                routeOtherBeforeApply,
+                releaseScene,
+                releaseEncounterId);
+        }
+
         if (request.RouteApplied)
         {
             if (request.PolicyContext is null)
@@ -815,18 +868,6 @@ public static class SceneBoundary
                 : null;
             if (routePair is { IsOpen: true } && !openedThisStep.Contains(routePair.Key))
             {
-                // D-540: the facade's room cover stays behind when the pair route to the brief/private place.
-                // It must not follow them as their concealment — a concealed watcher who has followed them is
-                // otherwise treated as unable to see the pair (the step-8 WatcherPov disappears).
-                ReleaseFacadeCoverOnRoute(
-                    request,
-                    stamped,
-                    newFacts,
-                    routeWife!,
-                    routeOther!,
-                    routePair.Scene,
-                    routePair.EncounterId);
-
                 if (request.PolicyContext is null)
                 {
                     var frame = routePair.EncounterId is { } routeEncounterId
@@ -2614,6 +2655,66 @@ public static class SceneBoundary
             && locationA is not null
             && locations.TryGetValue(b, out var locationB)
             && string.Equals(locationA, locationB, StringComparison.Ordinal);
+
+    private static bool IsWillingSlipFact(Fact fact)
+    {
+        if (!string.Equals(fact.FactTypeId, RouteOpenerFactType, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        return !fact.Args.TryGetValue("how", out var how)
+            || how is not string text
+            || !string.Equals(text, "talk", StringComparison.Ordinal);
+    }
+
+    public static bool HasActiveIndependentRoutePosition(
+        IReadOnlyList<Fact> facts,
+        string wifeId,
+        string otherId)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        ArgumentException.ThrowIfNullOrWhiteSpace(wifeId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(otherId);
+
+        if (FacadeCover.HasCoverInForce(facts, wifeId, otherId))
+        {
+            return true;
+        }
+
+        var latestClose = -1;
+        var latestTalkSlip = -1;
+        var latestTalkRelease = -1;
+        foreach (var fact in facts)
+        {
+            if (!TryPair(fact, out var a, out var b)
+                || !string.Equals(a, wifeId, StringComparison.Ordinal)
+                || !string.Equals(b, otherId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            if (string.Equals(fact.FactTypeId, CloseFactType, StringComparison.Ordinal))
+            {
+                latestClose = Math.Max(latestClose, fact.StepIndex);
+            }
+            else if (string.Equals(fact.FactTypeId, "returned-composed", StringComparison.Ordinal)
+                || (string.Equals(fact.FactTypeId, "aftermath", StringComparison.Ordinal)
+                    && fact.Args.TryGetValue("kind", out var kind)
+                    && kind is string kindText
+                    && string.Equals(kindText, "return", StringComparison.Ordinal)))
+            {
+                latestTalkRelease = Math.Max(latestTalkRelease, fact.StepIndex);
+            }
+            else if (string.Equals(fact.FactTypeId, RouteOpenerFactType, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("how", out var how)
+                && how is string howText
+                && string.Equals(howText, "talk", StringComparison.Ordinal))
+            {
+                latestTalkSlip = Math.Max(latestTalkSlip, fact.StepIndex);
+            }
+        }
+        return latestTalkSlip > latestClose
+            && latestTalkSlip > latestTalkRelease;
+    }
 
     private static bool TryPair(Fact fact, out string a, out string b)
     {

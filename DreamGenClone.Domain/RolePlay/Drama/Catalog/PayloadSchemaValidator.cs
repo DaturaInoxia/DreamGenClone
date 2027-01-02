@@ -1173,6 +1173,19 @@ public static class PayloadSchemaValidator
 
     private static void ValidateEngineSettings(string kind, string entryId, EngineSettings p, string payloadJson)
     {
+        if (p.Routes is null)
+            throw Invalid(kind, entryId, "routes", "is required; encounter route policy has no code default.");
+        if (p.Routes.PrivateRoomMinAdmittedBand is < 1 or > 8)
+            throw Invalid(kind, entryId, "routes.privateRoomMinAdmittedBand", "must be in 1..8.");
+        if (p.Routes.WillingSlipMinAdmittedBand is < 1 or > 8)
+            throw Invalid(kind, entryId, "routes.willingSlipMinAdmittedBand", "must be in 1..8.");
+        if (p.Routes.MinPartyBeatsBeforeWillingRoute < 0)
+            throw Invalid(kind, entryId, "routes.minPartyBeatsBeforeWillingRoute", "must be non-negative.");
+        RequireRouteAlignment(kind, entryId, "routes.coverRouteAlignment", p.Routes.CoverRouteAlignment);
+        RequireRouteAlignment(kind, entryId, "routes.talkSlipRouteAlignment", p.Routes.TalkSlipRouteAlignment);
+        RequireRouteAlignment(kind, entryId, "routes.willingSlipRouteAlignment", p.Routes.WillingSlipRouteAlignment);
+        RequireRouteAlignment(kind, entryId, "routes.privateRoomRouteAlignment", p.Routes.PrivateRoomRouteAlignment);
+
         // D-034/D-045 (2026-11-28): the pack must SAY whether the close goes through the extractor. A missing field is a
         // configuration error with a named message, never a silent default.
         if (p.CloseExtraction is null)
@@ -2844,6 +2857,12 @@ public static class PayloadSchemaValidator
     {
         if (value < 0m || value > 1m)
             throw Invalid(kind, entryId, field, $"must be between 0 and 1 (found {value}).");
+    }
+
+    private static void RequireRouteAlignment(string kind, string entryId, string field, decimal value)
+    {
+        if (value < 0m || value > 2m)
+            throw Invalid(kind, entryId, field, $"must be in 0..2 (found {value}).");
     }
 
     private static void RequireBoundedDecimal(string kind, string entryId, string field, decimal value, decimal min, decimal max)

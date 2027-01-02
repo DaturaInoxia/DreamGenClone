@@ -95,7 +95,8 @@ internal static class GenesisTestData
             Awareness: DramaFixtures.AwarenessPolicy(),
             HusbandWitness: DramaFixtures.HusbandWitnessPolicy(),
             HusbandResponse: DramaFixtures.HusbandResponsePolicy(),
-            HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy());
+            HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy(),
+            Routes: DramaFixtures.RoutePolicy());
 
     public static SessionSettings Settings(GenesisMode mode = GenesisMode.Review)
         => new(

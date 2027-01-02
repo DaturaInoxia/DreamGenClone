@@ -929,6 +929,58 @@ public sealed class ContractBuilderTests
     }
 
     [Fact]
+    public void PrivateRoomCommitment_PartialTable_AddsOnlyWifePrivateDirectiveAndNeverLeaksToOtherOrScene()
+    {
+        var storylet = LoadStorylet("world.commit.a-private-room");
+        var contract = Build(
+            storylet,
+            sceneLocationLabel: "Garden",
+            privateRoomAdmittedFamilies: ["warm-up", "manual"],
+            privateRoomFinishPermitted: false);
+
+        var wife = contract.Positions.Single(position => position.AgentId == "becky").Contract;
+        var other = contract.Positions.Single(position => position.AgentId == "dean").Contract;
+        Assert.Contains(wife.PrivateDirectives ?? [], clause =>
+            clause.Contains("warm-up, manual", StringComparison.Ordinal)
+            && clause.Contains("Finishing him is not currently", StringComparison.Ordinal));
+        Assert.DoesNotContain(wife.MustInclude, clause =>
+            clause.Contains("warm-up", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            "warm-up",
+            ContractBuilder.Render(ContractBuilder.SceneContractFor(wife, wife.WordTarget)),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(other.MustInclude, clause =>
+            clause.Contains("warm-up", StringComparison.Ordinal) || clause.Contains("willing to do", StringComparison.Ordinal));
+        Assert.DoesNotContain(other.PrivateDirectives ?? [], clause =>
+            clause.Contains("warm-up", StringComparison.Ordinal) || clause.Contains("willing to do", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void PrivateRoomCommitment_FullTableWithFinish_NamesAllFamiliesAndFinishOnlyInWifePrivateDirective()
+    {
+        var storylet = LoadStorylet("world.commit.a-private-room");
+        var contract = Build(
+            storylet,
+            sceneLocationLabel: "Garden",
+            privateRoomAdmittedFamilies: ["warm-up", "manual", "oral", "penetrative"],
+            privateRoomFinishPermitted: true);
+
+        var wife = contract.Positions.Single(position => position.AgentId == "becky").Contract;
+        var other = contract.Positions.Single(position => position.AgentId == "dean").Contract;
+        Assert.Contains(wife.PrivateDirectives ?? [], clause =>
+            clause.Contains("warm-up, manual, oral, penetrative", StringComparison.Ordinal)
+            && clause.Contains("A permitted finishing move is currently on her table.", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            "penetrative",
+            ContractBuilder.Render(ContractBuilder.SceneContractFor(wife, wife.WordTarget)),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(other.MustInclude, clause =>
+            clause.Contains("penetrative", StringComparison.Ordinal) || clause.Contains("letting him finish", StringComparison.Ordinal));
+        Assert.DoesNotContain(other.PrivateDirectives ?? [], clause =>
+            clause.Contains("penetrative", StringComparison.Ordinal) || clause.Contains("letting him finish", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ContradictionGuard_RejectsTheOldTakesTheActTargetWording()
     {
         var storylet = LoadStorylet("act.grind.her.other.hungry");
@@ -1543,7 +1595,9 @@ public sealed class ContractBuilderTests
         string? previousStagingPosition = null,
         OpenAct? actInProgress = null,
         IReadOnlyDictionary<string, AgentRuntime>? agents = null,
-        string? sceneLocationLabel = null)
+        string? sceneLocationLabel = null,
+        IReadOnlyList<string>? privateRoomAdmittedFamilies = null,
+        bool? privateRoomFinishPermitted = null)
         => ContractBuilder.Build(new ContractRequest(
             storylet,
             Bindings,
@@ -1563,5 +1617,7 @@ public sealed class ContractBuilderTests
             ActInProgress: actInProgress,
             PreviousStagingPosition: previousStagingPosition,
             PrivateTarget: DramaFixtures.PrivateTargetPolicy(),
-            Agents: agents));
+            Agents: agents,
+            PrivateRoomAdmittedFamilies: privateRoomAdmittedFamilies,
+            PrivateRoomFinishPermitted: privateRoomFinishPermitted));
 }

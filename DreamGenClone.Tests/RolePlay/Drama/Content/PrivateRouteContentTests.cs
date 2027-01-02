@@ -31,6 +31,9 @@ public sealed class PrivateRouteContentTests
 
         Assert.Contains("leave the shared scene together", contract, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("leave the shared scene together", contract, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("wife", storylet.Payload.Initiator.Role);
+        Assert.Contains("private-room-committed", string.Join(" ", storylet.Payload.Effects), StringComparison.Ordinal);
+        Assert.Contains("desire-spoken", storylet.Payload.Preconditions, StringComparison.Ordinal);
         Assert.DoesNotContain("the party", contract, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("hand-held or visible public departure", mustNot, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("world.clock.minute", storylet.Payload.Preconditions, StringComparison.OrdinalIgnoreCase);
@@ -68,7 +71,7 @@ public sealed class PrivateRouteContentTests
 
         Assert.Empty(offenders);
         Assert.Equal(
-            new[] { "brief.slip-away", "brief.slip-away.escaping", "brief.slip-away.hungry", "world.commit.a-private-room" },
+            new[] { "brief.slip-away", "brief.slip-away.escaping", "brief.slip-away.hungry", "brief.slip-away.talk", "world.commit.a-private-room" },
             producers.Order(StringComparer.Ordinal).ToArray());
     }
 
@@ -136,7 +139,21 @@ public sealed class PrivateRouteContentTests
             sceneNumber: 1,
             openSceneLocationId: DramaFixtures.LivingRoom,
             currentLocationId: routedPlace)
-            .Routed(routedPlace, routeCompletedAtStep: 9);
+            .Routed(routedPlace, routeCompletedAtStep: 9)
+            with
+            {
+                EncounterId = EncounterId.ForOpening(1, 1),
+                Axes = new EncounterAxes(
+                    EncounterSetting.Private,
+                    EncounterExposure.None,
+                    EncounterHusbandRole.Absent,
+                    EncounterTime.Some,
+                    EncounterOrigin.Planned,
+                    EncounterOtherManBand.One),
+                FinishPolicy = EncounterFinishPolicy.AllActiveMenMustFinish,
+                AllowPartialDepartureContinuation = true,
+                Disposition = EncounterDisposition.Active,
+            };
         var acceptingWife = WarmWife(routedPlace);
                 acceptingWife.Dims["disposition.conscience"] = 0m;
                 acceptingWife.Dims["disposition.boundaryFirmness"] = 0m;
@@ -161,6 +178,15 @@ public sealed class PrivateRouteContentTests
                 // exercises the routed location.
                 DramaFixtures.MakeFact("pacing-courted", "courted", 50, ("a", Other), ("b", Wife)),
                 DramaFixtures.MakeFact("pacing-desire", "desire-spoken", 50, ("a", Wife), ("b", Other)),
+                DramaFixtures.MakeFact(
+                    "scene-open-routed",
+                    "scene-open",
+                    50,
+                    ("a", Wife),
+                    ("b", Other),
+                    ("encounter", frame.EncounterId!.Value),
+                    ("scene", (decimal)frame.SceneNumber),
+                    ("participants", Wife + ";" + Other)),
             ],
             stepIndex: 10);
         var candidates = new List<StoryletEntry> { LoadStorylet("act.manual.him") };
@@ -193,7 +219,7 @@ public sealed class PrivateRouteContentTests
             0,
             DramaFixtures.Locations(),
             Scene: scene,
-            Setup: DramaFixtures.ExposureSetup(),
+            Setup: DramaFixtures.ExposureSetup() with { MaxOtherMen = 2 },
                         ExposureRisk: DramaFixtures.ExposureRisk(),
                         AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy()));
 
@@ -287,7 +313,7 @@ public sealed class PrivateRouteContentTests
         var agents = new List<AgentRuntime>
         {
             WarmWife(DramaFixtures.LivingRoom),
-            DramaFixtures.Agent(Other, DramaRoles.Other, location: DramaFixtures.LivingRoom),
+            WarmAcceptingOther(DramaFixtures.LivingRoom),
             // A visible husband in the room: the public living room is not "visibly alone" for the pair.
             DramaFixtures.Agent("ken", DramaRoles.Husband, location: DramaFixtures.LivingRoom),
         };
@@ -337,6 +363,15 @@ public sealed class PrivateRouteContentTests
         wife.Dims["disposition.receptivity"] = 70m;
         wife.Dims["disposition.boundaryFirmness"] = 30m;
         return wife;
+    }
+
+    private static AgentRuntime WarmAcceptingOther(string location)
+    {
+        var other = DramaFixtures.Agent(Other, DramaRoles.Other, arousal: 80m, location: location);
+        other.Dims["disposition.assertiveness"] = 50m;
+        other.Dims["drive.pursuit"] = 80m;
+        other.Dims["sex.libido"] = 80m;
+        return other;
     }
 
     private static StoryletEntry LoadStorylet(string id)

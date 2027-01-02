@@ -15,6 +15,16 @@ Engine-wide settings: snapshot every committed step, prompt retention 20 steps, 
 ```json
 {
     "encounter": { "maxActBudget": 8 },
+    "routes": {
+        "privateRoomMinAdmittedBand": 1,
+        "willingSlipMinAdmittedBand": 1,
+        "minPartyBeatsBeforeWillingRoute": 7,
+        "coverRouteAlignment": 0.78,
+        "talkSlipRouteAlignment": 0.72,
+        "willingSlipRouteAlignment": 0.84,
+        "privateRoomRouteAlignment": 0.88,
+        "nonFinishEndEnabled": true
+    },
     "snapshotEveryK":  1,
     "promptRetentionSteps":  20,
     "suggestionsTopK":  5,
@@ -153,7 +163,7 @@ Engine-wide settings: snapshot every committed step, prompt retention 20 steps, 
                                               "walkInUnlockedCap":  0,
                                               "highTrafficCap":  3,
                                               "nearbyPeopleCap":  3,
-                                              "maxCoverDiscoverRisk":  60
+                                           "maxCoverDiscoverRisk": 60
                                           }
                      },
     "speech":  {

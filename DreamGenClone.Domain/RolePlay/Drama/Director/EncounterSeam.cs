@@ -138,6 +138,32 @@ public static class EncounterSeam
             return EncounterSeamKind.None;
         }
 
+        if (!scene.IsOpen)
+        {
+            var wifeId = request.Agents.FirstOrDefault(agent =>
+                string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal))?.AgentId;
+            if (wifeId is not null)
+            {
+                var standAloneCover = request.Agents
+                    .Where(agent => DramaRoles.IsOtherMan(agent.Role))
+                    .Any(other => FacadeCover.IsFacadeScopedCover(facts, wifeId, other.AgentId));
+                var coverStep = facts
+                    .Where(fact => string.Equals(fact.FactTypeId, "cover-change", StringComparison.Ordinal)
+                        && fact.Args.TryGetValue("a", out var a)
+                        && a is string wifeValue
+                        && string.Equals(wifeValue, wifeId, StringComparison.Ordinal))
+                    .Select(fact => fact.StepIndex)
+                    .DefaultIfEmpty(-1)
+                    .Max();
+                if (standAloneCover
+                    && scene.ActsLanded == 0
+                    && !HusbandMovePlayedSince(facts, request.Recent, husbandId, coverStep))
+                {
+                    return EncounterSeamKind.S2EncounterOpen;
+                }
+            }
+        }
+
         if (scene.Phase != EncounterPhase.None)
         {
             return EncounterSeamKind.None;

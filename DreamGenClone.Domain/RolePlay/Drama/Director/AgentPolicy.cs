@@ -122,7 +122,9 @@ public sealed record AgentPolicyInput(
     /// <see cref="DirectorPolicySettings.RecentActFamilyWindow"/> window. Penalizes recently played families when not
     /// in an active D-519 continuation beat so multi-code families (e.g. grinding 1g/2e/4c) do not loop.
     /// </summary>
-    IReadOnlyDictionary<string, int>? RecentActFamilyCounts = null);
+    IReadOnlyDictionary<string, int>? RecentActFamilyCounts = null,
+    /// <summary>D-628: persisted encounter-route thresholds and alignment.</summary>
+    RouteSettings? RoutePolicy = null);
 
 /// <summary>What an agent decided: one storylet, its utility and urgency, and the goal it served.</summary>
 public sealed record AgentProposal(
@@ -470,6 +472,37 @@ public static class AgentPolicy
         var isFinish = tags.Contains("finish", StringComparer.Ordinal);
         var isAct = IsAct(storylet);
         var has = (string tag) => tags.Contains(tag, StringComparer.Ordinal);
+        var routeCandidate = candidate.Entry.Id is "cover.pair.take"
+            or "brief.slip-away.talk"
+            or "brief.slip-away"
+            or "brief.slip-away.hungry"
+            or "brief.slip-away.escaping"
+            or "world.commit.a-private-room";
+        if (routeCandidate
+            && input.RoutePolicy is null
+            && string.Equals(storylet.Initiator.Role, DramaRoles.Wife, StringComparison.Ordinal))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Wife route candidate '{candidate.Entry.Id}' requires EngineSettings.routes alignment.");
+        }
+        if (string.Equals(storylet.Initiator.Role, DramaRoles.Wife, StringComparison.Ordinal)
+            && input.RoutePolicy is { } routePolicy)
+        {
+            var routeAlignment = candidate.Entry.Id switch
+            {
+                "cover.pair.take" => routePolicy.CoverRouteAlignment,
+                "brief.slip-away.talk" => routePolicy.TalkSlipRouteAlignment,
+                "brief.slip-away" or "brief.slip-away.hungry" or "brief.slip-away.escaping"
+                    => routePolicy.WillingSlipRouteAlignment,
+                "world.commit.a-private-room" => routePolicy.PrivateRoomRouteAlignment,
+                _ => (decimal?)null,
+            };
+            if (routeAlignment is { } alignment)
+            {
+                return alignment;
+            }
+        }
         return input.Goal.Kind switch
         {
             // D-443/D-467/D-508: either side pursues. An available act is preferred over a SECOND approach only after an

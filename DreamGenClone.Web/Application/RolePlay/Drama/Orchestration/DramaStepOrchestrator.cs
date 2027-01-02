@@ -844,6 +844,7 @@ public sealed partial class DramaStepOrchestrator
         // 2026-11-21: the affair's ambient place ranking (the husband's presence, the window and the traffic). It is
         // computed in the selected-beat branch; the prologue never relocates, so its default carries EngineSettings.placement.
         var affairAmbient = AffairContext.None with { Placement = catalog.Engine.RequirePlacement() };
+        SelectionRequest? liveSelectionRequest = null;
         if (montage)
         {
             // STEP 11, a PASSED activity: no storylet is selected (nothing was drawn), so the beat commits under the
@@ -1029,9 +1030,11 @@ public sealed partial class DramaStepOrchestrator
                 // evaluated during selection. There is no code default.
                 AdvanceResponsePolicy: RequireAdvanceResponsePolicy(catalog.Engine),
                 FinishPolicy: catalog.Engine.RequireFinish(),
+                RoutePolicy: catalog.Engine.RequireRoutes(),
                 // D-458: the seeded equal-utility tiebreak stream the agent director draws from (one draw per agent per
                 // agent-directed beat). It is a separate stream from the selector's select/tiebreak streams.
                 AgentTiebreakDrawIndex: NextIndex(driftState, AgentPolicy.TiebreakStream));
+            liveSelectionRequest = selectionRequest;
             // D-168 / D-527 Phase 7: live selection enters the same scenario-aware planner as headless and previews.
             var selectionPlan = DramaStepPlanner.PlanStep(new DramaStepPlanningInput(
                 selectionRequest,
@@ -1390,7 +1393,8 @@ public sealed partial class DramaStepOrchestrator
             briefPrincipals.Count > 0 ? briefPrincipals[0] : string.Empty,
             briefPrincipals.Count > 1 ? briefPrincipals[1] : string.Empty,
             head.StepIndex);
-        var opensEncounter = !briefPair.IsOpen && OpensEncounter(storylet);
+        var opensEncounter = !briefPair.IsOpen
+            && DramaStepPlanner.MayOpenEncounter(storylet.Payload, driftState.Facts, bindings);
         var pendingFrame = opensEncounter
             ? DramaStepPlanner.ResolvePendingFrame(storylet, bindings, sceneContext,
                 PolicyContext(catalog, driftState, settings, recent), briefPair.SceneNumber, sceneLocation,
@@ -1450,6 +1454,17 @@ public sealed partial class DramaStepOrchestrator
                 ? storylet.Payload.Relocation
                 : null;
         var routeApplied = routeRelocation is not null && relocationApplied;
+        var encounterTransition = DramaStepPlanner.PlanEncounterTransition(
+            storylet,
+            sceneContext,
+            sceneContext?.Encounter,
+            sceneContext?.EncounterId,
+            pendingFrame,
+            routeRelocation,
+            routeApplied);
+        pendingFrame = encounterTransition.PendingFrame;
+        routeRelocation = encounterTransition.RouteRelocation;
+        routeApplied = encounterTransition.RouteApplied;
 
         // D-437 (§0 ruling 5) / D-527 Phase 4: the beat that OPENS the encounter draws each bound principal's speech
         // mode; an accepted mid-encounter advance:join beat draws a seeded baseline for each joining man who does not
@@ -1771,6 +1786,21 @@ public sealed partial class DramaStepOrchestrator
             && string.Equals(committedZoneId, activeFacadeSightline.ZoneId, StringComparison.Ordinal)
             && string.Equals(encounterFrameForSituation.CurrentLocationId, sceneLocation, StringComparison.Ordinal);
 
+        IReadOnlyList<string>? privateRoomAdmittedFamilies = null;
+        bool? privateRoomFinishPermitted = null;
+        if (string.Equals(storylet.Id, "world.commit.a-private-room", StringComparison.Ordinal)
+            && liveSelectionRequest is not null)
+        {
+            var readiness = RouteReadiness.Evaluate(
+                storylet,
+                bindings,
+                sceneLocation,
+                liveSelectionRequest,
+                catalog.Engine.RequireRoutes().PrivateRoomMinAdmittedBand);
+            privateRoomAdmittedFamilies = readiness.AdmittedActFamilies;
+            privateRoomFinishPermitted = readiness.FinishPermitted;
+        }
+
         var contracts = ContractBuilder.Build(new ContractRequest(            storylet,
             bindings,
             checks.Checks,
@@ -1850,6 +1880,8 @@ public sealed partial class DramaStepOrchestrator
             HusbandWitness: husbandWitness,
             // D-446: the engine-side answer to an advance, or null on a non-advance beat.
             AdvanceResponse: advanceResponse,
+            PrivateRoomAdmittedFamilies: privateRoomAdmittedFamilies,
+            PrivateRoomFinishPermitted: privateRoomFinishPermitted,
             // D-413: the open act's position for an inside finish; null everywhere else.
             OpenActStagingHint: finishStagingHint,
             // D-505: the previous committed page's staging position, so an act continuing in the same staging does
@@ -5433,7 +5465,8 @@ public sealed partial class DramaStepOrchestrator
             ThemeCondition: themeCondition,
             Situation: briefSituation,
             // D-157: no scene open + this beat writes an opening rung (not 1a/1b) or is a finish = the beat OPENS.
-            OpensScene: !pair.IsOpen && OpensEncounter(storylet),
+            OpensScene: !pair.IsOpen
+                && DramaStepPlanner.MayOpenEncounter(storylet.Payload, state.Facts, bindings),
             // D-158: the plan's own clock, so the brief can say how long ago the last encounter ended.
             ClockMinute: clockMinute,
             PairAlone: pairAlone,
@@ -5702,8 +5735,6 @@ public sealed partial class DramaStepOrchestrator
     /// an <c>intimacy-step</c> Ã¢â‚¬â€ the same test the selector's ladder gate uses, so the brief and the gate cannot disagree
     /// about what counts as an escalation beat.
     /// </summary>
-    private static bool OpensEncounter(StoryletEntry storylet)
-        => DramaStepPlanner.MayOpenEncounter(storylet.Payload);
 
     /// <summary>
     /// D-142 (spec v2 Ã‚Â§2): the four readings the scene-kind derivation sees, all of them from committed state or the

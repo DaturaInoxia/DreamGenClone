@@ -1310,6 +1310,8 @@ public static class DirectorPanelViewBuilder
         EncounterManager.Privacy => "privacy (the place does not allow undress)",
         EncounterManager.CastExclusive => "cast-exclusive (someone else is present)",
         EncounterManager.Cover => "cover (they need a cover or a private spot)",
+        "route:not-willing-for-encounter" => "route not willing (no admitted encounter act family)",
+        "encounter:non-finish-end-reserved" => "non-finish end reserved",
         "alone" => "alone (someone else can see)",
         _ => condition,
     };

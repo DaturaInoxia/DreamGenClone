@@ -346,7 +346,8 @@ public static class EngineContentConverter
                     VisibleBystanderCap: 0,
                     WalkInUnlockedCap: 0,
                     HighTrafficCap: 0,
-                    NearbyPeopleCap: 0)),
+                    NearbyPeopleCap: 0,
+                    MaxCoverDiscoverRisk: 60m)),
             // D-437 (§0 ruling 8): the speech-progression policy, authored data the planner reads. The thresholds put a
             // quiet start on the warm-up ladder (no climb below 30 arousal, one step through the middle, two at 70+),
             // the hesitant register holds a band down one, a finish climbs two, and the husband-reference allowance
@@ -422,7 +423,14 @@ public static class EngineContentConverter
                 DisplayMaxUtility: 1.0m,
                 UrgencyMin: 0.0m,
                 UrgencyMax: 1.0m,
-                MaxOpenActContinuationBeats: 1),
+                MaxOpenActContinuationBeats: 1,
+                RecentActFamilyWindow: 8,
+                RecentActFamilyPenalty: 0.75m,
+                RecentActFamilyPenaltyFloor: 0.40m,
+                ActBandFitSpread: 0.03m,
+                ActBandFitFloor: 0.79m,
+                RecentRouteOpenerDamping: 0.50m,
+                HesitantMaxWifeArousal: 70m),
             ClaimModes: new ClaimModeSettings(
                 AttachmentCeiling: 100m,
                 FacadeThemeBonus: 40m,
@@ -438,7 +446,43 @@ public static class EngineContentConverter
                 BelievedNearThrillBonus: 1.0m),
             Placement: new PlacementSettings(QuietHouseMultiplier: 0.8m, NormalHouseMultiplier: 1.0m),
             PostEncounter: new PostEncounterSettings(MaxBeats: 10, WorldBeatsBeforeRealization: 2),
-            PrivateTarget: new PrivateTargetSettings(MinWords: 20, MaxWords: 80, MaxSentences: 2));
+            PrivateTarget: new PrivateTargetSettings(MinWords: 20, MaxWords: 80, MaxSentences: 2),
+            Awareness: new AwarenessSettings(
+                AttentivenessPerNoticed: 5m,
+                PerceptivenessPerNoticed: 2m,
+                AttentivenessPerNearDiscovery: 3m,
+                PerceptivenessPerNearDiscovery: 1m,
+                MaxAttentivenessGainPerStep: 10m,
+                MaxPerceptivenessGainPerStep: 4m),
+            HusbandWitness: new HusbandWitnessSettings(
+                PerceptivenessWeight: 0.5m,
+                AttentivenessWeight: 0.5m,
+                AttentiveFloor: 40m),
+            HusbandResponse: new HusbandResponseSettings(
+                ConfrontJealousy: 60m,
+                ConfrontTension: 55m,
+                ConfrontDiscretion: 50m,
+                GiveSpaceCompersionFloor: 55m,
+                GiveSpaceVoyeurismCeiling: 45m,
+                JoinCompersion: 60m,
+                JoinAssertiveness: 60m,
+                WatchVoyeurism: 60m,
+                WatchRiskTolerance: 40m),
+            HusbandInterrupt: new HusbandInterruptSettings(
+                BaseChance: 0.05m,
+                WalkInChance: 0.1m,
+                TrafficChance: 0.05m,
+                EncounterRiskChance: 0.1m,
+                ObliviousPerceptivenessCeiling: 30m),
+            Routes: new RouteSettings(
+                PrivateRoomMinAdmittedBand: 1,
+                WillingSlipMinAdmittedBand: 1,
+                MinPartyBeatsBeforeWillingRoute: 7,
+                CoverRouteAlignment: 0.78m,
+                TalkSlipRouteAlignment: 0.72m,
+                WillingSlipRouteAlignment: 0.84m,
+                PrivateRoomRouteAlignment: 0.88m,
+                NonFinishEndEnabled: true));
 
         return Entry(
             CatalogKinds.EngineSettings,

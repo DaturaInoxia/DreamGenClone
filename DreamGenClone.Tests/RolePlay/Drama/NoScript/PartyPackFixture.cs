@@ -68,7 +68,8 @@ internal sealed class PartyPack
         SessionSettings settings,
         DramaState initialState,
     IReadOnlyDictionary<string, decimal> locationPrivacy,
-    AdvanceResponseSettings advanceResponsePolicy)
+        AdvanceResponseSettings advanceResponsePolicy,
+        RouteSettings routePolicy)
     {
         Storylets = storylets;
         Recognizers = recognizers;
@@ -84,6 +85,7 @@ internal sealed class PartyPack
         InitialState = initialState;
         LocationPrivacy = locationPrivacy;
         AdvanceResponsePolicy = advanceResponsePolicy;
+        RoutePolicy = routePolicy;
         Setup = BuildSetup(initialState);
     }
 
@@ -115,6 +117,8 @@ internal sealed class PartyPack
 
     /// <summary>D-513: the headless fixture's authored per-band response policy (the pack's rows).</summary>
     internal AdvanceResponseSettings AdvanceResponsePolicy { get; }
+
+    internal RouteSettings RoutePolicy { get; }
 
     internal ScenarioSetup Setup { get; }
 
@@ -191,7 +195,8 @@ internal sealed class PartyPack
             settings,
             initialState,
             locationPrivacy,
-            DramaFixtures.AdvanceResponsePolicy());
+            DramaFixtures.AdvanceResponsePolicy(),
+            DramaFixtures.RoutePolicy());
     }
 
     private static void AddSeeds(

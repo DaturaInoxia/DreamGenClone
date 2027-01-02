@@ -86,6 +86,7 @@ internal static class HeadlessRunner
                 AwarenessPolicy: catalog.Engine.RequireAwareness(),
                 HusbandResponsePolicy: catalog.Engine.RequireHusbandResponse(),
                 HusbandInterruptPolicy: catalog.Engine.RequireHusbandInterrupt(),
+                RoutePolicy: catalog.Engine.RequireRoutes(),
                 Reasons: catalog.Reasons);
 
             return HeadlessSimulator.RunBatch(config, runs);

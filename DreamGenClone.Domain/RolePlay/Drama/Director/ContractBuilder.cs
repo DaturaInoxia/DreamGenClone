@@ -282,7 +282,11 @@ public sealed record ContractRequest(
     /// miss, does-not-care, adjacent or relocating witness leaves him out of the scene and only the shared observer
     /// clause carries him. Null on every beat the witness did not resolve.
     /// </summary>
-    HusbandWitnessDecision? HusbandWitness = null);
+    HusbandWitnessDecision? HusbandWitness = null,
+    /// <summary>D-628: live admitted act families and finish permission for a private-room commitment, rendered only into the wife's private directives.</summary>
+    IReadOnlyList<string>? PrivateRoomAdmittedFamilies = null,
+    /// <summary>D-628: whether the wife's live private-room commitment currently admits a permitted finish.</summary>
+    bool? PrivateRoomFinishPermitted = null);
 
 /// <summary>The positions of one step, ordered by the storylet's role order.</summary>
 public sealed record ContractSet(
@@ -1490,6 +1494,18 @@ public static class ContractBuilder
 
             if (string.Equals(role.Name, DramaRoles.Wife, StringComparison.Ordinal))
             {
+                if (string.Equals(request.Storylet.Id, "world.commit.a-private-room", StringComparison.Ordinal)
+                    && request.PrivateRoomAdmittedFamilies is { Count: > 0 } admittedFamilies)
+                {
+                    var familyText = string.Join(", ", admittedFamilies);
+                    var finishText = request.PrivateRoomFinishPermitted == true
+                        ? "A permitted finishing move is currently on her table."
+                        : "Finishing him is not currently on her admitted table.";
+                    AddDistinct(
+                        privateDirectives,
+                        $"Her private-room willingness admits only these live act families: {familyText}. {finishText}");
+                }
+
                 if (request.FirstTimeWithThisMan is { } firstWith)
                 {
                     AddDistinct(

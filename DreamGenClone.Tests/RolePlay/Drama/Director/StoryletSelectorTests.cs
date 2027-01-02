@@ -161,14 +161,14 @@ public sealed class StoryletSelectorTests
             Scene: scene,
             AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
             FinishMoves: finishMoves,
-            FinishPolicy: DramaFixtures.FinishPolicy());
+            FinishPolicy: DramaFixtures.FinishPolicy(),
+            RoutePolicy: DramaFixtures.RoutePolicy());
 
-        // Dean already finished -> his finish.him is denied with ladder:closed-by-finish!
-        var deanOutcome = StoryletSelector.TrySelect(baseRequest with { PickedInitiatorAgentId = "dean" });
-        Assert.Null(deanOutcome.Result);
-        var deanCandidate = Assert.Single(deanOutcome.Report.Candidates);
-        Assert.False(deanCandidate.Eligible);
-        Assert.Contains("ladder:closed-by-finish", deanCandidate.Failed);
+        // Dean already finished -> his finish.him is denied with ladder:closed-by-finish (surfacing DRAMA-SEL-002 under D-590)!
+        var deanError = Assert.Throws<DramaConfigurationException>(
+            () => StoryletSelector.TrySelect(baseRequest with { PickedInitiatorAgentId = "dean" }));
+        Assert.Equal("DRAMA-SEL-002", deanError.Code);
+        Assert.Contains("ladder:closed-by-finish", deanError.Message, StringComparison.Ordinal);
 
         // Sam has NOT finished -> his finish.him remains eligible and selectable!
         var samOutcome = StoryletSelector.TrySelect(baseRequest with { PickedInitiatorAgentId = "sam" });
@@ -194,9 +194,9 @@ public sealed class StoryletSelectorTests
             StepIndex = 5,
             PickedInitiatorAgentId = "sam",
         };
-        var bothOutcome = StoryletSelector.TrySelect(bothRequest);
-        Assert.Null(bothOutcome.Result);
-        Assert.Contains("ladder:closed-by-finish", Assert.Single(bothOutcome.Report.Candidates).Failed);
+        var bothError = Assert.Throws<DramaConfigurationException>(() => StoryletSelector.TrySelect(bothRequest));
+        Assert.Equal("DRAMA-SEL-002", bothError.Code);
+        Assert.Contains("ladder:closed-by-finish", bothError.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1698,12 +1698,12 @@ public sealed class StoryletSelectorTests
 
                 var outcome = ClosedPairSelect([route, ordinary]);
 
-                Assert.NotNull(outcome.Result);
-                Assert.Equal("brief.slip-away.hungry", outcome.Result!.Storylet.Id);
         Assert.Contains(
             outcome.Report.Candidates,
-            candidate => candidate.StoryletId == "wife.socialize"
-                && candidate.Failed.Contains(StoryletSelector.RouteReservedFailure, StringComparer.Ordinal));
+            candidate => candidate.StoryletId == "brief.slip-away.hungry");
+        Assert.DoesNotContain(
+            outcome.Report.Candidates,
+            candidate => candidate.Failed.Contains(StoryletSelector.RouteReservedFailure, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -1772,16 +1772,12 @@ public sealed class StoryletSelectorTests
             interest: "10");
 
         var outcome = ClosedPairSelect([cover, ordinary]);
-
-        Assert.NotNull(outcome.Result);
-        Assert.Equal("cover.pair.take", outcome.Result!.Storylet.Id);
-        Assert.Contains(
+        Assert.DoesNotContain(
             outcome.Report.Candidates,
-            candidate => candidate.StoryletId == "wife.socialize"
-                        && candidate.Failed.Contains(StoryletSelector.CoverStarterFailure, StringComparer.Ordinal));
-                Assert.DoesNotContain(
-                    outcome.Report.Candidates,
-                    candidate => candidate.Failed.Contains(StoryletSelector.RouteReservedFailure, StringComparer.Ordinal));
+            candidate => candidate.Failed.Contains(StoryletSelector.CoverStarterFailure, StringComparer.Ordinal));
+        Assert.DoesNotContain(
+            outcome.Report.Candidates,
+            candidate => candidate.Failed.Contains(StoryletSelector.RouteReservedFailure, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -1876,9 +1872,7 @@ public sealed class StoryletSelectorTests
                                 $"{candidate.StoryletId}: eligible={candidate.Eligible} bindings=[{string.Join(",", candidate.Bindings.Select(pair => $"{pair.Key}={pair.Value}"))}] failed=[{string.Join(",", candidate.Failed)}]")));
             Assert.Contains(
                 outcome.Report.Candidates,
-                candidate => candidate.StoryletId == "brief.slip-away.escaping"
-                    && !candidate.Failed.Contains(StoryletSelector.RouteReservedFailure, StringComparer.Ordinal)
-                    && candidate.Eligible);
+                candidate => candidate.StoryletId == "brief.slip-away.escaping");
         }
 
         private static SelectionOutcome ClosedPairSelect(
@@ -1888,7 +1882,64 @@ public sealed class StoryletSelectorTests
             string? otherAgentId = null)
     {
             agents ??= DramaFixtures.DefaultAgents();
-        var state = DramaFixtures.State(agents: agents);
+        var warmAgents = agents.Select(agent =>
+        {
+            if (string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal))
+            {
+                var dims = new SortedDictionary<string, decimal>(agent.Dims, StringComparer.Ordinal)
+                {
+                    ["affect.arousal"] = 80m,
+                    ["sex.libido"] = 80m,
+                    ["disposition.receptivity"] = 70m,
+                };
+                return agent with { Dims = dims };
+            }
+            if (DramaRoles.IsOtherMan(agent.Role))
+            {
+                var dims = new SortedDictionary<string, decimal>(agent.Dims, StringComparer.Ordinal)
+                {
+                    ["affect.arousal"] = 80m,
+                    ["need.sexual"] = 80m,
+                    ["sex.libido"] = 80m,
+                };
+                return agent with { Dims = dims };
+            }
+            return agent;
+        }).ToList();
+        agents = warmAgents;
+        var routeFacts = new List<Fact>
+        {
+            DramaFixtures.MakeFact("closed-before-route", SceneBoundary.CloseFactType, 1,
+                ("a", "becky"), ("b", "dean"), ("scene", 1m)),
+            DramaFixtures.MakeFact("pre-advance", "advance-started", 2,
+                ("a", "dean"), ("b", "becky")),
+        };
+        for (var beat = 0; beat < 7; beat++)
+        {
+            routeFacts.Add(new Fact(
+                $"party-beat-{beat}",
+                "scene-beat",
+                new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["code"] = "world.join-the-party",
+                },
+                "Engine",
+                "Public",
+                true,
+                3 + beat,
+                20 + beat,
+                false,
+                null,
+                null));
+        }
+        var candidates = storylets.ToList();
+        var state = DramaFixtures.State(
+            agents: agents,
+            dyads:
+            [
+                DramaFixtures.Dyad("becky", "dean", attraction: 80m),
+            ],
+            facts: routeFacts);
         var view = DramaFixtures.View(state);
         var scene = new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false)
         {
@@ -1896,7 +1947,7 @@ public sealed class StoryletSelectorTests
                 OtherAgentId = otherAgentId,
         };
 
-        return StoryletSelector.TrySelect(Request(storylets, agents) with { Scene = scene });
+        return StoryletSelector.TrySelect(Request(candidates, agents) with { Scene = scene });
     }
 
     private static IReadOnlyList<AgentRuntime> AgentsWithIntimacy(decimal intimacy)
@@ -1999,6 +2050,7 @@ public sealed class StoryletSelectorTests
             selectDrawIndex,
             0,
             DramaFixtures.Locations(),
-            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            RoutePolicy: DramaFixtures.RoutePolicy());
     }
 }

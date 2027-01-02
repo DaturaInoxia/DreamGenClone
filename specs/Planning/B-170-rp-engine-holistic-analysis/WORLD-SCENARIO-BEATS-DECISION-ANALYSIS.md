@@ -1,9 +1,14 @@
 # World, Scenario Beats, Activities, Timetable and Actor Movement — decision analysis
 
-**Status: analysis for discussion — 2027-01-01.** D13's background-group-actor concept (D-627a), D14's overnight/morning
-direction (D-627b) and D15's prose-affordance direction (D-627c) are ruled; their mechanics and the other decisions are
-open. The earlier D-626 “baseline” was based on question-widget responses the operator did not give and is withdrawn.
-Except for those three directions, the recommendations are design advice, not settled choices.
+**Status: analysis for discussion — 2027-01-01.** D13's distributed background-population concept (D-627a, corrected
+D-627e), D14's **corrected** overnight direction (D-627f: no special couple flow; leave/bed/out; cut D18), D15's
+prose-affordance direction (D-627c) and D16's generic scenario/time-scale requirement (D-627d) are recorded; D17
+(venue attraction/attendance/distributed crowd) and D18 (cut/rest states) record the latest direction; the prior-art
+comparison is the desired time direction (D-627h), now carried in `TIME-DESIGN-FORWARD-DISCUSSION.md` (D-627i), with
+B-173/TIME-TEMPO as implementation foundations (D-627g). The current TIME-SYSTEM is as-is, not the target. D19 records
+the optional generic weather/environment component (B-062 legacy reference only; REQ-N10 latest requirement). Their
+mechanics and the other decisions are open. The earlier D-626 “baseline” was based on question-widget responses the operator did not
+give and is withdrawn. Except for those directions, the recommendations are design advice, not settled choices.
 
 This document exists because the question-and-answer widget did not work and because these are architectural decisions,
 not a change request. Each decision below has options, the mechanics of each option, its pros and cons, a
@@ -13,8 +18,18 @@ change. The companion documents are the concept design and the implementation pl
 - [WORLD-SCENARIO-BEATS-ACTIVITIES-TIMETABLE-DESIGN.md](WORLD-SCENARIO-BEATS-ACTIVITIES-TIMETABLE-DESIGN.md)
 - [ACTOR-LOCATION-MOVEMENT-DESIGN.md](ACTOR-LOCATION-MOVEMENT-DESIGN.md)
 - [PARTY-SCENARIO-LIVING-WORLD-DESIGN.md](PARTY-SCENARIO-LIVING-WORLD-DESIGN.md) — the Party expectations and venue
-  proposal that created D13–D15
+  proposal that created D13–D15 and the prototype context for D16–D18
 - [WORLD-SCENARIO-TIMETABLE-IMPLEMENTATION-PLAN.md](WORLD-SCENARIO-TIMETABLE-IMPLEMENTATION-PLAN.md)
+- [B-173 continuous-world-clock research brief](../B-173-continuous-world-clock-research/README.md) and
+  [design spec](../B-173-continuous-world-clock-research/DESIGN-SPEC.md) — the foundational continuous-clock/duration-
+  step research
+- [TIME-TEMPO-GRANULARITY.md](TIME-TEMPO-GRANULARITY.md) — the approved tempo/story-time/granularity design of record
+- [TIME-DESIGN-FORWARD-DISCUSSION.md](TIME-DESIGN-FORWARD-DISCUSSION.md) — the going-forward time design discussion
+  built from the prior-art comparison (desired direction)
+- [TIME-SYSTEM-DESIGN.md](TIME-SYSTEM-DESIGN.md) — the current/as-is time system design (not the D-627 target)
+- [TIME-AND-OCCASIONS-DESIGN.md](TIME-AND-OCCASIONS-DESIGN.md) — occasions/schedules and the day/timetable design
+- [B-062 weather & environmental system](../B-062-weather-environmental-system.md) — legacy RP design reference only
+- [ROADMAP/01-NARRATIVE/REQUIREMENTS — REQ-N10](../ROADMAP/01-NARRATIVE/REQUIREMENTS.md) — latest weather requirement notes
 
 `[code]` marks a claim read in the implementation, `[spec]` a claim in the existing design documents, and
 `[inference]` a judgement. Recommendations are marked **Recommendation**.
@@ -37,14 +52,21 @@ change. The companion documents are the concept design and the implementation pl
 | D10 | What constraints apply to movement? | Atomic movements; reachable places for generated choices; no in-transit in v1; deterministic background order; `move_to` is staged | Movement options, clock |
 | D11 | What happens to the existing world-beat lane? | Global world beats stay generic; scenario-specific movement moves to scenario beats/actor options; principals and background get different treatment | Content, post-encounter, autonomy |
 | D12 | How is this built, authored and migrated? | Incremental phases after the decisions; dedicated editor/inspector; additive pinned-catalog data; no converter edits | Plan, UI, acceptance |
-| D13 | How is the Party populated beyond the named cast? | **RULED direction: a reusable background group actor representing random people and their count, not story-important; distinct from named background actors.** Mechanics (actor kind, per-area instances, presence/privacy, distribution) open | Population/privacy model |
-| D14 | How are the Party phases, overnight opportunity and morning handled? | **RULED direction: overnight is the wife+other private opportunity (state decides, no force); the social party goes quiet, not the whole house; breakfast is next-day after-action; optional state-gated morning encounter; horizon after breakfast/get-ready/morning.** Mechanics open | Clock/content/horizon |
+| D13 | How is the Party populated beyond the named cast? | **RULED direction: reusable background group actors representing random people/counts, not story-important, distinct from named background actors; the population is distributed across venues at once, not a single moving unit.** Mechanics open | Population/privacy model |
+| D14 | How are the overnight transitions, quiet house and morning handled? | **CORRECTED: no special couple rule/flow or scheduled private lane; others leave/bed/asleep and are out, giving ordinary privacy; husband may pretend sleep if suspicion/knowledge; a cut scene/time shift (D18) to next morning; stayers at breakfast.** Mechanics open | Clock/content/horizon |
 | D15 | How granular are venues/activities? | **RULED direction: pool table, dartboard, bar and fine props are venue/prose affordances, not activities; social modes that need a beat/choice are activities; stateful cover stays room-graph data.** Mechanics open | Content/chooser/scene |
+| D16 | Are venues/activities/timelines generic and configurable across time scales? | **REQUIREMENT: all scenario-configurable; Party is a one-day prototype; other scenarios may span days/weeks/months/years; generic timeline with periods, recurrence, compression and horizon.** Mechanics open | Time model, schema, plan |
+| D17 | How do venues attract actors/backgrounds/groups, and how is the crowd distributed? | **DIRECTION: schedule opens/closes opportunities; principals, named background actors and background groups choose venues with per-session variation; clumps/regathering emerge; crowd counts are distributed across venues, not one moving unit.** Mechanics open | Actor/crowd movement, schedule, privacy |
+| D18 | How are cut scenes/time shifts, bed/leave states and morning roster transitions handled? | **REQUIREMENT: generic cut transition from end of night/period to next morning (or other target); people leave/bed and are out; husband may pretend sleep; stayers at breakfast; no special couple flow.** Mechanics open | Time system, actor state, content |
+| D19 | How should weather/environment be modeled in D-627? | **DIRECTION: optional generic scenario-owned weather/environment state; clock/calendar-driven transitions; location/venue exposure; affects D17 venue availability/appeal/attendance; public world context; no theme gate/legacy B-062 coupling.** Mechanics open | Weather content, D16/D17, prompt |
 
-A dependency sketch: **D1/D2 → D3/D9 → D4** establish the timetable and event model. **D5/D6/D7/D8/D10** establish
-movement and autonomy. **D11** cleans up the content lane; **D12** is the delivery map. **D13/D14/D15** are the Party's
-population, overnight/morning and venue-granularity decisions, and depend on the generic decisions. D1 and D2 are the
-terms on which most of the rest depends.
+A dependency sketch: **D1/D2 → D3/D9 → D4/D16** establish the timetable, event model and time scale. **D5/D6/D7/D8/D10**
+establish movement and autonomy. **D11** cleans up the content lane; **D12** is the delivery map. **D13/D14/D15** are
+the Party's population, overnight/morning and venue-granularity decisions, and depend on the generic decisions; **D17**
+is the venue-attraction/distributed-crowd model that corrects the single-group reading; **D18** is the generic cut/rest-
+state transition that the overnight and other scenarios need; **D19** is the optional generic weather/environment layer
+(B-062 reference only, REQ-N10 latest requirement). D16 is the cross-cutting genericity/time-scale requirement; the
+Party is its one-day prototype. D1 and D2 are the terms on which most of the rest depends.
 
 ---
 
@@ -84,7 +106,7 @@ repository rules; the remaining ones are trade-offs.
 | **Actor autonomy / character causality** | Different people and states should produce different decisions. An actor that only follows a timetable is not causal. | Soft, high value |
 | **Scenario identity** | A Party event must not run at the Campground because a generic predicate matched. Scenario content needs a home that is not global spam. | Soft, high value |
 | **Authorability** | Scenario authors must be able to say what happens, when and what it means, and see validation. Raw JSON in a setup field is not enough for a feature of this size. | Soft |
-| **Extensibility** | A one-night party, a 14-day campground and an open-ended life should use one model; recurrence should not be an engine branch. | Soft |
+| **Extensibility** | A one-day Party, a 14-day campground, a week/month/year scenario and an open-ended life should use one model; recurrence and time scale should not be engine branches. | Soft |
 | **Cost / migration / risk** | Old sessions pin old catalogs. Every new kind or schema change has a replay and seeding cost. | Soft, practical |
 
 A recommendation that improves autonomy but violates arrival/page truth or act ownership is rejected below even if it
@@ -450,7 +472,7 @@ But the setup is already large and the current editor exposes activities as a ra
 feature where authors need to say “the host calls dinner at 21:00; the game room opens at 21:30; guests leave at
 01:00”. A code-level occurrence read model, plus a dedicated editor and inspector, gives the concept its own identity
 without forcing a new catalog kind. I would keep the door open: if the timetable needs to be reused by multiple
-scenario variants or by an open-ended life schedule, a new `Timetable` kind can be introduced later using a migration,
+scenario variants or by a long-span/open-ended schedule, a new `Timetable` kind can be introduced later using a migration,
 with the occurrence read model unchanged.
 
 **Recurrence is where the current data model is implicit.** Activity windows are authored as minute-of-day and are
@@ -458,14 +480,15 @@ read against a session clock. For a one-night party this is equivalent to a sing
 the same activity would be live every day at that minute-of-day; that may be desired (daily breakfast, daily campfire)
 or wrong (a one-off summer-fair event). The design needs to be explicit:
 
-- **Activities** are naturally recurring availability. The default should be daily within the timeframe (the current
-  minute-of-day semantics, made explicit); a day index/list or a day template can restrict or override. This is the
-  simplest path to the Campground day template.
+- **Activities** are naturally recurring availability. The Party prototype's one-day minute-of-day windows are one
+  configuration; the target model must allow recurrence at the declared period (day, week, month, year) or explicit
+  occurrences. A day index/list or a template can restrict or override.
 - **Scenario events** are naturally one-shot occurrences unless declared repeating. A party's guests arrive once; a
-  daily campfire is a recurring event. A scenario event should have an explicit occurrence rule (at a minute on a day,
-  every day, specific days) rather than inheriting “every day” from the clock.
-- **Day templates and overrides** are already discussed in `TIME-AND-OCCASIONS-DESIGN.md`. A v1 can support explicit
-  day indexes/overrides without a full weekly engine. Weekly/open-ended schedules are later.
+  daily/weekly/monthly campfire or festival is a recurring event. A scenario event should have an explicit occurrence
+  rule at the scenario's declared period rather than inheriting “every day” from the clock.
+- **Period templates and overrides** are discussed in `TIME-AND-OCCASIONS-DESIGN.md`. The target model must support
+  week/month/year periods and recurrence as a requirement (D16 / D-627d); implementation can stage the period units,
+  but the declaration must not assume a one-day/daily-only world.
 - **Timezones/offsets** are not in scope: the clock is the framework's story minute; the schedule resolves against the
   timeframe's start/day. The design should not add wall-clock date logic beyond what the timeframe already owns.
 
@@ -483,10 +506,11 @@ needs a queryable view, it can build it from those records; a materialized table
 ### Recommendation
 
 **Extend `ScenarioSetup` for v1; keep activities at the scenario level; add a scenario-event collection; introduce a
-code-level Timetable/occurrence read model.** Treat activity windows as daily by default within the timeframe, with
-explicit day/override support; treat scenario events as one-shot unless they declare recurrence. Do not create a new
-catalog kind yet. Revisit a separate `Timetable` asset if reuse or editing pressure proves the need; the read model
-should be designed so that move is possible later.
+code-level Timetable/occurrence read model.** The model must support scenario-declared periods and recurrence at
+day/week/month/year scale (D16); the Party's one-day daily windows are the prototype, not the schema's only shape.
+Treat scenario events as one-shot unless they declare recurrence. Do not create a new catalog kind yet. Revisit a
+separate `Timetable` asset if reuse or editing pressure proves the need; the read model should be designed so that move
+is possible later.
 
 ### Impacts
 
@@ -1228,7 +1252,13 @@ not all features.
 
 ---
 
-## D13 — Background group actors for random people and their count — RULED direction (mechanics open)
+## D13 — Background group actors for random people and their count — RULED direction (distributed correction; mechanics open)
+
+**Operator correction (2027-01-01, D-627e).** The background group is **not a single unit that moves from venue to
+venue**. Early in the party there may be people at **all** venues; it is not “the background group moved to the hot tub,
+then the group moved to the game room.” The background presence is a **distributed population with counts at multiple
+venues at once**, and other scenarios have their own version of that background presence. Venue choice and per-session
+variation are D17; the group counts are not one roving actor.
 
 **Operator direction (2027-01-01, recorded as D-627a; direct message).** The extra partygoers are represented by a
 **background actor that stands for random people and the amount of people**. The pattern is reusable in other scenarios
@@ -1262,10 +1292,12 @@ It is distinct from the named background cast.
   personal belief state. Named background actors remain the way a background character can matter to the story.
 - It is **included in visible occupancy and privacy/exposure**: a room with a count above zero is not "alone" unless
   the authored cover/visibility hides from it. This is the important shared-primitive integration.
-- It can be **moved and changed by scenario events** (arrive, leave, shift count, sleep/away); it is not an
-  autonomous agent. The group actor is the unit of movement, not each anonymous person.
+- Its **counts are distributed across venues simultaneously**. Scenario events can add/remove headcount and put groups
+  to sleep/away, but the population is not one group relocating; venue attendance and per-session variation are D17.
+  No single group actor is the unit of party movement.
 - It can be **zero/inactive**; no count means no presence. Overnight it can be sleeping/away per D14.
 - It can be **instantiated per venue/area** (for example party guests in living room, kitchen, game room, garden, hot
+  tub); these are **coexisting local counts**, not one global group that moves between them.
   tub; campground crowd at the beach and fire pit). One global group with one location cannot represent people at
   several venues at once; multiple group actors/areas solve that. A split-pool alternative is noted below.
 
@@ -1284,17 +1316,20 @@ It is distinct from the named background cast.
 
 2. **Instance shape.**
    - *One group actor per venue/area* (recommended): living-room guests, kitchen guests, game-room guests, garden
-     guests, hot-tub guests; campground beach/fire-pit groups. Scenario events adjust each count/move the group.
+     guests, hot-tub guests; campground beach/fire-pit groups. These coexist; scenario events set headcount and D17
+     manages attendance/distribution. There is no single roaming group.
    - *One global group with a distribution/count per venue*: avoids declarations but adds distribution semantics,
      split/merge operations and a more complex presence model.
    - *One pool object that splits into groups*: flexible but essentially needs the per-venue groups anyway. It can be
      a later abstraction.
 
 3. **Who moves/distributes it.**
-   - *Authored scenario events* (recommended v1): arrive/leave/shift counts; deterministic and inspectable.
-   - *Deterministic activity-allocation policy*: distribute groups by activity draw/tags with inertia; more emergent,
-     but a second background simulation. Defer unless the authored shifts prove insufficient.
-   - Named background actors are not included in the group count; they remain separate.
+   - *Scenario events set headcount/milestones* (arrivals/leave/bed): authored, deterministic and inspectable.
+   - *Venue attraction/attendance (D17, required direction)*: principals, named background actors and local crowd counts
+     choose live venues with per-session seeded variation; schedule windows/appeal can clump/empty venues. This is a
+     simple attendance policy with no storylet/belief authority, not a second story mind. Authored shifts alone do not
+     satisfy the no-same-choices/per-session correction.
+   - Named background actors are not included in the group count; they remain separate and also choose venues.
 
 4. **Guest/activity presence.** Define how a group actor satisfies `guests`/background expectations and how activity
    readings count it. It must not be treated as a named role for consent, knowledge or story influence. The chooser
@@ -1364,18 +1399,23 @@ full house with people coming and going; a named cast alone may not reach that d
    consumer set.
 3. Do not treat the crowd as named agents or individual knowledge-holders.
 
-**Distribution and movement of the crowd.** The user says people “come and go” among venues. There are two models:
+**Distribution and movement of the crowd (corrected by D-627e).** The operator's latest direction says people may be at
+all venues early, the background group is not one unit moving venue to venue, and named background actors and the crowd
+go to venues on their own free will and should not make the same choices every session. Authored whole-group shifts
+alone are therefore insufficient as the model.
 
-- **Authored crowd shifts:** scenario events set/move counts per venue (“guests arrive in the living room”, “the garden
-  thins after midnight”, “the buffet moves people to the kitchen”). Deterministic, authored, no new AI.
-- **Allocation policy:** distribute anonymous counts among live activities/venues by activity draw/tags, with inertia
-  and maybe seeded churn. More emergent, cheaper authoring, but a second background simulation and tuning risk.
+- **Scenario events set headcount/milestones:** arrivals, wind-down, leaving, bed and morning can change the total/local
+  headcount or supply social cues. They are not a fixed venue itinerary for every group.
+- **Attendance/attraction is the distribution mechanism (D17):** allocate local counts among live activities/venues by
+  activity appeal/tags, actor preferences, inertia and seeded variation; named background actors choose with a
+  lightweight agency. This is not a "second story mind" when it is a simple, seeded attendance policy with no storylet/
+  belief authority; the crowd remains story-uninfluential. It may be simple/coarse for v1, but it must allow different
+  session choices and clumping/emptying, not one deterministic whole-group move.
 
-For v1, authored shifts are safer: they are deterministic, easy to inspect/test and not a second story mind. A small
-fixed set of milestone shifts can express arrival, buffet, wind-down, leaving, bed and morning. If continuous
-coming-and-going is then judged necessary, add a deterministic attraction policy later. The user's expectation of
-"people come and go" can be satisfied by a handful of shifts plus the activity composition; a full churn simulation is
-not required for the first version.
+A fixed authored milestone set can still shape the overall party (arrivals, buffet, wind-down, bed, cut), while the
+venue choices within those milestones come from D17. The engine does not need individual simulation of anonymous people;
+a seeded local-count allocation/attendance model is enough for the first version. Add finer churn later only if the
+simple attraction model is insufficient.
 
 **Privacy/exposure impact.** If the crowd is chosen, these consumers must be audited and tested:
 `visible_alone`, `ExposurePolicy`, facade/cover audience, visible-occupancy and `seen`/presence rules, discovery/witness
@@ -1385,13 +1425,15 @@ reason option 1 is a safe first step. `[code/spec]`
 
 ### Recommendation (mechanics)
 
-**Implement the operator's direction as a first-class background-group actor with a count.** It is a distinct actor kind:
-not a named character, not a storylet initiator, not an actor-policy agent, and not a holder of personal beliefs. It is
-included in visible occupancy, privacy/exposure, activity guest presence and the scene prompt as a crowd; it is
-excluded from story influence. Named background actors remain the existing separate cast. A scenario declares one or
-more group actors per venue/area (the Party's living room/kitchen/game room/garden/hot tub; the Campground's beach/fire
-pit); authored scenario events add/remove/shift counts or move the group. Use authored counts for v1 rather than a new
-background AI. Do not collapse the group into a narrative-only count or into the named background cast.
+**Implement the operator's direction as distributed background group counts, not one roving group.** It is a distinct
+actor kind: not a named character, not a storylet initiator, not an actor-policy agent, and not a holder of personal
+beliefs. It is included in visible occupancy, privacy/exposure, activity guest presence and the scene prompt as a crowd;
+it is excluded from story influence. Named background actors remain the existing separate cast. A scenario declares
+local counts/groups at multiple venues/areas simultaneously (the Party's living room/kitchen/game room/garden/hot tub;
+the Campground's beach/fire pit). Venue attendance, splitting/clumping and per-session variation are the D17 attraction
+model; do not relocate one group wholesale. Scenario events add/remove headcount and handle sleep/away; authored events
+are not the whole attendance model. Do not collapse the group into a narrative-only count or into the named background
+cast.
 
 ### Impacts
 
@@ -1404,20 +1446,23 @@ background AI. Do not collapse the group into a narrative-only count or into the
 - **Story/actor policy**: exclude the group from proposal/initiator roles, personal decisions, beliefs and character
   influence; named background actors remain the route for a background character who can matter. The group may fill
   `guests`/background presence for activity/room expectations but not named-role consent/knowledge.
-- **Movement**: the group moves as one actor/population record with a count; no per-person movements, no `move_to`
-  creating individual identities. Group shifts are world/scenario events; if a group enters/leaves an open scene's
-  visible occupancy/cover, D7/D9 page/interrupt/wait rules apply.
+- **Movement/distribution**: counts exist at multiple venues at once; there is no single-group relocation. D17's
+  venue-attraction model changes counts/attendance with per-session variation; no per-person movements and no `move_to`
+  creating individual identities. If a count change enters/leaves an open scene's visible occupancy/cover, D7/D9
+  page/interrupt/wait rules apply.
 - **Page/prompt**: describe the group by label and count; no invented named members or individual interiority. The
   scene's crowd context must be visible to the writer.
-- **Guest arrival/departure/wind-down/bed**: scenario events (D1/D2) change group counts/move groups; the living room is
-  the arrival hub. The group can be zero/inactive or sleeping/away overnight (D14).
+- **Guest arrival/departure/wind-down/bed**: scenario events (D1/D2) change the total/headcount; D17 attendance
+  distributes it across venues with session variation. The living room is the arrival hub. A local group can be
+  zero/inactive or sleeping/away; the crowd is not one group relocated. Sleep/leave/cut transitions are D18.
 - **Reuse**: the same group-actor kind is declared at the Campground beach/fire pit; no Party-specific engine branch.
 - **Activity chooser**: group presence may make a venue feel attended; define whether/how a group satisfies `guests`
   expectations. It must not become a named witness or a consent-bearing participant.
 - **Inspector**: group identity/count/location/tags, arrivals/leaves, visibility effects and whether the group is
   active/sleeping; distinguish named background actors from group actors.
-- **Tests**: group count presence; privacy/exposure with a group; no individual beliefs/influence; named background
-  cast unchanged; group move/count events; page/prompt rendering; Campground reuse; no double-counting.
+- **Tests**: distributed counts at multiple venues; no single-group relocation; D17 per-session variation/clumping;
+  privacy/exposure with a group; no individual beliefs/influence; named background cast unchanged; arrivals/headcount;
+  page/prompt rendering; Campground reuse; no double-counting.
 - **Decision dependency**: D13's group integration depends on D7/D8 (movement/visibility) and D1/D2/D4 (events/state);
   the Party content depends on D15. The group actor must be built before the Party crowd content is final.
 
@@ -1433,164 +1478,98 @@ background AI. Do not collapse the group into a narrative-only count or into the
 
 ---
 
-## D14 — Overnight intimacy, next-day breakfast and the morning choice — DIRECTION RULED (mechanics open)
+## D14 — Overnight transitions, quiet house and morning cut — DIRECTION CORRECTED (no special couple flow; D18 cut; mechanics open)
 
-**Operator direction (2027-01-01, D-627b).** The main point of the overnight is the **opportunity for the wife and the
-other man to be alone for an extended period to have sex**. Whether she does is up to the session and what has happened
-up to that point. The “people are not active” is the party/social crowd, not the private lane. **Breakfast is the next
-day — “what happened.”** A wife of the “slut wife” disposition may want **one more encounter with the other man before
-leaving**; other wife types may decide “that was fun last night, but back to my regular life with my husband.” This is a
-character-driven outcome, not a fixed branch.
+**Operator correction (2027-01-01, D-627f).** The overnight should have **no special rule or flow that gives the wife
+and other man extended time alone**. Its only influence is that other people are not around: they have left or gone to
+bed and are sleeping or pretending to be sleeping, providing ordinary privacy and opportunity. The scenario must make
+people leave and put people to bed; they are then out of the session. The exception is the husband: he may go to bed but
+pretend to sleep because he suspects or knows and wants to watch or catch them in the act. The actors who stayed the
+night are at breakfast; the engine needs a **cut scene/time shift from the end of the night to the next morning**. Cut
+scenes/time shifts are a key generic concept (D18).
 
-### What the direction settles
+### What the correction settles
 
-- Overnight is a **playable private opportunity**, not an empty quiet period: the party/social venues and background
-  groups go inactive/sleeping/away, but the wife/other private lane remains the central opportunity.
-- The scenario **offers** the encounter; it does not force it. Whether the wife engages is decided by the session's
-  state/facts/relationship up to that point. If she does not, the night and morning continue without it.
-- Breakfast is the **next-day after-action** and must be playable; it is not the horizon at its opening. The morning can
-  offer a second, **state-gated** opportunity for the wife and other man before leaving; the “slut wife” and “back to
-  regular life” outcomes are emergent from existing character state/presets, never a hard-coded type branch.
-- The party-quiet/quiet-window mechanism must close the social party, **not the private opportunity**, and must not skip
-  a live/possible private window. A skip is only for empty passage or after the opportunity.
-- The previous “whole-house quiet” reading (no private lane) is rejected by this direction.
-- The horizon must move **after breakfast, get-ready and any morning opportunity**, not to breakfast's opening. The
-  existing Party `breakfast` `closing` tag and 07:00 horizon must be changed with its tests/auto-play cap; the
-  `late-night` activity's expected roles (currently includes the husband) need review so the “wife and other man alone”
-  opportunity is truthful.
-- Nothing here hard-codes a “slut wife” personality type; use the existing character presets/state and the session
-  history. The morning choice is the same actor-selection problem as any other character-driven action.
+- **No special couple flow and no scheduled private lane.** There is no rule or activity that makes the wife+other get
+  extended time alone. If they do, it is because the house is quiet, others are absent/asleep, and the actors choose it
+  through the ordinary state/selection rules. The previous D-627b “private opportunity central” reading is corrected:
+  the opportunity is a consequence of privacy, not a scheduled couple outcome.
+- **The scenario transitions people out of the active social session.** People leave or go to bed; sleepers/leavers are
+  out of the active session. A cut from the end of the night to the next morning is required. Stayers are at breakfast;
+  leavers are not.
+- **The husband is the exception.** He can go to bed and **pretend to be asleep** because he suspects/knows and wants to
+  watch or catch them. This is actor state/knowledge leading to a deceptive rest state, not a scripted scenario flow.
+- **No special late-night or morning-encore couple activities.** The current `late-night` full-ladder activity and our
+  proposed `morning-encore` are scheduled pair flows; they should be rescoped/retired. Private rooms remain ordinary
+  spaces and the ordinary encounter system remains available. Any morning encounter is an ordinary actor choice, not a
+  scheduled couple benefit.
+- **Breakfast is the next-day after-action and is playable.** It is not the old horizon at its opening. The horizon must
+  move after breakfast/get-ready/departure. The cut scene D18 carries the night-to-morning transition; it is not just a
+  clock skip and it must respect active/watch/required content.
+- **This is Party configuration, not an engine-wide night rule.** Other scenarios may have their own time transitions and
+  cut scenes (D16/D18); the model must not hard-code this overnight, a special couple lane, or a “late-night” activity.
 
-Mechanics still open: how to represent the private opportunity (keep/refine the `late-night` activity; a dedicated
-window; a scenario beat); how the social party goes quiet while the private window stays live; how the skip avoids the
-live window; how the morning opportunity is offered and selected; exact times/order; the husband's presence/knowledge and
-the pair-alone requirement; how breakfast and the morning use the night's facts; auto-play/horizon updates.
+### Mechanics still open
 
-### Earlier framing (retained for context; the concept is now ruled)
+1. **Session states.** How to represent active, sleeping, pretending-to-sleep, and left/out; how sleepers/leavers are
+   removed from active selection and what presence they still have for privacy/observation (the husband pretending is
+   present/observing but appears asleep). The user's “out of session” does not by itself say whether a sleeper is
+   co-present for discovery; the husband exception requires at least one awake/observing state.
+2. **How people are moved out.** Scenario events/ratchet at bedtime make guests leave or go to bed; how that is declared,
+   journaled, and distinguishes stayers from leavers; background group counts sleeping/away.
+3. **The cut transition (D18).** A generic cut from the end of the night to the next morning: target time, roster/location
+   transforms (stayers at breakfast, leavers gone, sleepers wake), whether it renders a cut-scene page or is an
+   engine-only time shift, and how it handles required/active watch or private scenes. Cuts must also work for other
+   scenarios and longer D16 spans.
+4. **Husband pretending.** How suspicion/knowledge drives the state, how the wife/other may or may not notice, and how
+   existing concealment/watch/discovery systems represent “in bed, apparently asleep, actually watching.” No special rule
+   should force a catch or a confrontation.
+5. **No special pair flow.** Removing/rescoping `late-night`/`morning-encore` content and confirming that private rooms
+   and ordinary encounters remain available without a scheduled couple benefit. The `late-night` expected roles include
+   the husband and must not be used as a pair-only trigger.
+6. **Horizon/auto-play/time.** Breakfast/get-ready/departure must be playable after the cut; the Party horizon and
+   auto-play values are content, not universal (D16). A cut must not silently cross required content or the overnight
+   watch.
 
-The earlier framing asked how the Party should express phases, whether the overnight needs a quiet/skip period, how
-breakfast/getting ready to leave fit the old horizon, and whether private late-night content should remain. The
-operator's direction above settles those conceptual questions: the private opportunity is the point, breakfast is the
-next-day after-action, and the “people not active” is the social party.
+### Recommendation
 
-This is the Party-specific extension of D9 (clock/event timing) and D11 (content/world beats); it is not a new scheduler.
-
-### Earlier options (context; the concept is now ruled)
-
-| Option | How it works | Pros | Cons |
-|---|---|---|---|
-| **1. Activities/events only, no phase or skip** | Activity windows and scenario events describe phases. The clock advances normally through the night; party activities close overnight. | No new phase/skip engine; all content-driven; simple. | The engine still has to generate/select beats through the empty overnight; generic world beats may fill it; "people not active" is not enforced; without an activity, the night can become a sequence of ambient beats or fail with no candidate; the morning/horizon issue remains. |
-| **2. Quiet window with an explicit skip (recommended)** | A scenario event marks an inactive window (party venues/crowd asleep/away); if no page/required content is due, the engine jumps to the wake/morning minute, records the time jump and applies drift. | Real inactive period; no empty-beat spam; deterministic/replayable; time is explicit. | New scenario-event/time-skip behavior in the engine; must define interaction with private late-night activities/required beats; skip/clamp rules. |
-| **3. Multi-day DayCycle** | Convert the Party to a day-chapter and use the existing `NightSkipMinutes` between day 1 and day 2. | Reuses the existing night-skip and day-close/open facts; treats the morning as the next day. | The Party is one night, not a multi-day stay; would change chapter/day semantics, span, day facts, prose day number; a heavy semantic change; may not fit a 16-hour timeframe. |
-| **4. A hard-coded phase gate** | Engine phases (arrival/party/overnight/morning) gate allowed content. | Strong schedule control. | A second story director; scenario-specific engine branch; contradicts the content-as-data design; not recommended. |
-| **5. No skip; keep private late-night activity** | Party activities close; `late-night`/private content stays live; the clock advances through principal beats. | Preserves the private late-night lane; no empty period if the principals are active. | Generic world beats may still fill the night; if the operator wants all people inactive, this doesn't do it; the clock can be slow; the morning/horizon still needs fixing. |
-
-### Earlier analysis (context; the concept is now ruled)
-
-The current Party is a one-night timeframe (`chapterUnit: night`). `DayCycle.NightSkipMinutes` only acts on a multi-day
-(`chapterUnit: day`) timeframe, so the Party has no built-in overnight skip. The current `late-night` activity is an
-active private activity 02:00–06:00 in the guest room; the current `breakfast` activity is tagged `closing` and is the
-**horizon**: the scenario ends at its opening (07:00), not after breakfast. `[code]`
-
-Therefore two separate problems are mixed in the operator's expectation:
-
-1. **The party going quiet.** The party activities/crowd should become inactive overnight. If the whole house is to be
-   inactive, the engine needs a quiet/skip mechanism; if only the party guests are inactive, principal private
-   content can continue. The design should let the author choose.
-2. **The morning continuing past the old horizon.** To play breakfast and getting ready to leave, breakfast must not be
-   the closing horizon. The Party needs a later closing occasion (e.g. a departure/leaving activity) after breakfast and
-   get-ready. The current engine's horizon is data-driven: the earliest `closing`-tagged activity's opening. Remove
-   `closing` from breakfast and tag a later `leaving`/`departure` activity; the engine formula remains, but the Party
-   content, tests and auto-play cap must change.
-
-**Quiet window semantics.** A quiet window should mean "no party/background activity is available; the world is asleep
-or away". It must be a declared window, not just "no activities and hope". If the author wants a private late-night
-activity, it remains in the timetable as an explicit exception for principals. The engine can skip the quiet period only
-when no page/required content is due; if a required scenario beat or a private late-night activity is pending, the skip
-must not silently swallow it. The simple v1 rule: a quiet event at 02:00 marks the party asleep/away and allows a skip to
-the morning wake minute; any required page beat in the window blocks or is blocked per D9. If the author keeps
-`late-night` live, the skip must not jump over its live window (or the author places the private activity before/after
-the quiet window). This is a content and clock decision, not a hard-coded Party rule.
-
-**Should the skip be a new engine feature?** The current world advance has `skipMinutes` for the multi-day night; a
-scenario event could declare a jump/quiet-to time using the same principle. The alternative is to let the clock advance
-through generic beats (option 5), which does not satisfy "inactive" and can waste many beats. The recommendation is an
-explicit **within-night quiet/skip** in the event/timetable model. It should be journaled, drift-applied, and
-replayable; it is not a hidden clock mutation. If the time-system design prefers all skips to be explicit storylet/time
-skip effects, use that mechanism; the key is it is a declared event, not a scenario branch.
-
-**Morning/horizon.** The current Party tests assert the horizon at breakfast's opening (`ConcurrentArenasTests`), because
-the original design wanted the night to end there. The new expectation changes the scenario's end: breakfast is played,
-then getting ready to leave, then departure. The content should:
-- remove `closing` from `breakfast`;
-- add a `leaving`/`departure` activity or closing occasion after breakfast/get-ready, tagged `closing`; its **opening**
-  is the horizon;
-- check the auto-play cap (currently 60 steps, sized for the 07:00 horizon) and the timeframe span (19:00–11:00);
-- update the design docs/tests that say breakfast is the horizon.
-The exact times (e.g. breakfast 07:00–09:30, get-ready 09:30–10:30, leaving 10:30) are content choices. The code's
-`CompletionCheck` can stay data-driven; this is not an engine phase branch.
-
-**Private late-night.** The user's “people are not active” could mean party guests only or the whole house. The design
-should support both through the quiet window and an explicit `late-night` activity: if the operator wants whole-house
-quiet, close `late-night` too and skip; if private late-night should remain, keep it as an explicit principal activity
-and ensure the quiet/skip does not swallow it. This distinction should be decided explicitly and shown in the Party
-content.
-
-### Recommendation (mechanics)
-
-**Party-quiet with the wife/other private opportunity central.** Close the party's social venues and background group
-activity overnight; keep the wife+other private opportunity live (the current `late-night` activity is the base, with
-its expected roles reviewed so the intended pair-alone opportunity is truthful). Offer, do not force, the encounter;
-the session's state/facts decide. Do not skip over a live/possible private window; a time skip is only for empty
-passage or after the opportunity. Breakfast is the next day's after-action and is played; an optional morning
-wife+other opportunity before leaving should be state-gated and selected like any other character-driven action — not a
-hardcoded “slut wife” type. Some wives take it; others return to regular life. Remove breakfast's `closing` tag and put
-the closing horizon after breakfast/get-ready and any morning opportunity. Do not use whole-house quiet and do not add a
-Party phase enum or a new background AI.
+**Drop the special private-lane design.** Use ordinary privacy plus the generic cut transition D18. The scenario makes
+the social party end: guests leave or go to bed, the house goes quiet, sleepers/leavers are out of active play, and the
+husband may choose to pretend sleep if his suspicion/knowledge drives it. The wife and other man may or may not use the
+ordinary private opportunity; the engine does not schedule it. A cut to the next morning puts the people who stayed at
+breakfast and removes the leavers. Breakfast is the morning after-action; remove its `closing` tag and move the horizon
+after breakfast/get-ready/departure. Retire the special `late-night`/`morning-encore` pair activities rather than
+making them a required flow.
 
 ### Impacts
 
-- **Overnight private opportunity**: `late-night`/private activity or equivalent; expected roles must make the
-  wife+other opportunity truthful (current expected roles include the husband); the husband may be elsewhere/asleep or
-  a separate presence, but he is not automatically part of the private scene. The engine offers it; no forced sex/script;
-  if the wife declines or the other man is unavailable, it does not happen.
-- **Party quiet/skip**: a quiet event closes party venues/background groups but not the private opportunity; required
-  beats/private windows must not be skipped; D9 jump/clamp rules. Whole-house quiet is rejected by the direction.
-- **Morning choice**: breakfast after-action is playable and uses the night's facts/knowledge/stance; an optional
-  morning encounter opportunity for wife+other is state-gated, not label-gated; the other man's availability and the
-  husband's knowledge/location matter. The “slut wife” and “back to regular life” outcomes come from existing
-  presets/state, not a scripted branch.
-- **Horizon/completion**: remove breakfast `closing`; add a later closing departure/get-ready occasion after breakfast
-  and any morning opportunity; update `CompletionCheck` tests, auto-play cap, timeframe docs. `CompletionCheck` remains
-  data-driven.
-- **Selector/events**: quiet event suppresses party social content, not the private lane; private/morning opportunities
-  enter the normal selection; no phase enum.
-- **Content**: review `late-night` roles/timing, add/maintain the morning breakfast/get-ready/leaving content and an
-  optional morning wife+other opportunity if chosen, update Party horizon/auto-play; no “slut wife” hardcode.
-- **Prompt**: night/morning context; “what happened” must be grounded in the session; no fixed four-line script; no
-  empty ambient beats for an inactive social party.
-- **Tests**: private overnight opportunity available and not forced; a willing session can take it, an unwilling one
-  does not; no skip across it; breakfast after-action; optional morning encore state-gated (a high/open wife takes it,
-  another returns); the other man's availability/husband knowledge gates; party social quiet; horizon after morning;
-  auto-play reaches it; no Type branch.
-- **Known existing tests/docs**: the Party horizon tests currently assert breakfast as the horizon and `late-night`
-  expected roles include the husband; both must be updated deliberately with the new content.
+- **Actor state/presence**: add a session/rest state (active, sleeping, pretending-to-sleep, left/out) with explicit
+  selection/visibility rules; sleepers are not active choices; the husband's pretending state is present but deceptive.
+- **Cut scenes/time shifts**: D18 generic transition; target time/place, roster and location changes, stayers/leavers,
+  wake/rest; optional rendered cut page vs engine time shift; D16 spans. Not a Party-only night skip.
+- **Knowledge/observation**: the pretending husband's knowledge/suspicion, notice/catch paths, and existing
+  conceal/watch/discovery systems; no scripted catch.
+- **Content**: remove/rescope `late-night` and `morning-encore`; add bedtime/leave events, a cut to morning, stayers-at-
+  breakfast transition; breakfast/get-ready/departure content; no special couple activity.
+- **Time/horizon**: remove breakfast `closing`, later closing occasion, auto-play/horizon updates; cut must not skip
+  active/required/watch scenes.
+- **Tests**: no special couple flow; ordinary private opportunity not forced; leaving/bedding removes actors; husband
+  pretending state is possible and driven by suspicion/knowledge; stayers at breakfast after the cut; leavers absent;
+  no special late-night/morning-encore trigger; cut respects active/watch/required content; other scenarios can cut.
+- **Known existing tests/docs**: the Party horizon tests and `late-night` expected roles currently encode the old shape;
+  both need deliberate updates with D14/D18 content.
 
 ### What would change the recommendation
 
-- If the operator later decides the overnight has no private opportunity and is truly whole-house quiet, this direction
-  is reversed; the private lane would close and a blanket skip might be appropriate. That is not the current direction.
-- If the morning “one more encounter” should not be offered at all, remove the optional morning opportunity; the
-  breakfast/departure and character-driven return can remain.
-- If the husband is to be a participant in the private overnight rather than elsewhere, adjust the expected roles and
-  pair-alone/privacy model; the operator’s current wording is the wife and other man alone.
-- If a multi-day chapter is preferred for the housing stay, option 3 may be coherent; it changes day/timeframe
-  semantics and is a separate design.
-- If the time system has a better explicit skip mechanism for the empty passage rather than a scenario event, use it;
-  the requirement is the declared skip, not a specific API.
+- If the operator later wants a guaranteed/special couple-only overnight lane, that reverses this correction; the current
+  instruction explicitly rejects a special rule/flow.
+- If the scenario should render every cut as a full page, the cut implementation becomes page-first rather than an
+  optional summary/engine skip; D18 options cover this.
+- If sleepers must remain fully present/interactive rather than out of active session, the rest-state model changes;
+  the current direction says they are out, with the husband as the observing exception.
+- If the husband should never pretend sleep or catch, remove that actor state path; it is not a forced rule.
 
 ---
-
 ## D15 — Venue/activity granularity and Party affordances — DIRECTION RULED (prose-affordance principle; mechanics open)
 
 **Operator direction (2027-01-01, D-627c).** The **pool table, dartboard and bar** are just meant to give the prose
@@ -1718,6 +1697,453 @@ hard-code Party venues or props in the engine.
 - If the party is meant to be one activity per venue, that is a content simplification; the current expectation still
   distinguishes serious cards from casual cards, dining and dancing, so a few social modes remain useful.
 
+## D16 — Scenario configuration and multi-scale timelines — REQUIREMENT RECORDED (mechanics open)
+
+**Operator requirement (2027-01-01, D-627d).** All of this is meant to be **generic and reusable**. Other scenarios will
+need their **own configurable venues, activities and timelines**. The Party is the implementation prototype and happens
+to be a **one-day timeline**; other scenarios could span **several days, a week, a month or a year**. The engine must
+not hard-code the Party's rooms/activities/phases or its 19:00–11:00 one-night shape.
+
+**Time-model foundation.** The **desired direction** is the prior-art comparison carried forward in
+[TIME-DESIGN-FORWARD-DISCUSSION.md](TIME-DESIGN-FORWARD-DISCUSSION.md) (story clock vs message count, clock as
+substrate/event rate, the four-speed law, two separate clocks). The current `TIME-SYSTEM-DESIGN` is as-is and is **not**
+the D-627 target. The **implementation foundations** are the already-drafted **B-173 continuous-world-clock research**
+(absolute clock, duration step with 0..N narrated moments/pure time skip, clock-anchored schedules/events, clock-native
+timeline end/extend, replay) and the later approved **TIME-TEMPO-GRANULARITY** design (tempo as prose mode, scene
+`Duration` + declared `Gap` as story time, granularity that changes beats without changing elapsed time). The fit and
+reconciliation are detailed in
+[WORLD-SCENARIO-BEATS-ACTIVITIES-TIMETABLE-DESIGN.md §1.1–1.2](WORLD-SCENARIO-BEATS-ACTIVITIES-TIMETABLE-DESIGN.md).
+Importantly, **TIME-TEMPO supersedes B-173's tempo-band duration selection**; D16 adopts the clock/duration-step/end-
+extend foundation, not per-turn tempo dwell. D16 adds scenario-configurable period/chapter units, recurrence and
+compression at week/month/year scale; D17 overrides B-173's deterministic character schedules; D18 extends the pure
+time skip into a roster/rest cut. B-173 is research/design, not proof that the current Drama code already has absolute
+time. `[spec]`
+
+### What the requirement settles
+
+- **Scenario-local configuration.** Venues, social activities, props, scenario events, background groups and the
+  timeline are declared per scenario; the engine reads declarations. No scenario-specific engine branch.
+- **The Party is the prototype, not the model.** Its one-day 19:00–11:00 evening/morning, its Party phases, its
+  overnight transitions, rest/leave states, cut and morning roster are Party configuration. Other scenarios can have different
+  cycles, periods, activities and horizons.
+- **Time scale is a first-class scenario declaration.** The model must support spans of hours, days, weeks, months and
+  years; period/chapter boundaries; recurrence rules; quiet windows; and a scenario horizon. A week/month/year scenario
+  is not a one-night scenario repeated indefinitely.
+- **Long spans are carried by periods/chapters and summaries/skips.** A year must not become 525,600 minutes of beats.
+  Occurrences resolve at the declared scale; chapter/period boundaries, summary beats and skips carry long spans. The
+  engine cannot assume that every scenario is played minute-by-minute or that a fixed auto-play step cap reaches its end.
+- **Party-specific directions are configurations.** D13's distributed background counts, D14's corrected overnight/cut
+  and D15's
+  venue/prose affordances are reusable feature configurations, not modes the engine forces on other scenarios.
+- **Scale-independent engineering.** The engine's time primitives, occurrence resolver, horizon/end behaviour, auto-play
+  budget, tests and docs must handle multiple scales; the Party is the first content proof, not the only shape.
+
+### Mechanics still open
+
+1. **Timeline declaration.** Where the timeline lives (D4 scenario setup vs a timeline/calendar declaration) and how it
+   names its start, end, unit/period, chapters, recurrence patterns and horizon. The current `TimeframeProfile` has a
+   start, span in minutes, intensity envelope and `chapterUnit`; the shipped `ChapterUnits` are only `night` and `day`.
+   A week/month/year model needs configurable period/chapter units or an equivalent generic period model. `[code]`
+2. **Period and calendar semantics.** Does the timeline work in story minutes with periods, or introduce a story
+   calendar (day/week/month/year/season)? How are month/year boundaries and recurrence handled without real-world
+   timezone complexity? The current day-cycle is night/day-specific (`DayCycle`); the generic model should not make every
+   long scenario a sequence of Party nights. `[code]`
+3. **Recurrence.** One-shot, daily, weekly, monthly, yearly, specific periods/overrides; how activities and scenario
+   events resolve occurrences at each scale; what “once per week” means relative to the scenario start. This extends
+   D4's activity/event occurrence model.
+4. **Compression.** How long spans are advanced: period chapters, declared skips, summary/montage beats, quiet windows;
+   how the clock/drift/facts cross them; how required beats and the ordinary private/encounter content are protected. No
+   minute-by-minute enumeration of a year.
+5. **Auto-play/horizon.** The current Party auto-play cap is 60 steps and the Party horizon was sized around a 07:00
+   breakfast; those are content/config values, not universal limits. For a week/month/year scenario the cap/horizon
+   must be per chapter/period or otherwise scale with the scenario, while still protecting required beats.
+6. **Configuration UX.** Scenario authors need to declare venues/activities/timelines at the chosen scale, and the
+   inspector must show period boundaries, occurrences and the horizon. The Party's one-day config should not be a
+   special editor path.
+
+### Options
+
+| Option | How it works | Pros | Cons |
+|---|---|---|---|
+| **1. Generic scenario timeline with configurable periods/recurrence (recommended)** | Scenario declares its timeline, period/chapter units, recurrence and horizon; the engine resolves occurrences at that scale and compresses long spans with chapters/summaries/skips. Party = one-day config; Campground = multi-day; week/month/year are further configs. | Meets the requirement; no scenario branches; Party/Campground/week/month/year share one model; supports long spans without minute simulation; explicit boundaries and tests. | Requires extending `TimeframeProfile`/`DayCycle`/horizon/auto-play generalisations; more design and validation; content/editor work; long-span pacing needs care. |
+| **2. Minutes-and-days only** | Keep minutes+days; a week/month/year is simply many days; activities recur daily only; no week/month/year period units. | Reuses current span/day-cycle machinery; smallest time-model change. | A year is hundreds of day-chapters (or a huge minute span); no week/month/year/season semantics; recurrence limited; high beat counts/performance; Party's day cycle may become a universal assumption. It doesn't meet the requirement's scale cleanly. |
+| **3. Scenario-specific timeline modes/kinds** | Each scenario gets its own timeline implementation/mode (party-day, campground-days, year-life). | Could fit each scenario's needs directly. | Engine branches for scenario identity; duplicated scheduler/clock/drift/horizon logic; violates the generic requirement. | 
+| **4. Event-only summary timelines** | Only scheduled events matter; activities/venues are not represented at scale. | Simple for a year of scripted events. | Loses living-world activities/venues, actor choice and occurrence/visibility; not the requested model. | 
+| **5. Separate calendar/timeline content kind** | A standalone timeline asset is referenced by scenarios; the scenario setup owns venues/activities. | Reusable calendars; dedicated authoring; clean separation (D4 alternative). | New catalog kind/pin/seed/validation; may duplicate scenario ownership; more work before the prototype. Could be chosen later without changing the D16 concept. | 
+
+### Recommendation
+
+**Build one generic, scenario-declared timeline model with configurable time units and recurrence, and treat the Party
+as the one-day prototype.** The model should support spans from hours to years, period/chapter boundaries, recurrence
+patterns, quiet windows and a scenario horizon. Long spans use periods/chapters and summary/skip mechanics; the engine
+does not enumerate a year minute-by-minute. The Party's D13/D14/D15/D17/D18 configurations remain content, not engine
+modes.
+The first implementation can prove the Party one-day and the Campground multi-day, but the model and tests must include
+synthetic week/month/year timelines; adding a period unit later must not require a second scheduler or a Party rewrite.
+
+### Impacts
+
+- **Timeline/time model**: `TimeframeProfile` (start/span/end/chapter unit), `DayCycle` (night/day boundaries), the
+  clock/skip mechanics, intensity/horizon and auto-play budgets. The current `ChapterUnits` are night/day; expand or
+  generalise the period/chapter concept, with tests across units. `[code]`
+- **Occurrence model**: activities, scenario events, quiet/horizon occurrences at declared periods; recurrence and
+  period resolution; no Party hardcode; no minute enumeration for a year.
+- **Completion/horizon**: scenario end/horizon can be a period, event or closing occasion, not only a closing activity's
+  opening; Party's 07:00/10:30 values are content. Auto-play cap scales per chapter/period rather than a universal
+  60-beat total.
+- **Selector**: per-chapter/period pacing and required-event protections; no assumption of one night; party/social
+  quiet/cut/rest behaviour is a content configuration, not a special private lane.
+- **Content/authoring**: each scenario declares venues, activities and timeline; Party prototype, Campground multi-day,
+  synthetic week/month/year examples; editor/inspector show period boundaries and occurrences.
+- **Performance**: period occurrence resolution/compression; no per-minute walk of a year; caching per period/step.
+- **Tests**: one-day Party, 14-day Campground, synthetic week/month/year; recurrence/period boundaries; long-span skip;
+  auto-play/horizon; no Party-specific branch; no engine assumption of one-night or 60 beats.
+- **Documentation**: `TIME-AND-OCCASIONS-DESIGN`/`TIME-SYSTEM-DESIGN` must carry the configurable-scale requirement,
+  not just the Party/Campground examples.
+
+### What would change the recommendation
+
+- If all long scenarios can genuinely be represented as a sequence of day-sized chapters with no week/month/year
+  recurrence or period semantics, option 2 is simpler; the requirement's examples (week/month/year) suggest that would
+  be a content/performance compromise, not the target.
+- If scenario-specific timeline modes are deliberately wanted for product reasons, that is option 3; it conflicts with
+  the generic requirement and should be an explicit operator ruling.
+- If a standalone calendar/timeline content kind is chosen in D4, the D16 mechanics remain but the storage/authoring
+  path changes (option 5).
+- If the engine later adopts real calendar dates/timezones, month/year semantics need a separate time-system design;
+  D16 should not silently inherit wall-clock DST/timezone assumptions from a one-day Party.
+
+## D17 — Venue attraction, actor attendance and distributed crowd flow — DIRECTION RECORDED (mechanics open)
+
+**Operator correction (2027-01-01, D-627e).** The venue schedule is not a script that moves people or a single
+background group. People may be at all venues early. Named background actors and the background group go to venues
+**on their own free will**, and they should not make the same choices every session — Priya may go to the hot tub in one
+session, the game room in another, or stay in the kitchen. The wife, husband and other man should be affected by the
+venue activities and behave like people at a party: they may decide to check out the game room, hot tub or garden. The
+venue schedule should be capable of **clumping/regathering** actors, named backgrounds and crowd at a location, leaving
+other locations freer for a time; the wife, husband and other may all be at the hot tub together **in some sessions but
+not every session**. Other scenarios configure their own schedules and activities (daily, weekly, etc.).
+
+### What the correction settles
+
+- **Attendance is a choice, not an assignment.** The schedule opens/closes windows and provides venue appeal/social
+  cues; these windows are the opportunities for pre-encounter/encounter prospects and social life. Principals, named
+  background actors and background groups choose among what is live. The living room is the gather fallback; a venue
+  closing or becoming less appealing sends people elsewhere.
+- **The background population is distributed, not one moving unit.** Counts can exist at several venues simultaneously;
+  people can be at all locations early. No “the group moved to the hot tub, then the group moved to the game room.”
+  Counts split, grow, shrink and clump; a local group/count is not the whole population.
+- **Per-session variation is required.** Named background actors and the crowd should not follow a fixed itinerary.
+  Priya is the operator's example: hot tub one session, game room another, kitchen all night another. The wife/husband/
+  other may end up together at a venue in some sessions and not others. This needs seeded, probabilistic/weighted
+  choice (and possibly inertia), not a deterministic same-answer policy.
+- **The venue/activity can create a clump.** A scheduled opening or appeal (the buffet, the hot tub, a music/card cue)
+  can pull a large share of principals, named backgrounds and crowd to that location, leaving another venue empty/freer
+  for a period. The clump is emergent from choice; it is not a hardcoded “everyone goes” rule.
+- **Expected roles are not exclusions.** The current Party activity definitions (for example `hot-tub` expected roles
+  wife/other) must not block the husband or another principal from choosing that venue if state/relationships permit.
+  Expected roles are expectations/weights, not a gate; the wife/husband/other can all be at the hot tub in some sessions.
+- **The schedule is followed, and attendance is independent of which activity gets a page.** An activity window being
+  live means people may go there; it does not require the activity chooser to select it for a page. The chooser still
+  decides play/pass/skip/montage; attendance and location are actor/crowd decisions. `[spec/inference]`
+- **B-173's schedule templates are not a command model.** The continuous-clock research proposes a schedule template
+  `clock instant → {location, activity, presence}` for every character and an off-screen advance before generation.
+  D-627 adopts the clock/schedule/event foundation but **D17 overrides deterministic assignment**: schedules provide
+  availability, defaults and event times; principals and named backgrounds choose venues with D17; crowd counts are
+  distributed, not one unit; principals remain page-first (D7). No silent principal relocation by the scheduler. The
+  prior-art research's event-rate point governs **when scheduled events fire**, not actor venue choices or scene length.
+- **Generic, per scenario.** Other scenarios declare their own venues/activities/schedules (daily, weekly or otherwise,
+  D16) and their own actor/background attendance; no Party venue/activity names or fixed schedule in engine rules.
+
+### Mechanics still open
+
+1. **The choice model.** How principals choose a venue/activity (existing agent utility + venue appeal + seeded noise),
+   how named background actors choose (a lightweight attendance policy with their own state/needs; not necessarily a
+   storylet initiator), and how the anonymous crowd's counts are allocated (weighted/random per venue, with inertia,
+   splitting, and a total headcount).
+2. **Appeal and clumping.** Is `ActivityArena.Draw` the attendance appeal, a separate `appeal`/`crowdAppeal`, or both?
+   How schedule events/announcements raise appeal; how the living room fallback works; how many people clump at one
+   venue; how empty venues are represented. What is the random/seeding model so sessions vary but replay is deterministic?
+3. **Crowd distribution.** A total headcount vs declared local counts; how counts at all venues are initialised; how
+   counts change when people move/arrive/leave; how “people come and go” is represented (count redistribution, not a
+   group entity moving); how a count at one venue grows while another shrinks.
+4. **Expected roles and actor options.** Are expected roles used only as soft opportunity/score, or also to decide which
+   actors may attend? The operator expects principals to be able to check out any live venue when their state leads;
+   expected roles must not exclude the husband from the hot tub or the wife/other from the game room.
+5. **Pacing/selection interaction.** The chooser's one-due-activity policy must not prevent attendance; actor movement
+   and crowd distribution occur independently, and the beat selector picks the scene. How does the schedule's clumping
+   affect scene availability and montage/pass? Does a passed activity still have people there? (The plan should say yes:
+   the activity happened/people attended, it just did not get a page or was montaged.)
+6. **Named background agency.** The current Party's named background actors are full agents but there is no established
+   background venue-choice policy; they may be static except for storylets. How do Priya/Marcus/Dana/etc. choose a venue
+   and vary per session without becoming storylet initiators or story-influential? Do they get a simple `Stay/Go to
+   venue` policy, with existing hide/watch/knowledge systems? The answer affects D11 and D6.
+7. **Session variation and replay.** Seeded weighted choices for actors/crowd; how the candidate options and weights are
+   journaled; how to avoid always-the-same outcome while replaying identically. The random stream and policy version
+   must be in the plan.
+8. **Crowd/privacy integration.** Distributed group counts must feed visible occupancy/privacy/cover/audience (D13).
+   A venue with a group count > 0 is not alone; a clump/emptying changes privacy. The crowd remains story-uninfluential.
+9. **Scenarios beyond Party.** Campground beach/fire-pit/activities; any scenario with its own daily/weekly schedule
+   (D16). No Party-specific clumping rule.
+
+### Recommendation
+
+**Build a venue-attraction/attendance model.** The scenario declares live venues/activities and their appeal; principals
+and named background actors choose where to go using their state plus venue appeal plus seeded variation; the anonymous
+crowd is a distributed headcount allocated across live venues with weighted/random choice and inertia. The schedule
+opens/closes windows and social cues, which can create clumps and empty other venues. There is no single-group
+relocation; no forced everyone-goes rule; expected roles are not gates; the clump/‘all three at the hot tub’ outcome is
+emergent from session-specific choices. Keep attendance independent of whether an activity gets a page. No Party venue/
+activity names in engine rules.
+
+### Impacts
+
+- **Actor policy/agent manager**: principal venue choice can use existing state/utility/manager; named background
+  actors need a lightweight choice policy; background groups need count allocation, not storylet proposals. The
+  agent manager's proposal role and "background not story-influential" boundary must stay clear.
+- **Activity/venue data**: appeal/draw, schedule windows, social cues/events, expected-role semantics; multiple live
+  venues; default gather venue. Current `ArenaChooser` scoring and the selector's arena bias must not be conflated with
+  attendance.
+- **Crowd state**: distributed counts per venue (D13), total/headcount, arrivals/leaves, sleep/away, clump/split, no
+  single moving group; privacy/visible occupancy integration.
+- **Movement**: principals/named backgrounds move to chosen venue/activity with normal page/authority rules; crowd counts
+  redistribute without per-person movement or single-group relocation; if a count change alters an open scene's
+  occupancy/cover, D7/D9 apply.
+- **Schedule/scenario events**: openings/closings, buffet/hot-tub/activity cues, venue appeal shifts; no hardcoded Party
+  behavior; D16 scales.
+- **UI/inspector**: venue attendance/counts, attraction/choice decisions, which venues are empty/clumped, why an actor
+  chose a venue; distinguish named backgrounds, principals and group counts.
+- **Tests**: different sessions produce different venue choices (Priya/hot tub/game room/kitchen); principals can all be
+  at hot tub in some sessions and not others; no fixed itinerary; clump/empty venue; expected roles don't exclude; no
+  single group relocation; privacy/crowd counts; activity attendance independent of page selection; replay deterministic;
+  Campground/custom schedule; no Party branch.
+- **Performance**: venue choice/crowd allocation can be simple for the Party; large cast/many venues need sensible
+  bounds; no Cartesian per-person simulation of anonymous crowd.
+
+### What would change the recommendation
+
+- If the operator wants a **scripted clump** (everyone must go to the hot tub at a certain time), that is an authored
+  social cue/required scenario event, not the default attraction model; it should be explicit and rare.
+- If background groups must make individual choices rather than aggregate allocation, they become closer to named
+  actors; the cost/benefit changes.
+- If background actors are not to vary across sessions, a deterministic attendance schedule is simpler but contradicts
+  the correction.
+- If the activity chooser/selector cannot accommodate attendance independent of the page, a new event/attendance layer
+  is needed; that is a larger D3/D17 design.
+
+---
+
+## D18 — Cut scenes, time shifts, rest/leave states and morning roster — REQUIREMENT RECORDED (mechanics open)
+
+**Operator requirement (2027-01-01, D-627f).** The overnight should have **no special rule/flow** that makes the wife
+and other man get extended time alone; it should only mean other people are not around — everyone is sleeping or
+pretending to be sleeping, giving opportunities. The scenario must make people leave and put people to bed; they are
+then out of the session. The exception is the husband: he may go to bed but pretend to sleep because he suspects or knows
+and wants to watch or catch them in the act. The actors who stayed the night are at breakfast; the engine needs a **cut
+scene/time shift from the end of the night to the next morning**. The ability to do cut scenes or time shifts is a key
+generic concept.
+
+### What the requirement settles
+
+- **Cut scenes/time shifts are a first-class generic transition**, not a Party-only night skip. A cut moves from the end
+  of a period/night to a target period/morning, transforms roster/locations, optionally renders a cut-scene page, and
+  respects required/active content. It must work for other scenarios (campground nights, multi-day/week/month/year
+  transitions; D16).
+- **B-173's pure time skip is the base, not the whole cut.** B-173's 0-moment duration step advances the clock and
+  shows a clock-advance marker; it does not itself put people to bed/out, track stayers/leavers, or represent the
+  husband's pretend-sleep. D18 extends the time-skip foundation with rest/leave/pretence states and roster/location
+  transforms; the cut may render a page or be an engine time shift. `[spec]`
+- **No special couple flow.** The overnight is not a scheduled private lane and there is no special encounter rule
+  that makes the wife/other get extended time. The opportunity comes from privacy/absence; ordinary actor choices
+  decide. The current `late-night` full-ladder activity and our proposed `morning-encore` are special pair activities
+  and should be rescoped/retired.
+- **The scenario moves people out.** Guests leave and/or are put to bed; sleepers/leavers are out of the active
+  session. The party’s social venues close; the house becomes quiet. The scenario’s bed/leave events need to be
+  declared and journaled.
+- **The husband exception.** He can go to bed but pretend to be asleep because he suspects/knows and wants to watch or
+  catch them. This is actor state/knowledge driving a deceptive rest state, not a scripted catch; existing
+  concealment/watch/observation systems should be used where possible.
+- **Morning roster.** Actors who stayed at the night are at breakfast; leavers are out. The cut must know/stay-vs-leave;
+  background group counts can be sleeping/away overnight and wake/return for breakfast. The morning after-action is
+  playable; the horizon is after breakfast/get-ready/departure, not the old breakfast opening.
+- **No special morning pair flow.** A morning encounter may occur only as ordinary actor choice if the scenario offers
+  ordinary opportunity; it is not a scheduled couple benefit. The “slut wife may want one more” is emergent, not a
+  scripted activity.
+
+### Mechanics still open
+
+1. **Rest/session states.** How to represent `active`, `sleeping`, `pretending-to-sleep`, and `left/out`; how sleepers/
+   leavers are excluded from active selection; what location/presence they still have for privacy/observation; how the
+   husband’s pretending state is represented and noticed. This is a generic actor-state addition, not a Party rule.
+2. **Bed/leave transitions.** Scenario events at bedtime make people leave or go to bed; how the scenario declares who
+   stays, who leaves, who sleeps; how the transition is journaled; how named background actors and background group
+   counts are handled; how the husband’s suspicion/knowledge decides pretend-sleep. No special rule should force the
+   wife/other together.
+3. **Cut declaration/execution.** Is the cut a scenario event, a timeline operation, a special Storylet, or a cut beat? It
+   needs a target time/period and place, roster/location transforms, optional prose/summary vs engine-only time shift,
+   and interaction with active/required/watch scenes. A cut must not silently skip an ongoing watch or required scene.
+   Other scenarios may cut days/weeks (D16).
+4. **Morning roster.** How stayers are tracked and placed at breakfast; leavers absent; sleepers wake; background groups
+   wake/return; what the cut does to non-principal cast; the cut may be rendered or engine-only.
+5. **No special activities.** Remove/rescope `late-night` and `morning-encore`; private rooms remain ordinary; the
+   ordinary encounter system remains available; no scheduled couple benefit. The current `late-night` expected roles
+   include the husband and cannot be a pair-only trigger.
+6. **Cut vs existing skip mechanisms.** The current `WorldAdvancer`/`DayCycle`/deferred skip handle time passages, not
+   full roster/location cut scenes. Reuse the principles (declared, journaled, drift, protected required content) but
+   add the roster/state transform; do not hide it in a Party code path.
+7. **Continuity/knowledge.** A cut must not leak or fabricate what happened during the skipped period; off-page events/
+   facts, public/private/covert channels, and the pretence of sleep must remain consistent. The cut can summarize only
+   what is established.
+
+### Options
+
+| Option | How it works | Pros | Cons |
+|---|---|---|---|
+| **1. Generic cut transition + rest states (recommended)** | A first-class declared cut advances time/period and transforms roster/locations; actors can be active/sleeping/pretending/left; optional rendered cut page. | One generic mechanism for Party, campground and long spans; explicit roster/state; supports husband pretence; replayable. | New actor-state/time-transition model; must integrate with pacing, required beats, privacy/knowledge and auto-play. |
+| **2. Reuse existing time skip/DayCycle only** | Only advance minutes/days; actors stay where they were; no roster transitions. | Least new time code. | Does not make people leave/bed, does not place stayers at breakfast, cannot represent pretence/out-of-session; insufficient for the requirement. |
+| **3. Scenario-specific cut Storylets** | Each scenario authors a cut as prose/Storylet with effects. | Content control; no new generic mechanism. | Duplicates cut logic; difficult to guarantee roster/location/time/required-beat safety across scenarios; not generic. |
+| **4. Rendered cut page only** | Every cut is a page with a contract; no engine-only time shift. | Narrative continuity. | A cut may not need a page (or may be skipped for pacing); long-span cuts need content; not all cuts are page-worthy. |
+| **5. Engine-only skip only** | A cut is a clock/roster transformation with no page. | Cheap; works at scale. | Loses the “cut scene” narrative moment; scenario needs to present morning; morning roster may surprise the reader; no place for summary. |
+
+### Recommendation
+
+**Add a generic cut transition plus explicit rest/leave states, with an optional rendered cut page.** The scenario
+declares the end-of-night/leave/bed transition and the target morning; the cut advances time (or the D16 period), updates
+the roster/locations/states (stayers at breakfast, sleepers wake, leavers out), and can render a cut-scene summary or be
+an engine time shift. It must not create a special couple flow; the wife/other opportunity is ordinary privacy. Retire
+`late-night`/`morning-encore` special activities. Breakfast is playable after the cut; horizon after departure.
+Other scenarios use the same cut mechanism for their own nights/periods.
+
+### Impacts
+
+- **Actor state/presence**: active/sleeping/pretending/left; not all actors are selectable; locations/presence for
+  privacy/observation; husband pretence; rest/leave journaled.
+- **Time/cut**: a first-class cut transition (D16 periods), target time/place, roster transforms, optional page vs
+  engine skip, auto-play/horizon; no Party-only night skip; no skip of active/watch/required content.
+- **Movement/knowledge**: beds/leaving change locations/presence; husband’s observation; no special encounter rule; no
+  hidden discovery; cut continuity and off-page facts.
+- **Content**: bed/leave events, cut to morning, stayers-at-breakfast, breakfast/get-ready/departure; retire special
+  late-night/morning-encore; background counts sleep/wake.
+- **Tests**: leaving/bed removes actors from active play; stayers at breakfast after cut; leavers absent; husband
+  pretending possible/state-driven and observable; cut does not skip active/watch/required scenes; no special couple
+  flow; breakfast/horizon; other scenarios' cuts; replay.
+- **UI/inspector**: who is asleep/pretending/left, cut target/roster, morning roster; no hidden transition.
+- **Performance**: cuts at long spans; no minute walk; D16 periods.
+
+### What would change the recommendation
+
+- If the operator wants a mandatory special couple overnight flow, that reverses D14/D18; the current correction
+  explicitly rejects it.
+- If sleepers should remain fully present/interactive rather than out of active session, the rest-state model changes;
+  the current direction says they are out, with the husband as the observing exception.
+- If cuts must always be rendered pages, remove the engine-only/optional-page branch and author a cut contract for every
+  cut; that increases content and may hurt pacing.
+- If a multi-day `DayCycle` already provides the needed roster transition for a scenario, it can still be used, but the
+  generic cut/rest-state semantics should not be hidden inside the day boundary.
+
+## D19 — Weather and environmental state — REQUIREMENT RECORDED (mechanics open)
+
+**Operator direction (2027-01-01, D-627j).** Include a weather component in D-627, as recommended: an optional, generic
+scenario-owned environmental layer. **B-062 is legacy RP design reference only** (not the target architecture;
+theme-engine coupling is not adopted). **REQ-N10 is the latest requirement notes** (dynamic/random weather, time-of-year
+awareness, weather shaping available choices, dependency on the clock/calendar).
+
+### What this settles
+
+- **Weather is a scenario component, not a Party feature.** It is optional: a scenario may have no weather; the Party's
+  one-day cool-night setting can declare a simple current condition; a multi-day/week/month/year scenario can use
+  seasons and period transitions. No Party room/venue/season names in engine rules.
+- **Scenario declarations:** default climate/season/time-of-year, current weather state (condition/intensity/
+  description, and any selected temperature/humidity fields), and per-location/venue exposure (indoor/outdoor/sheltered/
+  microclimate). The Party's garden/terrace/hot-tub contexts are weather-exposed; indoor rooms are sheltered. This is
+  venue/environment data, not a separate weather scene per venue.
+- **Time and authority:** weather evolves against the story clock/calendar (D16). Changes use scheduled weather events/
+  fronts or event-rate rules, not a hidden per-turn random draw. An LLM may propose/extract weather as a post-generation
+  observation, but the story clock/environment state and scheduled events are the authority (no LLM-only weather
+  authority).
+- **Effects are opportunity modifiers:** weather changes venue/activity availability and appeal and actor/named-
+  background/crowd attendance choices (D17). Rain/storm can reduce an outdoor venue's appeal or availability and pull
+  people indoors; a hot tub/garden/smoke/vape venue can be more or less attractive by conditions. It does not force a
+  scripted move, a specific couple outcome or a page; actors still choose.
+- **Public world context:** weather is a public world fact (B-174) and scene/world-state context; it may appear as a
+  generic world/ambient beat. A scenario may declare a hidden/private condition only explicitly.
+- **Not a theme machine:** do not import B-062's theme-marker weather direction, `WeatherSeverity` narrative gate,
+  theme-affinity bonuses, pacing/intensity nudges, legacy weather widget/persistence or LLM-detection authority. B-062
+  is useful for domain/feature ideas (conditions, intensity, transitions, future seasonal/microclimate ideas); the current
+  D-627 design owns the weather component.
+- **Generic and optional:** no weather code requires Party content; no-weather scenarios remain valid; weather does not
+  become a story agent, a named witness or a character-policy participant.
+
+### Mechanics still open
+
+1. **Data model:** condition/intensity/description plus whether temperature/humidity/wind/precipitation fields are
+   needed; a story-calendar season/time-of-year representation; how weather is stored in scenario/world state and
+   persisted in the Drama journal.
+2. **Weather evolution:** declared weather events/fronts, transition rates/mean-time-to-happen, duration/persistence,
+   seasonal probability tables, deterministic seeds/replay. How weather is sampled when the clock skips/cuts.
+3. **Location exposure:** indoor/outdoor/sheltered/microclimate fields on locations/venues; whether outdoor venues
+   become unavailable or just less appealing; how "sheltered" (covered terrace, doorway) is represented.
+4. **Effects on attendance/choice:** how D17's actor/named-background/crowd attendance uses weather; whether it changes
+   appeal, available options, or both; how strong the effect is; no forced moves/scripts. How weather interacts with
+   venue windows/activity chooser (a closed outdoor venue; a still-open but empty garden).
+5. **Prompt/world beat:** which public/private weather facts the scene prompt sees; whether weather is a world/ambient
+   beat; how the writer is told time-of-year/weather without authoring it as a plot script.
+6. **LLM detection:** whether extraction can propose weather between scheduled states; it must not be the sole authority
+   or silently override the clock; what is journaled.
+7. **Season/calendar:** time-of-year/season derivation from D16; month/year semantics; whether season is a content
+   declaration or derived; no wall-clock timezone/DST assumptions without a ruling.
+8. **Scope boundary:** minimal D-627 weather component vs later probability tables/microclimates/history graph; no full
+   B-062 import by default.
+
+### Options
+
+| Option | How it works | Pros | Cons |
+|---|---|---|---|
+| **1. Generic optional scenario weather component (recommended)** | Scenario declares climate/season/current state and location exposure; weather evolves on the clock/schedule; affects D17 availability/appeal/choice; public prompt/world fact. | Meets REQ-N10's direction; reusable across Party/Campground/long scenarios; integrates D16/D17/D18; no legacy theme coupling; optional and replayable. | New state/calendar/location fields; transition/sampling rules; actor-choice tuning; prompt/persistence/tests. |
+| **2. Import B-062 wholesale** | Port B-062's enum/detection/theme markers/severity/theme affinity/pacing/intensity/UI. | Existing design and domain enumeration. | Legacy RolePlay/theme-engine coupling; narrative gates/pacing/intensity/theme affinity are not D-627's contract; LLM detection as authority; large scope and rework. Reference only (operator). |
+| **3. Prose-only weather** | Let the writer mention weather, no state/calendar. | No engine work. | Cannot meet REQ-N10's time-of-year/weather→choice; no consistency, privacy/venue effects or replay; the party garden/hot tub can contradict weather. |
+| **4. Theme-gate / scripted weather** | Weather triggers theme gates, pacing or forced scene changes. | Strong atmosphere. | Theme-coupled, not generic; can force scripts/dramatic weather; conflicts with D-627's scenario/actor autonomy. |
+| **5. Separate global weather service** | A standalone weather simulation shared by all scenarios/sessions. | Large-scale climate continuity. | Not needed for one-session D-627; external dependency/calendar burden; hides state from scenario/replay. |
+
+### Recommendation
+
+**Implement the generic optional scenario weather component (option 1).** Use B-062 as a **legacy design reference** for
+condition/intensity/transition ideas and REQ-N10 as the requirement notes; do not port its theme/narrative-gate machinery.
+Weather is scenario/environment state driven by the D16 clock/calendar, modifies D17 venue/activity availability and
+appeal and actor/background/crowd choice, is public world context in the prompt and may be a generic world beat. It must
+remain optional and must not force moves, couple outcomes or story beats. Start with the minimal weather state for the
+Party/Campground and add seasonal probability tables/microclimates later if needed.
+
+### Impacts
+
+- **Scenario/data:** scenario weather/climate/season/current state; location/venue exposure (indoor/outdoor/sheltered/
+  microclimate); clock/calendar/season derivation; journal/persistence; no Party-specific fields.
+- **Actor/attendance policy:** D17 venue availability/appeal and principal/named-background/crowd choice; weather is an
+  additional input, not a second director; no forced relocation or couple outcome. Background counts still not a story
+  agent.
+- **Prompt/world state:** public weather context; optional generic world/ambient beat; time-of-year/season; no private
+  knowledge leak.
+- **Events/time:** weather events/fronts/transition rates on the clock; season changes on D16 periods/cuts; deterministic
+  replay/seeds; LLM extraction only as proposal/observation.
+- **Content/UI/editor:** scenario weather declarations and venue exposure; inspector/weather state; optional UI later;
+  no legacy theme weather widget.
+- **Tests:** optional no-weather; Party cool-night config; Campground/seasonal fixture; outdoor venue appeal/availability
+  changes; actor/crowd ownership choices (no forced move); privacy/public world state; weather transition/season/replay;
+  no theme-gate coupling; no Party branch.
+- **Dependencies:** D16 (clock/calendar/periods), D17 (venue/attendance choices), D18 (weather across cuts/rest),
+  B-174 (public world fact), D13 (crowd presence). B-062 is reference only.
+
+### What would change the recommendation
+
+- If the operator wants B-062's theme/narrative-gate weather influence, that is a separate theme-engine decision and
+  conflicts with D-627's generic no-theme-gate direction; it would need explicit scope.
+- If weather is only a prose texture and REQ-N10's time-of-year/weather→choice coupling is not wanted, option 3 is
+  cheaper; the current requirement says otherwise.
+- If a real-world calendar/timezone or global climate service is required, option 5 or a larger weather simulation
+  would need its own design; not needed for the scenario prototype.
+- If seasonal/microclimate probability tables become necessary for a specific scenario, add them as content/config
+  extensions of option 1, not a new architecture.
+
 ---
 
 ## 5. Cross-cutting impact and risk analysis
@@ -1745,7 +2171,7 @@ hard-code Party venues or props in the engine.
 | Crowd that is invisible to privacy/exposure | Anonymous crowd counts not included in visible occupancy or cover/audience reads | A crowded room is treated as private; facade/display and knowledge checks are wrong | Count crowd in every visible-occupancy consumer; consumer tests; staged named-background-only first step |
 | Party ends before its own morning | `breakfast` remains the closing horizon, so the scenario ends when breakfast opens | Breakfast/get-ready/leaving cannot be played; the new expectation is silently unmet | Remove breakfast’s closing tag; add a later departure closing activity; update horizon tests/auto-play cap |
 | Too many micro-activities fragment the chooser | Pool/darts/bar/fireplace/smoke/vape/food each become a live ActivityArena | The chooser passes/skips many; scene candidates fragment; every amenity looks like a scene | D15 direction: props are venue/prose, not activities; social modes that need a beat are activities; test no per-amenity candidates and one due activity per beat |
-| Empty party beats or a skipped private overnight opportunity | No party-quiet mechanism, or a blanket skip/quiet window closes the wife+other private lane | Hours of party/social beats, or the main overnight opportunity is silently lost | D14 direction: party social quiet, private opportunity live, no skip across a live/possible private window; D9 clamp/block; skip only empty passage; the state decides whether the encounter happens |
+| Empty party beats, a hidden cut, or a special couple flow | No quiet/cut transition, or a quiet/skip hides an active overnight cue; a scheduled `late-night`/`morning-encore` makes a special couple lane | Hours of party/social beats, or the overnight transition is silently lost | D14 direction: party social quiet, private opportunity live, no skip across a live/possible private window; D9 clamp/block; skip only empty passage; the state decides whether the encounter happens |
 | Cast/prompt bloat from named extras | Adding 20 named full agents to satisfy the crowd | State/prompt cost and a name list rather than a crowd; privacy model works but the party feels like a roster | Use the operator's background-group actor with a count for random people; keep named background actors only for addressable/influential characters |
 | A required beat is lost | Open encounter/finish owns the beat; window expires; no record | Scenario moment silently missing; acceptance/trust broken | Wait, record blocked with reason, inspector; author picks silent world event if it must happen |
 | A montage hides a required beat | Activity pass/deferred/night skip jumps clock | Beat never plays, no record | Required beats clamp/refuse jump; pending queue; tests |
@@ -1761,6 +2187,9 @@ hard-code Party venues or props in the engine.
 | Authoring complexity | Raw JSON; modes/events/occurrences unclear to authors | Wrong mode/side effects; invalid data | Dedicated editor/validation, examples, inspector, per-mode docs |
 | Performance on multi-day/large cast | Option generation/occurrence resolution per beat | Slow nights | Small bounds/caching; per-step resolution; measure before optimizing |
 | Over-scoping the first slice | Trying timetable + actor autonomy + generated movement + content all at once | Design collisions, regression surface | Phase gates; thin end-to-end slice; authored movement first if needed |
+| The Party prototype becomes the engine assumption | One-night / 19:00–11:00 phases, Party venue names, a 60-step cap or Party horizon hard-coded | Other scenarios (days/weeks/months/years) cannot be configured without engine work | D16 generic scenario-local timeline/period/recurrence; no Party engine branch; synthetic-scale tests; auto-play/horizon per chapter/period |
+| A year is simulated minute-by-minute | No periods/compression; every occurrence/beat is walked | Hundreds/thousands of beats, performance and pacing failure | D16 period/chapter summaries/skips; occurrence resolution at scale; bounded auto-play per chapter/period |
+| Weather becomes a legacy theme/narrative gate | B-062 theme markers/affinity/severity/pacing imported into the generic model | D-627 becomes theme-coupled; weather forces scripts; rework | D19 optional generic environmental state; B-062 reference only; no theme gates; D17 choices remain actor/crowd |
 
 ### 5.3 What would be proven by a series of small experiments
 
@@ -1789,8 +2218,9 @@ This is a recommendation, not a ruling:
    and required per-event modes; silent events own their effects, required beats wait and block, no silent conversion.
 2. **D3:** one selector; timetable/world pre-pass; activities only play/pass/skip/deviate/montage; required beats are
    reservations; no preemption of open encounters.
-3. **D4:** extend `ScenarioSetup`; keep activities; add scenario events; code-level occurrence read model; activities
-   daily by default, events one-shot unless declared; v1 no new catalog kind.
+3. **D4:** extend `ScenarioSetup`; keep activities; add scenario events; code-level occurrence read model; scenario-
+   declared periods/recurrence (D16), with the Party's one-day daily windows as the prototype; events one-shot unless
+   declared; v1 no new catalog kind.
 4. **D5:** activities are opportunities; expected roles are expectations; actors choose; background from scenario
    events; stable ids; join moves, leave/close do not.
 5. **D6/D7/D8/D10:** target hybrid actor options + authored/generic page movement; page-first principals, background
@@ -1802,12 +2232,24 @@ This is a recommendation, not a ruling:
    window preserved; background world-managed.
 8. **D12:** staged thin slice; authoring/inspector alongside; additive replay-safe changes; no converter/DB changes
    without need; operator session acceptance.
-9. **D13/D14/D15:** D13 is the operator's background-group actor with a count, reusable and not story-important, with
-   named background actors kept separate; D14's direction makes the overnight the wife+other private opportunity
-   (state decides, no force), keeps the social party quiet without closing the private lane, makes breakfast the
-   next-day after-action, offers an optional state-gated morning encounter and moves the horizon after breakfast/
-   get-ready/morning; D15 treats pool table, dartboard, bar and other fine props as venue/prose affordances rather than
-   activities, while social modes that need a beat/choice remain activities.
+9. **D13/D14/D15:** D13 is the operator's background-group actor with counts, reusable and not story-important, kept
+   separate from named background actors and distributed across venues, not one roving unit; D14 is corrected to no
+   special couple flow/private lane — others leave/bed/asleep and are out; the husband may pretend sleep; a cut scene/
+   time shift (D18) reaches breakfast; D15 treats pool table, dartboard, bar and other fine props as venue/prose
+   affordances rather than activities.
+10. **D16:** the whole model is generic and scenario-configurable — each scenario owns its venues, activities and
+    timeline; the Party is a one-day implementation prototype; other scenarios can span several days, a week, a month or
+    a year. Timelines declare periods/chapters, recurrence and horizon; long spans compress through summaries/skips;
+    the engine has no Party one-night hardcode.
+11. **D17/D18:** D17's venue-attraction model gives principals, named background actors and distributed crowd counts
+    real venue choices with per-session variation and emergent clumps; expected roles do not exclude principals. D18 is
+    the generic cut-scene/time-shift and rest/leave-state transition: people leave or go to bed and are out; the
+    husband may pretend sleep; stayers are at breakfast; a cut to morning is explicit and journaled, not a Party night
+    skip or special couple flow.
+12. **D19:** optional generic scenario-owned weather/environment: climate/season/current state, venue exposure,
+    clock/calendar-driven evolution, D17 availability/appeal/choice effects, public world context. B-062 is legacy design
+    reference only; REQ-N10 is the latest requirement; no theme markers, narrative gates, theme affinity, pacing/
+    intensity nudges or LLM-only authority.
 
 ### 6.2 If the operator chooses the main alternatives
 
@@ -1830,18 +2272,32 @@ This is a recommendation, not a ruling:
   reuse is real.
 - **Named-only Party population (D13, if the operator changes the ruled direction):** no crowd primitive, but each
   extra person is a full agent/character and the house's density is limited by the cast; safe for privacy/knowledge.
-- **Whole-house overnight silence (D14):** close `late-night` too and skip; simpler to reason about, but removes the
-  private late-night lane. Party-quiet with a private exception is the more flexible reading.
+- **Wholesale B-062 weather (D19 alternative):** port legacy theme markers, weather severity/narrative gates, theme
+  affinity, pacing/intensity nudges and UI; rich weather-atmosphere, but it couples D-627 to the legacy theme engine and
+  is not the current requirement. Reference only.
+- **Prose-only weather (D19 alternative):** no weather state/calendar; cheaper, but fails REQ-N10's time-of-year and
+  weather→choice coupling and cannot keep venue/garden/hot-tub state consistent.
+- **A special couple overnight lane (D14, if the operator reverses the correction):** a scheduled private opportunity
+  for wife/other; simpler to guarantee an encounter, but the operator has explicitly rejected a special rule/flow. The
+  current direction is ordinary privacy from others leaving/bedding plus the generic cut (D18).
+- **Scripted clumps or single-group relocation (D17, if chosen):** a scenario can force everyone to a venue or move one
+  crowd unit; simpler clumping, but contradicts free choice, distributed presence and per-session variation.
+- **Render every cut as a full page (D18 alternative):** strong narrative continuity, but every cut needs a contract and
+  long-span cuts may become page-heavy; engine-only/optional cuts remain possible.
 - **Amenity-level activities (D15):** every pool/darts/bar/fireplace/smoke/vape/food/drink entry is a live
   ActivityArena; more explicit, but fragments the chooser and makes every amenity a scene candidate.
 
 ### 6.3 Decision dependencies
 
-- **Before schema work:** D1, D2, D4, D5 (at least their data shapes).
+- **Before schema work:** D1, D2, D4, D5 and D16 (at least their data shapes); the timeline/period model must not assume
+  the Party's one-day shape.
 - **Before selector work:** D2, D3, D9 and the exact required/blocked/skip semantics.
-- **Before movement implementation:** D5, D6, D7, D8, D10; D9 for boundary order; D12 for the first slice.
+- **Before movement implementation:** D5, D6, D7, D8, D10 and D17 (venue choice/attendance/crowd distribution); D9 for
+  boundary order; D12 for the first slice.
 - **Before content migration:** D11 and the chosen actor movement rendering (D6), plus the accepted engine slice;
-  **D13/D14/D15** for the Party population, overnight/morning and activity granularity.
+  **D13/D14/D15** for the Party population, overnight/morning and activity granularity; **D16** for the scenario/timeline
+  shape beyond the Party prototype; **D17/D18** for venue attraction/distributed crowd and cut/rest states; **D19** for
+  the weather/environment component and its clock/venue integration.
 - **Before UI/editor:** D4/D12 and the event/movement vocabulary; the editor should not hard-code a shape that later
   changes.
 
@@ -1861,8 +2317,18 @@ The order that unlocks the most work with the least wasted effort:
    model and the role of expected roles.
 5. **D4** — where does the timetable live and how does it recur? It determines the schema and authoring.
 6. **D6/D8/D10** — authored vs generated movement first, record representation, and movement constraints.
-7. **D13/D14/D15** — for the Party specifically: named-vs-crowd population, the overnight/horizon/morning, and
-   venue/activity granularity. D13's crowd option affects privacy/exposure; D14 changes the Party's end-of-night design.
+7. **D13/D14/D15** — for the Party specifically: distributed background group counts, the corrected overnight (no
+   special couple flow; people leave/bed; cut to morning), and venue/prose granularity. D13's crowd counts affect
+   privacy/exposure; D14/D18 change the end-of-night design.
+8. **D16** — the cross-cutting generic requirement: scenario-configurable venues/activities/timelines and time scales
+   from a one-day Party prototype to multi-day/week/month/year scenarios. D16 must be settled before the timeline schema
+   is locked, and before claiming the Party design is generic.
+9. **D17** — venue attraction/attendance: how principals, named background actors and distributed crowd counts choose
+   venues, vary per session, and clump/empty locations; expected roles are not exclusions; no single-group relocation.
+10. **D18** — cut scenes/time shifts: how people leave/bed and are out, the husband's pretend-sleep, the cut to the
+    next morning, stayers at breakfast, and generic cuts for other scenarios.
+11. **D19** — weather/environment: optional generic scenario weather, season/time-of-year, venue exposure, clock/event-
+    driven transitions and D17 attendance effects; B-062 reference only and REQ-N10 latest requirement; no theme gates.
 
 A written answer of a few sentences per decision is enough; the analysis above is meant to give the consequences, not
 to force a binary.

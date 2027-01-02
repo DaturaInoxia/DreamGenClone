@@ -80,6 +80,9 @@ internal static class DramaFixtures
     internal static HusbandInterruptSettings HusbandInterruptPolicy()
         => PackEngineSettings().RequireHusbandInterrupt();
 
+    internal static RouteSettings RoutePolicy()
+        => PackEngineSettings().RequireRoutes();
+
     private static readonly Lazy<IReadOnlyList<ReasonDefinitionEntry>> ReasonDefinitionsLazy =
         new(() =>
         {

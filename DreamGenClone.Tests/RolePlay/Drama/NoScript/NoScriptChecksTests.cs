@@ -431,7 +431,8 @@ public sealed class NoScriptChecksTests
             SelectDrawIndex: 0,
             TiebreakDrawIndex: 0,
             Locations: PartyPack.LocationDefinitions(),
-            AdvanceResponsePolicy: Pack.AdvanceResponsePolicy);
+            AdvanceResponsePolicy: Pack.AdvanceResponsePolicy,
+            RoutePolicy: Pack.RoutePolicy);
     }
 
     private static StateCelView View(DramaState state)

@@ -215,7 +215,8 @@ public sealed class CrossingUtilityShiftTests
             0,
             DramaFixtures.Locations(),
             PickedInitiatorAgentId: pinnedInitiator,
-            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy());
+            AdvanceResponsePolicy: DramaFixtures.AdvanceResponsePolicy(),
+            RoutePolicy: DramaFixtures.RoutePolicy());
 
         var outcome = StoryletSelector.TrySelect(request);
         Assert.NotNull(outcome.Result);

@@ -72,8 +72,7 @@ public sealed class S3StartRungFrameTests
     {
         var catalog = EncounterCatalog();
 
-        // A closed scene where the pair are alone in the private den: the derivation names Private, whose packet's
-        // default cell is Low (start slowly).
+        // D-462 retired prospective start-rung ranking. A closed scene has no frozen frame and no prospective mode.
         var privateState = DramaFixtures.State(
             agents:
             [
@@ -86,9 +85,9 @@ public sealed class S3StartRungFrameTests
             privateState.Facts, privateState.Agents.Values.ToList(), stepIndex: 6, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(closedPrivate);
         Assert.False(closedPrivate!.IsOpen);
-        Assert.Equal(StartRungMode.Low, DramaStepOrchestrator.ProspectiveStartRung(catalog, privateState, closedPrivate));
+        Assert.Null(DramaStepOrchestrator.ProspectiveStartRung(catalog, privateState, closedPrivate));
 
-        // The same pair after a slip-away: the derivation names Brief, whose packet's default cell is State.
+        // The same pair after a slip-away also has no prospective mode.
         var briefState = DramaFixtures.State(
             agents:
             [
@@ -105,7 +104,7 @@ public sealed class S3StartRungFrameTests
         var closedBrief = SceneSelectionContext.For(
             briefState.Facts, briefState.Agents.Values.ToList(), stepIndex: 6, DramaFixtures.PostEncounterPolicy());
         Assert.NotNull(closedBrief);
-        Assert.Equal(StartRungMode.State, DramaStepOrchestrator.ProspectiveStartRung(catalog, briefState, closedBrief));
+        Assert.Null(DramaStepOrchestrator.ProspectiveStartRung(catalog, briefState, closedBrief));
     }
 
     private static DramaStepCatalog EncounterCatalog()
@@ -142,7 +141,8 @@ public sealed class S3StartRungFrameTests
                 Awareness: DramaFixtures.AwarenessPolicy(),
                 HusbandWitness: DramaFixtures.HusbandWitnessPolicy(),
                 HusbandResponse: DramaFixtures.HusbandResponsePolicy(),
-                HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy()),
+                HusbandInterrupt: DramaFixtures.HusbandInterruptPolicy(),
+                Routes: DramaFixtures.RoutePolicy()),
             setup,
             DramaFixtures.Timeframe(),
             new WritingStyle(["keep the prose tactile"], "third", "past", ["purple prose"]),

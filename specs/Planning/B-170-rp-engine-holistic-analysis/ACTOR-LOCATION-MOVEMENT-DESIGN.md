@@ -1,8 +1,9 @@
 # Actor location and movement — design discussion
 
-**Status: DISCUSSION DRAFT — D13's background-group-actor concept is ruled (D-627a); its mechanics and the movement
-rules remain open. The earlier D-626 baseline was based on question-widget responses the operator did not give and is
-withdrawn. See §5.**
+**Status: DISCUSSION DRAFT — D13's background-population concept is ruled (D-627a) and corrected to distributed counts
+(D-627e, D17 venue attraction/attendance); D14's overnight is corrected (D-627f) and D18 adds generic cut/rest
+transitions. Their mechanics and the movement rules remain open. The earlier D-626 baseline was based on question-widget
+responses the operator did not give and is withdrawn. See §5.**
 
 Companion documents:
 
@@ -310,37 +311,45 @@ scenario needs it. Current adjacency/path code exists and can constrain options 
 - If a movement is Background, no page contract is created. The next page's scene context includes the resulting
   world state and the movement's visibility; a public fact is only written with the authored channel.
 
-### 3.11 Background group actors and group movement
+### 3.11 Background group counts and venue attendance
 
-The operator's direction for D13 is a **background group actor that represents random people and their count**. The
+The operator's direction for D13 is a **background population that represents random people and their amount**. The
 pattern is reusable in other scenarios (for example Campground people at the beach or fire pit); it is **not important
-to the story** and is different from **named background actors**, who may or may not have influence.
+to the story** and is different from **named background actors**, who may or may not have influence. The later
+correction (D-627e) is important: the background group is **not a single unit that moves from venue to venue**. People
+may be at all venues early; counts can be at several venues at once.
 
-- **Named background actors** are the existing agents. They can have locations, knowledge, and scenario-event moves.
-  They must obey the same page-first and authority rules as any named actor (a background actor is not a principal for
-  page-priority, but named character consistency still matters).
-- **Background group actors** are count-bearing anonymous actors, not named individuals. A group shift is a **world
-  event** — a group movement with a count, origin, venue/activity and cause — recorded in the same occurrence/movement
-  journal, not a per-person `move` effect and not a named actor. It can be silent (background) and must not create
-  individual beliefs or story influence.
-- **Visible occupancy**: a group actor with count > 0 at a venue must count wherever the engine asks who can see or
-  whether the pair are alone. This is a shared-primitive change for privacy/exposure/facade/audience/observation; it
-  needs a consumer audit. A group count is not a cosmetic number.
-- **Page visibility**: a principal still moves page-first. A background group shift may be silent; if it would enter or
-  leave the open scene and change the cast/cover/visible occupancy, it must be a page/interruption or wait (D7/D9).
-- **Movement record**: a group shift records the group/count and venue; it does not write one `moved` fact per anonymous
-  guest. If content needs to query the group state, it should read the group occurrence/state rather than inventing
-  agent knowledge.
-- **The living room gather**: guest arrival events move/add group counts to the living room; subsequent activity shifts
-  distribute them. The arrival does not silently move a principal.
+- **Named background actors** are the existing agents. They can have locations, knowledge, and venue choices. They are
+  not moved as one group and they should not make the same venue choices every session. Their lightweight venue agency
+  is D17; named character consistency still matters.
+- **Background counts** are anonymous presence at local venues/areas, not named individuals and not one global moving
+  group. Local counts can be positive at several venues simultaneously; a count can grow/shrink/split/clump; no
+  single-group `move`. A count is not a story agent, not an initiator, not a belief-holder and not a named witness.
+- **Venue attendance** is D17: the scenario's live activities/venues and their attraction, plus actor choices and seeded
+  variation, distribute principals, named background actors and anonymous counts. The schedule opens/closes windows and
+  can attract a clump; it does not author the same whole-group itinerary every session. People may choose to stay in
+  the kitchen, go to the hot tub, or move to the game room; the wife/husband/other may all be at the hot tub in some
+  sessions and not others.
+- **Visible occupancy**: a local count > 0 at a venue must count wherever the engine asks who can see or whether the pair
+  are alone. This is a shared-primitive change for privacy/exposure/facade/audience/observation; it needs a consumer
+  audit. A local count is not a cosmetic number.
+- **Page visibility**: a principal still moves page-first. A local count change that would enter or leave the open
+  scene and change the cast/cover/visible occupancy must be handled under D7/D9 (page/interruption/wait), even if the
+  change is background. The crowd is not a reason to hide a change to an open scene's occupancy.
+- **Movement/attendance record**: record the local count delta/attendance decision with venue/cause; do not write one
+  `moved` fact per anonymous guest and do not move one group entity wholesale. The D17 attendance policy/model is the
+  cause; scenario events set headcount/arrival/leave/sleep and can provide social cues.
+- **The living room gather**: arrival events add to the overall headcount/local living-room count; D17 subsequently
+  distributes people by venue choice/attraction. Arrival does not silently move a principal and does not relocate the
+  whole crowd.
+- **Sleep/leave/cut (D18)**: people who leave or go to bed are out of the active session; sleepers/leavers are not
+  ordinary movement targets. The husband may pretend sleep if suspicion/knowledge drives it; that is a rest/presence
+  state, not a normal move. Generic cut transitions are explicit, not hidden background moves.
 
-The group actor's mechanics (dedicated actor kind vs separate population state, per-venue instances, count distribution
-and the presence/privacy consumer set) are still open; the concept is the operator's D13 direction. See
-[WORLD-SCENARIO-BEATS-DECISION-ANALYSIS.md](WORLD-SCENARIO-BEATS-DECISION-ANALYSIS.md) and
+The background-group mechanics (dedicated actor kind vs separate population state, local instances vs split pool, count
+allocation/clumping, the presence/privacy consumer set) are still open; the concept is the operator's D13/D17 direction.
+See [WORLD-SCENARIO-BEATS-DECISION-ANALYSIS.md](WORLD-SCENARIO-BEATS-DECISION-ANALYSIS.md) and
 [PARTY-SCENARIO-LIVING-WORLD-DESIGN.md](PARTY-SCENARIO-LIVING-WORLD-DESIGN.md).
-
----
-
 ## 4. Alternatives and consequences
 
 ### 4.1 Where the movement truth lives

@@ -43,11 +43,10 @@ public static class ActRungs
     }
 
     /// <summary>
-    /// D-589 (operator, 2026-12-27): the ROUTE beat opens the encounter, never an act. A beat opens when it writes a route
-    /// fact - <c>slipped-away</c> (brief.slip-away) or <c>cover</c> (cover.pair.take) - or a finish. This is the one
-    /// predicate the plan, the committer and the headless simulator read, so the predicted open and the committed
-    /// scene-open agree. It replaces Slice 1's rung test (1a/1b did not open, 1c and above did), which read the act's code
-    /// as the opener and so opened the encounter one beat late (session b1f653e0 step 6).
+    /// D-590 (operator, 2026-12-27): the ROUTE beat opens the encounter, never an act (amended by D-628). A beat opens
+    /// when it writes an encounter-opening route fact - willing <c>slipped-away</c>, <c>private-room-committed</c>, or
+    /// (pre-D-628) <c>cover</c> - or a finish. This is the one predicate the plan, the committer and the headless
+    /// simulator read, so the predicted open and the committed scene-open agree.
     /// </summary>
     public static bool WritesRouteOpener(Storylet payload)
     {
@@ -60,10 +59,15 @@ public static class ActRungs
 
     private static bool WritesRouteOpenerEffect(string? effect)
         => !string.IsNullOrWhiteSpace(effect)
-            && (effect.Contains("fact('slipped-away'", StringComparison.Ordinal)
-                || effect.Contains("fact(\"slipped-away\"", StringComparison.Ordinal)
-                || effect.Contains("fact('cover'", StringComparison.Ordinal)
-                || effect.Contains("fact(\"cover\"", StringComparison.Ordinal));
+            && (effect.Contains("fact('private-room-committed'", StringComparison.Ordinal)
+                || effect.Contains("fact(\"private-room-committed\"", StringComparison.Ordinal)
+                || EffectIsWillingSlip(effect));
+
+    private static bool EffectIsWillingSlip(string effect)
+        => (effect.Contains("fact('slipped-away'", StringComparison.Ordinal)
+                || effect.Contains("fact(\"slipped-away\"", StringComparison.Ordinal))
+            && !effect.Contains("how: 'talk'", StringComparison.Ordinal)
+            && !effect.Contains("how: \"talk\"", StringComparison.Ordinal);
 
     /// <summary>
     /// THE ORDERED LADDER, exactly one code per step: <c>1a</c> .. <c>8g</c>. D-122 change 5's "one rung above" is the next CODE in
